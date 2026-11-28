@@ -591,7 +591,8 @@ export function buildAbyssMap(floor) {
   // 层数攻击倍率已到 22.77–23.40，默认普通怪攻击 1,594–2,838，必须继续表驱动。
   // 深渊化层是 F312/F315/F318（本轮 311 起 3 的倍数错位），攻击系数按深渊峰值反算。
   // 普通/深渊攻击统一压到 ≤791：F311 .370、F312 .350、F313 .347、F314 .335、
-  // F315 .287、F316 .310、F317 .300、F318 .295、F319 .296、F320 .276。
+  // F315 .255、F316 .310、F317 .300、F318 .295、F319 .260、F320 .276。
+  // 0.10.5：F315 杂兵 -11.1%、F319 杂兵 -12.2%；F315 另挂 sting 伤害倍率 0.82。
   // HP 保持普通约 9.4k–15.6k、深渊约 15.6k–20.0k；F312/F315/F318 的 hp 系数单独压低，
   // 避免深渊化怪的 1.6 倍 HP 把峰值推到 22k+。
   const normalTuning311to320 = {
@@ -599,11 +600,11 @@ export function buildAbyssMap(floor) {
     312: { hp: 0.46, attack: 0.35, defense: 0.8 },
     313: { hp: 0.36, attack: 0.347, defense: 0.8 },
     314: { hp: 0.36, attack: 0.335, defense: 0.8 },
-    315: { hp: 0.31, attack: 0.287, defense: 0.8 },
+    315: { hp: 0.31, attack: 0.255, defense: 0.8 },
     316: { hp: 0.3, attack: 0.31, defense: 0.8 },
     317: { hp: 0.3, attack: 0.3, defense: 0.8 },
     318: { hp: 0.29, attack: 0.295, defense: 0.8 },
-    319: { hp: 0.26, attack: 0.296, defense: 0.8 },
+    319: { hp: 0.26, attack: 0.26, defense: 0.8 },
     320: { hp: 0.28, attack: 0.276, defense: 0.8 }
   };
   // 0.10.1 回响继续表驱动：F301 章节重置后基础 HP 只有 72,777（默认档），会从 F300 的
@@ -632,7 +633,7 @@ export function buildAbyssMap(floor) {
     312: { hp: 2.132, attack: 0.2095 },
     313: { hp: 1.823, attack: 0.1943 },
     314: { hp: 1.596, attack: 0.1881 },
-    315: { hp: 1.422, attack: 0.1822 },
+    315: { hp: 1.422, attack: 0.1822, hazardDamageMult: 0.82 },
     316: { hp: 1.285, attack: 0.1767 },
     317: { hp: 1.173, attack: 0.1703 },
     318: { hp: 1.081, attack: 0.1655 },
@@ -814,7 +815,9 @@ export function buildAbyssMap(floor) {
       specialKind: bossSpecialKind,
       poisonStacks: f % 4 === 3,
       // 0.10.2：只给深层 sting 挂伤害上限与预警；其他形态继续走 70% / 1.2s 默认。
-      ...(deepSting ? { hazardCapRatio: DEEP_STING_POLICY.capRatio, hazardTelegraph: DEEP_STING_POLICY.telegraph } : {})
+      // 0.10.5：F315 单独挂 sting 伤害倍率 0.82，只压危险区，不动回响普攻。
+      ...(deepSting ? { hazardCapRatio: DEEP_STING_POLICY.capRatio, hazardTelegraph: DEEP_STING_POLICY.telegraph } : {}),
+      ...(bossTuning?.hazardDamageMult ? { hazardDamageMult: bossTuning.hazardDamageMult } : {})
     },
     // 掉落沿用该章基准关的掉落表（含 setKey 套装件），品质提档由 spawnDrop 的深层加成处理。
     drops: generatedMap(baseStage).drops,

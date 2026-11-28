@@ -684,11 +684,11 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
     312: { hp: 0.46, attack: 0.35, defense: 0.8 },
     313: { hp: 0.36, attack: 0.347, defense: 0.8 },
     314: { hp: 0.36, attack: 0.335, defense: 0.8 },
-    315: { hp: 0.31, attack: 0.287, defense: 0.8 },
+    315: { hp: 0.31, attack: 0.255, defense: 0.8 },
     316: { hp: 0.3, attack: 0.31, defense: 0.8 },
     317: { hp: 0.3, attack: 0.3, defense: 0.8 },
     318: { hp: 0.29, attack: 0.295, defense: 0.8 },
-    319: { hp: 0.26, attack: 0.296, defense: 0.8 },
+    319: { hp: 0.26, attack: 0.26, defense: 0.8 },
     320: { hp: 0.28, attack: 0.276, defense: 0.8 }
   };
   for (const [floorText, tuning] of Object.entries(expected311to320)) {
@@ -710,6 +710,9 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
     const bossHp = Math.round(buildAbyssMap(floor).boss.hp * abyssMultipliers(floor).hp);
     assert.ok(bossHp >= 350000 && bossHp <= 395000, `F${floor} 回响 HP ${bossHp} 应在 350k–395k`);
   }
+  assert.equal(buildAbyssMap(315).boss.hazardDamageMult, 0.82, "F315 sting 伤害倍率应为 0.82");
+  for (const floor of [311, 312, 313, 314, 316, 317, 318, 319, 320])
+    assert.equal(buildAbyssMap(floor).boss.hazardDamageMult, undefined, `F${floor} 不应挂 sting 伤害倍率`);
   assert.deepEqual(buildAbyssMap(321).normalTuning, { hp: 1, attack: 1, defense: 1 }, "F321 回到默认档位");
   // F300 回响 HP 306,676，必须高于 F290 的 266,240，同时不超过 315k。
   for (let f = 291; f <= 300; f += 1) {
