@@ -597,7 +597,7 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
       .map((type) => Math.round(type.attack * abyssMultipliers(floor).attack));
     if (deepAttack.length) assert.ok(Math.max(...deepAttack) <= 791, `F${floor} 深渊怪单次攻击不得超过 791`);
   }
-  // 0.9.9：F281 章节重置后如果回到默认，回响攻击会被硬顶到 1,500、HP 跌到 68k；0.10.0/0.10.1 同理逐层反算，F311 才是默认边界；
+  // 0.9.9：F281 章节重置后如果回到默认，回响攻击会被硬顶到 1,500、HP 跌到 68k；0.10.0/0.10.1 同理逐层反算，当时 F311 是默认边界；0.10.3 加入 311–320 后边界推进到 F321；
   // 表驱动后 F281–F290 全部 ≤791，F290 仍高于 F280 的 220,546。
   for (let f = 281; f <= 290; f += 1) {
     const bossAttack = Math.round(buildAbyssMap(f).boss.attack * abyssMultipliers(f).attack);
@@ -630,7 +630,7 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
       .map((type) => Math.round(type.attack * abyssMultipliers(floor).attack));
     if (deepAttack.length) assert.ok(Math.max(...deepAttack) <= 791, `F${floor} 深渊怪单次攻击不得超过 791`);
   }
-  // 0.10.1：F301–F310 第十七个十层循环；F303/F306/F309 为深渊化层，F311 才回到默认。
+  // 0.10.1：F301–F310 第十七个十层循环；F303/F306/F309 为深渊化层。
   const expected301to310 = {
     301: { hp: 0.56, attack: 0.38, defense: 0.8 },
     302: { hp: 0.5, attack: 0.366, defense: 0.8 },
@@ -655,6 +655,7 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
       .map((type) => Math.round(type.attack * abyssMultipliers(floor).attack));
     if (deepAttack.length) assert.ok(Math.max(...deepAttack) <= 791, `F${floor} 深渊怪单次攻击不得超过 791`);
   }
+  // 0.10.3：F311–F320 是第十八个十层循环，F312/F315/F318 为深渊化层，F321 才回到默认。
   // F301–F310 回响 HP 从 311,945 连续升到 347,918；F301–F309 攻击 769–790，F310 单独 568。
   for (let f = 301; f <= 309; f += 1) {
     const bossAttack = Math.round(buildAbyssMap(f).boss.attack * abyssMultipliers(f).attack);
@@ -678,7 +679,38 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
     assert.equal(boss.hazardCapRatio, undefined, `F${floor} 旧 sting 层不应被 0.10.2 改软`);
     assert.equal(boss.hazardTelegraph, undefined, `F${floor} 旧 sting 层预警不变`);
   }
-  assert.deepEqual(buildAbyssMap(311).normalTuning, { hp: 1, attack: 1, defense: 1 }, "F311 回到默认档位");
+  const expected311to320 = {
+    311: { hp: 0.56, attack: 0.37, defense: 0.8 },
+    312: { hp: 0.46, attack: 0.35, defense: 0.8 },
+    313: { hp: 0.36, attack: 0.347, defense: 0.8 },
+    314: { hp: 0.36, attack: 0.335, defense: 0.8 },
+    315: { hp: 0.31, attack: 0.287, defense: 0.8 },
+    316: { hp: 0.3, attack: 0.31, defense: 0.8 },
+    317: { hp: 0.3, attack: 0.3, defense: 0.8 },
+    318: { hp: 0.29, attack: 0.295, defense: 0.8 },
+    319: { hp: 0.26, attack: 0.296, defense: 0.8 },
+    320: { hp: 0.28, attack: 0.276, defense: 0.8 }
+  };
+  for (const [floorText, tuning] of Object.entries(expected311to320)) {
+    const floor = Number(floorText);
+    assert.deepEqual(buildAbyssMap(floor).normalTuning, tuning, `F${floor} 普通怪档位不符`);
+    const normalAttack = buildAbyssMap(floor)
+      .monsterTypes.filter((type) => !type.deepTuned)
+      .map((type) => Math.round(type.attack * abyssMultipliers(floor).attack));
+    assert.ok(Math.max(...normalAttack) <= 791, `F${floor} 普通怪单次攻击不得超过 791`);
+    const deepAttack = buildAbyssMap(floor)
+      .monsterTypes.filter((type) => type.deepTuned)
+      .map((type) => Math.round(type.attack * abyssMultipliers(floor).attack));
+    if (deepAttack.length) assert.ok(Math.max(...deepAttack) <= 791, `F${floor} 深渊怪单次攻击不得超过 791`);
+    const bossAttack = Math.round(buildAbyssMap(floor).boss.attack * abyssMultipliers(floor).attack);
+    assert.ok(bossAttack >= 545 && bossAttack <= 575, `F${floor} 回响攻击 ${bossAttack} 应压到 545–575，保留四击窗口`);
+    const bossHit = computeIncomingDamage({ attack: bossAttack, attackerLevel: 41, defense: 26 });
+    assert.ok(bossHit * 3 <= 1583, `F${floor} 回响单次 ${bossHit} 必须三击仍存活`);
+    assert.ok(bossHit * 4 > 1583, `F${floor} 回响单次 ${bossHit} 必须第四击致死`);
+    const bossHp = Math.round(buildAbyssMap(floor).boss.hp * abyssMultipliers(floor).hp);
+    assert.ok(bossHp >= 350000 && bossHp <= 395000, `F${floor} 回响 HP ${bossHp} 应在 350k–395k`);
+  }
+  assert.deepEqual(buildAbyssMap(321).normalTuning, { hp: 1, attack: 1, defense: 1 }, "F321 回到默认档位");
   // F300 回响 HP 306,676，必须高于 F290 的 266,240，同时不超过 315k。
   for (let f = 291; f <= 300; f += 1) {
     const bossAttack = Math.round(buildAbyssMap(f).boss.attack * abyssMultipliers(f).attack);

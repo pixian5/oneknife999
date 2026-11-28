@@ -587,6 +587,25 @@ export function buildAbyssMap(floor) {
     309: { hp: 0.26, attack: 0.22, defense: 0.8 },
     310: { hp: 0.28, attack: 0.288, defense: 0.8 }
   };
+  // 0.10.3：F311 起进入第十八个十层循环。F311 的 chapterIndex 回到 0、baseStage 回到 5，
+  // 层数攻击倍率已到 22.77–23.40，默认普通怪攻击 1,594–2,838，必须继续表驱动。
+  // 深渊化层是 F312/F315/F318（本轮 311 起 3 的倍数错位），攻击系数按深渊峰值反算。
+  // 普通/深渊攻击统一压到 ≤791：F311 .370、F312 .350、F313 .347、F314 .335、
+  // F315 .287、F316 .310、F317 .300、F318 .295、F319 .296、F320 .276。
+  // HP 保持普通约 9.4k–15.6k、深渊约 15.6k–20.0k；F312/F315/F318 的 hp 系数单独压低，
+  // 避免深渊化怪的 1.6 倍 HP 把峰值推到 22k+。
+  const normalTuning311to320 = {
+    311: { hp: 0.56, attack: 0.37, defense: 0.8 },
+    312: { hp: 0.46, attack: 0.35, defense: 0.8 },
+    313: { hp: 0.36, attack: 0.347, defense: 0.8 },
+    314: { hp: 0.36, attack: 0.335, defense: 0.8 },
+    315: { hp: 0.31, attack: 0.287, defense: 0.8 },
+    316: { hp: 0.3, attack: 0.31, defense: 0.8 },
+    317: { hp: 0.3, attack: 0.3, defense: 0.8 },
+    318: { hp: 0.29, attack: 0.295, defense: 0.8 },
+    319: { hp: 0.26, attack: 0.296, defense: 0.8 },
+    320: { hp: 0.28, attack: 0.276, defense: 0.8 }
+  };
   // 0.10.1 回响继续表驱动：F301 章节重置后基础 HP 只有 72,777（默认档），会从 F300 的
   // 306,676 直接跌到 7 万；这里按层反算成 312,000→348,000 的连续曲线，F310 仍高于 F300。
   // 攻击系数按取整后的基础攻击反算，F301–F309 实体攻击 769–790；F310 单独降到 0.167。
@@ -605,19 +624,36 @@ export function buildAbyssMap(floor) {
     309: { hp: 0.918, attack: 0.236 },
     310: { hp: 0.857, attack: 0.167 }
   };
-  const bossTuning = bossTuning301to310[f] || bossTuning291to300[f] || bossTuning281to290[f] || bossTuning271to280[f];
+  // 0.10.3：F311–F320 回响继续连续曲线，HP 352,000→392,369，比 F310 的 347,918 逐层抬升；
+  // 攻击目标是保留四击窗口（实体 ≤572）：F311/F312 为 569/571，F313 因 121 基础攻的取整台阶
+  // 落到 550，之后 552→562 缓慢回升；没有采用 573+，避免 F310 的 bossNormal 墙在第十八循环复发。
+  const bossTuning311to320 = {
+    311: { hp: 2.576, attack: 0.2188 },
+    312: { hp: 2.132, attack: 0.2095 },
+    313: { hp: 1.823, attack: 0.1943 },
+    314: { hp: 1.596, attack: 0.1881 },
+    315: { hp: 1.422, attack: 0.1822 },
+    316: { hp: 1.285, attack: 0.1767 },
+    317: { hp: 1.173, attack: 0.1703 },
+    318: { hp: 1.081, attack: 0.1655 },
+    319: { hp: 1.004, attack: 0.161 },
+    320: { hp: 0.937, attack: 0.1567 }
+  };
+  const bossTuning =
+    bossTuning311to320[f] || bossTuning301to310[f] || bossTuning291to300[f] || bossTuning281to290[f] || bossTuning271to280[f];
   const normalTuning =
-    normalTuning201to210[f] ||
-    normalTuning211to220[f] ||
-    normalTuning221to230[f] ||
-    normalTuning231to240[f] ||
-    normalTuning241to250[f] ||
-    normalTuning251to260[f] ||
-    normalTuning261to270[f] ||
-    normalTuning271to280[f] ||
-    normalTuning281to290[f] ||
+    normalTuning311to320[f] ||
     normalTuning301to310[f] ||
     normalTuning291to300[f] ||
+    normalTuning281to290[f] ||
+    normalTuning271to280[f] ||
+    normalTuning261to270[f] ||
+    normalTuning251to260[f] ||
+    normalTuning241to250[f] ||
+    normalTuning231to240[f] ||
+    normalTuning221to230[f] ||
+    normalTuning211to220[f] ||
+    normalTuning201to210[f] ||
     normalTuningLegacy; // 数值按该怪在主题章内的**原始索引**计算（与基准关同名怪完全同源，回归 5 断言守住）；
   // 洗牌只决定「哪些怪出场」，不重排数值档——同种怪在任何层强度一致，玩家可预期。
   const originalIndex = (name) => chapter.monsters.indexOf(name);
