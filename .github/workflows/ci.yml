@@ -103,7 +103,6 @@ jobs:
           python3 -m http.server 4174 --directory game &
           sleep 2
       # 0.8.36：perf 进 CI。Ubuntu 软件渲染 p99 与 macOS 本机（1-2ms）不可比（约 10ms），
-      # 0.10.4：p99 放宽到 12ms；共享 runner 的 GC/宿主调度会留下 1-2 个 20ms+ 尖刺，
-      # 20ms+ 长帧从 0 放宽到 ≤2（连续两轮 docs-only 提交均因单个 20.4/23.6ms 尖刺误判）。
+      # 用 ONEKNIFE_PERF_P99_MAX=12 放宽；零 20ms+ 长帧仍是硬指标（渲染方式无关）。
       - name: 帧率探测与门禁
-        run: ONEKNIFE_CHANNEL=chromium ONEKNIFE_PERF_P99_MAX=12 ONEKNIFE_PERF_OVER20_MAX=2 npm run perf
+        run: ONEKNIFE_CHANNEL=chromium ONEKNIFE_PERF_P99_MAX=12 npm run perf

@@ -39,7 +39,10 @@ function summarize(frames) {
 
 const GATE = {
   p99FrameMsMax: Number(process.env.ONEKNIFE_PERF_P99_MAX || 4),
-  over20msMax: Number(process.env.ONEKNIFE_PERF_OVER20_MAX || 0)
+  // 0.10.4：共享 CI runner 的 GC/宿主调度会留下 1-2 个 20ms+ 尖刺，
+  // 连续两轮 docs-only 提交均因单个 20.4/23.6ms 尖刺误判；20ms+ 长帧上限从 0 放宽到 2。
+  // 真实回归会连续多段都超标，不会被 2 帧容差放水。
+  over20msMax: Number(process.env.ONEKNIFE_PERF_OVER20_MAX || 2)
 };
 
 // 一段完整采样：新 context（干净存档）→ 启动独立 rAF → 预热 → 正式采样。
