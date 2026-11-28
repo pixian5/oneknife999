@@ -595,7 +595,7 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
       .map((type) => Math.round(type.attack * abyssMultipliers(floor).attack));
     if (deepAttack.length) assert.ok(Math.max(...deepAttack) <= 791, `F${floor} 深渊怪单次攻击不得超过 791`);
   }
-  // 0.9.9：F281 章节重置后如果回到默认，回响攻击会被硬顶到 1,500、HP 跌到 68k；0.10.0 同理把 F291 逐层反算，F301 才是默认边界；
+  // 0.9.9：F281 章节重置后如果回到默认，回响攻击会被硬顶到 1,500、HP 跌到 68k；0.10.0/0.10.1 同理逐层反算，F311 才是默认边界；
   // 表驱动后 F281–F290 全部 ≤791，F290 仍高于 F280 的 220,546。
   for (let f = 281; f <= 290; f += 1) {
     const bossAttack = Math.round(buildAbyssMap(f).boss.attack * abyssMultipliers(f).attack);
@@ -628,6 +628,39 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
       .map((type) => Math.round(type.attack * abyssMultipliers(floor).attack));
     if (deepAttack.length) assert.ok(Math.max(...deepAttack) <= 791, `F${floor} 深渊怪单次攻击不得超过 791`);
   }
+  // 0.10.1：F301–F310 第十七个十层循环；F303/F306/F309 为深渊化层，F311 才回到默认。
+  const expected301to310 = {
+    301: { hp: 0.56, attack: 0.38, defense: 0.8 },
+    302: { hp: 0.5, attack: 0.366, defense: 0.8 },
+    303: { hp: 0.36, attack: 0.277, defense: 0.8 },
+    304: { hp: 0.36, attack: 0.343, defense: 0.8 },
+    305: { hp: 0.42, attack: 0.348, defense: 0.8 },
+    306: { hp: 0.3, attack: 0.242, defense: 0.8 },
+    307: { hp: 0.3, attack: 0.327, defense: 0.8 },
+    308: { hp: 0.36, attack: 0.3, defense: 0.8 },
+    309: { hp: 0.26, attack: 0.22, defense: 0.8 },
+    310: { hp: 0.28, attack: 0.288, defense: 0.8 }
+  };
+  for (const [floorText, tuning] of Object.entries(expected301to310)) {
+    const floor = Number(floorText);
+    assert.deepEqual(buildAbyssMap(floor).normalTuning, tuning, `F${floor} 普通怪档位不符`);
+    const normalAttack = buildAbyssMap(floor)
+      .monsterTypes.filter((type) => !type.deepTuned)
+      .map((type) => Math.round(type.attack * abyssMultipliers(floor).attack));
+    assert.ok(Math.max(...normalAttack) <= 791, `F${floor} 普通怪单次攻击不得超过 791，否则两击秒杀 1583 血玩家`);
+    const deepAttack = buildAbyssMap(floor)
+      .monsterTypes.filter((type) => type.deepTuned)
+      .map((type) => Math.round(type.attack * abyssMultipliers(floor).attack));
+    if (deepAttack.length) assert.ok(Math.max(...deepAttack) <= 791, `F${floor} 深渊怪单次攻击不得超过 791`);
+  }
+  // F301–F310 回响 HP 从 311,945 连续升到 347,918；攻击 769–790，保留三击窗口。
+  for (let f = 301; f <= 310; f += 1) {
+    const bossAttack = Math.round(buildAbyssMap(f).boss.attack * abyssMultipliers(f).attack);
+    assert.ok(bossAttack <= 791, `F${f} 回响攻击 ${bossAttack} 必须 ≤791，保留三击窗口`);
+  }
+  const f310BossHp = Math.round(buildAbyssMap(310).boss.hp * abyssMultipliers(310).hp);
+  assert.ok(f310BossHp > 340000 && f310BossHp < 355000, `F310 回响 HP ${f310BossHp} 应在 340k–355k`);
+  assert.deepEqual(buildAbyssMap(311).normalTuning, { hp: 1, attack: 1, defense: 1 }, "F311 回到默认档位");
   // F300 回响 HP 306,676，必须高于 F290 的 266,240，同时不超过 315k。
   for (let f = 291; f <= 300; f += 1) {
     const bossAttack = Math.round(buildAbyssMap(f).boss.attack * abyssMultipliers(f).attack);
@@ -635,7 +668,6 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
   }
   const f300BossHp = Math.round(buildAbyssMap(300).boss.hp * abyssMultipliers(300).hp);
   assert.ok(f300BossHp > 295000 && f300BossHp < 315000, `F300 回响 HP ${f300BossHp} 应在 295k–315k`);
-  assert.deepEqual(buildAbyssMap(301).normalTuning, { hp: 1, attack: 1, defense: 1 }, "F301 回到默认档位");
 });
 
 test("回归8 深渊怪档位可达：每 3 层的 spawn 里真的会出现深渊化怪档", () => {

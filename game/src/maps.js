@@ -560,7 +560,40 @@ export function buildAbyssMap(floor) {
     299: { hp: 0.7, attack: 0.24 },
     300: { hp: 0.78, attack: 0.235 }
   };
-  const bossTuning = bossTuning291to300[f] || bossTuning281to290[f] || bossTuning271to280[f];
+  // 0.10.1：F301 起进入第十七个十层循环。F301 的 chapterIndex 回到 0、baseStage 回到 5，
+  // 但层数攻击倍率已到 22.07–22.70，默认普通怪攻击 2,053–2,701、深渊峰值 2,803–3,078，
+  // 仍然不能回默认。F303/F306/F309 是三个深渊化层，攻击系数按深渊峰值反算。
+  // 普通/深渊攻击统一压到 ≤791：F301 0.38、F302 0.366、F303 0.277、F304 0.343、
+  // F305 0.348、F306 0.242、F307 0.327、F308 0.300、F309 0.220、F310 0.288。
+  // HP 保持普通约 9.5k–16.5k、深渊约 17.5k–20.8k；F310 略高于 F300，给终局留压力。
+  const normalTuning301to310 = {
+    301: { hp: 0.56, attack: 0.38, defense: 0.8 },
+    302: { hp: 0.5, attack: 0.366, defense: 0.8 },
+    303: { hp: 0.36, attack: 0.277, defense: 0.8 },
+    304: { hp: 0.36, attack: 0.343, defense: 0.8 },
+    305: { hp: 0.42, attack: 0.348, defense: 0.8 },
+    306: { hp: 0.3, attack: 0.242, defense: 0.8 },
+    307: { hp: 0.3, attack: 0.327, defense: 0.8 },
+    308: { hp: 0.36, attack: 0.3, defense: 0.8 },
+    309: { hp: 0.26, attack: 0.22, defense: 0.8 },
+    310: { hp: 0.28, attack: 0.288, defense: 0.8 }
+  };
+  // 0.10.1 回响继续表驱动：F301 章节重置后基础 HP 只有 72,777（默认档），会从 F300 的
+  // 306,676 直接跌到 7 万；这里按层反算成 312,000→348,000 的连续曲线，F310 仍高于 F300。
+  // 攻击系数按取整后的基础攻击反算，F301–F310 实体攻击 769–790，保留三击窗口。
+  const bossTuning301to310 = {
+    301: { hp: 2.357, attack: 0.315 },
+    302: { hp: 1.951, attack: 0.301 },
+    303: { hp: 1.668, attack: 0.29 },
+    304: { hp: 1.46, attack: 0.28 },
+    305: { hp: 1.301, attack: 0.27 },
+    306: { hp: 1.175, attack: 0.261 },
+    307: { hp: 1.073, attack: 0.251 },
+    308: { hp: 0.989, attack: 0.243 },
+    309: { hp: 0.918, attack: 0.236 },
+    310: { hp: 0.857, attack: 0.229 }
+  };
+  const bossTuning = bossTuning301to310[f] || bossTuning291to300[f] || bossTuning281to290[f] || bossTuning271to280[f];
   const normalTuning =
     normalTuning201to210[f] ||
     normalTuning211to220[f] ||
@@ -571,6 +604,7 @@ export function buildAbyssMap(floor) {
     normalTuning261to270[f] ||
     normalTuning271to280[f] ||
     normalTuning281to290[f] ||
+    normalTuning301to310[f] ||
     normalTuning291to300[f] ||
     normalTuningLegacy; // 数值按该怪在主题章内的**原始索引**计算（与基准关同名怪完全同源，回归 5 断言守住）；
   // 洗牌只决定「哪些怪出场」，不重排数值档——同种怪在任何层强度一致，玩家可预期。
