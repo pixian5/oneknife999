@@ -177,7 +177,36 @@ def record_floor_deaths(floor, start_deaths, elapsed, s, start_hp, start_potion,
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def clear_current_floor(floor, cache_policy="all", cache_timing="after-clear", verbose=True):
+def guard_floor_clock(floor, t0, budget, warn_after, warned):
+    """按真实耗时检查单层预算；600s 只告警，不再直接杀进程。"""
+    elapsed = time.time() - t0
+    if budget > 0 and elapsed >= budget:
+        raise SystemExit(f"F{floor} 超过单层预算 {budget:g}s，停止并保留当层存档；可调大 --floor-budget 续跑")
+    if not warned and warn_after > 0 and elapsed >= warn_after:
+        print(f"F{floor} 已运行 {elapsed:.0f}s，超过旧 600s 硬上限但仍在预算 {budget:g}s 内，继续", flush=True)
+        warned = True
+    return warned
+
+
+def guard_progress_stall(floor, signature, last_signature, last_change_at, stall_seconds):
+    """没有击杀 / 首领掉血 / 死亡变化超过 stall_seconds 才退出，避免真的卡死。"""
+    now = time.time()
+    if signature != last_signature:
+        return signature, now
+    if stall_seconds > 0 and now - last_change_at >= stall_seconds:
+        raise SystemExit(f"F{floor} 连续 {stall_seconds:g}s 无进度，停止；检查页面/存档后再续跑")
+    return last_signature, last_change_at
+
+
+def clear_current_floor(
+    floor,
+    cache_policy="all",
+    cache_timing="after-clear",
+    verbose=True,
+    floor_budget=1800.0,
+    warn_after=600.0,
+    stall_seconds=120.0
+):
     """清当前层：先 5 只普通怪，再回响；死亡后自动从安全营地继续。"""
     key = f"abyss-F{floor}"
     start = rp.player()
@@ -191,14 +220,22 @@ def clear_current_floor(floor, cache_policy="all", cache_timing="after-clear", v
     # 支路箱的守怪仍在，但不会叠加“清完 5 只后回头跑图”的二次风险。
     if cache_timing == "entry":
         cache = claim_resource_cache(floor, cache_policy, verbose)
-    # 普通怪阶段：0.8.71 F90 只剩 2 只时 45 次循环耗尽，增加到 120 次；
-    # 不把“回到营地”算作失败，死亡后继续找下一只。
-    for guard in range(120):
+    # 普通怪阶段：0.10.2 不再用固定 120 次 guard——高 HP 深层会先耗尽次数而不是时间。
+    # 改为真实时间预算 + 无进度 stall 检测；死亡后继续找下一只。
+    warned = False
+    last_signature = None
+    last_change_at = t0
+    while True:
         s = snapshot()
         pr = s["progress"].get(key, {})
         p = s["player"]
         if verbose:
             print(f"F{floor} 小怪 {pr.get('kills', 0)}/{pr.get('need', 5)} HP {p['hp']} 死亡 {p['deaths']}", flush=True)
+        warned = guard_floor_clock(floor, t0, floor_budget, warn_after, warned)
+        signature = (pr.get("kills", 0), p["deaths"])
+        last_signature, last_change_at = guard_progress_stall(
+            floor, signature, last_signature, last_change_at, stall_seconds
+        )
         if pr.get("kills", 0) >= pr.get("need", 5):
             break
         if p["deaths"] != deaths:
@@ -228,14 +265,22 @@ def clear_current_floor(floor, cache_policy="all", cache_timing="after-clear", v
     if cache_timing == "after-clear":
         cache = claim_resource_cache(floor, cache_policy, verbose)
 
-    # 首领阶段
-    for guard in range(80):
+    # 首领阶段：同样改为时间预算，80 次 guard 在 F310 实际只够 761s。
+    # 保留上面小怪阶段的 warned，避免累计超过 600s 时再重复打印。
+    last_signature = None
+    last_change_at = time.time()
+    while True:
         s = snapshot()
         pr = s["progress"].get(key, {})
         p = s["player"]
         boss = next((e for e in s["entities"] if e.get("boss")), None)
         if verbose:
             print(f"F{floor} 回响 {boss['hp'] if boss else None} 玩家HP {p['hp']} 死亡 {p['deaths']}", flush=True)
+        warned = guard_floor_clock(floor, t0, floor_budget, warn_after, warned)
+        boss_signature = (boss["hp"] if boss else None, bool(pr.get("bossDefeated")), p["deaths"])
+        last_signature, last_change_at = guard_progress_stall(
+            floor, boss_signature, last_signature, last_change_at, stall_seconds
+        )
         if pr.get("bossDefeated"):
             break
         if p["deaths"] != deaths:
@@ -276,6 +321,12 @@ def main():
                     help="all=开所有可开箱；main=只开主线箱；main-first=主线优先、无主线才开支路；none=不开箱")
     ap.add_argument("--cache-timing", choices=["entry", "after-clear", "after-boss"], default="after-clear",
                     help="entry=进层先开箱；after-clear=清完小怪开箱；after-boss=打完 boss 开箱")
+    ap.add_argument("--floor-budget", type=float, default=1800.0,
+                    help="单层真实时间预算（秒）；0=不限时。旧 600s 硬上限已改为 600s 仅告警")
+    ap.add_argument("--warn-after", type=float, default=600.0,
+                    help="单层运行到该秒数时打印一次继续警告，不退出")
+    ap.add_argument("--stall-seconds", type=float, default=120.0,
+                    help="击杀 / 首领掉血 / 死亡均无变化超过该秒数才判定卡死；0=不检测")
     args = ap.parse_args()
     acquire_lock()
     s = snapshot()
@@ -290,7 +341,14 @@ def main():
         floor = int(s["currentMapId"].split("F")[1])
         if floor != target:
             raise SystemExit(f"期望 F{target}，实际 F{floor}")
-        pr = clear_current_floor(target, args.cache_policy, args.cache_timing)
+        pr = clear_current_floor(
+            target,
+            args.cache_policy,
+            args.cache_timing,
+            floor_budget=args.floor_budget,
+            warn_after=args.warn_after,
+            stall_seconds=args.stall_seconds,
+        )
         if not pr.get("completed"):
             raise SystemExit(f"F{target} 未完成，停止")
         if target == args.end:

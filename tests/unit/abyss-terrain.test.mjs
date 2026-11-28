@@ -10,9 +10,11 @@ import {
   abyssMapId,
   abyssFloorFromId,
   ABYSS_MAP_PREFIX,
+  DEEP_STING_POLICY,
   generatedMap
 } from "../../game/src/maps.js";
 import { abyssMultipliers, capAbyssBossAttack } from "../../game/src/endgame.js";
+import { computeIncomingDamage } from "../../game/src/combat.js";
 
 test("回归1 种子确定性：同层两次构建 deep-equal（同层同布局）", () => {
   assert.deepStrictEqual(buildAbyssMap(57), buildAbyssMap(57));
@@ -653,13 +655,29 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
       .map((type) => Math.round(type.attack * abyssMultipliers(floor).attack));
     if (deepAttack.length) assert.ok(Math.max(...deepAttack) <= 791, `F${floor} 深渊怪单次攻击不得超过 791`);
   }
-  // F301–F310 回响 HP 从 311,945 连续升到 347,918；攻击 769–790，保留三击窗口。
-  for (let f = 301; f <= 310; f += 1) {
+  // F301–F310 回响 HP 从 311,945 连续升到 347,918；F301–F309 攻击 769–790，F310 单独 568。
+  for (let f = 301; f <= 309; f += 1) {
     const bossAttack = Math.round(buildAbyssMap(f).boss.attack * abyssMultipliers(f).attack);
     assert.ok(bossAttack <= 791, `F${f} 回响攻击 ${bossAttack} 必须 ≤791，保留三击窗口`);
   }
   const f310BossHp = Math.round(buildAbyssMap(310).boss.hp * abyssMultipliers(310).hp);
   assert.ok(f310BossHp > 340000 && f310BossHp < 355000, `F310 回响 HP ${f310BossHp} 应在 340k–355k`);
+  const f310BossAttack = Math.round(buildAbyssMap(310).boss.attack * abyssMultipliers(310).attack);
+  assert.ok(f310BossAttack >= 560 && f310BossAttack <= 570, `F310 回响攻击 ${f310BossAttack} 应压到 560–570`);
+  const f310PerHit = computeIncomingDamage({ attack: f310BossAttack, attackerLevel: 41, defense: 26 });
+  assert.ok(f310PerHit * 3 <= 1583, `F310 单次 ${f310PerHit} 必须保留三击窗口（3×≤1583）`);
+  // 0.10.2：深层 sting 只改 F301+ 的伤害上限与预警，旧层 F203/F207 保持默认。
+  for (const floor of [303, 307]) {
+    const boss = buildAbyssMap(floor).boss;
+    assert.equal(boss.specialKind, "sting", `F${floor} 应是 sting 层`);
+    assert.equal(boss.hazardCapRatio, DEEP_STING_POLICY.capRatio, `F${floor} sting 伤害上限`);
+    assert.equal(boss.hazardTelegraph, DEEP_STING_POLICY.telegraph, `F${floor} sting 预警`);
+  }
+  for (const floor of [203, 207]) {
+    const boss = buildAbyssMap(floor).boss;
+    assert.equal(boss.hazardCapRatio, undefined, `F${floor} 旧 sting 层不应被 0.10.2 改软`);
+    assert.equal(boss.hazardTelegraph, undefined, `F${floor} 旧 sting 层预警不变`);
+  }
   assert.deepEqual(buildAbyssMap(311).normalTuning, { hp: 1, attack: 1, defense: 1 }, "F311 回到默认档位");
   // F300 回响 HP 306,676，必须高于 F290 的 266,240，同时不超过 315k。
   for (let f = 291; f <= 300; f += 1) {

@@ -190,7 +190,7 @@ import {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.1";
+const CURRENT_APP_VERSION = "0.10.2";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -2441,9 +2441,12 @@ export function spawnHazard(boss) {
   const hazardMult = map.difficulty?.hazardMult || 1;
   const rawDamage = Math.round(boss.attack * 1.4 * hazardMult);
   // 0.9.3：危险区伤害随 Boss 攻击逐章抬升，F219 的 sting 单次约 2,005 已高于 1,583 满血，
-  // 任何一次命中必死、药水完全失效。所有危险区单次伤害封顶为最大生命的 70%：满血可吃一发，
+  // 任何一次命中必死、药水完全失效。所有危险区单次伤害默认封顶为最大生命的 70%：满血可吃一发，
   // 第二发仍会死，保留走位压力，不再出现“无法用操作弥补”的一击墙。
-  const damage = Math.min(rawDamage, Math.round(playerMaxHp() * 0.7));
+  // 0.10.2：深层 sting 由地图显式挂 50% 上限与 1.8s 预警（DEEP_STING_POLICY），
+  // 其他形态/旧层继续走 70% 与 1.2s，避免一次全局改动把所有危险区一起变软。
+  const capRatio = Number(def.hazardCapRatio) || 0.7;
+  const damage = Math.min(rawDamage, Math.round(playerMaxHp() * capRatio));
   let target;
   if (def.specialKind === "logs") {
     // 森林巨猿：在玩家附近随机落木
@@ -2457,7 +2460,7 @@ export function spawnHazard(boss) {
     target = { x: boss.x + Math.cos(angle) * rand(80, 200), y: boss.y + Math.sin(angle) * rand(80, 200) };
   }
   target.r = radius;
-  target.life = 1.2;
+  target.life = Number(def.hazardTelegraph) || 1.2;
   target.snap = false;
   target.fade = 0.5;
   target.damage = damage;

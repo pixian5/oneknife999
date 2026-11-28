@@ -82,6 +82,12 @@ export function abyssFloorFromId(mapId) {
 // 深层每层的场景词（与十章主题轮换错开一位）。
 const ABYSS_SITE_NAMES = ["裂隙", "回廊", "蚀窟", "寒渊", "熔道", "冥河", "浮台", "残骸", "战场", "帝寝"];
 
+// 0.10.2：F301+ 的 sting 跟脚红圈继续保留「必须走位」的辨识度，但把单次伤害从 70% 最大生命
+// 降到 50%，并把预警从 1.2s 延到 1.8s。0.10.1 实测 F303/F307 地面死 18/15，占两层 64 死的 51.6%；
+// 18 次 F303 地面死对应 37 次命中（48.6% 命中即死），说明 70% 上限在深层已经接近斩杀线。
+// 只作用于 F301 起的 sting，不改 F203/F207 等旧层，也不动 logs/devour。
+export const DEEP_STING_POLICY = { fromFloor: 301, capRatio: 0.5, telegraph: 1.8 };
+
 // 深层剧情：不引用百图剧情弧，消除「第 57 层套着第 3 关文案」的错位感。
 function abyssStory(floor, chapter) {
   const siteName = ABYSS_SITE_NAMES[(floor - 1) % ABYSS_SITE_NAMES.length];
@@ -106,6 +112,9 @@ export function buildAbyssMap(floor) {
   const chapter = CHAPTERS[chapterIndex];
   const layout = generatedAbyssLayout(f, chapter);
   const baseStage = chapterIndex * 10 + 5;
+  // 0.10.2：深层 sting 只对 F301 起、且本层 specialKind 真的是 sting 的层生效（F303/F307/F311…）。
+  const bossSpecialKind = ["crack", "logs", "devour", "sting"][f % 4];
+  const deepSting = f >= DEEP_STING_POLICY.fromFloor && bossSpecialKind === "sting";
   // 怪物种类：主题章 9 种按层种子洗牌后取 5~7 种（数值档随洗牌顺序重排，压力组合每层不同）。
   const shuffle = seededRandom(f * 40503 + 977);
   const order = [...chapter.monsters];
@@ -580,7 +589,10 @@ export function buildAbyssMap(floor) {
   };
   // 0.10.1 回响继续表驱动：F301 章节重置后基础 HP 只有 72,777（默认档），会从 F300 的
   // 306,676 直接跌到 7 万；这里按层反算成 312,000→348,000 的连续曲线，F310 仍高于 F300。
-  // 攻击系数按取整后的基础攻击反算，F301–F310 实体攻击 769–790，保留三击窗口。
+  // 攻击系数按取整后的基础攻击反算，F301–F309 实体攻击 769–790；F310 单独降到 0.167。
+  // 0.10.2：F310 42 死中 29 死来自 bossNormal（42,067 / 59 命中，均值 713）；772 攻两击后只剩 157 血，
+  // 第三击必死。把 0.229 降到 0.167 后实体攻击 568、单次 523，满血可吃三击（1,569 / 1,583），
+  // 仍保留「第四击死」的终局压力，不改 HP/阶段/devour。
   const bossTuning301to310 = {
     301: { hp: 2.357, attack: 0.315 },
     302: { hp: 1.951, attack: 0.301 },
@@ -591,7 +603,7 @@ export function buildAbyssMap(floor) {
     307: { hp: 1.073, attack: 0.251 },
     308: { hp: 0.989, attack: 0.243 },
     309: { hp: 0.918, attack: 0.236 },
-    310: { hp: 0.857, attack: 0.229 }
+    310: { hp: 0.857, attack: 0.167 }
   };
   const bossTuning = bossTuning301to310[f] || bossTuning291to300[f] || bossTuning281to290[f] || bossTuning271to280[f];
   const normalTuning =
@@ -763,8 +775,10 @@ export function buildAbyssMap(floor) {
       phase1Trigger: f % 10 === 0 ? 0.68 : 0.5,
       phase2Trigger: f % 10 === 0 ? 0.34 : undefined,
       specialInterval: Math.max(3.2, 6.5 - f * 0.025),
-      specialKind: ["crack", "logs", "devour", "sting"][f % 4],
-      poisonStacks: f % 4 === 3
+      specialKind: bossSpecialKind,
+      poisonStacks: f % 4 === 3,
+      // 0.10.2：只给深层 sting 挂伤害上限与预警；其他形态继续走 70% / 1.2s 默认。
+      ...(deepSting ? { hazardCapRatio: DEEP_STING_POLICY.capRatio, hazardTelegraph: DEEP_STING_POLICY.telegraph } : {})
     },
     // 掉落沿用该章基准关的掉落表（含 setKey 套装件），品质提档由 spawnDrop 的深层加成处理。
     drops: generatedMap(baseStage).drops,

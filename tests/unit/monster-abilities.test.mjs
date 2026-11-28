@@ -12,6 +12,7 @@ import {
   rollBlindMiss,
   applyDefensePassives,
   reflectDamage,
+  REFLECT_MAX_HP_RATIO,
   resolveLethalSave,
   packHuntMultiplier,
   packHuntRange,
@@ -170,6 +171,11 @@ test("reflectDamage 与 resolveLethalSave：反伤按比例、致命保留一次
   // 0.8.23：入场无敌窗口内不结算反伤（进图保护的语义就是这段时间不掉血）。
   assert.equal(reflectDamage(passives, 200, { invulnerable: 3 }), 0, "无敌期不反伤");
   assert.equal(reflectDamage(passives, 200, { invulnerable: 0 }), 50, "无敌结束后正常反伤");
+  // 参数缺失时回退 PASSIVE_PARAMS 的 0.18，不能再回退到旧的 0.25。
+  assert.equal(reflectDamage([{ id: "meleeReflect", params: {} }], 200), 36, "反伤默认比例与 PASSIVE_PARAMS 同源");
+  // 0.10.2：深层玩家伤害膨胀后，反伤单次不得超过最大生命的 35%，避免变成一击墙。
+  assert.equal(reflectDamage(passives, 10000, { maxHp: 1583 }), Math.round(1583 * REFLECT_MAX_HP_RATIO));
+  assert.equal(reflectDamage(passives, 2000, { maxHp: 100 }), 35);
   // 伤害不足以致死：不减伤、不触发保留。
   const survived = resolveLethalSave({ passives, hp: 500, maxHp: 500, damage: 100, usedLethalSave: false });
   assert.deepEqual(survived, { hp: 400, saved: false });
