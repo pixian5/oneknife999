@@ -342,6 +342,17 @@ def clear_stage(n, verbose=True):
         b = bs[0]
         if verbose:
             print(n, "boss", b["name"], b["hp"], "php", p["hp"], "pos", round(p["x"]), round(p["y"]))
+        # 0.10.11：阶段一先清场再打回响。B8/C2 的阶段一死亡里，6–11 次是被
+        # 「神魔战场怨魂」这类杂兵在 44–137 距离磨死：执行器只盯 boss，杂兵贴上来
+        # 照样 combo，等于同时吃回响普攻 + 杂兵普攻 + 毒叠层。这里在出手前先看
+        # 身边 150 内有没有活着的非 boss 单位，有就朝反方向拉开，避免三方换血。
+        if cls == "taoist" and b.get("maxHp") and b["hp"] * 2 > b["maxHp"]:
+            adds = [e for e in o["s"]["entities"] if e.get("alive") and not e.get("boss")]
+            near = [e for e in adds if (e["x"] - p["x"]) ** 2 + (e["y"] - p["y"]) ** 2 < 150 * 150]
+            if near:
+                near.sort(key=lambda e: (e["x"] - p["x"]) ** 2 + (e["y"] - p["y"]) ** 2)
+                retreat_from(near[0], 230)
+                continue
         # 0.10.9：阶段一先脱离贴脸再出手。旧逻辑只在 combo 结束后判断距离，
         # 若 move 时被回响/杂兵贴身，combo 期间就会吃满普攻 + 毒叠层；B1 的
         # 12 次 35–118 距离阶段一死亡属于这一类。先拉开再打，避免原地换血。
