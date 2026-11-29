@@ -595,6 +595,8 @@ export function buildAbyssMap(floor) {
   // 0.10.5：F315 杂兵 -11.1%、F319 杂兵 -12.2%；F315 另挂 sting 伤害倍率 0.82。
   // 0.10.6：F319 杂兵 0.260→0.244（满血三击约 1,548<1,583，改成四击窗口）；
   // F319 回响 HP/攻击不动，只给该层 sting 新增 hazardDamageMult=0.90。
+  // 0.10.7：方案 B，F319 回响 attack 0.161→0.152、hp 1.004→0.960；
+  // 杂兵 0.244 与 hazardDamageMult=0.90 保留，sting 随回响攻击同比略降。
   // HP 保持普通约 9.4k–15.6k、深渊约 15.6k–20.0k；F312/F315/F318 的 hp 系数单独压低，
   // 避免深渊化怪的 1.6 倍 HP 把峰值推到 22k+。
   const normalTuning311to320 = {
@@ -639,7 +641,7 @@ export function buildAbyssMap(floor) {
     316: { hp: 1.285, attack: 0.1767 },
     317: { hp: 1.173, attack: 0.1703 },
     318: { hp: 1.081, attack: 0.1655 },
-    319: { hp: 1.004, attack: 0.161, hazardDamageMult: 0.9 },
+    319: { hp: 0.96, attack: 0.152, hazardDamageMult: 0.9 },
     320: { hp: 0.937, attack: 0.1567 }
   };
   const bossTuning =
