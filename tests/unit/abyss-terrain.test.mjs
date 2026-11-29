@@ -713,7 +713,7 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
     if (floor === 319) assert.ok(bossHp >= 348000 && bossHp <= 362000, `F319 方案 C 回响 HP ${bossHp} 应降到 348k–362k`);
   }
   assert.equal(buildAbyssMap(315).boss.hazardDamageMult, 0.82, "F315 sting 伤害倍率应为 0.82");
-  assert.equal(buildAbyssMap(319).boss.hazardDamageMult, 0.72, "F319 sting 伤害倍率应为 0.72");
+  assert.equal(buildAbyssMap(319).boss.hazardDamageMult, 0.9, "F319 sting 伤害倍率应为 0.90");
   for (const floor of [311, 312, 313, 314, 316, 317, 318, 320])
     assert.equal(buildAbyssMap(floor).boss.hazardDamageMult, undefined, `F${floor} 不应挂 sting 伤害倍率`);
   assert.deepEqual(buildAbyssMap(321).normalTuning, { hp: 1, attack: 1, defense: 1 }, "F321 回到默认档位");

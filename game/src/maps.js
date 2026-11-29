@@ -601,6 +601,13 @@ export function buildAbyssMap(floor) {
   // hazardDamageMult 0.90→0.78（把 sting 打进三击不死/四击死的窗口）；回响 attack 0.152 不动。
   // 0.10.10：B7+B8 两轮 28/29、均值 28.5 仍高于 26；hazardDamageMult 0.78→0.72，
   // 让 sting 单跳从 517 降到约 477，满血三跳 1,431<1,583 留出更厚的四跳窗口。
+  // 0.10.12：执行器修好后 D1/D2 只有 23/20（均值 21.5），低于 24–29 设计带；
+  // hazardDamageMult 回调 0.72→0.78，sting 单跳约 517，满血三跳 1,551<1,583，
+  // 仍是四跳窗口，只把阶段二地面压力抬回设计值。
+  // 0.10.13：E1 只有 20（495.3s），0.78 只把地面死从 10 抬到 11，仍不够；
+  // hazardDamageMult 0.78→0.90（回到 0.10.7 口径），sting 单跳约 597、
+  // 满血两跳 1,194、三跳 1,791，恢复「三跳必死」，把阶段二地面压力真正抬起来。
+  // 阶段一已由 0.10.11 的杂兵预清 + 0.10.9 的贴脸撤退兜住，不会像 0.10.7 那样叠成 +31/+40。
   // HP 保持普通约 9.4k–15.6k、深渊约 15.6k–20.0k；F312/F315/F318 的 hp 系数单独压低，
   // 避免深渊化怪的 1.6 倍 HP 把峰值推到 22k+。
   const normalTuning311to320 = {
@@ -645,7 +652,7 @@ export function buildAbyssMap(floor) {
     316: { hp: 1.285, attack: 0.1767 },
     317: { hp: 1.173, attack: 0.1703 },
     318: { hp: 1.081, attack: 0.1655 },
-    319: { hp: 0.92, attack: 0.152, hazardDamageMult: 0.72 },
+    319: { hp: 0.92, attack: 0.152, hazardDamageMult: 0.9 },
     320: { hp: 0.937, attack: 0.1567 }
   };
   const bossTuning =
