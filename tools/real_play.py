@@ -279,7 +279,7 @@ def clear_stage(n, verbose=True):
     meta = meta_for(n)
     cls = snap()["s"]["classId"]
     # 远程职业保持射程，近战贴脸
-    engage = 200 if cls == "mage" else 170 if cls == "taoist" else 58
+    engage = 200 if cls == "mage" else 200 if cls == "taoist" else 58
     deaths = player()["deaths"]
     spend_points()
     buy_marks_gear(meta)
@@ -342,6 +342,14 @@ def clear_stage(n, verbose=True):
         b = bs[0]
         if verbose:
             print(n, "boss", b["name"], b["hp"], "php", p["hp"], "pos", round(p["x"]), round(p["y"]))
+        # 0.10.9：阶段一先脱离贴脸再出手。旧逻辑只在 combo 结束后判断距离，
+        # 若 move 时被回响/杂兵贴身，combo 期间就会吃满普攻 + 毒叠层；B1 的
+        # 12 次 35–118 距离阶段一死亡属于这一类。先拉开再打，避免原地换血。
+        if cls == "taoist" and b.get("maxHp") and b["hp"] * 2 > b["maxHp"]:
+            dx, dy = p["x"] - b["x"], p["y"] - b["y"]
+            if dx * dx + dy * dy < 170 * 170:
+                retreat_from(b, 230)
+                continue
         move(b["x"], b["y"], tol=engage)
         o = snap()
         bs = [e for e in o["s"]["entities"] if e.get("boss")]
@@ -356,7 +364,10 @@ def clear_stage(n, verbose=True):
             if cls == "taoist":
                 p2 = player()
                 dx, dy = p2["x"] - bs[0]["x"], p2["y"] - bs[0]["y"]
-                if abs(dx) + abs(dy) < 150:
+                # 0.10.9：贴脸判定改用真实直线距离。原来用曼哈顿距离，斜向贴近时
+                # 欧氏距离已不到 150，但 |dx|+|dy| 仍大于 150，撤退分支不触发，
+                # B1 因此在阶段一 35–118 距离连续死了 12 次。修复后斜向贴脸也会拉开。
+                if dx * dx + dy * dy < 170 * 170:
                     retreat_from(bs[0])
     bu.hotkey("f")
     time.sleep(0.3)
