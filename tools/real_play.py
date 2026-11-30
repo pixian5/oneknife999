@@ -1,5 +1,6 @@
 # 真人输入驱动：只发送真实键鼠事件与读取只读快照，不注入战斗逻辑、不调用 strike。
 import json
+import math
 import time
 
 import seed_browser_use as bu
@@ -113,6 +114,27 @@ def shop_buy(n=18):
     bu.hotkey("f")
     time.sleep(0.15)
     return True
+
+
+def _d2(ax, ay, bx, by):
+    return (ax - bx) ** 2 + (ay - by) ** 2
+
+
+def kite_anchor(p, boss, adds, radius=180):
+    """0.10.17 走位层：在首领周围绕圈找一个「离杂兵最远、又还在射程内」的落脚点。
+
+    返回 (x, y, 最近杂兵距离)；若所有方向都拉不开 150 以上，返回距离最大的那个点。
+    """
+    best = None
+    best_score = -1.0
+    for deg in range(0, 360, 30):
+        ang = math.radians(deg)
+        x = boss["x"] + math.cos(ang) * radius
+        y = boss["y"] + math.sin(ang) * radius
+        score = min((_d2(e["x"], e["y"], x, y) ** 0.5 for e in adds), default=9999.0)
+        if score > best_score:
+            best_score, best = score, (x, y, score)
+    return best
 
 
 def retreat_from(b, dist=210):
@@ -321,6 +343,7 @@ def clear_stage(n, verbose=True):
         time.sleep(0.08)
         combo(3)
     # 首领
+    kite_steps = 0
     while guard < 70 and time.time() - t0 < 240:
         guard += 1
         o = snap()
@@ -342,17 +365,40 @@ def clear_stage(n, verbose=True):
         b = bs[0]
         if verbose:
             print(n, "boss", b["name"], b["hp"], "php", p["hp"], "pos", round(p["x"]), round(p["y"]))
-        # 0.10.11：阶段一先清场再打回响。B8/C2 的阶段一死亡里，6–11 次是被
-        # 「神魔战场怨魂」这类杂兵在 44–137 距离磨死：执行器只盯 boss，杂兵贴上来
-        # 照样 combo，等于同时吃回响普攻 + 杂兵普攻 + 毒叠层。这里在出手前先看
-        # 身边 150 内有没有活着的非 boss 单位，有就朝反方向拉开，避免三方换血。
+        # 0.10.17 走位层（替换 0.10.11 的「只撤不打」，也不再试「清场」）：
+        # 阶段一围绕回响绕圈，把最近的杂兵拉开，同时保持回响在射程内继续输出。
+        # 连续绕圈超过 6 次仍被贴住时，强制贴回响打一轮，避免退化成「撤—追—撤」死循环。
+        # 0.10.11 背景：B8/C2 的阶段一死亡里 6–11 次是被「神魔战场怨魂」这类杂兵
+        # 在 44–137 距离磨死——执行器只盯 boss，杂兵贴上来照样 combo，等于三方换血。
         if cls == "taoist" and b.get("maxHp") and b["hp"] * 2 > b["maxHp"]:
             adds = [e for e in o["s"]["entities"] if e.get("alive") and not e.get("boss")]
-            near = [e for e in adds if (e["x"] - p["x"]) ** 2 + (e["y"] - p["y"]) ** 2 < 150 * 150]
+            near = [e for e in adds if _d2(e["x"], e["y"], p["x"], p["y"]) < 320 * 320]
             if near:
-                near.sort(key=lambda e: (e["x"] - p["x"]) ** 2 + (e["y"] - p["y"]) ** 2)
-                retreat_from(near[0], 230)
+                anchor = kite_anchor(p, b, near)
+                if anchor and anchor[2] >= 150 and kite_steps < 6:
+                    cam = o["m"]["camera"]
+                    move(anchor[0], anchor[1], tol=45)
+                    kite_steps += 1
+                    # 移动中输出：落脚后回响仍在射程内就补一轮轻 combo
+                    o2 = snap()
+                    p2 = o2["s"]["player"]
+                    bs2 = [e for e in o2["s"]["entities"] if e.get("boss")]
+                    if bs2 and _d2(p2["x"], p2["y"], bs2[0]["x"], bs2[0]["y"]) < (engage + 30) ** 2:
+                        click_ent(bs2[0], o2)
+                        time.sleep(0.06)
+                        combo(1)
+                    continue
+                # 拉不开或绕圈到上限：贴回响硬打，把杂兵甩在身后
+                kite_steps = 0
+                move(b["x"], b["y"], tol=engage)
+                o2 = snap()
+                bs2 = [e for e in o2["s"]["entities"] if e.get("boss")]
+                if bs2:
+                    click_ent(bs2[0], o2)
+                    time.sleep(0.06)
+                    combo(3)
                 continue
+            kite_steps = 0
         # 0.10.9：阶段一先脱离贴脸再出手。旧逻辑只在 combo 结束后判断距离，
         # 若 move 时被回响/杂兵贴身，combo 期间就会吃满普攻 + 毒叠层；B1 的
         # 12 次 35–118 距离阶段一死亡属于这一类。先拉开再打，避免原地换血。
