@@ -604,6 +604,9 @@ export function buildAbyssMap(floor) {
   // 0.10.12：执行器修好后 D1/D2 只有 23/20（均值 21.5），低于 24–29 设计带；
   // hazardDamageMult 回调 0.72→0.78，sting 单跳约 517，满血三跳 1,551<1,583，
   // 仍是四跳窗口，只把阶段二地面压力抬回设计值。
+  // 0.10.14：危险区可读性小步实验（预警 2.0s / 间隔 2.4s / 半径 60），实测 G1 21、G2 22，
+  // 均值 21.5 掉出 24–29 —— 原因是 sting 落点恒等于玩家当前位置，半径补偿无效，
+  // 只有频次能改变命中数。0.10.15 已回滚到 0.10.13 的 1.8s / 2.0s / 55，只保留三旋钮的代码能力。
   // 0.10.13：E1 只有 20（495.3s），0.78 只把地面死从 10 抬到 11，仍不够；
   // hazardDamageMult 0.78→0.90（回到 0.10.7 口径），sting 单跳约 597、
   // 满血两跳 1,194、三跳 1,791，恢复「三跳必死」，把阶段二地面压力真正抬起来。
@@ -833,7 +836,11 @@ export function buildAbyssMap(floor) {
       // 0.10.5：F315 单独挂 sting 伤害倍率 0.82，只压危险区，不动回响普攻。
       // 0.10.6：F319 挂 0.90，同样只压危险区；回响 HP/攻击与预警/密度均不变。
       ...(deepSting ? { hazardCapRatio: DEEP_STING_POLICY.capRatio, hazardTelegraph: DEEP_STING_POLICY.telegraph } : {}),
-      ...(bossTuning?.hazardDamageMult ? { hazardDamageMult: bossTuning.hazardDamageMult } : {})
+      ...(bossTuning?.hazardDamageMult ? { hazardDamageMult: bossTuning.hazardDamageMult } : {}),
+      // 0.10.14：危险区可读性旋钮按层挂（不碰 hazardDamageMult）。
+      ...(bossTuning?.hazardTelegraph ? { hazardTelegraph: bossTuning.hazardTelegraph } : {}),
+      ...(bossTuning?.hazardRadius ? { hazardRadius: bossTuning.hazardRadius } : {}),
+      ...(bossTuning?.specialInterval ? { specialInterval: bossTuning.specialInterval } : {})
     },
     // 掉落沿用该章基准关的掉落表（含 setKey 套装件），品质提档由 spawnDrop 的深层加成处理。
     drops: generatedMap(baseStage).drops,

@@ -714,6 +714,10 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
   }
   assert.equal(buildAbyssMap(315).boss.hazardDamageMult, 0.82, "F315 sting 伤害倍率应为 0.82");
   assert.equal(buildAbyssMap(319).boss.hazardDamageMult, 0.9, "F319 sting 伤害倍率应为 0.90");
+  // 0.10.15：0.10.14 的可读性实验已回滚，F319 回到 0.10.13 的预警/间隔/半径。
+  assert.equal(buildAbyssMap(319).boss.hazardTelegraph, DEEP_STING_POLICY.telegraph, "F319 预警应为 1.8s");
+  assert.equal(buildAbyssMap(319).boss.hazardRadius, undefined, "F319 不应覆盖落点半径");
+  assert.equal(buildAbyssMap(319).boss.specialInterval, 3.2, "F319 间隔应为 3.2（阶段二 2.0s）");
   for (const floor of [311, 312, 313, 314, 316, 317, 318, 320])
     assert.equal(buildAbyssMap(floor).boss.hazardDamageMult, undefined, `F${floor} 不应挂 sting 伤害倍率`);
   assert.deepEqual(buildAbyssMap(321).normalTuning, { hp: 1, attack: 1, defense: 1 }, "F321 回到默认档位");
