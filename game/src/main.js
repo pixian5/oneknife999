@@ -190,7 +190,7 @@ import {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.15";
+const CURRENT_APP_VERSION = "0.10.16";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -2435,7 +2435,7 @@ export function spawnHazard(boss) {
   const map = activeMap();
   const def = map.boss;
   const baseRadius = def.specialKind === "logs" ? 50 : def.specialKind === "devour" ? 70 : 55;
-  // 0.10.15：单层落点半径覆盖，只给实验层用（缺省走形态默认值）。
+  // 0.10.16：单层落点半径覆盖，只给实验层用（缺省走形态默认值）。
   const radius = Number(def.hazardRadius) || baseRadius;
   // 0.8.3：关卡级危险区修正。第 75 关的「红圈跟脚 + 最短特殊间隔」同时压住战士与法师，
   // 且惩罚的是远程职业「停在射程边缘」的正确打法，因此只降危险区伤害、不动首领本体输出。
