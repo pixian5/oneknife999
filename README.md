@@ -55,7 +55,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 | 指标 | 结果 | 口径 |
 | --- | --- | --- |
 | 冷启动中位 | **350 ms** | 三轮 349/350/407 ms，全新 profile 冷缓存，navigationStart → 职业卡出现 |
-| 最大耗时段 | **HTML → 首个业务 JS：232.7 ms** | `performance.mark` 分段，三轮中位；占可交互约 2/3 |
+| 最大耗时段 | **HTML → 首个业务 JS：232.7 ms** | `performance.mark` 分段，三轮中位；占可交互约 82%（232.7/284.0） |
 | 4G 可交互 | **3.32 s** | 390×844、RTT 150 ms、1.6 Mbps；三轮 3.348/3.143/3.320 s，FCP 中位 0.86 s |
 
 - 归因：同机 A/B 为 br **382 ms**、identity **397 ms**、0.10.23 原码 **394 ms**，br 解压不是 720 ms 的原因；4 路并发可把冷启动推到 1.07–1.90 s，四段一起膨胀，最大段始终是 `HTML → 首个业务 JS` 的模块解析/编译。
