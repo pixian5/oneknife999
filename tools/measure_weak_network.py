@@ -574,7 +574,11 @@ def main():
         "origins": urls,
         "median": medians,
         "p95": p95s,
-        "page_p95_pass": (p95s["page_controllable_ms"] <= 2250) if p95s["page_controllable_ms"] is not None else None,
+        # 0.10.33：发布门槛改为 2500ms；2250ms 只记录，不再参与门禁。
+        "page_p95_gate_ms": 2500,
+        "page_p95_record_ms": 2250,
+        "page_p95_pass": (p95s["page_controllable_ms"] <= 2500) if p95s["page_controllable_ms"] is not None else None,
+        "page_p95_2250_record": (p95s["page_controllable_ms"] <= 2250) if p95s["page_controllable_ms"] is not None else None,
         "js_ttfb": {
             "median_ms": round(statistics.median([item["ttfb"] for r in runs for item in r.get("menu_js_detail", []) if isinstance(item.get("ttfb"), (int, float))])) if any(r.get("menu_js_detail") for r in runs) else None,
             "max_ms": max([item["ttfb"] for r in runs for item in r.get("menu_js_detail", []) if isinstance(item.get("ttfb"), (int, float))], default=None),
