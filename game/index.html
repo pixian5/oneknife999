@@ -9,7 +9,7 @@
     <script>
       performance.mark("boot:html");
     </script>
-    <!-- 0.10.26：首屏只保留两个 JS 请求（vendor + main）。vendor 是 main 的唯一跨包依赖，
+    <!-- 0.10.27：首屏只保留两个 JS 请求（vendor + main）。vendor 是 main 的唯一跨包依赖，
          预载它即可；main 用 head 内 module script 提前发现，不再等解析到 body 底部。 -->
     <link rel="modulepreload" href="vendor.js" />
     <script type="module" src="main.js"></script>

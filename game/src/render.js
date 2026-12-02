@@ -9,7 +9,8 @@ import {
   MARKS_SET,
   MARKS_SET_PRICE
 } from "./config.js";
-import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth } from "./maps.js";
+import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
+import { campaignGrowth } from "./maps-core.js";
 import { ATTACK_SHAPES, ELITE_AFFIXES } from "./combat-data.js";
 import { SKILL_FX, TACTICAL_PROP, LANDMARK_PROP } from "./assets.js";
 import { resolveMonsterSpriteName, resolveBossSprite, resolveBossUiPortrait, resolveMapBackgroundName } from "./assets.js";
@@ -52,7 +53,15 @@ import { COMBO_RULES, resolveGuideTarget } from "./feedback.js";
 // 《一刀999》渲染层：Canvas 世界绘制、右侧 HUD 的 DOM 渲染与屏幕反馈。
 
 // 图鉴全集只算一次：renderEndgameLine 每帧都会读，避免每帧遍历 100 图 × 9 怪。
-const ALL_MONSTER_NAMES = [...new Set(Object.values(MAPS).flatMap((map) => map.monsterTypes.map((type) => type.name)))];
+// 0.10.27：maps 改为选职业后加载，图鉴名单不能在模块求值时冻结；
+// 首次真正渲染图鉴时再计算并缓存，避免首屏读取空 MAPS。
+let allMonsterNamesCache = null;
+function allMonsterNames() {
+  if (!allMonsterNamesCache) {
+    allMonsterNamesCache = [...new Set(Object.values(MAPS).flatMap((map) => map.monsterTypes.map((type) => type.name)))];
+  }
+  return allMonsterNamesCache;
+}
 
 export const canvas = document.querySelector("#gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -1906,7 +1915,7 @@ export function renderEndgameLine(clearedMaps = 0) {
   const el = $("endgameLine");
   if (!el) return;
   const difficulty = resolveDifficulty(state.difficulty, clearedMaps);
-  const stats = bestiaryStats(state.bestiary || {}, ALL_MONSTER_NAMES);
+  const stats = bestiaryStats(state.bestiary || {}, allMonsterNames());
   const counts = setCounts(state.player.equipment || {});
   const setEntries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
   let setTextValue = "套装无";

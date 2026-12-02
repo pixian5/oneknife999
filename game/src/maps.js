@@ -1,5 +1,35 @@
 import { MONSTER_FLAVOR, MONSTER_BEHAVIORS, EQUIPMENT_SLOTS } from "./config.js";
 import { seededRandom, distanceToPath, pathLength, pointOnPath, routePoint } from "./geometry.js";
+import {
+  MAP_DIFFICULTY_OVERRIDES,
+  mapDifficultyOverride,
+  aggroRangeFor,
+  ABYSS_MAP_PREFIX,
+  abyssMapId,
+  abyssFloorFromId,
+  DEEP_STING_POLICY,
+  campaignGrowth,
+  mapLayoutSignature,
+  pathTurnCount
+} from "./maps-core.js";
+import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
+
+// 0.10.27：这些纯函数/常量搬到 maps-core.js，首屏模块可直接引用；
+// 这里继续 re-export，保持单测与旧脚本的 import 路径不变。
+export {
+  MAP_DIFFICULTY_OVERRIDES,
+  mapDifficultyOverride,
+  aggroRangeFor,
+  ABYSS_MAP_PREFIX,
+  abyssMapId,
+  abyssFloorFromId,
+  DEEP_STING_POLICY,
+  campaignGrowth,
+  mapLayoutSignature,
+  pathTurnCount
+} from "./maps-core.js";
+// 地图对象由 maps-store.js 持有，maps.js 只负责填充；测试仍可从本文件导入。
+export { MAPS, MAP_ORDER, MAP_CLEAR_RULES };
 
 // 《一刀999》地图数据：4 张手工地图 + 96 张确定性生成地图，
 // 以及关卡顺序、通关规则、剧情节点与战术节点契约。
@@ -31,62 +61,8 @@ export function hexToRgba(hex, alpha) {
 // aggroMult（0.8.34）作用于该关普通怪的初始仇恨半径（基准 190px）——
 // 0.8.22 归因烬火章 41-50「入场小怪包 1 秒集火」后选定的方案②：压仇恨范围
 // 让玩家有进图反应空间，不动数值不改布局确定性（删刷怪点会破坏 encounterBands 一致性）。
-export const MAP_DIFFICULTY_OVERRIDES = {
-  30: { attackMult: 0.88, reason: "战士 n=8 死亡中位 7、承伤 5741/百秒；相邻关 60/75/90 为 0–2 死" },
-  // 0.8.3：第 75 关是「脱手伤害」型峰值——两职业致死来源都指向地面危险区
-  // （战士 8/13、法师 6/15），且该关 specialKind=sting 的红圈直接落在玩家脚下、
-  // 不看距离，专门惩罚远程职业「停在射程边缘」的正确打法。只降危险区伤害，
-  // 保留「毒首领 + 最短特殊间隔」的设计辨识度，也不影响怪物正面输出。
-  75: { hazardMult: 0.75, reason: "两职业致死来源均以地面危险区为主（战士 8/13、法师 6/15）" },
-  // 0.8.20：烬火章（41-50）是百图通关实测的唯一死亡尖峰带（+13 死，占总死亡 45%）。
-  // 第 41 关是章入口峰——玩家装备尚未跟上即遭全章最高的爆发压力：探针 n=3 死亡中位 4、
-  // 首死中位 1s、承伤中位 5113/百秒，死因 100% 怪物正面输出（危险区 0%、毒 0%），
-  // 与第 30 关当年同型同杠杆（中位 7 死 / 5224 每百秒 → attackMult 0.88）。
-  41: {
-    attackMult: 0.88,
-    aggroMult: 0.63,
-    reason:
-      "烬火章入口峰。0.8.22 复测：该修正不改变死亡中位（4→4），仅降承伤约 8%（5113→4713/百秒）——死因是入场小怪包 1 秒集火（三职业同型、区伤 0%），attackMult 杠杆不足以解。保留作小幅减伤，真正修复待设计决策（入场保护/怪物密度/成长曲线）。"
-  }
-};
-
-// 0.8.34 烬火章 42-50：与 41 同款仇恨半径下调（方案②，0.8.22 归因的入场爆发带覆盖全章）。
-for (let stage = 42; stage <= 50; stage += 1) {
-  MAP_DIFFICULTY_OVERRIDES[stage] = { aggroMult: 0.63, reason: "烬火章入场爆发带（0.8.22 归因）：仇恨半径 190→120，保留数值与布局" };
-}
-
-export function mapDifficultyOverride(stageNumber) {
-  return MAP_DIFFICULTY_OVERRIDES[stageNumber] || null;
-}
-
-// ============ 0.8.33 无尽深层程序化地形（设计稿：docs/20261117-1010） ============
-
-// 0.8.39：仇恨半径由关卡难度决定（基准 190）。此前 41–50 关登记的 aggroMult 只被透传到
-// map.difficulty，没有任何读者；抽成纯函数后既可被 createEntities 使用，也能被单测直接断言。
-export function aggroRangeFor(difficulty) {
-  return Math.round(190 * (difficulty?.aggroMult || 1));
-}
-
-export const ABYSS_MAP_PREFIX = "abyss-F";
-
-export function abyssMapId(floor) {
-  return `${ABYSS_MAP_PREFIX}${Math.max(1, Math.floor(Number(floor) || 1))}`;
-}
-
-// 从地图 id 解析层数（非深层 id 返回 0）。
-export function abyssFloorFromId(mapId) {
-  const match = /^abyss-F(\d+)$/.exec(String(mapId || ""));
-  return match ? Number(match[1]) : 0;
-}
-
 // 深层每层的场景词（与十章主题轮换错开一位）。
 const ABYSS_SITE_NAMES = ["裂隙", "回廊", "蚀窟", "寒渊", "熔道", "冥河", "浮台", "残骸", "战场", "帝寝"];
-
-// 0.10.2：F301+ 的 sting 跟脚红圈继续保留「必须走位」的辨识度，但把单次伤害从 70% 最大生命
-// 降到 50%，并把预警从 1.2s 延到 1.8s。0.10.1 实测 F303/F307 地面死 18/15，占两层 64 死的 51.6%；
-// 18 次 F303 地面死对应 37 次命中（48.6% 命中即死），说明 70% 上限在深层已经接近斩杀线。
-// 只作用于 F301 起的 sting，不改 F203/F207 等旧层，也不动 logs/devour。
-export const DEEP_STING_POLICY = { fromFloor: 301, capRatio: 0.5, telegraph: 1.8 };
 
 // 深层剧情：不引用百图剧情弧，消除「第 57 层套着第 3 关文案」的错位感。
 function abyssStory(floor, chapter) {
@@ -878,7 +854,7 @@ const SET_KEYS = ["边境", "苍月", "龙脉", "冰封", "烬火", "帝陵", "�
 const slotLabel = (slotKey) => EQUIPMENT_SLOTS[slotKey]?.label || slotKey;
 const slotGlyph = (slotKey) => EQUIPMENT_SLOTS[slotKey]?.glyph || "装";
 
-export const MAPS = {
+Object.assign(MAPS, {
   ash_outskirts: {
     id: "ash_outskirts",
     name: "灰烬村外",
@@ -1372,7 +1348,7 @@ export const MAPS = {
     ],
     exits: [{ x: 20, y: 540, w: 50, h: 360, target: "black_rock_mine", spawn: { x: 2280, y: 760 }, label: "黑岩矿坑", sub: "Lv.15-28" }]
   }
-};
+});
 
 export const CHAPTERS = [
   {
@@ -1652,15 +1628,6 @@ export function mapsPerLevel(stageNumber) {
   if (stageNumber <= 30) return 2;
   if (stageNumber <= 60) return 3;
   return 4;
-}
-
-export function campaignGrowth(clearedMaps) {
-  const cleared = Math.max(0, Math.min(100, Math.floor(Number(clearedMaps) || 0)));
-  if (cleared <= 10) return { level: 1 + cleared, exp: 0, nextExp: 100, mapsPerLevel: 1 };
-  if (cleared <= 30) return { level: 11 + Math.floor((cleared - 10) / 2), exp: ((cleared - 10) % 2) * 50, nextExp: 100, mapsPerLevel: 2 };
-  if (cleared <= 60)
-    return { level: 21 + Math.floor((cleared - 30) / 3), exp: Math.floor((((cleared - 30) % 3) * 100) / 3), nextExp: 100, mapsPerLevel: 3 };
-  return { level: 31 + Math.floor((cleared - 60) / 4), exp: ((cleared - 60) % 4) * 25, nextExp: 100, mapsPerLevel: 4 };
 }
 
 // 0.8.40 调参面板：难度曲线的乘数只在这里改，别再对文件做 sed。
@@ -2301,32 +2268,7 @@ for (let stageNumber = 5; stageNumber <= 100; stageNumber += 1) {
   MAPS[map.id] = map;
 }
 
-export const MAP_ORDER = [...FIXED_MAP_IDS, ...Array.from({ length: 96 }, (_, index) => `stage_${String(index + 5).padStart(3, "0")}`)];
-
-export function mapLayoutSignature(map) {
-  return JSON.stringify({
-    town: map.townRect,
-    boss: [map.boss.x, map.boss.y],
-    spawns: map.monsterSpawns,
-    paths: map.paths,
-    landmarks: map.landmarks.map(({ type, x, y }) => [type, x, y]),
-    tacticalPoints: (map.tacticalPoints || []).map(({ kind, route, x, y, radius }) => [kind, route, x, y, radius]),
-    site: map.siteStyle?.arena || "handcrafted"
-  });
-}
-export function pathTurnCount(path) {
-  const xPoints = Array.from({ length: path.length / 2 }, (_, index) => path[index * 2]);
-  let previousDirection = 0;
-  let turns = 0;
-  for (let index = 1; index < xPoints.length; index += 1) {
-    const delta = xPoints[index] - xPoints[index - 1];
-    if (Math.abs(delta) < 20) continue;
-    const direction = Math.sign(delta);
-    if (previousDirection && direction !== previousDirection) turns += 1;
-    previousDirection = direction;
-  }
-  return turns;
-}
+MAP_ORDER.push(...FIXED_MAP_IDS, ...Array.from({ length: 96 }, (_, index) => `stage_${String(index + 5).padStart(3, "0")}`));
 
 export function placeTacticalPoints(map, stageNumber, chapterShort) {
   const pointDistance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -2473,22 +2415,25 @@ MAP_ORDER.forEach((id, index) => {
   map.exits = exits;
 });
 
-export const MAP_CLEAR_RULES = Object.fromEntries(
-  MAP_ORDER.map((id, index) => {
-    const map = MAPS[id];
-    const kills = DIFFICULTY_TUNING.killsFor(index);
-    return [
-      id,
-      {
-        kills,
-        boss: map.boss.name,
-        next: MAP_ORDER[index + 1] || null,
-        exit: "东侧出口",
-        stageNumber: index + 1,
-        mapsPerLevel: mapsPerLevel(index + 1)
-      }
-    ];
-  })
+Object.assign(
+  MAP_CLEAR_RULES,
+  Object.fromEntries(
+    MAP_ORDER.map((id, index) => {
+      const map = MAPS[id];
+      const kills = DIFFICULTY_TUNING.killsFor(index);
+      return [
+        id,
+        {
+          kills,
+          boss: map.boss.name,
+          next: MAP_ORDER[index + 1] || null,
+          exit: "东侧出口",
+          stageNumber: index + 1,
+          mapsPerLevel: mapsPerLevel(index + 1)
+        }
+      ];
+    })
+  )
 );
 
 Object.values(MAPS).forEach((map) => {

@@ -1,5 +1,5 @@
 import { CLASSES, EQUIPMENT_SLOT_KEYS, equipmentHpBonus, equipmentDefenseBonus, equipmentTotals, effectiveItemPower } from "./config.js";
-import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps.js";
+import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
 import { clamp, distance } from "./util.js";
 import { setBonusTotals } from "./endgame.js";
 

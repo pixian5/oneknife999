@@ -107,6 +107,34 @@ def _marks(port_cli):
         return {}
 
 
+def _resource_snapshot(cli):
+    """首屏资源快照：JS 请求数/传输字节，以及地图懒包是否已被请求。"""
+    raw = cli.call(
+        "Runtime.evaluate",
+        expression=(
+            "JSON.stringify((()=>{const es=performance.getEntriesByType('resource');"
+            "const js=es.filter(e=>e.name.endsWith('.js'));"
+            "return {js:{count:js.length,kb:Math.round(js.reduce((s,e)=>s+(e.transferSize||0),0)/1024),"
+            "names:js.map(e=>e.name.split('/').pop())},"
+            "requests:es.length,mapsChunk:es.filter(e=>e.name.includes('chunks/maps.js')).length};})())"
+        ),
+        returnByValue=True,
+    ).get("result", {}).get("value")
+    try:
+        return json.loads(raw) if raw else {"js": {"count": 0, "kb": 0, "names": []}, "requests": 0, "mapsChunk": 0}
+    except json.JSONDecodeError:
+        return {"js": {"count": 0, "kb": 0, "names": []}, "requests": 0, "mapsChunk": 0}
+
+
+def _click_first_class(cli):
+    """点击第一张职业卡，触发懒地图 import；只用于测量包边界，不参与冷启动计时。"""
+    cli.call(
+        "Runtime.evaluate",
+        expression="document.querySelector('#classOptions .class-option')?.click()",
+        returnByValue=True,
+    )
+
+
 def _segments(marks, card_ms):
     """把 mark 转成可读分段；缺 mark 的段为 None。"""
     def at(name):
@@ -140,6 +168,7 @@ def main():
     ap.add_argument("--out", default=None, help="兼容旧路径；默认 dist/measure/<版本>-<时间戳>/cold-start.json")
     ap.add_argument("--kind", default="cold-start", help="报告文件名前缀")
     ap.add_argument("--warmup-ms", type=int, default=0, help="导航前等待浏览器进程稳定的毫秒数；应用缓存仍为冷")
+    ap.add_argument("--verify-maps", action="store_true", help="职业卡出现后点击一次，验证 maps_init_start/end 与懒包请求")
     args = ap.parse_args()
 
     try:
@@ -188,6 +217,68 @@ def main():
                 break
             time.sleep(0.2)
         marks = _marks(cli) if value else {}
+        resources_at_card = _resource_snapshot(cli) if value else {}
+        maps_started_before_interactive = bool(value) and "maps_init_start" in marks
+        lazy_maps = {
+            "started_before_interactive": maps_started_before_interactive,
+            "maps_init_start_before": marks.get("maps_init_start"),
+            "maps_init_end_before": marks.get("maps_init_end"),
+            "maps_chunk_requests_before": resources_at_card.get("mapsChunk") if resources_at_card else None,
+            "init_ms": None,
+            "ready_ms": None,
+            "stats": None,
+            "chunk": None
+        }
+        if value and args.verify_maps:
+            _click_first_class(cli)
+            deadline = time.time() + 25
+            ready = False
+            while time.time() < deadline:
+                ready = bool(cli.call(
+                    "Runtime.evaluate",
+                    expression="Boolean(performance.getEntriesByName('maps_init_end').length && window.__ONEKNIFE_E2E__?.maps?.ready)",
+                    returnByValue=True,
+                ).get("result", {}).get("value"))
+                if ready:
+                    break
+                time.sleep(0.1)
+            after = _marks(cli)
+            stats_raw = cli.call(
+                "Runtime.evaluate",
+                expression="JSON.stringify(window.__ONEKNIFE_E2E__?.maps?.stats?.()||null)",
+                returnByValue=True,
+            ).get("result", {}).get("value")
+            try:
+                stats = json.loads(stats_raw) if stats_raw else None
+            except json.JSONDecodeError:
+                stats = None
+            chunk_raw = cli.call(
+                "Runtime.evaluate",
+                expression=(
+                    "JSON.stringify((()=>{const e=performance.getEntriesByType('resource')"
+                    ".find(x=>x.name.includes('chunks/maps.js'));"
+                    "return e?{duration:Math.round(e.duration),transferSize:e.transferSize||0,encodedBodySize:e.encodedBodySize||0}:null})())"
+                ),
+                returnByValue=True,
+            ).get("result", {}).get("value")
+            try:
+                chunk = json.loads(chunk_raw) if chunk_raw else None
+            except json.JSONDecodeError:
+                chunk = None
+            lazy_maps.update(
+                {
+                    "init_ms": round(after["maps_init_end"] - after["maps_init_start"], 1)
+                    if "maps_init_start" in after and "maps_init_end" in after
+                    else None,
+                    "ready_ms": after.get("maps_init_end"),
+                    "stats": stats,
+                    "chunk": chunk
+                }
+            )
+            print(f"[cold] 懒地图：{json.dumps(lazy_maps, ensure_ascii=False)}", flush=True)
+            if not ready:
+                chrome.terminate()
+                raise SystemExit("点击职业后地图包未在 25s 内就绪")
         chrome.terminate()
         subprocess.run(["sleep", "1"], check=False)
         print(f"[cold] 第 {i + 1} 轮：{value} ms", flush=True)
@@ -198,7 +289,9 @@ def main():
                 "card_ms": value,
                 "interactive_ms": marks.get("boot:interactive"),
                 "marks": marks,
-                "segments": _segments(marks, value)
+                "segments": _segments(marks, value),
+                "first_screen": resources_at_card,
+                "lazy_maps": lazy_maps
             }
         )
 
@@ -215,12 +308,21 @@ def main():
     interactive_median = (
         round(statistics.median(interactive_values)) if interactive_values else None
     )
+    lazy_flags = [r["lazy_maps"]["started_before_interactive"] for r in runs]
+    lazy_inits = [r["lazy_maps"]["init_ms"] for r in runs if isinstance(r["lazy_maps"].get("init_ms"), (int, float))]
     payload = {
         "samples": samples,
         "median_ms": median,
         "interactive_median_ms": interactive_median,
         "runs": runs,
-        "segment_medians": segment_medians
+        "segment_medians": segment_medians,
+        "first_screen": runs[0]["first_screen"] if runs else None,
+        "lazy_maps": {
+            "started_before_interactive": any(lazy_flags),
+            "verified": bool(args.verify_maps),
+            "init_ms_median": round(statistics.median(lazy_inits), 1) if lazy_inits else None,
+            "runs": [r["lazy_maps"] for r in runs]
+        }
     }
     report = write_measurement(args.kind, payload, out=args.out, extra_meta={"url": args.url, "rounds": args.rounds})
     print(

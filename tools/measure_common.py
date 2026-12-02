@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import os
+import platform
+import socket
 import subprocess
 import sys
 from datetime import datetime
@@ -30,6 +32,37 @@ def _git(args: list[str]) -> str:
 
 def project_version() -> str:
     return (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+
+
+def machine_snapshot() -> dict:
+    """记录测量时的机器负载，避免把跨时点数字当成同机 A/B。"""
+    try:
+        load1, load5, load15 = os.getloadavg()
+    except OSError:
+        load1 = load5 = load15 = None
+    return {
+        "hostname": socket.gethostname(),
+        "platform": platform.platform(),
+        "cpu_count": os.cpu_count(),
+        "load1": round(load1, 2) if load1 is not None else None,
+        "load5": round(load5, 2) if load5 is not None else None,
+        "load15": round(load15, 2) if load15 is not None else None,
+    }
+
+
+def ab_snapshot() -> dict:
+    """同机 A/B 对照字段：明确 baseline/candidate 的版本与 HEAD。"""
+    baseline_head = os.environ.get("ONEKNIFE_AB_BASELINE_HEAD", "").strip()
+    baseline_version = os.environ.get("ONEKNIFE_AB_BASELINE_VERSION", "").strip()
+    candidate_head = os.environ.get("ONEKNIFE_AB_CANDIDATE_HEAD", "").strip() or _git(["rev-parse", "HEAD"])
+    candidate_version = os.environ.get("ONEKNIFE_AB_CANDIDATE_VERSION", "").strip() or project_version()
+    return {
+        "same_machine": bool(baseline_head),
+        "baseline_version": baseline_version or None,
+        "baseline_git_head": baseline_head or None,
+        "candidate_version": candidate_version,
+        "candidate_git_head": candidate_head or None,
+    }
 
 
 def build_time() -> tuple[str, int]:
@@ -55,6 +88,9 @@ def meta(kind: str, extra: dict | None = None) -> dict:
         "git_dirty": bool(_git(["status", "--porcelain"])),
         "build_time": built_at,
         "build_epoch_ms": built_epoch,
+        "machine": machine_snapshot(),
+        "concurrency": max(1, int(os.environ.get("ONEKNIFE_MEASURE_CONCURRENCY", "1") or 1)),
+        "ab": ab_snapshot(),
     }
     if extra:
         data.update(extra)

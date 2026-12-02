@@ -18,18 +18,8 @@ import {
   QUEST_REWARD,
   BASIC_MATERIAL
 } from "./config.js";
-import {
-  MAPS,
-  MAP_ORDER,
-  MAP_CLEAR_RULES,
-  campaignGrowth,
-  mapLayoutSignature,
-  pathTurnCount,
-  ensureAbyssMap,
-  ABYSS_MAP_PREFIX,
-  abyssFloorFromId,
-  aggroRangeFor
-} from "./maps.js";
+import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, loadMaps, mapsLoaded, ensureAbyssMap, mapsStats } from "./maps-store.js";
+import { campaignGrowth, mapLayoutSignature, pathTurnCount, ABYSS_MAP_PREFIX, abyssFloorFromId, aggroRangeFor } from "./maps-core.js";
 import { pathLength } from "./geometry.js";
 import { $, clamp, distance, rand } from "./util.js";
 import {
@@ -241,7 +231,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.26";
+const CURRENT_APP_VERSION = "0.10.27";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -595,9 +585,14 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
 export async function chooseClass(classId) {
   logInfo("boot", "chooseClass", { classId, name: CLASSES[classId]?.name || null });
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-start");
-  // 0.10.24：先把战斗规则 chunk 拉齐再建状态，避免 loadMap 里 rollElite 还是 undefined。
-  await ensureCombatPack();
-  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:combat-ready");
+  // 0.10.27：地图包不在首屏；选职业后才加载，并记录 maps_init_start/end 证明这一点。
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("maps_init_start");
+  await Promise.all([ensureCombatPack(), loadMaps()]);
+  if (typeof performance !== "undefined" && performance.mark) {
+    performance.mark("maps_init_end");
+    performance.mark("boot:combat-ready");
+  }
+  logInfo("boot", "mapsReady", mapsStats());
   setState(createState(classId));
   // 0.4.3：仅新档开启三步引导。
   state.player.guideStep = 1;
@@ -2775,8 +2770,10 @@ export async function loadGame() {
       logInfo("save", "loadSkipped", { reason: "noValidSave" });
       return false;
     }
-    // 有档才需要战斗规则；首访新玩家在读档这里不会多下任何字节。
-    await ensureCombatPack();
+    // 有档才需要战斗规则与地图；首访新玩家在读档这里不会多下任何字节。
+    if (typeof performance !== "undefined" && performance.mark) performance.mark("maps_init_start");
+    await Promise.all([ensureCombatPack(), loadMaps()]);
+    if (typeof performance !== "undefined" && performance.mark) performance.mark("maps_init_end");
     const { saved, migrated, fromVersion } = restored;
     setState(createState(saved.classId));
     Object.assign(state.player, saved.player);
@@ -3422,6 +3419,15 @@ if (TEST_MODE) {
     // 0.10.26：首屏改为 main.js + vendor.js 后，测试不能再 import("/src/runtime.js")，
     // 否则拿到的是第二份模块实例，断言会与游戏状态脱节。这里只透出回归实际用到的成员，
     // 仍受 TEST_MODE 门禁保护，正式包不暴露。
+    // 0.10.27：懒地图的可观测面。冷启动脚本在职业卡出现时读 ready，
+    // 必须为 false；点击职业后才允许为 true。
+    maps: {
+      get ready() {
+        return mapsLoaded();
+      },
+      stats: () => mapsStats(),
+      load: () => loadMaps()
+    },
     modules: {
       // 0.10.26：state 是模块级可变绑定，打包后必须用 getter 暴露；
       // 若写成 { state }，对象属性会在建桥时捕获 null，之后 setState() 不会同步。
@@ -3659,7 +3665,7 @@ logInfo("boot", "ready", {
   abilities: ABILITIES_ENABLED,
   logLevel: loggerConfig().level,
   logCapacity: loggerConfig().capacity,
-  maps: MAP_ORDER.length
+  maps: mapsLoaded() ? MAP_ORDER.length : "lazy"
 });
 // 0.10.24：loadGame 变成 async（有档时才按需拉战斗 chunk），这里用顶层 await 保持顺序。
 // 0.10.25 冷启动分段：读档判定完成（新档不拉 chunk），用于区分 localStorage/异步开销。

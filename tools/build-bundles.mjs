@@ -1,8 +1,9 @@
-// 0.10.26 首屏打包：把 20 个同步 ES 模块收成 vendor + main 两个包。
+// 0.10.27 首屏打包：vendor + main 两个首屏包，地图数据改成选职业后的第三个懒包。
 //
 // 设计目标（不是通用打包器）：
-// - 只保留两个首屏 JS 请求：main.js（游戏入口）与 vendor.js（跨包共享基础模块）；
-// - 战斗规则仍按需加载，但三个源模块合并成一个 chunks/combat-pack.js，减少选职业时的 RTT；
+// - 首屏只保留两个 JS 请求：main.js（游戏入口）与 vendor.js（跨包共享基础模块）；
+// - maps.js 生成 100 张地图，放到 chunks/maps.js，选职业 / 读档时才 import；
+// - 战斗规则已静态内联进入口，不再生成额外 chunk；
 // - CSS 不参与打包（站点只有 game.css 一个样式文件），避免引入额外构建链。
 //
 // 产物是仓库内可审查的普通 ESM 文件，提交后 CI/APK/静态服务都直接使用。
@@ -16,12 +17,14 @@ const GAME = resolve(ROOT, "game");
 const VERSION = readFileSync(resolve(ROOT, "VERSION"), "utf8").trim();
 
 // vendor 只放「入口与按需包都会用到」的基础模块；入口业务代码留在 main.js。
-// combat-data 必须放 vendor：它同时被入口和战斗懒包引用，若留在入口会被 Rollup
-// 抽成第三个静态共享 chunk，首屏就退回 3 个请求。
+// 0.10.27：maps.js 不再进 vendor——它由 maps-store.js 动态 import，必须落到懒包。
 const VENDOR_MODULES = new Set([
   "config.js",
-  "maps.js",
   "geometry.js",
+  // 0.10.27：地图仓库与纯函数同时被首屏和懒地图包引用，放 vendor 避免 Rollup
+  // 抽出第三个首屏静态 chunk；maps.js 本体仍是动态懒包。
+  "maps-store.js",
+  "maps-core.js",
   "util.js",
   "logger.js",
   "assets.js",
@@ -69,6 +72,8 @@ const { output } = await bundle.write({
     if (chunk.name === "vendor") return "vendor.js";
     // 固定名便于 SW 预缓存与离线选职业；该包只有战斗规则，版本更新由 CACHE_VERSION 处理。
     if (chunk.name === "combat-pack") return "chunks/combat-pack.js";
+    // 地图数据是唯一允许的第三个包；固定名便于测量与 SW 缓存键核对。
+    if (chunk.name === "maps") return "chunks/maps.js";
     return "chunks/[name]-[hash].js";
   },
   manualChunks(id) {
@@ -91,12 +96,19 @@ const chunks = output
 const main = chunks.find((item) => item.file === "main.js");
 const vendor = chunks.find((item) => item.file === "vendor.js");
 const combatPack = chunks.find((item) => item.file === "chunks/combat-pack.js");
+const maps = chunks.find((item) => item.file === "chunks/maps.js");
 if (!main || !vendor) throw new Error("构建结果缺少 main.js 或 vendor.js");
+if (!maps) throw new Error("构建结果缺少懒地图 chunks/maps.js");
 if (main.imports.length !== 1 || main.imports[0] !== "vendor.js") {
   throw new Error(`首屏静态依赖不是单一 vendor.js：${JSON.stringify(main.imports)}`);
 }
 if (vendor.imports.length !== 0) throw new Error(`vendor.js 不应再依赖其他 chunk：${JSON.stringify(vendor.imports)}`);
 if (combatPack) throw new Error("战斗规则已内联到入口，不应再生成 chunks/combat-pack.js");
+const mapsImporter = chunks.find((item) => item.dynamicImports.includes("chunks/maps.js"));
+if (!mapsImporter) throw new Error("没有任何首屏包把 chunks/maps.js 声明为动态依赖");
+if (main.imports.includes("chunks/maps.js") || vendor.imports.includes("chunks/maps.js")) {
+  throw new Error("地图包不能成为首屏静态依赖");
+}
 
 const totalBytes = chunks.reduce((sum, item) => sum + item.bytes, 0);
 const report = {
@@ -107,7 +119,12 @@ const report = {
     files: [main, vendor].map(({ file, bytes }) => ({ file, bytes })),
     bytes: main.bytes + vendor.bytes
   },
-  lazy: null,
+  lazy: {
+    requests: 1,
+    files: [{ file: maps.file, bytes: maps.bytes }],
+    bytes: maps.bytes,
+    when: "选职业 / 读档后"
+  },
   chunks,
   totalBytes,
   warnings
@@ -117,7 +134,7 @@ writeFileSync(resolve(ROOT, `dist/bundle-report-${VERSION}.json`), `${JSON.strin
 console.log(
   `[bundle] ${VERSION} 首屏 2 请求：main ${(main.bytes / 1024).toFixed(1)}KB + vendor ${(vendor.bytes / 1024).toFixed(
     1
-  )}KB；战斗规则已内联（无额外懒包）`
+  )}KB；懒地图 ${(maps.bytes / 1024).toFixed(1)}KB（选职业后加载）；战斗规则已内联`
 );
 if (warnings.length) {
   console.error("[bundle] 非循环依赖警告：");
