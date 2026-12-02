@@ -3079,15 +3079,46 @@ body.paused .action-bar {
 }
 
 /* 0.10.23 手机触控热区：普攻/技能/摇杆之外，药水、顶栏图标、弹窗「关闭」「取消」在
-   窄屏与粗指针下统一抬到 44×44 的最小命中区。桌面端（精确指针 + 宽屏）不受影响。 */
+   窄屏与粗指针下统一抬到 44×44 的最小命中区。桌面端（精确指针 + 宽屏）不受影响。
+   顶栏按钮的视觉高度必须保持 ≤40px（布局测试的硬约束），所以只扩可点区、不抬盒子：
+   ::after 属于按钮自身，点在透明扩展区也算点中按钮。 */
 @media (max-width: 760px), (pointer: coarse) {
   .top-actions .icon-button,
   .travel-confirm-actions .icon-button,
   .class-modal .icon-button {
-    min-width: 44px;
-    min-height: 44px;
+    position: relative;
   }
+  .top-actions .icon-button::after,
+  .travel-confirm-actions .icon-button::after,
+  .class-modal .icon-button::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(46px, 100%);
+    height: max(46px, 100%);
+    transform: translate(-50%, -50%);
+  }
+  /* 顶栏贴着视口上沿，向上扩会被裁；改成从按钮顶部向下扩。 */
+  .top-actions .icon-button::after {
+    top: 0;
+    transform: translateX(-50%);
+  }
+  /* 药水在自己这一格里，直接抬高度最稳（overflow:hidden 会裁掉伪元素）。 */
   .potion-button {
     min-height: 44px;
+  }
+  /* 弹窗头部有 overflow 裁切，伪元素扩展会被切，关闭按钮直接给足高度。 */
+  .class-modal .icon-button {
+    min-height: 44px;
+  }
+}
+/* ≤400：顶栏只剩文字，按钮会被压到 37px 宽；给足 44px 宽，靠 7px 间距避免命中区互相压住。 */
+@media (max-width: 400px) {
+  .top-actions {
+    gap: 7px;
+  }
+  .top-actions .icon-button {
+    min-width: 44px;
   }
 }

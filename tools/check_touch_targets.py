@@ -60,10 +60,12 @@ MEASURE = """
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return;
     seen.add(el);
+    const b = window.__hitProbe(el);
     // 中心点必须真的能点到自己：被别的元素盖住（toast/面板/遮罩）也算不合格
-    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    const blocked = hit && !(hit === el || el.contains(hit)) ? (hit.id || hit.className || hit.tagName) : null;
-    out.push({label, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), blocked});
+    const center = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const blocked =
+      center && !(center === el || el.contains(center)) ? center.id || center.className || center.tagName : null;
+    out.push({ label, ...b, blocked });
   };
   add('普攻', document.getElementById('normalAttackBtn'));
   document.querySelectorAll('#skillBar .skill-slot, #skillBar [data-skill]').forEach((el, i) => add('技能' + (i + 1), el));
@@ -74,6 +76,28 @@ MEASURE = """
 })()
 """
 
+
+HELPER = """
+window.__hitProbe = (el) => {
+  const r = el.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const owns = (x, y) => {
+    const e = document.elementFromPoint(x, y);
+    return !!e && (e === el || el.contains(e));
+  };
+  let top = cy, bottom = cy, left = cx, right = cx;
+  while (top > 0 && owns(cx, top - 1)) top -= 1;
+  while (bottom < innerHeight - 1 && owns(cx, bottom + 1)) bottom += 1;
+  while (left > 0 && owns(left - 1, cy)) left -= 1;
+  while (right < innerWidth - 1 && owns(right + 1, cy)) right += 1;
+  return {
+    x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
+    hitX: Math.round(left), hitY: Math.round(top),
+    hitW: Math.round(right - left) + 1, hitH: Math.round(bottom - top) + 1
+  };
+};
+"""
 
 def launch(port, profile):
     chrome = os.environ.get("ONEKNIFE_CHROMIUM_PATH", DEFAULT_CHROME)
@@ -139,6 +163,7 @@ def main():
         mobile=True,
     )
     cli.call("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
+    cli.call("Page.addScriptToEvaluateOnNewDocument", source=HELPER)
     cli.call("Page.navigate", url=args.url)
 
     # 主菜单 → 进游戏
@@ -173,7 +198,7 @@ def main():
     close_rows = json.loads(
         cli.ev(
             "(()=>{const b=document.querySelector('#skillModal [data-close-modal]');if(!b)return '[]';"
-            "const r=b.getBoundingClientRect();return JSON.stringify([{label:'返回/关闭',x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)}])})()"
+            "return JSON.stringify([{label:'返回/关闭',...window.__hitProbe(b)}])})()"
         )
     )
     cli.ev("document.querySelector('#skillModal [data-close-modal]').click()")
@@ -182,8 +207,8 @@ def main():
     cancel_rows = json.loads(
         cli.ev(
             "(()=>{const d=document.getElementById('travelConfirm');const was=d.className;"
-            "d.classList.remove('hidden');const b=d.querySelector('[data-travel-cancel]');const r=b.getBoundingClientRect();"
-            "d.className=was;return JSON.stringify([{label:'取消/返回',x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)}])})()"
+            "d.classList.remove('hidden');const b=d.querySelector('[data-travel-cancel]');const p=window.__hitProbe(b);"
+            "d.className=was;return JSON.stringify([{label:'取消/返回',...p}])})()"
         )
     )
 
@@ -191,8 +216,10 @@ def main():
     all_rows = rows + modal_rows
     problems = []
     for r in all_rows:
-        if r["w"] < MIN or r["h"] < MIN:
-            problems.append({"label": r["label"], "reason": f"{r['w']}×{r['h']} < {MIN}×{MIN}", **r})
+        if r["hitW"] < MIN or r["hitH"] < MIN:
+            problems.append(
+                {"label": r["label"], "reason": f"命中区 {r['hitW']}×{r['hitH']} < {MIN}×{MIN}", **r}
+            )
         if r.get("blocked"):
             problems.append({"label": r["label"], "reason": f"中心点被 {r['blocked']} 遮挡"})
 
@@ -201,10 +228,10 @@ def main():
         for i in range(len(group)):
             for j in range(i + 1, len(group)):
                 a, b = group[i], group[j]
-            ox = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
-            oy = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
-            if ox > 0 and oy > 0:
-                problems.append({"label": f"{a['label']}×{b['label']}", "reason": f"重叠 {ox}×{oy}px"})
+                ox = min(a["hitX"] + a["hitW"], b["hitX"] + b["hitW"]) - max(a["hitX"], b["hitX"])
+                oy = min(a["hitY"] + a["hitH"], b["hitY"] + b["hitH"]) - max(a["hitY"], b["hitY"])
+                if ox > 0 and oy > 0:
+                    problems.append({"label": f"{a['label']}×{b['label']}", "reason": f"命中区重叠 {ox}×{oy}px"})
 
     payload = {
         "viewport": f"{args.width}×{args.height}",
@@ -218,9 +245,12 @@ def main():
     out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
     print(f"[touch] 视口 {args.width}×{args.height}，共量 {len(all_rows)} 个控件")
-    print(f"{'控件':12s} {'x':>5s} {'y':>5s} {'w':>4s} {'h':>4s}")
+    print(f"{'控件':12s} {'视觉 x,y,w,h':>22s} {'命中 x,y,w,h':>22s}")
     for r in all_rows:
-        print(f"{r['label'][:12]:12s} {r['x']:5d} {r['y']:5d} {r['w']:4d} {r['h']:4d}")
+        print(
+            f"{r['label'][:12]:12s} {r['x']:5d},{r['y']:4d},{r['w']:3d},{r['h']:3d}"
+            f"   {r['hitX']:5d},{r['hitY']:4d},{r['hitW']:3d},{r['hitH']:3d}"
+        )
     print(f"[touch] 不合格 {len(problems)} 项")
     for p in problems:
         print("  -", p["label"], p["reason"])
