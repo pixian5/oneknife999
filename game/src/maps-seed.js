@@ -1,4 +1,4 @@
-// 0.10.28：首屏固定图种子（由 tools/gen-maps-seed.mjs 从 maps.js 自动生成，请勿手改）。
+// 0.10.29：首屏固定图种子（由 tools/gen-maps-seed.mjs 从 maps.js 自动生成，请勿手改）。
 // 只含新档首图 ash_outskirts 及规则；其余 99 张图与完整顺序仍在 chunks/maps.js 懒包。
 export const SEED_MAPS = {
   ash_outskirts: {

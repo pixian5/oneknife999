@@ -128,6 +128,11 @@ def main():
     def load_save(save, settle=6):
         payload = json.dumps(json.dumps(save, ensure_ascii=False))
         ev(f"localStorage.setItem('{SAVE_KEY}', {payload})")
+        # 0.10.29：刷新前清 HTTP 缓存。带 if-modified-since 的 304 若缺 Content-Type，
+        # Chromium 会把 chunks/maps.js 的动态 import 判失败，表现成“读档回职业选择”。
+        # 这里清缓存让每条用例都走完整 200，避免把服务端缓存协商问题误判成存档回归。
+        L.cdp("Network.enable")
+        L.cdp("Network.clearBrowserCache")
         L.cdp("Page.reload")
         time.sleep(settle)
         return wait_ready()

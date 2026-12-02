@@ -85,7 +85,10 @@ class RangeFile:
 
 
 class Handler(SimpleHTTPRequestHandler):
-    server_version = "oneknife999-static/1.1"
+    # 0.10.29：默认 HTTP/1.0 每个资源都要新建连接，4G 冷缓存下会把 3 个 JS 摊成 3 条 TCP，
+    # 还会把图片并发压到 6 条连接上限；生产/Instabox 是 HTTP/1.1+，本地测量必须同口径。
+    protocol_version = "HTTP/1.1"
+    server_version = "oneknife999-static/1.2"
 
     def list_directory(self, path):
         # 目录列表会把 src/ 与素材文件名整份暴露出去，直接拒绝
@@ -138,8 +141,14 @@ class Handler(SimpleHTTPRequestHandler):
             if side_stat.st_mtime < src_stat.st_mtime - 1:
                 return None
             if self._not_modified(src_stat.st_mtime):
+                # 0.10.29：304 也必须带 Content-Type / Vary。Chrome 在 Page.reload 后
+                # 复用内存缓存时会发条件请求，若 304 缺 Content-Type，动态 import()
+                # 会把 chunks/maps.js 判成“Failed to fetch dynamically imported module”。
                 self.send_response(HTTPStatus.NOT_MODIFIED)
+                self.send_header("Content-Type", self.guess_type(path))
                 self.send_header("Content-Encoding", coding)
+                self.send_header("Last-Modified", self.date_time_string(src_stat.st_mtime))
+                self.send_header("Vary", "Accept-Encoding")
                 self.end_headers()
                 return None
             f = open(side, "rb")

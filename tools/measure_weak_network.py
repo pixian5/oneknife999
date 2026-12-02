@@ -14,6 +14,7 @@
 """
 import argparse
 import json
+import math
 import statistics
 import subprocess
 import sys
@@ -118,6 +119,69 @@ NETWORKS = {
     "4g": {"latency": 150, "download": 1_600_000, "upload": 750_000, "type": "cellular4g", "label": "4G 150ms/1.6Mbps"},
     "3g": {"latency": 300, "download": 400_000, "upload": 400_000, "type": "cellular3g", "label": "3G 300ms/400kbps"},
 }
+
+
+def network_diagnostics(events):
+    """从 CDP 事件提取首屏缓存命中与并发峰值，避免只凭 performance 条目猜。"""
+    requests = {}
+    responses = {}
+    active = 0
+    max_inflight = 0
+    for event in events:
+        method = event.get("method")
+        params = event.get("params", {})
+        request_id = params.get("requestId")
+        if method == "Network.requestWillBeSent":
+            requests[request_id] = {
+                "url": params.get("request", {}).get("url", ""),
+                "priority": params.get("request", {}).get("initialPriority"),
+                "type": params.get("type")
+            }
+            active += 1
+            max_inflight = max(max_inflight, active)
+        elif method in ("Network.loadingFinished", "Network.loadingFailed"):
+            active = max(0, active - 1)
+        elif method == "Network.responseReceived":
+            response = params.get("response", {})
+            responses[request_id] = {
+                "url": response.get("url", ""),
+                "status": response.get("status"),
+                "fromDiskCache": bool(response.get("fromDiskCache")),
+                "fromServiceWorker": bool(response.get("fromServiceWorker")),
+                "fromPrefetchCache": bool(response.get("fromPrefetchCache")),
+                "protocol": response.get("protocol"),
+                "connectionId": response.get("connectionId")
+            }
+    js = []
+    for request_id, meta in requests.items():
+        url = meta["url"]
+        if not url.endswith(".js"):
+            continue
+        response = responses.get(request_id, {})
+        js.append(
+            {
+                "name": url.rsplit("/", 1)[-1],
+                "priority": meta.get("priority"),
+                "status": response.get("status"),
+                "fromDiskCache": response.get("fromDiskCache", False),
+                "fromServiceWorker": response.get("fromServiceWorker", False),
+                "fromPrefetchCache": response.get("fromPrefetchCache", False),
+                "protocol": response.get("protocol"),
+                "connectionId": response.get("connectionId")
+            }
+        )
+    protocols = sorted({item["protocol"] for item in js if item["protocol"]})
+    connection_ids = {item.get("connectionId") for item in responses.values() if item.get("connectionId") is not None}
+    return {
+        "max_inflight": max_inflight,
+        "request_count": len(requests),
+        "response_count": len(responses),
+        "connection_count": len(connection_ids),
+        "first_screen_js": js,
+        "js_cache_hits": sum(1 for item in js if item["fromDiskCache"] or item["fromServiceWorker"] or item["fromPrefetchCache"]),
+        "js_protocols": protocols,
+        "js_connection_count": len({item["connectionId"] for item in js if item["connectionId"] is not None})
+    }
 
 
 def run_once(port, profile, url, network="4g"):
@@ -282,6 +346,7 @@ def run_once(port, profile, url, network="4g"):
         "menu_marks": menu_marks,
         "play_marks": play_marks,
         "menu_top": json.loads(res_at_menu) if res_at_menu else [],
+        "network_diag": network_diagnostics(cli.events),
         "long_tasks": long_tasks,
         "errors": errors[:20],
         "error_count": len(errors),
@@ -291,35 +356,55 @@ def run_once(port, profile, url, network="4g"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:4174/?e2e=1")
+    ap.add_argument("--urls", default="", help="逗号分隔的多个入口；按轮次轮换，用于清缓存/换出口矩阵")
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--port", type=int, default=9360)
     ap.add_argument("--out", default=None, help="兼容旧路径；默认 dist/measure/<版本>-<时间戳>/weak-network.json")
     ap.add_argument("--kind", default="weak-network", help="报告文件名前缀；gzip 口径用 weak-network-gzip")
     ap.add_argument("--network", choices=sorted(NETWORKS), default="4g", help="节流档位；默认 4G")
     args = ap.parse_args()
+    urls = [item.strip() for item in args.urls.split(",") if item.strip()] or [args.url]
 
-    try:
-        with urllib.request.urlopen("http://127.0.0.1:4174/main.js", timeout=5) as resp:
-            if resp.status != 200:
-                raise SystemExit("4174 异常")
-    except Exception as exc:  # noqa: BLE001
-        raise SystemExit(f"4174 没有服务：{exc}")
+    for url in urls:
+        try:
+            with urllib.request.urlopen(url.replace("?e2e=1", "/main.js"), timeout=5) as resp:
+                if resp.status != 200:
+                    raise SystemExit(f"{url} 异常")
+        except Exception as exc:  # noqa: BLE001
+            raise SystemExit(f"{url} 没有服务：{exc}")
 
     runs = []
     for i in range(args.rounds):
         port = args.port + i
-        r = run_once(port, f"/tmp/oneknife-weak-{port}", args.url, args.network)
-        print(f"[weak] 第 {i + 1} 轮：{json.dumps(r, ensure_ascii=False)}", flush=True)
+        url = urls[i % len(urls)]
+        r = run_once(port, f"/tmp/oneknife-weak-{port}", url, args.network)
+        r["url"] = url
+        print(f"[weak] 第 {i + 1} 轮（{url}）：{json.dumps(r, ensure_ascii=False)}", flush=True)
         runs.append(r)
 
+    def values(key):
+        return [r[key] for r in runs if isinstance(r.get(key), (int, float))]
+
     def med(key):
-        vals = [r[key] for r in runs if isinstance(r.get(key), (int, float))]
+        vals = values(key)
         return round(statistics.median(vals)) if vals else None
+
+    def p95(key):
+        vals = sorted(values(key))
+        if not vals:
+            return None
+        # 最近秩法：n=8 时 P95 取最大值，避免小样本被插值掩盖尾部。
+        return round(vals[max(0, math.ceil(0.95 * len(vals)) - 1)])
 
     summary = {
         "runs": runs,
+        "origins": urls,
         "median": {
             k: med(k)
+            for k in ("fcp_ms", "menu_ms", "in_game_ms", "controllable_ms", "first_screen_kb", "menu_js_kb", "menu_requests")
+        },
+        "p95": {
+            k: p95(k)
             for k in ("fcp_ms", "menu_ms", "in_game_ms", "controllable_ms", "first_screen_kb", "menu_js_kb", "menu_requests")
         },
         "all_moved": all(r.get("moved") for r in runs),
@@ -329,7 +414,7 @@ def main():
         args.kind,
         summary,
         out=args.out,
-        extra_meta={"url": args.url, "rounds": args.rounds, "viewport": "390x844", "network": NETWORKS[args.network]["label"]},
+        extra_meta={"url": args.url, "urls": urls, "rounds": args.rounds, "viewport": "390x844", "network": NETWORKS[args.network]["label"]},
     )
     print("[weak] SUMMARY " + json.dumps(summary["median"], ensure_ascii=False), flush=True)
     print(f"[weak] 报告：{report}", flush=True)
