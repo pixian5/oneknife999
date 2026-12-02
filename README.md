@@ -65,7 +65,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 包体：首屏 3 包原始 231,742 B；`main.js` 175,732 B / br 50,273 B、`vendor.js` 51,160 B / br 18,092 B、`start-map.js` 4,850 B / br 2,042 B。
 - APK：`dist/oneknife999-0.10.28-debug.apk`，30,991,921 B，`versionCode=536`、`versionName=0.10.28`；APK 内 index/main/vendor/sw/maps/start-map 六文件与仓库逐字节一致。
 - 校验：274 单测、素材 25.0 MB/940、存档 6/6、UI 12 视口、320 热区 0。
-- CI：main run `46910117884` / work run `46910126690`，均 24/24 job success；公网 index/main/vendor/sw/maps/start-map 六文件 sha256 与本地逐字节一致。
+- CI：main run `46913684450` / work run `46913694440`，均 24/24 job success；公网 index/main/vendor/sw/maps/start-map 六文件 sha256 与本地逐字节一致。
 - 合并 A/B：`dist/ab-0.10.26-vs-0.10.28.json`，顶层统一 `machine`/`concurrency`/`ab`。
 - 详细记录 → [docs/20261202-2253-0.10.28-首图前置与三包零回退-豆包.md](docs/20261202-2253-0.10.28-首图前置与三包零回退-豆包.md)
 - 【当前开发进度】→ [docs/20261202-2253-当前开发进度-豆包.md](docs/20261202-2253-当前开发进度-豆包.md)
