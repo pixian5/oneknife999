@@ -48,7 +48,7 @@
   </head>
   <body>
     <div id="bootSplash" role="status">
-      <img src="assets/logo-word.png" alt="一刀999" />
+      <img src="assets/logo-word.webp" alt="一刀999" />
       <span class="boot-tip">烬阳服务器连接中……</span>
     </div>
     <!-- 0.8.39：启动画面兜底。若 main.js 因离线缓存缺失或加载失败始终未执行，
@@ -62,7 +62,7 @@
     <main class="app-shell">
       <header class="topbar">
         <div class="brand-lockup">
-          <img class="brand-mark" src="assets/logo-word.png" alt="一刀999" />
+          <img class="brand-mark" src="assets/logo-word.webp" alt="一刀999" />
           <div>
             <span>十章百图 · 传奇征途</span>
           </div>
@@ -70,30 +70,30 @@
         <div class="server-status"><span class="status-dot"></span> 烬阳-01</div>
         <div class="top-actions">
           <button class="icon-button" id="skillBtn" title="技能升级（快捷键 K）">
-            <img class="btn-ico" src="assets/btn-skill.png" alt="" />技能<span class="point-badge hidden" id="skillPointBadge">0</span>
+            <img class="btn-ico" src="assets/btn-skill.webp" alt="" />技能<span class="point-badge hidden" id="skillPointBadge">0</span>
           </button>
           <button class="icon-button" id="difficultyBtn" title="切换难度（百图通关后解锁烬火 / 灰烬）">
-            <img class="btn-ico" src="assets/btn-skill.png" alt="" />难度
+            <img class="btn-ico" src="assets/btn-skill.webp" alt="" />难度
           </button>
           <button class="icon-button" id="bestiaryBtn" title="怪物图鉴（收集度）">
-            <img class="btn-ico" src="assets/btn-skill.png" alt="" />图鉴
+            <img class="btn-ico" src="assets/btn-skill.webp" alt="" />图鉴
           </button>
           <button class="icon-button" id="settingsBtn" title="键位设置">
-            <img class="btn-ico" src="assets/btn-settings.png" alt="" />设置
+            <img class="btn-ico" src="assets/btn-settings.webp" alt="" />设置
           </button>
-          <button class="icon-button" id="muteBtn" title="开关音效"><img class="btn-ico" src="assets/btn-sound.png" alt="" />音效</button>
+          <button class="icon-button" id="muteBtn" title="开关音效"><img class="btn-ico" src="assets/btn-sound.webp" alt="" />音效</button>
           <button class="icon-button top-archive" id="exportBtn" title="导出存档为 JSON 文件">
-            <img class="btn-ico" src="assets/btn-export.png" alt="" />导出
+            <img class="btn-ico" src="assets/btn-export.webp" alt="" />导出
           </button>
           <button class="icon-button top-archive" id="importBtn" title="从 JSON 文件导入存档">
-            <img class="btn-ico" src="assets/btn-import.png" alt="" />导入
+            <img class="btn-ico" src="assets/btn-import.webp" alt="" />导入
           </button>
           <input type="file" id="importFile" accept="application/json,.json" class="hidden" />
           <button class="icon-button top-archive" id="saveBtn" title="保存当前进度">
-            <img class="btn-ico" src="assets/btn-save.png" alt="" />保存
+            <img class="btn-ico" src="assets/btn-save.webp" alt="" />保存
           </button>
           <button class="icon-button top-archive" id="resetBtn" title="重新开始本次体验">
-            <img class="btn-ico" src="assets/btn-reset.png" alt="" />重置
+            <img class="btn-ico" src="assets/btn-reset.webp" alt="" />重置
           </button>
         </div>
       </header>
@@ -115,7 +115,7 @@
               <b>Ⅱ</b><span>暂停</span>
             </button>
             <div class="boss-alert" id="bossAlert">
-              <img class="boss-portrait" id="bossPortrait" src="assets/boss-liebei.jpg" alt="首领立绘" />
+              <img class="boss-portrait" id="bossPortrait" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="首领立绘" />
               <span class="boss-pulse"></span>
               <span><b>首领情报</b><small id="bossAlertText">裂碑领主正在苏醒</small></span>
             </div>
@@ -165,16 +165,16 @@
             <!-- 0.8.75：中毒/减速/眩晕/致盲的状态图标；破甲是目标 debuff，放在目标栏。 -->
             <div class="status-strip hidden" id="playerStatusStrip" aria-label="玩家当前状态">
               <span class="status-chip" id="statusPoison" title="中毒：每层持续扣血">
-                <img src="assets/status-poison.png" alt="中毒" /><em id="statusPoisonCount">×1</em>
+                <img src="assets/status-poison.webp" alt="中毒" /><em id="statusPoisonCount">×1</em>
               </span>
               <span class="status-chip" id="statusSlow" title="减速：移动速度下降">
-                <img src="assets/status-slow.png" alt="减速" /><em id="statusSlowCount">2s</em>
+                <img src="assets/status-slow.webp" alt="减速" /><em id="statusSlowCount">2s</em>
               </span>
               <span class="status-chip no-count" id="statusStun" title="眩晕：短暂无法出手">
-                <img src="assets/status-stun.png" alt="眩晕" /><em></em>
+                <img src="assets/status-stun.webp" alt="眩晕" /><em></em>
               </span>
               <span class="status-chip" id="statusBlind" title="致盲：出手有概率落空">
-                <img src="assets/status-blind.png" alt="致盲" /><em id="statusBlindCount">2s</em>
+                <img src="assets/status-blind.webp" alt="致盲" /><em id="statusBlindCount">2s</em>
               </span>
             </div>
             <div class="meter-group">
@@ -194,7 +194,7 @@
 
           <section class="quest-card panel-block">
             <div class="section-heading">
-              <span><img class="section-icon" src="assets/panel-quest.png" alt="" /> 当前关卡</span
+              <span><img class="section-icon" src="assets/panel-quest.webp" alt="" /> 当前关卡</span
               ><span class="quest-tag" id="questTag">进行中</span>
             </div>
             <h2 id="questTitle">肃清灰烬村外</h2>
@@ -205,21 +205,21 @@
 
           <section class="region-card panel-block">
             <div class="section-heading">
-              <span><img class="section-icon" src="assets/panel-nav.png" alt="" /> 区域导航</span><span class="region-tip">走出口切换</span>
+              <span><img class="section-icon" src="assets/panel-nav.webp" alt="" /> 区域导航</span><span class="region-tip">走出口切换</span>
             </div>
             <div class="region-list" id="regionList"></div>
           </section>
 
           <section class="equipment-card panel-block">
             <div class="section-heading">
-              <span><img class="section-icon" src="assets/panel-equip.png" alt="" /> 装备</span
+              <span><img class="section-icon" src="assets/panel-equip.webp" alt="" /> 装备</span
               ><button class="link-button" id="inventoryHint">背包 <b id="inventoryCount">0/12</b></button>
             </div>
             <div class="equipment-grid" id="equipmentGrid"></div>
           </section>
           <section class="quest-chain-card panel-block">
             <div class="section-heading">
-              <span><img class="section-icon" src="assets/panel-chain.png" alt="" /> <span id="questChainTitle">任务链</span></span
+              <span><img class="section-icon" src="assets/panel-chain.webp" alt="" /> <span id="questChainTitle">任务链</span></span
               ><span class="quest-chain-tip" id="questChainTip">本章进度</span>
             </div>
             <div class="quest-chain-list" id="questChainList"></div>
@@ -227,7 +227,7 @@
 
           <section class="log-card panel-block">
             <div class="section-heading">
-              <span><img class="section-icon" src="assets/panel-log.png" alt="" /> 战场记录</span
+              <span><img class="section-icon" src="assets/panel-log.webp" alt="" /> 战场记录</span
               ><span class="live-label"><i></i> LIVE</span>
             </div>
             <div class="event-log" id="eventLog" aria-live="polite"></div>
@@ -235,7 +235,7 @@
 
           <section class="inventory-card panel-block">
             <div class="section-heading">
-              <span><img class="section-icon" src="assets/panel-bag.png" alt="" /> 随身背包</span
+              <span><img class="section-icon" src="assets/panel-bag.webp" alt="" /> 随身背包</span
               ><span class="inventory-tip">点击装备</span>
             </div>
             <div class="inventory-grid" id="inventoryGrid"></div>
@@ -244,13 +244,13 @@
           <!-- 0.3.5 城镇杂货商：走进城镇后按 F（拾取键）打开，离开城镇自动收起 -->
           <section class="shop-card panel-block hidden" id="shopCard">
             <div class="section-heading">
-              <span><img class="section-icon" src="assets/panel-shop.png" alt="" /> 城镇杂货商</span>
+              <span><img class="section-icon" src="assets/panel-shop.webp" alt="" /> 城镇杂货商</span>
               <button class="link-button" id="shopClose" title="关闭面板（F）">关闭</button>
             </div>
             <p class="shop-tip" id="shopTip">金币 0 · 重铸卷 ×0</p>
             <div class="shop-goods" id="shopGoods"></div>
             <div class="section-heading shop-reforge-heading">
-              <span><img class="section-icon" src="assets/panel-reforge.png" alt="" /> 词缀重铸</span>
+              <span><img class="section-icon" src="assets/panel-reforge.webp" alt="" /> 词缀重铸</span>
               <span class="inventory-tip">每次只重掷一条</span>
             </div>
             <div class="shop-reforge" id="shopReforge"></div>
@@ -269,12 +269,12 @@
           <!-- 0.8.75：破甲是怪身上的 debuff，只跟当前目标显示，不混进玩家状态条。 -->
           <div class="target-status hidden" id="targetStatus" aria-label="目标减益">
             <span class="status-chip small" id="statusArmorBreak" title="破甲：目标防御降低 15%">
-              <img src="assets/status-armor-break.png" alt="破甲" /><em id="statusArmorBreakCount">3s</em>
+              <img src="assets/status-armor-break.webp" alt="破甲" /><em id="statusArmorBreakCount">3s</em>
             </span>
           </div>
         </div>
         <button class="normal-attack-button" id="normalAttackBtn" title="普通攻击">
-          <img class="attack-icon" src="assets/skill-attack.png" alt="" /><span class="attack-key">X</span><strong>普攻</strong
+          <img class="attack-icon" src="assets/skill-attack.webp" alt="" /><span class="attack-key">X</span><strong>普攻</strong
           ><small>100% 攻击</small><span class="skill-tooltip" id="normalAttackTooltip"></span>
         </button>
         <div class="skill-stack">
@@ -285,7 +285,7 @@
           <div class="skill-bar" id="skillBar"></div>
         </div>
         <button class="potion-button" id="potionBtn" title="使用生命药水">
-          <img class="potion-icon" src="assets/skill-potion.png" alt="" />药水 <span id="potionKey">Q</span><b id="potionCount">3</b>
+          <img class="potion-icon" src="assets/skill-potion.webp" alt="" />药水 <span id="potionKey">Q</span><b id="potionCount">3</b>
         </button>
       </footer>
     </main>
@@ -314,7 +314,7 @@
     <div class="class-modal skill-modal hidden" id="skillModal" role="dialog" aria-modal="true" aria-label="技能升级">
       <div class="skill-modal-box">
         <div class="section-heading">
-          <span><img class="section-icon" src="assets/panel-skill.png" alt="" /> 技能升级</span><b id="skillModalPoints">可用技能点：0</b>
+          <span><img class="section-icon" src="assets/panel-skill.webp" alt="" /> 技能升级</span><b id="skillModalPoints">可用技能点：0</b>
         </div>
         <p class="skill-modal-tip" id="skillModalTip">
           升级获得技能点；每级提高该技能倍率 +6%（原型简化，上限 10 级）。按 K 或点击右上角「技能」关闭。
@@ -339,7 +339,7 @@
     <div class="class-modal skill-modal hidden" id="settingsModal" role="dialog" aria-modal="true" aria-label="键位设置">
       <div class="skill-modal-box">
         <div class="section-heading">
-          <span><img class="section-icon" src="assets/panel-key.png" alt="" /> 键位设置</span
+          <span><img class="section-icon" src="assets/panel-key.webp" alt="" /> 键位设置</span
           ><b id="settingsHint">点击右侧按键后再按新键</b>
         </div>
         <p class="skill-modal-tip">普攻默认 X，紧邻技能键 1-4。移动固定为 WASD / 方向键；键位单独保存，重置游戏不会清除。</p>

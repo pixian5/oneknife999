@@ -37,7 +37,7 @@ if (totalMB > LIMITS.totalMB) errors.push(`素材总 ${totalMB.toFixed(1)}MB，�
 for (const file of files) {
   const name = relative(ASSETS, file.path).replaceAll("\\", "/");
   if (name === "_cutout_report.json") continue;
-  const isMap = name.startsWith("map-c") && name.endsWith(".jpg");
+  const isMap = name.startsWith("map-c") && (name.endsWith(".jpg") || name.endsWith(".webp"));
   const limit = isMap ? LIMITS.mapKB : LIMITS.nonMapKB;
   if (file.size > limit * KB) {
     errors.push(`${name} ${(file.size / KB).toFixed(0)}KB，超过 ${limit}KB${isMap ? "（地图底图）" : ""}上限`);

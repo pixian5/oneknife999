@@ -1,8 +1,8 @@
 // 资产解析层（0.8.5）：把「地图数据名 → 实际素材文件名」收敛到一处。
 //
-// 0.6.0 的动作帧接入直接拼 `monster-full-${entity.name}-${action}.png`，但生成图
+// 0.6.0 的动作帧接入直接拼 `monster-full-${entity.name}-${action}.webp`，但生成图
 // 会给怪物名加章节前缀（如「边境荒原战狼」），素材库却是无前缀的
-// `monster-full-荒原战狼-idle.png`，导致 5–100 关全部 404 并回退几何图形。
+// `monster-full-荒原战狼-idle.webp`，导致 5–100 关全部 404 并回退几何图形。
 // 本模块负责：
 // 1. 剥离章节前缀；
 // 2. 把 40 个旧生成怪别名到 50 个有动作帧的物种；
@@ -301,9 +301,9 @@ export function resolveMonsterSpriteName(name, action = "idle", map) {
   const base = stripChapterPrefix(name, map?.chapter || 1);
   const baseSelf = ACTION_MONSTERS.has(base) ? base : null;
   const target = self || baseSelf || MONSTER_ALIASES[name] || MONSTER_ALIASES[base] || null;
-  if (!target) return `monster-full-${base}.png`;
+  if (!target) return `monster-full-${base}.webp`;
   const safeAction = MONSTER_ACTIONS.has(action) ? action : "idle";
-  return `monster-full-${target}-${safeAction}.png`;
+  return `monster-full-${target}-${safeAction}.webp`;
 }
 
 export function resolveEliteSpriteName(map, action = "idle") {
@@ -312,9 +312,9 @@ export function resolveEliteSpriteName(map, action = "idle") {
   const safe = MONSTER_ACTIONS.has(action) ? action : "idle";
   // 0.8.27：有动作帧的精英按动作拼后缀，否则回退单帧静态立绘。
   if (safe !== "idle" && ELITE_ACTION_FRAMES.has(name)) {
-    return `monster-full-精英-${name}-${safe}.png`;
+    return `monster-full-精英-${name}-${safe}.webp`;
   }
-  return `monster-full-精英-${name}.png`;
+  return `monster-full-精英-${name}.webp`;
 }
 
 // Boss 战场贴图：有专属立绘直接用；通用领主用精英图 + 章节色调。
@@ -324,14 +324,14 @@ export function resolveBossSprite(map, action = "idle") {
   const safe = MONSTER_ACTIONS.has(action) ? action : "idle";
   // 0.8.27：命中动作帧白名单时按动作取图，同时返回 fallbackPath 供渲染层逐级回退。
   if (BOSS_PORTRAITS.has(name)) {
-    const basePath = `boss-full-${name}.png`;
-    const actionPath = safe !== "idle" && BOSS_ACTION_FRAMES.has(name) ? `boss-full-${name}-${safe}.png` : basePath;
+    const basePath = `boss-full-${name}.webp`;
+    const actionPath = safe !== "idle" && BOSS_ACTION_FRAMES.has(name) ? `boss-full-${name}-${safe}.webp` : basePath;
     return { name, path: actionPath, fallbackPath: basePath, tint: null };
   }
   const arena = map?.siteStyle?.arena || HANDCRAFTED_ARENA[map?.id] || "outpost";
   const elite = ARENA_ELITE_PORTRAITS[arena] || ARENA_ELITE_PORTRAITS.outpost;
-  const basePath = `monster-full-精英-${elite}.png`;
-  const actionPath = safe !== "idle" && ELITE_ACTION_FRAMES.has(elite) ? `monster-full-精英-${elite}-${safe}.png` : basePath;
+  const basePath = `monster-full-精英-${elite}.webp`;
+  const actionPath = safe !== "idle" && ELITE_ACTION_FRAMES.has(elite) ? `monster-full-精英-${elite}-${safe}.webp` : basePath;
   return {
     name: `精英-${elite}`,
     path: actionPath,
@@ -343,10 +343,10 @@ export function resolveBossSprite(map, action = "idle") {
 // 右侧首领情报条头像：有专属 jpg 用专属，否则回退本章章末 Boss。
 export function resolveBossUiPortrait(map) {
   const name = map?.boss?.name;
-  if (!name) return "boss-liebei.jpg";
-  if (BOSS_PORTRAITS.has(name)) return `boss-${name}.jpg`;
+  if (!name) return "boss-liebei.webp";
+  if (BOSS_PORTRAITS.has(name)) return `boss-${name}.webp`;
   const chapter = Math.max(1, Math.min(10, map?.chapter || 1));
-  return `boss-${CHAPTER_BOSS_PORTRAITS[chapter - 1]}.jpg`;
+  return `boss-${CHAPTER_BOSS_PORTRAITS[chapter - 1]}.webp`;
 }
 
 // 每图底图：50 张 map-cXX-YY（每章 5 张，按关卡序号循环）。
@@ -355,11 +355,11 @@ export function resolveMapBackgroundName(map) {
   // 给「这是另一个世界」的视觉标识（图由 0.8.40 PIL 从 chapter 底图程序化调色生成）。
   if (map?.abyssFloor > 0) {
     const variant = String(((map.abyssFloor - 1) % 2) + 1).padStart(2, "0");
-    return `abyss-bg-${variant}.jpg`;
+    return `abyss-bg-${variant}.webp`;
   }
   const chapter = Math.max(1, Math.min(10, map?.chapter || 1));
   const stage = Math.max(1, map?.stageNumber || 1);
-  return `map-c${String(chapter).padStart(2, "0")}-${String(((stage - 1) % 5) + 1).padStart(2, "0")}.jpg`;
+  return `map-c${String(chapter).padStart(2, "0")}-${String(((stage - 1) % 5) + 1).padStart(2, "0")}.webp`;
 }
 
 // ============ 0.8.29 技能特效贴图与地图物件（豆包 11-06 批次接入） ============

@@ -51,17 +51,17 @@ test("Boss：100 个 Boss 都有战场贴图与情报头像", () => {
   });
 });
 
-test("每图底图：100 张地图都解析到真实 map-cXX-YY.jpg", () => {
+test("每图底图：100 张地图都解析到真实 map-cXX-YY.webp", () => {
   ALL_MAPS.forEach((map) => {
     const name = resolveMapBackgroundName(map);
-    assert.match(name, /^map-c\d{2}-\d{2}\.jpg$/);
+    assert.match(name, /^map-c\d{2}-\d{2}\.webp$/);
     assert.ok(exists(name), `${map.id} 底图不存在：${name}`);
   });
 });
 
 test("精英立绘：10 个场所母题全部有真实 PNG", () => {
   for (const name of Object.values(ARENA_ELITE_PORTRAITS)) {
-    assert.ok(exists(`monster-full-精英-${name}.png`), `精英立绘不存在：${name}`);
+    assert.ok(exists(`monster-full-精英-${name}.webp`), `精英立绘不存在：${name}`);
   }
 });
 

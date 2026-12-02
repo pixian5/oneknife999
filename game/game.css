@@ -30,7 +30,7 @@ body {
 body {
   background:
     linear-gradient(180deg, rgba(9, 13, 16, 0.72), rgba(7, 10, 13, 0.86)),
-    url(assets/bg-battlefield.jpg) center 18% / cover no-repeat fixed,
+    url(assets/bg-battlefield.webp) center 18% / cover no-repeat fixed,
     #0b1216;
 }
 button {
@@ -568,7 +568,7 @@ p {
   bottom: 2px;
   left: 0;
   height: 9px;
-  background: url(assets/ui-divider.jpg) center 50%/100% auto no-repeat;
+  background: url(assets/ui-divider.webp) center 50%/100% auto no-repeat;
   opacity: 0.85;
 }
 .section-icon {
@@ -1189,7 +1189,7 @@ p {
   width: 190px;
   height: 11px;
   margin: 17px auto 0;
-  background: url(assets/ui-divider.jpg) center 50%/100% auto no-repeat;
+  background: url(assets/ui-divider.webp) center 50%/100% auto no-repeat;
   opacity: 0.9;
 }
 .class-intro h2 {
@@ -3075,5 +3075,19 @@ body.paused .action-bar {
     -webkit-line-clamp: 2;
     line-height: 1.25;
     white-space: normal;
+  }
+}
+
+/* 0.10.23 手机触控热区：普攻/技能/摇杆之外，药水、顶栏图标、弹窗「关闭」「取消」在
+   窄屏与粗指针下统一抬到 44×44 的最小命中区。桌面端（精确指针 + 宽屏）不受影响。 */
+@media (max-width: 760px), (pointer: coarse) {
+  .top-actions .icon-button,
+  .travel-confirm-actions .icon-button,
+  .class-modal .icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .potion-button {
+    min-height: 44px;
   }
 }

@@ -359,8 +359,8 @@ def main():
     passed = sum(1 for item in RESULTS if item["pass"])
     summary = {"passed": passed, "total": len(RESULTS), "cases": RESULTS}
     print("[compat] SUMMARY " + json.dumps(summary, ensure_ascii=False), flush=True)
-    (ROOT / "dist/save-compat-0.10.22.json").parent.mkdir(parents=True, exist_ok=True)
-    (ROOT / "dist/save-compat-0.10.22.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    (ROOT / "dist/save-compat-0.10.23.json").parent.mkdir(parents=True, exist_ok=True)
+    (ROOT / "dist/save-compat-0.10.23.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
 
     if not args.keep:
         chrome.terminate()

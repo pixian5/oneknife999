@@ -54,8 +54,8 @@ const rows = [...byName.values()].map((rec) => {
     base,
     species,
     whitelisted: Boolean(species),
-    ownFrames: ACTIONS.filter((a) => exists(`monster-full-${base}-${a}.png`)).length,
-    staticFrame: exists(`monster-full-${base}.png`)
+    ownFrames: ACTIONS.filter((a) => exists(`monster-full-${base}-${a}.webp`)).length,
+    staticFrame: exists(`monster-full-${base}.webp`)
   };
 });
 
@@ -88,8 +88,8 @@ const report = {
     .map((r) => ({
       name: r.name,
       base: r.base,
-      have: ACTIONS.filter((a) => exists(`monster-full-${r.base}-${a}.png`)),
-      missing: ACTIONS.filter((a) => !exists(`monster-full-${r.base}-${a}.png`)),
+      have: ACTIONS.filter((a) => exists(`monster-full-${r.base}-${a}.webp`)),
+      missing: ACTIONS.filter((a) => !exists(`monster-full-${r.base}-${a}.webp`)),
       whitelisted: r.whitelisted,
       maps: r.maps
     })),

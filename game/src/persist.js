@@ -138,7 +138,7 @@ export function clearStorage() {
 // 导入时统一：剥除 HTML 危险字符、截断长度、校验颜色格式、数值字段强制非负整数。
 const cleanText = (value, max = 64) => (typeof value === "string" ? value.replace(/[<>&"']/g, "").slice(0, max) : "");
 
-// 0.8.31：slot 会拼进 <img src="assets/equip-${slot}.png">，setKey 会拼进 title，
+// 0.8.31：slot 会拼进 <img src="assets/equip-${slot}.webp">，setKey 会拼进 title，
 // 旧净化没有校验这两个字段，恶意存档可借此注入属性。这里改为白名单 + 严格截断。
 const ITEM_SLOTS = new Set([...EQUIPMENT_SLOT_KEYS, "consumable", "currency", "material"]);
 // 物品数值上限：逐字段钳制，避免导入 1e308 战力/拆解价值破坏战斗与经济。

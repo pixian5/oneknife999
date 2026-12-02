@@ -136,7 +136,7 @@ def main():
     ok_sorted = sorted(ok)
     median = ok_sorted[len(ok_sorted) // 2] if len(ok_sorted) % 2 else (ok_sorted[len(ok_sorted) // 2 - 1] + ok_sorted[len(ok_sorted) // 2]) // 2
     payload = {"samples": samples, "median_ms": median}
-    out = ROOT / "dist/cold-start-0.10.22.json"
+    out = ROOT / "dist/cold-start-0.10.23.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print("[cold] SUMMARY " + json.dumps(payload, ensure_ascii=False), flush=True)

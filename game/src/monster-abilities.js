@@ -146,7 +146,7 @@ export const MONSTER_ABILITIES = {
   镇国妖师: { attack: "ranged", passives: ["skillLock"] },
   不灭战魂: { attack: "heavy", passives: ["lowHpDamageUp"] },
 
-  // ============ 0.6.0 新增 50 种野怪（对应 monster-full-{名}-{idle|walk|attack|hit}.png 四动作帧）============
+  // ============ 0.6.0 新增 50 种野怪（对应 monster-full-{名}-{idle|walk|attack|hit}.webp 四动作帧）============
   // 第 1 章 边境
   荒原战狼: { attack: "charge", passives: ["packHunt"] },
   断刃老兵: { attack: "heavy", passives: ["lethalSave"] },

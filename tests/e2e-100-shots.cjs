@@ -364,7 +364,7 @@ async function assertAutoSaveCheckpoint(page, mapId) {
     `CHECKPOINT ${String(clearedMaps).padStart(3, "0")}/100 ${mapId} Lv.${restored.player.level} ${restored.player.exp}/100 gold=${restored.player.gold} marks=${restored.player.marks} deaths=${restored.player.deaths} SAVED+RESTORED\n`
   );
   if (process.env.ONEKNIFE_SHOTS === "1" && SHOT_STAGES.has(clearedMaps)) {
-    await page.screenshot({ path: `/data/home/shots/e2e-stage-${String(clearedMaps).padStart(3, "0")}.png`, fullPage: true });
+    await page.screenshot({ path: `/data/home/shots/e2e-stage-${String(clearedMaps).padStart(3, "0")}.webp`, fullPage: true });
     process.stdout.write(`SHOT stage-${clearedMaps}\n`);
   }
 }

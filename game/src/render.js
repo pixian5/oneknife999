@@ -478,11 +478,11 @@ function getGroundLayer(map) {
   // 按 dpr 绘制静态层；0.8.5：优先每图底图 map-cXX-YY，加载前回退章节氛围图。
   const mapBgName = resolveMapBackgroundName(map);
   const mapBg = loadSprite(`map-bg-${mapBgName}`, `assets/${mapBgName}`);
-  const chapterBg = loadSprite(`chapter-bg-${map.chapter}`, `assets/chapter-${String(map.chapter).padStart(2, "0")}.jpg`);
+  const chapterBg = loadSprite(`chapter-bg-${map.chapter}`, `assets/chapter-${String(map.chapter).padStart(2, "0")}.webp`);
   const bgKey = spriteReady(mapBg) ? mapBgName : spriteReady(chapterBg) ? `chapter-${map.chapter}` : "none";
   // 0.8.29 地标贴图进缓存键：异步就绪后重建一次静态层，让贴图替换几何。
   const propKey = ["prop-watchtower", "prop-signpost", "prop-banner", "prop-rockpile"]
-    .map((name) => (spriteReady(loadSprite(name, `assets/${name}.png`)) ? 1 : 0))
+    .map((name) => (spriteReady(loadSprite(name, `assets/${name}.webp`)) ? 1 : 0))
     .join("");
   const cacheKey = `${bgKey}|${propKey}`;
   if (groundLayer?.mapId === map.id && groundLayer?.dpr === dpr && groundLayer?.bgKey === cacheKey) {
@@ -531,7 +531,7 @@ export function drawWorld() {
   drawPlayer();
   // 0.8.29 技能特效贴图：命中点渐隐闪光（缩放 0.6→1.15）。
   for (const item of fx.skillFx || []) {
-    const sprite = loadSprite(`fx-skill-${item.key}`, `assets/fx-skill-${item.key}.png`);
+    const sprite = loadSprite(`fx-skill-${item.key}`, `assets/fx-skill-${item.key}.webp`);
     if (!spriteReady(sprite)) continue;
     const ratio = 1 - item.life / item.total;
     const size = 34 + ratio * 30;
@@ -626,7 +626,7 @@ export function drawGuideArrow() {
   ctx.translate(x, y);
   ctx.rotate(angle);
   // 0.4.8 指引箭头用美术贴图（fx-arrow 金色火焰箭头，替代程序化三角形）
-  const arr = loadSprite("fx-arrow", "assets/fx-arrow.png");
+  const arr = loadSprite("fx-arrow", "assets/fx-arrow.webp");
   if (spriteReady(arr)) {
     ctx.globalAlpha = 0.95;
     ctx.drawImage(arr, -20, -20, 40, 40);
@@ -835,7 +835,7 @@ export function drawTacticalPoints(map) {
     const propKey = TACTICAL_PROP[point.kind];
     let propDrawn = false;
     if (propKey) {
-      const prop = loadSprite(propKey, `assets/${propKey}.png`);
+      const prop = loadSprite(propKey, `assets/${propKey}.webp`);
       if (spriteReady(prop)) {
         // 0.8.29：贴图就绪即替代几何（篝火/宝箱居中，缩放呼吸感由外圈脉动承担）。
         const size = point.kind === "rest" ? 64 : 58;
@@ -924,7 +924,7 @@ export function drawLandmarks(target, map) {
     // 0.8.29 地标贴图：瞭望塔/路牌/旗帜/岩石四类有对应 prop，未就绪回退几何。
     const propKey = LANDMARK_PROP[l.type];
     if (propKey) {
-      const prop = loadSprite(propKey, `assets/${propKey}.png`);
+      const prop = loadSprite(propKey, `assets/${propKey}.webp`);
       if (spriteReady(prop)) {
         const size = l.r * 2.4;
         ctx.drawImage(prop, l.x - size / 2, l.y - size * 0.78, size, size);
@@ -1131,9 +1131,9 @@ export function drawEntity(entity) {
     ctx.stroke();
   }
   if (entity.hitFlash > 0) ctx.globalAlpha = 0.45;
-  // 0.4.5 全身立绘精灵：monster-full-{名}.png / boss-full-{名}.png（透明抠图），
+  // 0.4.5 全身立绘精灵：monster-full-{名}.webp / boss-full-{名}.webp（透明抠图），
   // 程序化动作动画——呼吸浮动 / 前摇蓄力压低 / 出手前扑 / 受击抖动。
-  // 0.6.0 P1 四动作帧：优先按状态取 monster-full-{名}-{action}.png（idle/walk/attack/hit），
+  // 0.6.0 P1 四动作帧：优先按状态取 monster-full-{名}-{action}.webp（idle/walk/attack/hit），
   // 素材缺失时逐级回退——动作帧 → 单帧静态立绘 → 程序化几何图形，任何一环缺失都不影响可玩性。
   const map = activeMap();
   const action = monsterAction(entity);
@@ -1441,7 +1441,7 @@ export function drawDrop(drop) {
   gradient.addColorStop(1, drop.color + (premium ? "bb" : "88"));
   ctx.fillStyle = gradient;
   ctx.fillRect(drop.quality === "orange" ? -7 : -5, -beamHeight, drop.quality === "orange" ? 14 : 10, beamHeight);
-  const beam = loadSprite("fx-beam", "assets/fx-beam.png");
+  const beam = loadSprite("fx-beam", "assets/fx-beam.webp");
   if (spriteReady(beam)) {
     ctx.globalAlpha = 0.4;
     ctx.drawImage(beam, -30, -98, 60, 98);
@@ -1537,13 +1537,13 @@ export function drawAttackRange() {
 
 export function drawPlayer() {
   const hero = activeHero();
-  // 0.4.5 玩家全身立绘精灵：player-full-{class}.png（透明抠图），程序化动作动画——
+  // 0.4.5 玩家全身立绘精灵：player-full-{class}.webp（透明抠图），程序化动作动画——
   // 攻击前倾（attackTimer 期间）/ 移动浮动 / 待机呼吸。
   // 融合说明：美术线原把血条铭牌画在这里，现改由 drawPlayerNameplate 在 drawWorld
   // 最上层统一绘制（0.4.1 可读性重构），铭牌锚定贴图头顶（playerNameplateTop）。
   ctx.save();
   ctx.globalAlpha = state.player.invulnerable > 0 && Math.floor(state.player.invulnerable * 8) % 2 === 0 ? 0.45 : 1;
-  // 0.6.0 P1 玩家六动作帧：player-full-{class}-{action}.png（idle/walk/attack/cast/hit/death），
+  // 0.6.0 P1 玩家六动作帧：player-full-{class}-{action}.webp（idle/walk/attack/cast/hit/death），
   // 缺失动作回退到无后缀静态立绘。cast 只在技能前摇的短窗口出现，death 在复活无敌期间。
   // 0.8.26 奔跑计时：用当帧 moving 标记累计（约 1/60 秒一帧），连续移动 0.7 秒以上切 run 帧。
   if (state.player.moving) state.player.runTimer = (state.player.runTimer || 0) + 1 / 60;
@@ -1551,11 +1551,11 @@ export function drawPlayer() {
   const playerAction = playerSpriteAction();
   const actionSprite = loadSprite(
     `player-full-${state.classId}-${playerAction}`,
-    `assets/player-full-${state.classId}-${playerAction}.png`
+    `assets/player-full-${state.classId}-${playerAction}.webp`
   );
   const playerSprite = spriteReady(actionSprite)
     ? actionSprite
-    : loadSprite(`player-full-${state.classId}`, `assets/player-full-${state.classId}.png`);
+    : loadSprite(`player-full-${state.classId}`, `assets/player-full-${state.classId}.webp`);
   const pT = Date.now() / 1000;
   const pH = PLAYER_SPRITE_HEIGHT;
   const moving = Math.abs(state.player.x - lastPlayerX) + Math.abs(state.player.y - lastPlayerY) > 0.4;
@@ -1824,8 +1824,8 @@ export function renderPlayer() {
   ].join("|");
   if (!panelChanged($("powerText"), signature)) return;
   const avatar = $("avatar");
-  // 0.4.8 头像改用职业头像贴图（0.4.4 已生成 player-{class}.png，此前一直显示文字字形）
-  avatar.innerHTML = `<img class="avatar-img" src="assets/player-${state.classId}.png" alt="">`;
+  // 0.4.8 头像改用职业头像贴图（0.4.4 已生成 player-{class}.webp，此前一直显示文字字形）
+  avatar.innerHTML = `<img class="avatar-img" src="assets/player-${state.classId}.webp" alt="">`;
   setText($("className"), hero.name);
   setText($("playerName"), `${hero.name} · 灰烬旅人`);
   setText($("powerText"), formatNumber(power));
@@ -1847,10 +1847,10 @@ export function renderPlayer() {
   setStyle($("expBar"), "width", `${clamp((state.player.exp / state.player.nextExp) * 100, 0, 100)}%`);
   setText($("potionKey"), keyLabel("potion"));
   // 0.4.8 金币/首领印记前加货币美术图标
-  setHtml($("goldText"), `<img class="currency-ico" src="assets/currency-gold.png" alt=""> ${formatNumber(state.player.gold)}`);
+  setHtml($("goldText"), `<img class="currency-ico" src="assets/currency-gold.webp" alt=""> ${formatNumber(state.player.gold)}`);
   // 0.8.16：去掉「/ 800」分母——全工程已无任何消费 800 印记的门槛，通关后段显示
   // 「2189 / 800」属误导；口径与金币一致，只显示持有量。
-  setHtml($("markText"), `<img class="currency-ico" src="assets/currency-mark.png" alt=""> ${state.player.marks}`);
+  setHtml($("markText"), `<img class="currency-ico" src="assets/currency-mark.webp" alt=""> ${state.player.marks}`);
   setText($("potionCount"), state.player.potion);
   // 战斗统计与罪恶值：PK 状态一眼可见（红名用红色胶囊）。
   const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
@@ -2229,7 +2229,7 @@ export function renderSkills() {
           const skillLevel = state.player.skillLevels?.[index] || 0;
           return (
             `<button class="skill-button" data-skill="${index}" aria-label="${skill.name}${skillLevel ? ` Lv.${skillLevel}` : ""}">` +
-            `<img class="skill-icon" src="assets/skill-${state.classId}-${index}.png" alt="">` +
+            `<img class="skill-icon" src="assets/skill-${state.classId}-${index}.webp" alt="">` +
             `<span class="skill-key">${keyLabel(`skill${index + 1}`)}${skillLevel ? `·${skillLevel}` : ""}</span><strong>${skill.name}</strong><small>${skill.cost} ${hero.resourceName}</small>` +
             `<span class="skill-tooltip"><b>${skill.name} · ${skill.kind}</b><span>${skill.desc}</span><em>${rangeText} · 冷却 ${skill.cd} 秒</em></span>` +
             `<span class="cooldown"></span>` +
@@ -2258,7 +2258,7 @@ export function renderSkills() {
     });
 }
 
-// 0.8.42：装备图标统一入口。左右手镯共用 equip-bracelet.png、左右戒指共用 equip-ring.png；
+// 0.8.42：装备图标统一入口。左右手镯共用 equip-bracelet.webp、左右戒指共用 equip-ring.webp；
 // 此前装备面板做了映射，但商店/重铸/背包各写各的，ringL/braceletL 会去请求不存在的 equip-ringL.png（实玩 404）。
 function equipIconKey(slot) {
   if (slot === "braceletL" || slot === "braceletR") return "bracelet";
@@ -2283,7 +2283,7 @@ export function renderEquipment() {
       const label = EQUIPMENT_SLOTS[slotKey].label;
       // 装备图标：左右手镯/左右戒指共用一张图
       const iconKey = equipIconKey(slotKey);
-      const icon = `<img class="slot-icon" src="assets/equip-${iconKey}.png" alt="">`;
+      const icon = `<img class="slot-icon" src="assets/equip-${iconKey}.webp" alt="">`;
       if (!item)
         return `<button class="equipment-slot" data-equip-slot="${slotKey}" title="${label}空位：拾取对应部位装备后自动穿戴位">${icon}<span class="slot-name">${label}</span></button>`;
       const affixText = (item.affixes || []).map((affix) => `${affix.label} +${affix.value}${affix.percent ? "%" : ""}`).join("、");
@@ -2335,7 +2335,7 @@ export function renderInventory() {
       if (item.slot === "material") {
         // 材料格：只显示数量（×N）与品质点，不显示战力（材料 power 0 无意义）。
         const count = item.count || 1;
-        return `<div class="inventory-slot" data-item-index="${index}" title="${item.name}：${item.desc}；持有 ×${count}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-material.png" alt=""><span class="slot-power">×${count}</span></div>`;
+        return `<div class="inventory-slot" data-item-index="${index}" title="${item.name}：${item.desc}；持有 ×${count}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-material.webp" alt=""><span class="slot-power">×${count}</span></div>`;
       }
       const affixText = (item.affixes || []).map((affix) => `${affix.label} +${affix.value}${affix.percent ? "%" : ""}`).join("、");
       const powerValue = effectiveItemPower(item);
@@ -2351,7 +2351,7 @@ export function renderInventory() {
       const title = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}：${item.desc}${affixText ? `；词缀：${affixText}` : ""}；有效战力 ${powerValue}${setHint ? `\n${setHint}` : ""}${previewText ? `\n${previewText}` : ""}`;
       // 背包格图标按物品类型映射（消耗品/货币/材料用各自图，装备用部位图，左右手镯/戒指共用）
       const invIcon = equipIconKey(item.slot || "weapon");
-      return `<div class="inventory-slot" data-item-index="${index}" title="${title}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-${invIcon}.png" alt="">${item.enhance ? `<span class="enhance">+${item.enhance}</span>` : ""}<span class="slot-power">${powerValue}</span><button class="salvage-btn" data-salvage-id="${item.id}" title="拆解：返还 1 黑铁矿石与 10% 价值金币">拆</button></div>`;
+      return `<div class="inventory-slot" data-item-index="${index}" title="${title}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-${invIcon}.webp" alt="">${item.enhance ? `<span class="enhance">+${item.enhance}</span>` : ""}<span class="slot-power">${powerValue}</span><button class="salvage-btn" data-salvage-id="${item.id}" title="拆解：返还 1 黑铁矿石与 10% 价值金币">拆</button></div>`;
     }).join("")
   );
 }
@@ -2388,7 +2388,7 @@ export function renderShopPanel() {
   const marksRows = MARKS_SET.map((def) => {
     const owned = ownedMarksSlots.includes(def.slot);
     const affordable = !owned && marks >= MARKS_SET_PRICE;
-    return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.png" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}</small></div><button class="link-button" data-buy-marks="${def.slot}" ${affordable ? "" : "disabled"}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
+    return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}</small></div><button class="link-button" data-buy-marks="${def.slot}" ${affordable ? "" : "disabled"}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
   }).join("");
   if (!panelChanged($("shopGoods"), `v4|${gold}|${scrolls}|${marks}|${ownedMarksSlots.join(",")}|${lockSignature}|${equipmentSignature}`))
     return;
@@ -2399,7 +2399,7 @@ export function renderShopPanel() {
         const affordable = gold >= good.price;
         // 0.4.8 商品用美术图标（material 商品对应黑铁矿石图）
         const icon = good.id === "material" ? "ore" : good.id;
-        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.png" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}</small></div><button class="link-button" data-buy="${good.id}" ${affordable ? "" : "disabled"}>${good.price} 金币</button></div>`;
+        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}</small></div><button class="link-button" data-buy="${good.id}" ${affordable ? "" : "disabled"}>${good.price} 金币</button></div>`;
       }),
       marksRows
     ].join("")
@@ -2421,8 +2421,8 @@ export function renderShopPanel() {
     });
     const owned = equipmentItemStats(item);
     // 重铸行同时给出「本件贡献」，让玩家知道这条词缀值多少，再决定是否花卷重掷。
-    // 融合：装备图标用美术线贴图（equip-{slot}.png），词缀锁定芯片保留 0.4.2 逻辑（≥2 条可锁 1 条、报价 ×1.8）。
-    return `<div class="shop-reforge-row${pulse === slotKey ? " pulse" : ""}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(slotKey)}.png" alt=""><div class="shop-good-info"><strong>${EQUIPMENT_SLOTS[slotKey].label}：${item.name}${item.enhance ? ` +${item.enhance}` : ""}</strong><small>词缀 ${item.affixes?.length || 0} 条 · ${affixChips.join(" ") || "无词缀"}<br>本件贡献：攻击 +${owned.attack} · 生命 +${owned.hp} · 防御 +${owned.defense}</small></div><button class="link-button" data-reforge="${slotKey}" ${quote.canReforge ? "" : "disabled"} title="${quote.reason || `消耗 ${quote.cost} 金币 + ${quote.scrollNeeded} 张词缀重铸卷${lockActive ? "（已锁定 ×1.8）" : ""}`}">重铸 ${quote.cost} 金${lockActive ? " 🔒" : ""}</button></div>`;
+    // 融合：装备图标用美术线贴图（equip-{slot}.webp），词缀锁定芯片保留 0.4.2 逻辑（≥2 条可锁 1 条、报价 ×1.8）。
+    return `<div class="shop-reforge-row${pulse === slotKey ? " pulse" : ""}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(slotKey)}.webp" alt=""><div class="shop-good-info"><strong>${EQUIPMENT_SLOTS[slotKey].label}：${item.name}${item.enhance ? ` +${item.enhance}` : ""}</strong><small>词缀 ${item.affixes?.length || 0} 条 · ${affixChips.join(" ") || "无词缀"}<br>本件贡献：攻击 +${owned.attack} · 生命 +${owned.hp} · 防御 +${owned.defense}</small></div><button class="link-button" data-reforge="${slotKey}" ${quote.canReforge ? "" : "disabled"} title="${quote.reason || `消耗 ${quote.cost} 金币 + ${quote.scrollNeeded} 张词缀重铸卷${lockActive ? "（已锁定 ×1.8）" : ""}`}">重铸 ${quote.cost} 金${lockActive ? " 🔒" : ""}</button></div>`;
   }).join("");
   setHtml($("shopReforge"), rows || `<p class="shop-empty">没有穿戴装备可重铸：先拾取并穿戴一件装备。</p>`);
 }
@@ -2440,7 +2440,7 @@ export function renderBoss() {
     return;
   }
   alert?.classList.remove("hidden");
-  // 首领立绘按 Boss 名映射（assets/boss-{名字}.jpg）；无对应美术时保留默认裂碑领主图
+  // 首领立绘按 Boss 名映射（assets/boss-{名字}.webp）；无对应美术时保留默认裂碑领主图
   const portrait = $("bossPortrait");
   if (portrait) {
     const portraitName = resolveBossUiPortrait(activeMap());
@@ -2448,7 +2448,7 @@ export function renderBoss() {
       portrait.dataset.boss = portraitName;
       portrait.src = `assets/${portraitName}`;
       portrait.onerror = () => {
-        portrait.src = "assets/boss-liebei.jpg";
+        portrait.src = "assets/boss-liebei.webp";
         portrait.onerror = null;
       };
     }
@@ -2576,10 +2576,10 @@ export function renderTravelConfirm(pending = null) {
     return;
   }
   overlay.classList.remove("hidden");
-  // 章节氛围图作弹层背景（chapter-0N.jpg），增强跨章征途的视觉记忆
+  // 章节氛围图作弹层背景（chapter-0N.webp），增强跨章征途的视觉记忆
   const chapterNo = target.chapter ? String(target.chapter).padStart(2, "0") : "";
   if (chapterNo) {
-    overlay.style.setProperty("--travel-bg", `url(assets/chapter-${chapterNo}.jpg)`);
+    overlay.style.setProperty("--travel-bg", `url(assets/chapter-${chapterNo}.webp)`);
   }
   setText(
     $("travelConfirmText"),
