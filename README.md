@@ -11,7 +11,7 @@
 **在线游玩**：
 
 - **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech
-- Hugging Face Space（静态托管，更新节奏可能落后于 `main`）：https://xbzsb-oneknife999.static.hf.space
+- Hugging Face Space（静态托管，已同步 0.10.27）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
 
