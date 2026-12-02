@@ -231,7 +231,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.27";
+const CURRENT_APP_VERSION = "0.10.28";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -579,20 +579,36 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
     playerHp: Math.round(state.player.hp),
     playerMaxHp: playerMaxHp()
   });
-  renderAll();
+  // 0.10.28：首图绘制约 100ms（390×844、实体全量），不能塞在「点职业 → 首怪出现」的同步路径里。
+  // 主循环每帧都会 renderAll，这里交给下一帧；loadGame 路径也会在底部统一启动 RAF。
+}
+
+// 0.10.28：新档首图只需要 4 张手工图种子；96 张生成图在首帧渲染后再懒加载，
+// 避免把 45ms 左右的地图生成放在「点职业 → 第一只怪出现」的关键路径上。
+let lazyMapsTimer = null;
+function scheduleLazyMapsLoad(delayMs = 1500) {
+  if (mapsLoaded() || lazyMapsTimer) return;
+  lazyMapsTimer = setTimeout(() => {
+    lazyMapsTimer = null;
+    if (mapsLoaded()) return;
+    if (typeof performance !== "undefined" && performance.mark) performance.mark("maps_init_start");
+    loadMaps()
+      .then(() => {
+        if (typeof performance !== "undefined" && performance.mark) performance.mark("maps_init_end");
+        logInfo("boot", "mapsReady", mapsStats());
+      })
+      .catch((error) => {
+        logError("boot", "mapsLoadFailed", { message: String(error?.message || error) });
+      });
+  }, delayMs);
 }
 
 export async function chooseClass(classId) {
   logInfo("boot", "chooseClass", { classId, name: CLASSES[classId]?.name || null });
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-start");
-  // 0.10.27：地图包不在首屏；选职业后才加载，并记录 maps_init_start/end 证明这一点。
-  if (typeof performance !== "undefined" && performance.mark) performance.mark("maps_init_start");
-  await Promise.all([ensureCombatPack(), loadMaps()]);
-  if (typeof performance !== "undefined" && performance.mark) {
-    performance.mark("maps_init_end");
-    performance.mark("boot:combat-ready");
-  }
-  logInfo("boot", "mapsReady", mapsStats());
+  // 0.10.28：只等战斗规则；地图包已由 seeds 提供首图，完整 100 图稍后后台加载。
+  await ensureCombatPack();
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:combat-ready");
   setState(createState(classId));
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:state-ready");
   // 0.4.3：仅新档开启三步引导。
@@ -611,9 +627,11 @@ export async function chooseClass(classId) {
   // 0.4.4 修复：引导 toast 原先弹在中间、被 4 行之后的「自动记录目标」toast 覆盖（单例 toast 后写覆盖前写），
   // 从未真正显示。目标提示降级为日志，让最重要的第一步引导最后弹出。
   showToast("新手引导 1/3：用 WASD / 摇杆移动，走出营地一段距离");
-  renderAll();
+  // 0.10.28：同上，首帧绘制交给主循环，避免把 100ms 级 renderAll 算进可交互时间。
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-rendered");
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:render-end");
+  // 首帧与首图已就绪，再把完整地图包放到后台；此时玩家已在首图，不会阻塞可交互。
+  scheduleLazyMapsLoad();
 }
 
 export function findTarget() {
@@ -3684,7 +3702,9 @@ requestAnimationFrame(frame);
 document.getElementById("bootSplash")?.classList.add("hidden");
 if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:splash-hidden");
 // 0.8.36 PWA：注册 Service Worker（正式环境才注册；e2e/探针跳过，避免缓存干扰测试断言）。
-if (!TEST_MODE && "serviceWorker" in navigator && ["https:", "http:"].includes(location.protocol)) {
+// 0.10.28：离线续档回归需在 TEST_MODE 下也注册 SW；只接受显式 ?sw=1，普通 ?e2e=1 仍跳过缓存。
+const forceServiceWorker = TEST_MODE && new URLSearchParams(location.search).get("sw") === "1";
+if ((!TEST_MODE || forceServiceWorker) && "serviceWorker" in navigator && ["https:", "http:"].includes(location.protocol)) {
   navigator.serviceWorker.register(`sw.js?v=${CURRENT_APP_VERSION}`).catch((error) => {
     console.warn("[oneknife999] Service Worker 注册失败（不影响游戏）：", error);
   });

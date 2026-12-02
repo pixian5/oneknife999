@@ -2268,7 +2268,14 @@ for (let stageNumber = 5; stageNumber <= 100; stageNumber += 1) {
   MAPS[map.id] = map;
 }
 
-MAP_ORDER.push(...FIXED_MAP_IDS, ...Array.from({ length: 96 }, (_, index) => `stage_${String(index + 5).padStart(3, "0")}`));
+// 0.10.28：maps-store 首屏已预装 4 张固定图种子；完整包加载时先清空，
+// 再按「4 张手工图 + 96 张生成图」的权威顺序重建，避免固定图重复。
+MAP_ORDER.splice(
+  0,
+  MAP_ORDER.length,
+  ...FIXED_MAP_IDS,
+  ...Array.from({ length: 96 }, (_, index) => `stage_${String(index + 5).padStart(3, "0")}`)
+);
 
 export function placeTacticalPoints(map, stageNumber, chapterShort) {
   const pointDistance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);

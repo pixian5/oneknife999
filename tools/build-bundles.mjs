@@ -25,6 +25,7 @@ const VENDOR_MODULES = new Set([
   // 抽出第三个首屏静态 chunk；maps.js 本体仍是动态懒包。
   "maps-store.js",
   "maps-core.js",
+  // 0.10.28：首图种子单独成 chunks/start-map.js，不并入 vendor，首屏 3 包。
   "util.js",
   "logger.js",
   "assets.js",
@@ -73,11 +74,15 @@ const { output } = await bundle.write({
     // 固定名便于 SW 预缓存与离线选职业；该包只有战斗规则，版本更新由 CACHE_VERSION 处理。
     if (chunk.name === "combat-pack") return "chunks/combat-pack.js";
     // 地图数据是唯一允许的第三个包；固定名便于测量与 SW 缓存键核对。
+    if (chunk.name === "start-map") return "chunks/start-map.js";
     if (chunk.name === "maps") return "chunks/maps.js";
     return "chunks/[name]-[hash].js";
   },
   manualChunks(id) {
-    return VENDOR_PATHS.has(id) ? "vendor" : undefined;
+    if (VENDOR_PATHS.has(id)) return "vendor";
+    // 0.10.28：首图种子单独成包，保证首屏 3 个 JS 请求且 maps 100 图仍懒加载。
+    if (id.endsWith("/game/src/maps-seed.js")) return "start-map";
+    return undefined;
   }
 });
 await bundle.close();
@@ -96,17 +101,21 @@ const chunks = output
 const main = chunks.find((item) => item.file === "main.js");
 const vendor = chunks.find((item) => item.file === "vendor.js");
 const combatPack = chunks.find((item) => item.file === "chunks/combat-pack.js");
+const startMap = chunks.find((item) => item.file === "chunks/start-map.js");
 const maps = chunks.find((item) => item.file === "chunks/maps.js");
-if (!main || !vendor) throw new Error("构建结果缺少 main.js 或 vendor.js");
+if (!main || !vendor || !startMap) throw new Error("构建结果缺少 main.js / vendor.js / chunks/start-map.js");
 if (!maps) throw new Error("构建结果缺少懒地图 chunks/maps.js");
-if (main.imports.length !== 1 || main.imports[0] !== "vendor.js") {
-  throw new Error(`首屏静态依赖不是单一 vendor.js：${JSON.stringify(main.imports)}`);
+if (main.imports.length !== 2 || main.imports[0] !== "vendor.js" || main.imports[1] !== "chunks/start-map.js") {
+  throw new Error(`main.js 静态依赖应为 vendor + start-map：${JSON.stringify(main.imports)}`);
 }
-if (vendor.imports.length !== 0) throw new Error(`vendor.js 不应再依赖其他 chunk：${JSON.stringify(vendor.imports)}`);
+if (vendor.imports.length !== 1 || vendor.imports[0] !== "chunks/start-map.js") {
+  throw new Error(`vendor.js 应只依赖 chunks/start-map.js：${JSON.stringify(vendor.imports)}`);
+}
+if (startMap.imports.length !== 0) throw new Error(`chunks/start-map.js 不应再依赖其他 chunk：${JSON.stringify(startMap.imports)}`);
 if (combatPack) throw new Error("战斗规则已内联到入口，不应再生成 chunks/combat-pack.js");
 const mapsImporter = chunks.find((item) => item.dynamicImports.includes("chunks/maps.js"));
 if (!mapsImporter) throw new Error("没有任何首屏包把 chunks/maps.js 声明为动态依赖");
-if (main.imports.includes("chunks/maps.js") || vendor.imports.includes("chunks/maps.js")) {
+if (main.imports.includes("chunks/maps.js") || vendor.imports.includes("chunks/maps.js") || startMap.imports.includes("chunks/maps.js")) {
   throw new Error("地图包不能成为首屏静态依赖");
 }
 
@@ -115,9 +124,9 @@ const report = {
   version: VERSION,
   generatedAt: new Date().toISOString(),
   firstScreen: {
-    requests: 2,
-    files: [main, vendor].map(({ file, bytes }) => ({ file, bytes })),
-    bytes: main.bytes + vendor.bytes
+    requests: 3,
+    files: [main, vendor, startMap].map(({ file, bytes }) => ({ file, bytes })),
+    bytes: main.bytes + vendor.bytes + startMap.bytes
   },
   lazy: {
     requests: 1,
@@ -132,9 +141,11 @@ const report = {
 mkdirSync(resolve(ROOT, "dist"), { recursive: true });
 writeFileSync(resolve(ROOT, `dist/bundle-report-${VERSION}.json`), `${JSON.stringify(report, null, 2)}\n`);
 console.log(
-  `[bundle] ${VERSION} 首屏执行 2 请求（vendor+main），maps 用 modulepreload 预载 = 3 个 JS：main ${(main.bytes / 1024).toFixed(1)}KB + vendor ${(
+  `[bundle] ${VERSION} 首屏 3 请求（vendor+start-map+main）：main ${(main.bytes / 1024).toFixed(1)}KB + vendor ${(
     vendor.bytes / 1024
-  ).toFixed(1)}KB；懒地图 ${(maps.bytes / 1024).toFixed(1)}KB（选职业后加载）；战斗规则已内联`
+  ).toFixed(
+    1
+  )}KB + start-map ${(startMap.bytes / 1024).toFixed(1)}KB；懒地图 ${(maps.bytes / 1024).toFixed(1)}KB（选职业后加载）；战斗规则已内联`
 );
 if (warnings.length) {
   console.error("[bundle] 非循环依赖警告：");

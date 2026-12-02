@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.27（已部署，见 [VERSION](VERSION)）
+- **当前版本**：0.10.28（已构建，Instabox 冷却结束后同步，见 [VERSION](VERSION)）
 
 ## 快速开始
 
@@ -48,7 +48,29 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
-## 本版（0.10.27：地图懒包与同机 A/B）
+## 本版（0.10.28：首图前置、三包首屏与 4G 零回退）
+
+不动数值、不加层，只把新档首局必需的 `ash_outskirts` 前置成独立首图包，其余 99 图仍在选职业后懒加载。三个数字：
+
+| 指标 | 结果 | 口径 |
+| --- | --- | --- |
+| 4G 可交互中位 | **2172 ms** | 390×844、RTT 150 ms、1.6 Mbps；五轮 2163/2360/2172/2349/2150，`controllable_ms` |
+| 3G 可交互中位 | **6592 ms** | 390×844、RTT 300 ms、400 kbps；三轮 6560/6592/6593 |
+| 首屏 JS 请求 | **3** | `main.js` + `vendor.js` + `chunks/start-map.js`；`chunks/maps.js` 第 4 个 JS，选职业 1.5s 后加载 |
+
+- 首图：`chunks/start-map.js` 4,850 B（br 2,042 B），只含 `ash_outskirts`；100 图懒包 `chunks/maps.js` 49,629 B，冷启动 5/5 轮都在可交互之后才开始。
+- 同机 A/B：0.10.26 冷启动 197→153 ms、4G 2382→2172 ms（-210 ms / -8.8%）、3G 6816→6592 ms（-224 ms）；0.10.27 的 +76 ms 回退已消除，用户绝对目标 2358 ms 达成。
+- 主要增益不是继续拆 JS，而是首屏图片：`logo-word` 47,524→30,042 B，`panel-quest` 85,6xx→5,514 B；首图绘制从同步路径移到下一帧。
+- 离线续档 3/3：断网重载、恢复网络重载均续 `ash_outskirts`，errors=0；`chunks/start-map.js` 与 `chunks/maps.js` 均命中 SW SHELL。
+- 包体：首屏 3 包原始 231,742 B；`main.js` 175,732 B / br 50,273 B、`vendor.js` 51,160 B / br 18,092 B、`start-map.js` 4,850 B / br 2,042 B。
+- APK：`dist/oneknife999-0.10.28-debug.apk`，30,922,075 B，`versionCode=536`、`versionName=0.10.28`；APK 内 index/main/vendor/sw/maps/start-map 六文件与仓库逐字节一致。
+- 校验：274 单测、素材 25.0 MB/940、存档 6/6、UI 12 视口、320 热区 0。
+- 合并 A/B：`dist/ab-0.10.26-vs-0.10.28.json`，顶层统一 `machine`/`concurrency`/`ab`。
+- 详细记录 → [docs/20261202-2253-0.10.28-首图前置与三包零回退-豆包.md](docs/20261202-2253-0.10.28-首图前置与三包零回退-豆包.md)
+- 【当前开发进度】→ [docs/20261202-2253-当前开发进度-豆包.md](docs/20261202-2253-当前开发进度-豆包.md)
+- 【下一步待实现】→ [docs/20261202-2253-下一步待实现-豆包.md](docs/20261202-2253-下一步待实现-豆包.md)
+
+## 上一版（0.10.27：地图懒包与同机 A/B）
 
 不动数值、不加层，只把 100 张地图从首屏拆成选职业后的懒包，并把测量基线改成同机 A/B。三个数字：
 

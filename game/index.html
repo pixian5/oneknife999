@@ -9,10 +9,11 @@
     <script>
       performance.mark("boot:html");
     </script>
-    <!-- 0.10.27：首屏仍是 vendor + main 两个执行包；地图包只预取/编译，不执行。
-         选职业后才 loadMaps()，maps_init_start/end 可证明首屏没有运行地图生成。 -->
+    <!-- 0.10.28：首屏 3 包 = main + vendor + start-map；start-map 只含首图数据，
+         100 张地图仍在完整地图懒包，选职业 1.5s 后加载，绝不放回首屏。 -->
+    <link rel="modulepreload" href="main.js" />
     <link rel="modulepreload" href="vendor.js" />
-    <link rel="modulepreload" href="chunks/maps.js" />
+    <link rel="modulepreload" href="chunks/start-map.js" />
     <script type="module" src="main.js"></script>
     <link rel="stylesheet" href="game.css" />
     <!-- 0.8.36 PWA 应用化：可安装到主屏幕、全屏运行、二次访问离线可玩（见 sw.js） -->

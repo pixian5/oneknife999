@@ -1,11 +1,14 @@
-// 0.10.27 首屏地图仓库：先给空壳，选职业/读档后再动态加载 maps.js。
+// 0.10.28 首屏地图仓库：先装 4 张手工图种子，选职业后立刻可进首图；
+// 96 张生成图与完整 100 图顺序仍由 chunks/maps.js 懒加载，绝不放回首屏。
 //
 // 为什么用可变对象而不是重新导出：runtime.js / render.js 在模块求值时就会捕获 MAPS、
 // MAP_ORDER、MAP_CLEAR_RULES 的引用。保持对象身份不变，只在本对象上填充，才能让
 // 已加载的模块看到地图；ensureAbyssMap 注册深层时也会写回同一份对象。
-export const MAPS = {};
-export const MAP_ORDER = [];
-export const MAP_CLEAR_RULES = {};
+import { SEED_MAPS, SEED_ORDER, SEED_RULES } from "./maps-seed.js";
+
+export const MAPS = { ...SEED_MAPS };
+export const MAP_ORDER = [...SEED_ORDER];
+export const MAP_CLEAR_RULES = { ...SEED_RULES };
 
 let mapsModule = null;
 let mapsPromise = null;

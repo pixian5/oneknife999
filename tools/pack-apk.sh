@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 SHELL_DIR="${ONEKNIFE_APK_SHELL:-$HOME/oneknife999-apk}"
 SDK_DIR="${ANDROID_SDK_ROOT:-$HOME/android-sdk}"
 VERSION="$(cat VERSION)"
-CODE="$(echo "$VERSION" | awk -F. '{printf "%d%02d%02d", $1, $2, $3}')"
+# 0.10.28：允许显式指定 versionCode（商店/热更壳要求），否则沿用版本号公式。
+CODE="${ONEKNIFE_APK_VERSION_CODE:-$(echo "$VERSION" | awk -F. '{printf "%d%02d%02d", $1, $2, $3}')}"
 
 [ -d "$SHELL_DIR/android" ] || { echo "错误：找不到壳工程 $SHELL_DIR/android" >&2; exit 1; }
 [ -d "$SDK_DIR" ] || { echo "错误：找不到 Android SDK $SDK_DIR" >&2; exit 1; }

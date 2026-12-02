@@ -32,7 +32,7 @@ const cacheVersion = swJs.match(/CACHE_VERSION\s*=\s*["']oneknife999-v([^"']+)["
 expect("game/sw.js CACHE_VERSION", cacheVersion);
 
 // 0.10.26：首屏固定为 main.js + vendor.js 两个 bundle；战斗规则内联进入口。
-const FIRST_SCREEN_BUNDLES = new Set(["./main.js", "./vendor.js"]);
+const FIRST_SCREEN_BUNDLES = new Set(["./main.js", "./vendor.js", "./chunks/start-map.js"]);
 const shellBlock = swJs.match(/const SHELL\s*=\s*\[([\s\S]*?)\];/)?.[1];
 if (!shellBlock) {
   errors.push("game/sw.js 未找到 const SHELL 数组");
@@ -47,13 +47,14 @@ if (!shellBlock) {
   }
 }
 
-// 0.10.27：首屏允许 vendor 与懒地图包两个 modulepreload；地图包只下载/编译，不执行，
-// 真正初始化仍由选职业后的 loadMaps() 触发。其余模块不得再加回首屏。
-const preloads = [...indexHtml.matchAll(/<link\s+rel="modulepreload"\s+href="([^"]+)"/g)].map((match) => match[1]);
-const expectedPreloads = ["vendor.js", "chunks/maps.js"];
-if (preloads.length !== expectedPreloads.length || preloads.some((name, index) => name !== expectedPreloads[index])) {
-  errors.push(`game/index.html modulepreload 应为 ${JSON.stringify(expectedPreloads)}，实际 ${JSON.stringify(preloads)}`);
+// 0.10.28：首屏 3 包 = main + vendor + start-map；main 先预载，避免入口被两个预载排在后面。
+// maps 只允许懒加载，不得预载。
+const modulePreloads = [...indexHtml.matchAll(/<link\s+rel="modulepreload"\s+href="([^"]+)"/g)].map((match) => match[1]);
+const expectedPreloads = ["main.js", "vendor.js", "chunks/start-map.js"];
+if (modulePreloads.length !== expectedPreloads.length || modulePreloads.some((name, index) => name !== expectedPreloads[index])) {
+  errors.push(`game/index.html modulepreload 应为 ${JSON.stringify(expectedPreloads)}，实际 ${JSON.stringify(modulePreloads)}`);
 }
+if (/chunks\/maps\.js/.test(indexHtml)) errors.push("game/index.html 不应预载 chunks/maps.js，地图必须懒加载");
 const moduleScripts = [...indexHtml.matchAll(/<script\s+type="module"\s+src="([^"]+)"/g)].map((match) => match[1]);
 if (moduleScripts.length !== 1 || moduleScripts[0] !== "main.js") {
   errors.push(`game/index.html module script 应为唯一的 main.js，实际 ${JSON.stringify(moduleScripts)}`);
@@ -69,7 +70,9 @@ for (const file of ["game/main.js", "game/vendor.js"]) {
   if (!existsSync(join(ROOT, file))) errors.push(`${file} 不存在，请先 npm run build`);
 }
 
-if (!/from\s*["']\.\/vendor\.js["']/.test(bundleMain)) errors.push("game/main.js 没有单一 vendor.js 静态依赖");
+if (!/from\s*["']\.\/vendor\.js["']/.test(bundleMain)) errors.push("game/main.js 没有 vendor.js 静态依赖");
+if (!/from\s*["']\.\/chunks\/start-map\.js["']/.test(bundleMain) && !/from\s*["']\.\/chunks\/start-map\.js["']/.test(bundleVendor))
+  errors.push("首屏 bundle 没有 chunks/start-map.js 静态依赖");
 if (/from\s*["']\.\/src\//.test(bundleMain) || /from\s*["']\.\/src\//.test(bundleVendor)) {
   errors.push("bundle 仍引用 src/ 源文件，首屏会退回多请求");
 }
@@ -93,4 +96,4 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log(`版本一致性通过：${version}（应用、PWA 缓存、两包首屏与 SHELL 清单一致）`);
+console.log(`版本一致性通过：${version}（应用、PWA 缓存、三包首屏与 SHELL 清单一致）`);
