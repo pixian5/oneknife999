@@ -15,6 +15,8 @@
 import argparse
 import json
 import math
+import os
+import signal
 import statistics
 import subprocess
 import sys
@@ -123,6 +125,12 @@ class Cdp:
         res = self.call("Runtime.evaluate", expression=expr, returnByValue=True, awaitPromise=await_promise)
         return res.get("result", {}).get("value")
 
+    def close(self):
+        try:
+            self.ws.close()
+        except Exception:  # noqa: BLE001
+            pass
+
     def wait_binding(self, name, timeout=90):
         """等待页面主动调用 Runtime.addBinding 注入的回调，避免 Python 轮询页面。"""
         deadline = time.time() + timeout
@@ -147,6 +155,39 @@ class Cdp:
                     self.events.append(msg)
         finally:
             self.ws.settimeout(old_timeout)
+
+
+def stop_chrome(chrome, cli=None):
+    """0.10.33：按进程组回收 Chrome，避免上一轮残留把下一轮 load1 抬起来。
+
+    旧实现只对父进程 terminate，renderer/GPU 子进程可能还在退出，
+    逐轮叠加后 load1 从 0.2 涨到 2.5，制造“宿主竞争”假象。
+    """
+    if cli is not None:
+        cli.close()
+    try:
+        os.killpg(os.getpgid(chrome.pid), signal.SIGTERM)
+    except Exception:  # noqa: BLE001
+        try:
+            chrome.terminate()
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        chrome.wait(timeout=8)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(os.getpgid(chrome.pid), signal.SIGKILL)
+        except Exception:  # noqa: BLE001
+            try:
+                chrome.kill()
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            chrome.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            pass
+    # 只等进程组退出，不再用 0.5s 盲等。
+    time.sleep(0.2)
 
 
 def launch(port, profile, force_http1=False):
@@ -279,7 +320,7 @@ def run_once(port, profile, url, network="4g", menu_only=False, force_http1=Fals
             cli = Cdp(port)
         except Exception:
             if time.time() > deadline:
-                chrome.terminate()
+                stop_chrome(chrome, cli)
                 raise SystemExit("CDP 连接超时")
             time.sleep(0.5)
 
@@ -314,7 +355,7 @@ def run_once(port, profile, url, network="4g", menu_only=False, force_http1=Fals
     menu_payload = cli.wait_binding("__oneknifeMenuReady", timeout=90)
     menu_at = float(menu_payload) if menu_payload else cli.ev("window.__menuAt === null ? null : window.__menuAt")
     if not menu_at:
-        chrome.terminate()
+        stop_chrome(chrome, cli)
         raise SystemExit("主菜单事件未触发")
 
     if menu_only:
@@ -327,8 +368,7 @@ def run_once(port, profile, url, network="4g", menu_only=False, force_http1=Fals
         menu_bytes = cli.ev("window.__menuBytes || 0")
         fcp_raw = cli.ev("window.__fcp === null ? null : window.__fcp")
         diag = network_diagnostics(cli.events)
-        chrome.terminate()
-        time.sleep(0.5)
+        stop_chrome(chrome, cli)
         try:
             js_detail = json.loads(js_detail_raw) if js_detail_raw else []
             menu_js = json.loads(menu_js_raw) if menu_js_raw else {"kb": 0, "count": 0, "requests": 0, "names": []}
@@ -371,7 +411,7 @@ def run_once(port, profile, url, network="4g", menu_only=False, force_http1=Fals
     game_payload = cli.wait_binding("__oneknifeGameReady", timeout=60)
     in_game = round(float(game_payload)) if game_payload else None
     if not in_game:
-        chrome.terminate()
+        stop_chrome(chrome, cli)
         raise SystemExit("进游戏事件未触发")
 
     # 能不能动：按 D 400ms，看 x 是否变化
@@ -455,8 +495,7 @@ def run_once(port, profile, url, network="4g", menu_only=False, force_http1=Fals
         reverse=True,
     )[:3]
     click_raf_at = cli.ev("window.__clickRafAt === null ? null : window.__clickRafAt")
-    chrome.terminate()
-    time.sleep(0.5)
+    stop_chrome(chrome, cli)
     return {
         "fcp_ms": round(fcp) if fcp else None,
         "menu_ms": round(menu_at),
