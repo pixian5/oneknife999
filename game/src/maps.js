@@ -854,7 +854,8 @@ const SET_KEYS = ["边境", "苍月", "龙脉", "冰封", "烬火", "帝陵", "�
 const slotLabel = (slotKey) => EQUIPMENT_SLOTS[slotKey]?.label || slotKey;
 const slotGlyph = (slotKey) => EQUIPMENT_SLOTS[slotKey]?.glyph || "装";
 
-Object.assign(MAPS, {
+const fixedMaps = {};
+Object.assign(fixedMaps, {
   ash_outskirts: {
     id: "ash_outskirts",
     name: "灰烬村外",
@@ -2263,19 +2264,18 @@ export function generatedMap(stageNumber) {
   };
 }
 
+// 0.10.35：96 张地图的模块求值曾在 4× CPU 下形成 430ms+ 的长任务。
+// 每 8 关让出一次主线程，把「解析 + 生成」拆成多个任务；所有中间结果先写进
+// pendingMaps / pendingOrder，模块求值完成前绝不暴露半成品。动态 import 仍会在
+// 全部批次完成后才 resolve，外部看到的 MAPS 依旧是完整、不可变的最终状态。
+const yieldToMain = () => new Promise((resolve) => setTimeout(resolve, 0));
+const pendingMaps = { ...MAPS, ...fixedMaps };
+const pendingOrder = [...FIXED_MAP_IDS, ...Array.from({ length: 96 }, (_, index) => `stage_${String(index + 5).padStart(3, "0")}`)];
 for (let stageNumber = 5; stageNumber <= 100; stageNumber += 1) {
   const map = generatedMap(stageNumber);
-  MAPS[map.id] = map;
+  pendingMaps[map.id] = map;
+  if (stageNumber % 8 === 0) await yieldToMain();
 }
-
-// 0.10.28：maps-store 首屏已预装 4 张固定图种子；完整包加载时先清空，
-// 再按「4 张手工图 + 96 张生成图」的权威顺序重建，避免固定图重复。
-MAP_ORDER.splice(
-  0,
-  MAP_ORDER.length,
-  ...FIXED_MAP_IDS,
-  ...Array.from({ length: 96 }, (_, index) => `stage_${String(index + 5).padStart(3, "0")}`)
-);
 
 export function placeTacticalPoints(map, stageNumber, chapterShort) {
   const pointDistance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -2354,8 +2354,8 @@ export function placeTacticalPoints(map, stageNumber, chapterShort) {
 
 // 第一遍：等级、剧情与节点归一（含手工图）。必须先于出口构建执行，
 // 否则出口文案会读到手工图未归一的旧 levelMin，出现路牌与地图自述矛盾。
-MAP_ORDER.forEach((id, index) => {
-  const map = MAPS[id];
+pendingOrder.forEach((id, index) => {
+  const map = pendingMaps[id];
   map.stageNumber = index + 1;
   map.chapter = Math.floor(index / 10) + 1;
   map.chapterName ||= CHAPTERS[map.chapter - 1].name;
@@ -2390,11 +2390,12 @@ MAP_ORDER.forEach((id, index) => {
 });
 
 // 第二遍：出口文案基于归一后的 levelMin 生成，与地图自述保持一致。
-MAP_ORDER.forEach((id, index) => {
-  const map = MAPS[id];
+await yieldToMain();
+pendingOrder.forEach((id, index) => {
+  const map = pendingMaps[id];
   const exits = [];
   if (index > 0) {
-    const previous = MAPS[MAP_ORDER[index - 1]];
+    const previous = pendingMaps[pendingOrder[index - 1]];
     exits.push({
       x: 20,
       y: 540,
@@ -2406,8 +2407,8 @@ MAP_ORDER.forEach((id, index) => {
       sub: `推荐 Lv.${previous.levelMin}`
     });
   }
-  if (index < MAP_ORDER.length - 1) {
-    const next = MAPS[MAP_ORDER[index + 1]];
+  if (index < pendingOrder.length - 1) {
+    const next = pendingMaps[pendingOrder[index + 1]];
     exits.push({
       x: 2330,
       y: 540,
@@ -2422,28 +2423,27 @@ MAP_ORDER.forEach((id, index) => {
   map.exits = exits;
 });
 
-Object.assign(
-  MAP_CLEAR_RULES,
-  Object.fromEntries(
-    MAP_ORDER.map((id, index) => {
-      const map = MAPS[id];
-      const kills = DIFFICULTY_TUNING.killsFor(index);
-      return [
-        id,
-        {
-          kills,
-          boss: map.boss.name,
-          next: MAP_ORDER[index + 1] || null,
-          exit: "东侧出口",
-          stageNumber: index + 1,
-          mapsPerLevel: mapsPerLevel(index + 1)
-        }
-      ];
-    })
-  )
+await yieldToMain();
+const pendingRules = Object.fromEntries(
+  pendingOrder.map((id, index) => {
+    const map = pendingMaps[id];
+    const kills = DIFFICULTY_TUNING.killsFor(index);
+    return [
+      id,
+      {
+        kills,
+        boss: map.boss.name,
+        next: pendingOrder[index + 1] || null,
+        exit: "东侧出口",
+        stageNumber: index + 1,
+        mapsPerLevel: mapsPerLevel(index + 1)
+      }
+    ];
+  })
 );
 
-Object.values(MAPS).forEach((map) => {
+await yieldToMain();
+Object.values(pendingMaps).forEach((map) => {
   map.monsterTypes.forEach((type) => {
     const base = Object.keys(MONSTER_BEHAVIORS).find((name) => type.name.endsWith(name));
     if (!base) return;
@@ -2453,3 +2453,8 @@ Object.values(MAPS).forEach((map) => {
     type.skills = behavior.skills || [];
   });
 });
+
+// 全部准备完成后再一次性提交，避免其它模块在 await 间隙看到半成品。
+Object.assign(MAPS, pendingMaps);
+MAP_ORDER.splice(0, MAP_ORDER.length, ...pendingOrder);
+Object.assign(MAP_CLEAR_RULES, pendingRules);

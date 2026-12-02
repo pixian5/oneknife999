@@ -106,3 +106,7 @@ jobs:
       # 用 ONEKNIFE_PERF_P99_MAX=12 放宽；零 20ms+ 长帧仍是硬指标（渲染方式无关）。
       - name: 帧率探测与门禁
         run: ONEKNIFE_CHANNEL=chromium ONEKNIFE_PERF_P99_MAX=12 npm run perf
+      # 0.10.35：4× CPU、390×844、冷 context，3 次全窗口最长 longtask 都必须 ≤300ms。
+      # 放在 perf job 内，job 总数仍为 24，不改变现有 CI 矩阵。
+      - name: 冷启动长任务门禁（4× CPU / 3 次）
+        run: ONEKNIFE_CHANNEL=chromium npm run test:longtask

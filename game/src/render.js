@@ -398,6 +398,19 @@ if (typeof ResizeObserver === "function") {
   observer.observe(canvas);
 }
 
+// 0.10.35：手机从「选职业前隐藏游戏区」切回可见时，ResizeObserver 还没回调；
+// 这里同步读一次画布尺寸并立刻设好 backing store，避免先用窗口尺寸画一帧、
+// observer 纠正时又把画布清空，造成首帧闪空。
+export function syncCanvasSize() {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  canvasCssWidth = rect.width;
+  canvasCssHeight = rect.height;
+  canvasRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  applyCanvasSize();
+  return true;
+}
+
 export function resizeCanvas() {
   // 兜底：ResizeObserver 尚未回调时用窗口尺寸，不读 DOM；observer 回调会立刻纠正。
   if (!canvasCssWidth) {

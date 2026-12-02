@@ -24,6 +24,35 @@ async function enterGame(page, baseUrl) {
       });
       if (needClass) await page.evaluate(() => document.querySelector('[data-class="warrior"]')?.click());
       await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.player), { timeout: 30000 });
+      // 0.10.35：手机首屏把侧栏/动作条拆到首帧之后再显示，进入游戏不再等于 DOM 已全部展开。
+      // 统一等到「首帧门闩解除 + 画布已有真实尺寸」，避免各测试用固定 50/150ms 猜启动时间。
+      await page.waitForFunction(
+        () => {
+          const body = document.body;
+          const canvas = document.querySelector("#gameCanvas");
+          return (
+            !body.classList.contains("class-pending") &&
+            !body.classList.contains("class-revealing") &&
+            canvas &&
+            canvas.width > 100 &&
+            canvas.height > 100
+          );
+        },
+        { timeout: 30000 }
+      );
+      // 首帧标记在绘制开始前发出；再等画布真正出现非黑像素，避免测试抢在 renderAll 中途取样。
+      await page.waitForFunction(
+        () => {
+          const canvas = document.querySelector("#gameCanvas");
+          if (!canvas || canvas.width < 10 || canvas.height < 10) return false;
+          const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+          for (let index = 0; index < pixels.length; index += 256) {
+            if (pixels[index] || pixels[index + 1] || pixels[index + 2]) return true;
+          }
+          return false;
+        },
+        { timeout: 30000, polling: 100 }
+      );
       return;
     } catch (error) {
       lastError = error;

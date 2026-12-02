@@ -57,6 +57,7 @@ import {
   canvasSized,
   canvasPoint,
   resizeCanvas,
+  syncCanvasSize,
   scheduleResize,
   getViewScale,
   getViewZoom,
@@ -232,7 +233,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.34";
+const CURRENT_APP_VERSION = "0.10.35";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -606,6 +607,32 @@ function scheduleLazyMapsLoad(delayMs = 1200) {
   }, delayMs);
 }
 
+// 0.10.35：手机首屏在选职业遮罩下先不给侧栏做布局；选完职业/读档后恢复。
+let firstFrameGateOpen = true;
+function releaseClassPending() {
+  if (typeof document === "undefined") return;
+  const body = document.body;
+  body.classList.remove("class-pending");
+  body.classList.add("class-revealing");
+  // 0.10.35：点击职业的持久化/布局/画布测量曾落在同一个 RunTask（最坏 384ms）。
+  // 首帧推迟一个宏任务，并在那个任务里同步量画布再开闸；选职业点击任务只做落盘。
+  // 无论菜单阶段是否已有 rAF，这里都先关门：必须先量准画布，不能让旧尺寸先画一帧再被
+  // ResizeObserver 纠正成空白。
+  firstFrameGateOpen = false;
+  setTimeout(() => {
+    // 此时游戏区已显示，同步量一次画布；首帧直接用正确尺寸绘制，observer 不再清空。
+    syncCanvasSize();
+    firstFrameGateOpen = true;
+  }, 16);
+  // 0.10.35：侧栏留到首帧之后再显示，把手机首屏/选职业后的整页布局拆成两段。
+  const revealSide = () => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => body.classList.remove("class-revealing"));
+    });
+  };
+  if (frameCount > 0) revealSide();
+  else window.addEventListener("oneknife:first-frame", revealSide, { once: true });
+}
 export async function chooseClass(classId) {
   logInfo("boot", "chooseClass", { classId, name: CLASSES[classId]?.name || null });
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-start");
@@ -620,6 +647,7 @@ export async function chooseClass(classId) {
   loadMap("ash_outskirts", 480, 780, true);
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:map-ready");
   $("classModal").classList.add("hidden");
+  releaseClassPending();
   // 0.8.6：选完职业立即落盘。此前只在升级/通关/拾取等事件才 persistGame，
   // 玩家选完职业立刻刷新会退回职业选择，等于白选一次。
   persistGame();
@@ -2880,6 +2908,7 @@ export async function loadGame() {
       log("引导补给已放在角色附近：走近光柱即可拾取。", "loot");
     }
     $("classModal").classList.add("hidden");
+    releaseClassPending();
     if (migrated) {
       persistGame();
       log(`已将 v${fromVersion} 存档迁移到 v${CURRENT_SAVE_VERSION}：旧存档保留，地图、装备和原等级已继续使用。`, "loot");
@@ -2904,6 +2933,7 @@ export function resetGame() {
   clearStorage();
   setState(null);
   $("classModal").classList.remove("hidden");
+  document.body.classList.add("class-pending");
   showToast("旧存档已清除，请选择职业开始新的边境旅程");
 }
 
@@ -3423,6 +3453,10 @@ let slowFrameCount = 0;
 let gameplayFrame = 0;
 
 function frame(timestamp) {
+  if (!firstFrameGateOpen) {
+    requestAnimationFrame(frame);
+    return;
+  }
   // 0.10.26：首帧才初始化画布，把布局重排让出主线程；职业卡先可见、可点。
   // 0.10.34：画布尺寸由 ResizeObserver 在布局完成后设置；未就绪时先不画，
   // 避免在首帧 getBoundingClientRect 强制整页重排（4× CPU 下 390–485ms）。
@@ -3432,6 +3466,8 @@ function frame(timestamp) {
   }
   if (frameCount === 0 && typeof performance !== "undefined" && performance.mark) {
     performance.mark("boot:first-frame");
+    // 0.10.35：首帧完成后再放侧栏，避免 84ms 的侧栏布局并进首帧任务。
+    window.dispatchEvent(new Event("oneknife:first-frame"));
   }
   const dt = Math.min((timestamp - lastTime) / 1000 || 0, 0.05);
   lastTime = timestamp;

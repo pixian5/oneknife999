@@ -1373,6 +1373,17 @@ p {
   }
 }
 @media (max-width: 760px) {
+  /* 0.10.35：选职业阶段手机侧栏在遮罩下且位于首屏下方，整体不参与首屏布局；
+     选完职业后恢复，首排由浏览器按视口/滚动增量布局。桌面不受影响。 */
+  body.class-pending .side-panel,
+  body.class-pending .game-layout,
+  body.class-pending .action-bar {
+    display: none;
+  }
+  /* 选完职业先让世界区/动作条占位，下一帧再放侧栏，避免一次全页布局超过 300ms。 */
+  body.class-revealing .side-panel {
+    display: none;
+  }
   .topbar {
     height: auto;
     min-height: 58px;
