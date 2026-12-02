@@ -16,7 +16,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     await page.locator('[data-class="warrior"]').click();
     await page.waitForTimeout(180);
     const during = await page.evaluate(async () => {
-      const runtime = await import("/src/runtime.js");
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
       const s = runtime.state;
       const boss = s.entities.find((entity) => entity.boss && entity.alive);
       boss.hp = boss.maxHp - 80; // 模拟首领已受伤，进入交战
@@ -35,7 +35,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.notEqual(during.missing, true, "测试地图首领附近没有普通怪");
     assert.equal(during.alive, false, `首领交战中小怪仍复活：${during.name}`);
     const after = await page.evaluate(async () => {
-      const runtime = await import("/src/runtime.js");
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
       const s = runtime.state;
       const boss = s.entities.find((entity) => entity.boss && entity.alive);
       boss.hp = boss.maxHp;

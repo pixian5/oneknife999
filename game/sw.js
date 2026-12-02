@@ -1,8 +1,8 @@
 // 《一刀999》Service Worker（0.8.36 PWA 应用化）
 //
 // 策略（克制为上——素材 108MB 不能全量预缓存）：
-// - install：只预缓存「应用壳」（index.html / game.css / manifest / src 全部 js，约几百 KB），
-//   装完即可离线打开到职业选择界面；
+// - install：只预缓存「应用壳」（index.html / game.css / manifest / 两个首屏 bundle /
+//   两枚 manifest 图标，约几百 KB），装完即可离线打开到职业选择界面并选职业；
 // - fetch：导航与代码（js/css/webmanifest）network-first，保证更新后模块图一致；
 //   图片素材 cache-first（体积大、变化少），离线可用；
 // - activate：清理旧版本缓存（cache name 带构建版本，VERSION 变更即失效）。
@@ -10,35 +10,23 @@
 // 更新语义：index.html 里 SW 地址带版本查询串（?v=0.8.78），版本变更触发浏览器重新安装
 // SW → activate 清旧缓存 → 壳与素材按需重取。e2e/探针（?e2e=1）由 main.js 侧不注册，互不影响。
 
-const CACHE_VERSION = "oneknife999-v0.10.25";
+const CACHE_VERSION = "oneknife999-v0.10.26";
 // 0.8.39：应用壳必须包含全部 ES 模块。此前只缓存 index.html/game.css/manifest，
 // 而 SW 注册发生在整张模块图加载完之后——首次会话的 src/*.js 全绕过缓存，
 // 离线再开时 main.js 取不到，启动画面（z-index 99）永久停留。
+// 0.10.26：首屏已合并为 main.js + vendor.js 两包，SHELL 只缓存真正首屏需要的文件。
+// 战斗规则已内联进入口，不再有 chunks/combat-pack.js 这一笔额外请求。
 const SHELL = [
   "./",
   "./index.html",
   "./game.css",
   "./manifest.webmanifest",
-  "./src/assets.js",
-  "./src/audio.js",
-  "./src/combat.js",
-  "./src/config.js",
-  "./src/drops.js",
-  "./src/endgame.js",
-  "./src/feedback.js",
-  "./src/geometry.js",
-  "./src/input.js",
-  "./src/keybinds.js",
-  "./src/logger.js",
-  "./src/main.js",
-  "./src/maps.js",
-  "./src/combat-data.js",
-  "./src/persist.js",
-  "./src/render.js",
-  "./src/runtime.js",
-  "./src/shop.js",
-  "./src/skills.js",
-  "./src/util.js"
+  "./main.js",
+  "./vendor.js",
+  // 0.10.26：manifest 的图标也属于离线壳；不预缓存时离线重载会拿 504，
+  // 浏览器把 manifest 图标报成 console error（实测第 2 轮 reconnect 出现一次）。
+  "./assets/icon-192.png",
+  "./assets/icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {

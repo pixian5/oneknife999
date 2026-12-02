@@ -15,8 +15,8 @@ const VIEWPORTS = [
 
 async function setStatuses(page, values) {
   await page.evaluate(async (next) => {
-    const { state } = await import("/src/runtime.js");
-    const { renderAll } = await import("/src/render.js");
+    const { state } = window.__ONEKNIFE_E2E__.modules.runtime;
+    const { renderAll } = window.__ONEKNIFE_E2E__.modules.render;
     Object.assign(state.player, next.player || {});
     if (next.targetArmorBreak !== undefined) {
       const target = state.entities.find((entity) => !entity.boss && entity.alive);

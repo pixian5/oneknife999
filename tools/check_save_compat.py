@@ -77,7 +77,7 @@ def main():
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
 
-    if not wait_server("http://127.0.0.1:4174/src/main.js", timeout=8):
+    if not wait_server("http://127.0.0.1:4174/main.js", timeout=8):
         raise SystemExit("4174 没有服务，先解包 APK 并起静态服务（见 README 打包段）")
 
     profile = f"/tmp/oneknife-compat-{args.port}"
@@ -183,7 +183,7 @@ def main():
         }
         snap = load_save(save)
         before = snap.get("currentMapId") if snap else None
-        ev("import('/src/main.js').then(m => m.enterAbyss(320))", True)
+        ev("import('/main.js').then(m => m.enterAbyss(320))", True)
         time.sleep(2.5)
         snap = snapshot() or {}
         st = abyss()
@@ -209,7 +209,7 @@ def main():
         }
         snap = load_save(save)
         before = snap.get("currentMapId") if snap else None
-        ev("import('/src/main.js').then(m => m.enterAbyss(321))", True)
+        ev("import('/main.js').then(m => m.enterAbyss(321))", True)
         time.sleep(1.5)
         snap = snapshot() or {}
         toast = ev("(document.querySelector('.toast') || {}).textContent || ''")
@@ -270,11 +270,14 @@ def main():
                 L.cdp("Input.dispatchMouseEvent", type=kind, x=box["x"], y=box["y"], button="left", clickCount=1)
 
         def mob_info(cfg):
-            return json.loads(ev(cfg, True))
+            # 0.10.26：部分 Chromium 在 awaitPromise+returnByValue 下直接把 JSON 字符串
+            # 还原成对象；这里兼容两种返回，避免测试脚本把 dict 再 json.loads 一次。
+            raw = ev(cfg, True)
+            return json.loads(raw) if isinstance(raw, str) else raw
 
         # 锁定最脆的活怪（流浪武者 500 血，一两刀就能收；比啃 1.1 万血的禁卫稳）
         pick = mob_info(
-            """(async()=>{const r=await import('/src/render.js');const s=window.__ONEKNIFE_E2E__.snapshot();const p=s.player;
+            """(()=>{const r=window.__ONEKNIFE_E2E__.modules.render;const s=window.__ONEKNIFE_E2E__.snapshot();const p=s.player;
             const cam=r.getCamera(),vs=r.getViewScale();const rect=document.getElementById('gameCanvas').getBoundingClientRect();
             const t=s.entities.filter(e=>e.alive&&!e.friendly&&!e.boss&&e.name!=='流浪武者').sort((a,b)=>a.hp-b.hp)[0];
             const x=Math.min(rect.right-60,Math.max(rect.left+60,rect.left+(t.x-cam.x)*vs));
@@ -285,7 +288,7 @@ def main():
 
         def walk_to():
             info = mob_info(
-                """(async()=>{const r=await import('/src/render.js');const s=window.__ONEKNIFE_E2E__.snapshot();const p=s.player;
+                """(()=>{const r=window.__ONEKNIFE_E2E__.modules.render;const s=window.__ONEKNIFE_E2E__.snapshot();const p=s.player;
                 const cam=r.getCamera(),vs=r.getViewScale();const rect=document.getElementById('gameCanvas').getBoundingClientRect();
                 const t=s.entities.find(e=>e.id==='%s');const x=Math.min(rect.right-60,Math.max(rect.left+60,rect.left+(t.x-cam.x)*vs));
                 const y=Math.min(rect.bottom-80,Math.max(rect.top+140,rect.top+(t.y-cam.y)*vs));
@@ -304,7 +307,7 @@ def main():
 
         # 点怪锁定
         lock = mob_info(
-            """(async()=>{const r=await import('/src/render.js');const s=window.__ONEKNIFE_E2E__.snapshot();
+            """(()=>{const r=window.__ONEKNIFE_E2E__.modules.render;const s=window.__ONEKNIFE_E2E__.snapshot();
             const t=s.entities.find(e=>e.id==='%s');const cam=r.getCamera(),vs=r.getViewScale();
             const rect=document.getElementById('gameCanvas').getBoundingClientRect();
             return JSON.stringify({x:Math.round(rect.left+(t.x-cam.x)*vs),y:Math.round(rect.top+(t.y-cam.y)*vs)})})()"""
@@ -325,7 +328,8 @@ def main():
         hp0 = hp_of(target_id)
         min_hp = hp0
         killed = False
-        deadline = time.time() + 70
+        # 0.10.26：F320 禁卫 1.1 万血，70s 只能打到 2599；放宽到 150s 才能验证“击杀计数+1”。
+        deadline = time.time() + 150
         while time.time() < deadline:
             prog_now = json.loads(ev("JSON.stringify((window.__ONEKNIFE_E2E__.testApi.state().mapProgress||{})['abyss-F320']||{})"))
             if prog_now.get("kills", 0) >= 1:
@@ -354,7 +358,8 @@ def main():
             f"存活 {alive} 只 目标={pick['n']} 锁定={locked} 最低血 {hp0}→{min_hp} 击杀计数={prog_now.get('kills')} best={st_now['best']}",
         )
     except Exception as exc:  # noqa: BLE001
-        record("F320 退回继续刷", False, f"异常 {exc}")
+        import traceback
+        record("F320 退回继续刷", False, f"异常 {exc} | {traceback.format_exc()[-1200:]}")
 
     passed = sum(1 for item in RESULTS if item["pass"])
     summary = {"passed": passed, "total": len(RESULTS), "cases": RESULTS}

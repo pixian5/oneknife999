@@ -23,7 +23,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.match(full.text, /\d+ \/ \d+/, `生命文本格式不对：${full.text}`);
     assert.equal(full.low, false, "满血不应处于低血样式");
     const lowered = await page.evaluate(async () => {
-      const runtime = await import("/src/runtime.js");
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
       runtime.state.player.hp = 77;
       await new Promise((resolve) => setTimeout(resolve, 180));
       return {

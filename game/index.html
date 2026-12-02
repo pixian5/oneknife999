@@ -9,28 +9,10 @@
     <script>
       performance.mark("boot:html");
     </script>
-    <!-- 0.10.25：静态依赖图提前并行拉取，消除「main.js 解析后才发现 import」的瀑布等待。
-         只列首屏同步模块；战斗/首领三个按需 chunk 故意不预载，避免主菜单多下字节。 -->
-    <link rel="modulepreload" href="src/main.js" />
-    <link rel="modulepreload" href="src/config.js" />
-    <link rel="modulepreload" href="src/maps.js" />
-    <link rel="modulepreload" href="src/geometry.js" />
-    <link rel="modulepreload" href="src/util.js" />
-    <link rel="modulepreload" href="src/runtime.js" />
-    <link rel="modulepreload" href="src/feedback.js" />
-    <link rel="modulepreload" href="src/render.js" />
-    <link rel="modulepreload" href="src/combat-data.js" />
-    <link rel="modulepreload" href="src/persist.js" />
-    <link rel="modulepreload" href="src/combat.js" />
-    <link rel="modulepreload" href="src/skills.js" />
-    <link rel="modulepreload" href="src/drops.js" />
-    <link rel="modulepreload" href="src/shop.js" />
-    <link rel="modulepreload" href="src/endgame.js" />
-    <link rel="modulepreload" href="src/assets.js" />
-    <link rel="modulepreload" href="src/audio.js" />
-    <link rel="modulepreload" href="src/input.js" />
-    <link rel="modulepreload" href="src/keybinds.js" />
-    <link rel="modulepreload" href="src/logger.js" />
+    <!-- 0.10.26：首屏只保留两个 JS 请求（vendor + main）。vendor 是 main 的唯一跨包依赖，
+         预载它即可；main 用 head 内 module script 提前发现，不再等解析到 body 底部。 -->
+    <link rel="modulepreload" href="vendor.js" />
+    <script type="module" src="main.js"></script>
     <link rel="stylesheet" href="game.css" />
     <!-- 0.8.36 PWA 应用化：可安装到主屏幕、全屏运行、二次访问离线可玩（见 sw.js） -->
     <link rel="manifest" href="manifest.webmanifest" />
@@ -39,34 +21,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="一刀999" />
-    <style>
-      /* 启动画面：JS 就绪前的品牌占位（main.js 初始化完成后移除） */
-      #bootSplash {
-        position: fixed;
-        inset: 0;
-        z-index: 99;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 14px;
-        background: #101820;
-        color: #e7b36b;
-        font-family: Georgia, serif;
-      }
-      #bootSplash img {
-        width: min(320px, 72vw);
-        filter: drop-shadow(0 4px 18px rgba(231, 179, 107, 0.25));
-      }
-      #bootSplash .boot-tip {
-        color: #7d8f8a;
-        font-size: 12px;
-        letter-spacing: 0.12em;
-      }
-      #bootSplash.hidden {
-        display: none;
-      }
-    </style>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101820'/%3E%3Ctext x='16' y='24' font-size='21' text-anchor='middle' fill='%23f0b429'%3E%E5%88%80%3C/text%3E%3C/svg%3E"
@@ -395,6 +349,5 @@
     </div>
 
     <div class="toast" id="toast" role="status"></div>
-    <script type="module" src="src/main.js"></script>
   </body>
 </html>

@@ -134,7 +134,7 @@ def main():
     args = ap.parse_args()
 
     try:
-        with urllib.request.urlopen("http://127.0.0.1:4174/src/main.js", timeout=5):
+        with urllib.request.urlopen("http://127.0.0.1:4174/main.js", timeout=5):
             pass
     except Exception as exc:  # noqa: BLE001
         raise SystemExit(f"4174 没有服务：{exc}")

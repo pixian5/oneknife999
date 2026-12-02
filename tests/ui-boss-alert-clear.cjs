@@ -52,8 +52,8 @@ function abyssSave() {
     await page.waitForTimeout(180);
 
     const result = await page.evaluate(async () => {
-      const runtime = await import("/src/runtime.js");
-      const main = await import("/src/main.js");
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
+      const main = window.__ONEKNIFE_E2E__.modules.main;
       const boss = runtime.state.entities.find((entity) => entity.boss);
       if (!boss) return { skipped: true };
       const progress = runtime.mapProgress();

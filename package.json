@@ -1,16 +1,17 @@
 {
   "name": "oneknife999",
-  "version": "0.10.25",
+  "version": "0.10.26",
   "private": true,
   "type": "module",
   "description": "《一刀999》浏览器百图原型：十章 100 图纵向切片，纯前端 Canvas 实现",
   "scripts": {
     "serve": "python3 tools/serve_static.py 4174 game",
+    "build": "node tools/build-bundles.mjs && node tools/precompress.mjs",
     "precompress": "node tools/precompress.mjs",
     "check": "node tools/check-syntax.mjs && node tools/check-version.mjs",
     "format": "prettier --write \"game/src/**/*.js\" \"tests/**/*.{cjs,mjs}\" \"tools/**/*.mjs\"",
     "format:check": "prettier --check \"game/src/**/*.js\" \"tests/**/*.{cjs,mjs}\" \"tools/**/*.mjs\"",
-    "verify": "npm run check && npm run format:check && npm run test:unit && npm run test:assets",
+    "verify": "npm run build && npm run check && npm run format:check && npm run test:unit && npm run test:assets",
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:assets": "node tools/asset-audit.mjs --json > /dev/null && node tools/asset-budget.mjs",
     "test:ui": "node tests/ui-smoke.cjs",
@@ -50,7 +51,9 @@
     "test:ui:preserve": "node tests/ui-abyss-preserve.cjs"
   },
   "devDependencies": {
+    "@rollup/plugin-terser": "^1.0.2",
     "playwright": "^1.62.1",
-    "prettier": "^3.9.9"
+    "prettier": "^3.9.9",
+    "rollup": "^4.69.2"
   }
 }

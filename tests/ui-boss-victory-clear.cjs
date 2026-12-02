@@ -16,8 +16,8 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     await page.locator('[data-class="warrior"]').click();
     await page.waitForTimeout(220);
     const result = await page.evaluate(async () => {
-      const runtime = await import("/src/runtime.js");
-      const main = await import("/src/main.js");
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
+      const main = window.__ONEKNIFE_E2E__.modules.main;
       const s = runtime.state;
       const boss = s.entities.find((entity) => entity.boss && entity.alive);
       const adds = s.entities.filter((entity) => entity.alive && !entity.boss && !entity.friendly && !entity.npc);

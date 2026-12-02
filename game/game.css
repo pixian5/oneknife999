@@ -3144,3 +3144,31 @@ body.paused .action-bar {
   right: 14px;
   z-index: 2;
 }
+
+/* 0.10.26：启动画面样式从 index.html 内联 <style> 并入唯一 CSS 文件。
+   这样首屏只剩 game.css 一个样式请求，CSP 与缓存口径也更简单。 */
+#bootSplash {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #101820;
+  color: #e7b36b;
+  font-family: Georgia, serif;
+}
+#bootSplash img {
+  width: min(320px, 72vw);
+  filter: drop-shadow(0 4px 18px rgba(231, 179, 107, 0.25));
+}
+#bootSplash .boot-tip {
+  color: #7d8f8a;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+#bootSplash.hidden {
+  display: none;
+}

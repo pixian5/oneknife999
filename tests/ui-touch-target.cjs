@@ -12,11 +12,11 @@ async function tapEntity(page, entity, bodyFraction) {
   // 若用 150ms 前序列化出来的 x/y，点到的可能是旁边的小怪。
   const point = await page.evaluate(
     async ({ id, fraction }) => {
-      const s = (await import("/src/runtime.js")).state;
+      const s = window.__ONEKNIFE_E2E__.modules.runtime.state;
       const live = s.entities.find((item) => item.id === id);
       if (!live) return null;
       // 用渲染侧同一套脚底锚点与 spriteHeight，点击点一定落在画出来的立绘内部。
-      const { spriteHeight } = await import("/src/render.js");
+      const { spriteHeight } = window.__ONEKNIFE_E2E__.modules.render;
       const footY = live.y + live.radius * (live.boss ? 0.9 : 0.55);
       const bodyY = footY - spriteHeight(live) * fraction;
       const canvas = document.querySelector("#gameCanvas").getBoundingClientRect();
@@ -51,7 +51,7 @@ async function tapEntity(page, entity, bodyFraction) {
     await page.waitForTimeout(250);
 
     const normal = await page.evaluate(async () => {
-      const s = (await import("/src/runtime.js")).state;
+      const s = window.__ONEKNIFE_E2E__.modules.runtime.state;
       const entity = s.entities.find((item) => item.alive && !item.friendly && !item.npc && !item.boss);
       if (!entity) return null;
       // 站到怪物脚下 60px，保证在锁定距离内、且不挡住点击点。
@@ -66,7 +66,7 @@ async function tapEntity(page, entity, bodyFraction) {
     assert.equal(afterNormal.targetId, normal.id, `触屏点 ${normal.name} 胸口未锁定，target=${afterNormal.targetId}`);
 
     const boss = await page.evaluate(async () => {
-      const s = (await import("/src/runtime.js")).state;
+      const s = window.__ONEKNIFE_E2E__.modules.runtime.state;
       const entity = s.entities.find((item) => item.alive && item.boss);
       if (!entity) return null;
       s.player.x = entity.x - 80;
@@ -81,7 +81,7 @@ async function tapEntity(page, entity, bodyFraction) {
       if (afterBoss.targetId !== boss.id) {
         const diag = await page.evaluate(
           async ({ id, point, beforeTarget }) => {
-            const s = (await import("/src/runtime.js")).state;
+            const s = window.__ONEKNIFE_E2E__.modules.runtime.state;
             const boss = s.entities.find((item) => item.id === id);
             return {
               point,

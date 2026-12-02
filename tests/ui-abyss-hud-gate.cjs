@@ -67,8 +67,8 @@ function abyssSave(completed = false) {
     // 0.8.60：本层 completion 为 true 时，已死首领不能倒计时复活。
     // 在未完成档上临时改 completed，跑一次 updateEntities 后恢复，避免污染后续门禁测试。
     const respawn = await page.evaluate(async () => {
-      const runtime = await import("/src/runtime.js");
-      const main = await import("/src/main.js");
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
+      const main = window.__ONEKNIFE_E2E__.modules.main;
       const progress = runtime.mapProgress();
       const oldCompleted = progress.completed;
       const boss = runtime.state.entities.find((entity) => entity.boss);
@@ -105,8 +105,8 @@ function abyssSave(completed = false) {
 
     // 0.8.59：持久化必须保留“当前深层”进度，刷新后不能回到 0/5。
     const persisted = await page.evaluate(async () => {
-      const runtime = await import("/src/runtime.js");
-      const persist = await import("/src/persist.js");
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
+      const persist = window.__ONEKNIFE_E2E__.modules.persist;
       const progress = runtime.mapProgress();
       progress.kills = progress.need;
       progress.bossDefeated = true;
@@ -192,8 +192,8 @@ function abyssSave(completed = false) {
     assert.ok(!milestone.reward.includes("60 金币"), `里程碑仍在显示主线奖励：${milestone.reward}`);
 
     const milestoneToast = await page.evaluate(async () => {
-      const runtime = await import("/src/runtime.js");
-      const main = await import("/src/main.js");
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
+      const main = window.__ONEKNIFE_E2E__.modules.main;
       runtime.mapProgress().completionAnnounced = false;
       main.checkMapCompletion();
       return document.querySelector("#toast")?.textContent || "";

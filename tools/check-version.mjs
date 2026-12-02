@@ -1,6 +1,6 @@
-// 版本一致性检查：VERSION / package / 应用内版本 / PWA 缓存版本 / Service Worker 壳清单。
+// 版本一致性检查：VERSION / package / 应用内版本 / PWA 缓存 / 首屏 bundle / SW 壳清单。
 // 用法：node tools/check-version.mjs
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(process.cwd());
@@ -11,6 +11,8 @@ const version = read("VERSION").trim();
 const packageJson = JSON.parse(read("package.json"));
 const packageLock = JSON.parse(read("package-lock.json"));
 const mainJs = read("game/src/main.js");
+const bundleMain = read("game/main.js");
+const bundleVendor = read("game/vendor.js");
 const swJs = read("game/sw.js");
 const indexHtml = read("game/index.html");
 
@@ -24,47 +26,65 @@ expect('package-lock.json packages[""].version', packageLock.packages?.[""]?.ver
 
 const appVersion = mainJs.match(/CURRENT_APP_VERSION\s*=\s*["']([^"']+)["']/)?.[1];
 expect("game/src/main.js CURRENT_APP_VERSION", appVersion);
+if (!bundleMain.includes(version)) errors.push(`game/main.js 未包含版本号 ${version}，bundle 可能是旧产物`);
 
 const cacheVersion = swJs.match(/CACHE_VERSION\s*=\s*["']oneknife999-v([^"']+)["']/)?.[1];
 expect("game/sw.js CACHE_VERSION", cacheVersion);
 
-// 0.10.24：战斗规则改成按需 chunk，主菜单不请求、也不进 SW 预缓存；
-// 这三个模块允许不在 SHELL 里，但文件必须存在（缺失会在选职业时 404）。
-const LAZY_MODULES = new Set(["monster-abilities.js", "elite.js", "threat.js"]);
-
-// Service Worker 的 SHELL 必须覆盖 game/src 下全部顶层 ES 模块，否则离线启动会缺模块。
+// 0.10.26：首屏固定为 main.js + vendor.js 两个 bundle；战斗规则内联进入口。
+const FIRST_SCREEN_BUNDLES = new Set(["./main.js", "./vendor.js"]);
 const shellBlock = swJs.match(/const SHELL\s*=\s*\[([\s\S]*?)\];/)?.[1];
 if (!shellBlock) {
   errors.push("game/sw.js 未找到 const SHELL 数组");
 } else {
-  const shellModules = [...shellBlock.matchAll(/["']\.\/src\/([^"']+\.js)["']/g)].map((match) => match[1]);
-  const sourceModules = readdirSync(join(ROOT, "game/src")).filter((name) => name.endsWith(".js"));
-  const shellSet = new Set(shellModules);
-  const sourceSet = new Set(sourceModules);
-
-  for (const name of sourceModules) {
-    if (!shellSet.has(name) && !LAZY_MODULES.has(name)) errors.push(`game/sw.js SHELL 缺少 ./src/${name}`);
+  const shellEntries = [...shellBlock.matchAll(/["'](\.\/[^"']*)["']/g)].map((match) => match[1]);
+  const shellSet = new Set(shellEntries);
+  for (const required of ["./", "./index.html", "./game.css", "./manifest.webmanifest", ...FIRST_SCREEN_BUNDLES]) {
+    if (!shellSet.has(required)) errors.push(`game/sw.js SHELL 缺少 ${required}`);
   }
-  for (const name of shellModules) {
-    if (!sourceSet.has(name)) errors.push(`game/sw.js SHELL 多出 ./src/${name}，源文件不存在`);
-    if (!existsSync(join(ROOT, "game/src", name))) errors.push(`game/sw.js SHELL 引用的 ./src/${name} 不存在`);
-  }
-
-  // 0.10.25：首屏 modulepreload 必须完整覆盖同步模块图，避免退回「main.js 解析后才发现 import」的瀑布；
-  // 同时禁止预载按需 prompt chunk，否则主菜单会重新多下战斗规则。
-  const preloads = [...indexHtml.matchAll(/<link\s+rel="modulepreload"\s+href="src\/([^"]+\.js)"/g)].map((m) => m[1]);
-  const preloadSet = new Set(preloads);
-  for (const name of sourceModules) {
-    if (LAZY_MODULES.has(name)) {
-      if (preloadSet.has(name)) errors.push(`game/index.html 不应 modulepreload 按需模块 ${name}`);
-    } else if (!preloadSet.has(name)) {
-      errors.push(`game/index.html 缺少 modulepreload src/${name}`);
-    }
-  }
-  for (const name of preloadSet) {
-    if (!sourceSet.has(name)) errors.push(`game/index.html modulepreload 多出 src/${name}，源文件不存在`);
+  for (const entry of shellSet) {
+    if (entry.startsWith("./src/")) errors.push(`game/sw.js SHELL 不应再缓存源码模块 ${entry}`);
   }
 }
+
+// 首屏只允许一个 modulepreload（vendor）、一个 module script（main）、一份 CSS；
+// 这是 0.10.26「两包 + 单 CSS」的硬约束，防止后续又把 20 个 src 模块加回来。
+const preloads = [...indexHtml.matchAll(/<link\s+rel="modulepreload"\s+href="([^"]+)"/g)].map((match) => match[1]);
+if (preloads.length !== 1 || preloads[0] !== "vendor.js") {
+  errors.push(`game/index.html modulepreload 应为唯一的 vendor.js，实际 ${JSON.stringify(preloads)}`);
+}
+const moduleScripts = [...indexHtml.matchAll(/<script\s+type="module"\s+src="([^"]+)"/g)].map((match) => match[1]);
+if (moduleScripts.length !== 1 || moduleScripts[0] !== "main.js") {
+  errors.push(`game/index.html module script 应为唯一的 main.js，实际 ${JSON.stringify(moduleScripts)}`);
+}
+const stylesheets = [...indexHtml.matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map((match) => match[1]);
+if (stylesheets.length !== 1 || stylesheets[0] !== "game.css") {
+  errors.push(`game/index.html stylesheet 应为唯一的 game.css，实际 ${JSON.stringify(stylesheets)}`);
+}
+if (/<style[\s>]/i.test(indexHtml)) errors.push("game/index.html 仍有内联 <style>，应并入 game.css");
+if (/["']src\/[^"']+\.js["']/.test(indexHtml)) errors.push("game/index.html 仍直接引用 src/*.js");
+
+for (const file of ["game/main.js", "game/vendor.js"]) {
+  if (!existsSync(join(ROOT, file))) errors.push(`${file} 不存在，请先 npm run build`);
+}
+
+if (!/from\s*["']\.\/vendor\.js["']/.test(bundleMain)) errors.push("game/main.js 没有单一 vendor.js 静态依赖");
+if (/from\s*["']\.\/src\//.test(bundleMain) || /from\s*["']\.\/src\//.test(bundleVendor)) {
+  errors.push("bundle 仍引用 src/ 源文件，首屏会退回多请求");
+}
+if (!bundleVendor.includes("boot:first-js")) errors.push("game/vendor.js 缺少 boot:first-js 标记");
+
+// 源文件比 bundle 新 → 产物过期。CI 会先 npm run build，本地忘记构建会在这里被拦下。
+const sourceFiles = [
+  ...readdirSync(join(ROOT, "game/src"))
+    .filter((name) => name.endsWith(".js"))
+    .map((name) => join(ROOT, "game/src", name)),
+  join(ROOT, "game/index.html"),
+  join(ROOT, "game/game.css")
+];
+const newestSource = Math.max(...sourceFiles.map((file) => statSync(file).mtimeMs));
+const bundleMtime = Math.min(statSync(join(ROOT, "game/main.js")).mtimeMs, statSync(join(ROOT, "game/vendor.js")).mtimeMs);
+if (bundleMtime + 1000 < newestSource) errors.push("game/main.js 或 vendor.js 比源文件旧，请先 npm run build");
 
 if (errors.length) {
   console.error("版本一致性检查失败：");
@@ -72,4 +92,4 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log(`版本一致性通过：${version}（应用、PWA 缓存与 SHELL 清单一致）`);
+console.log(`版本一致性通过：${version}（应用、PWA 缓存、两包首屏与 SHELL 清单一致）`);

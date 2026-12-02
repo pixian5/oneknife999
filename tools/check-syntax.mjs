@@ -5,9 +5,9 @@ import { readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 const ROOT = resolve(process.cwd());
-const TARGET_DIRS = ["game/src", "tests", "tools"];
+const TARGET_DIRS = ["game/src", "game/chunks", "tests", "tools"];
 const EXTENSIONS = new Set([".js", ".cjs", ".mjs"]);
-const EXTRA_FILES = ["game/sw.js"];
+const EXTRA_FILES = ["game/sw.js", "game/main.js", "game/vendor.js"];
 
 function walk(dir, result = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

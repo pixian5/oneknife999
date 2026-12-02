@@ -12,6 +12,7 @@
 import argparse
 import json
 import os
+import statistics
 import subprocess
 import sys
 import time
@@ -28,16 +29,30 @@ DEFAULT_CHROME = "/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/ch
 
 PROBE = """
 window.__coldStart = null;
-window.__coldStartFirstPaint = null;
-const started = performance.now();
-const timer = setInterval(() => {
-  const card = document.querySelector('#classOptions .class-option');
-  if (card) {
+window.__coldStartMark = null;
+(() => {
+  const done = () => {
+    if (window.__coldStart !== null) return;
+    const card = document.querySelector('#classOptions .class-option');
+    if (!card) return;
+    // 0.10.26：MutationObserver 在职业卡插入的同一轮微任务后触发，
+    // 不再像 30ms 轮询那样把 Chrome 后台定时器节流算进冷启动。
     window.__coldStart = Math.round(performance.now());
-    window.__coldStartFirstPaint = Math.round(started);
-    clearInterval(timer);
-  }
-}, 30);
+    const mark = performance.getEntriesByName('boot:interactive')[0];
+    window.__coldStartMark = mark ? Math.round(mark.startTime) : null;
+  };
+  const observer = new MutationObserver(done);
+  // document 在 document-start 已存在；documentElement 可能还没建，直接观察 document。
+  observer.observe(document, { childList: true, subtree: true });
+  // 兜底：极端情况下观察器未覆盖（例如 documentElement 尚未建立）时仍能测到。
+  const timer = setInterval(() => {
+    done();
+    if (window.__coldStart !== null) {
+      clearInterval(timer);
+      observer.disconnect();
+    }
+  }, 30);
+})();
 """
 
 
@@ -124,10 +139,11 @@ def main():
     ap.add_argument("--port", type=int, default=9340)
     ap.add_argument("--out", default=None, help="兼容旧路径；默认 dist/measure/<版本>-<时间戳>/cold-start.json")
     ap.add_argument("--kind", default="cold-start", help="报告文件名前缀")
+    ap.add_argument("--warmup-ms", type=int, default=0, help="导航前等待浏览器进程稳定的毫秒数；应用缓存仍为冷")
     args = ap.parse_args()
 
     try:
-        with urllib.request.urlopen("http://127.0.0.1:4174/src/main.js", timeout=5) as resp:
+        with urllib.request.urlopen("http://127.0.0.1:4174/main.js", timeout=5) as resp:
             if resp.status != 200:
                 raise SystemExit("4174 静态服务异常")
     except Exception as exc:  # noqa: BLE001
@@ -153,6 +169,8 @@ def main():
 
         cli.call("Page.enable")
         cli.call("Page.addScriptToEvaluateOnNewDocument", source=PROBE)
+        if args.warmup_ms > 0:
+            time.sleep(args.warmup_ms / 1000)
         cli.call("Page.navigate", url=args.url)
         value = None
         deadline = time.time() + 45
@@ -175,7 +193,14 @@ def main():
         print(f"[cold] 第 {i + 1} 轮：{value} ms", flush=True)
         print(f"[cold] 分段：{json.dumps(_segments(marks, value), ensure_ascii=False)}", flush=True)
         samples.append(value)
-        runs.append({"card_ms": value, "marks": marks, "segments": _segments(marks, value)})
+        runs.append(
+            {
+                "card_ms": value,
+                "interactive_ms": marks.get("boot:interactive"),
+                "marks": marks,
+                "segments": _segments(marks, value)
+            }
+        )
 
     ok = [s for s in samples if isinstance(s, int) and s > 0]
     if len(ok) != args.rounds:
@@ -186,9 +211,26 @@ def main():
     for key in runs[0]["segments"] if runs else []:
         vals = [r["segments"].get(key) for r in runs if isinstance(r["segments"].get(key), (int, float))]
         segment_medians[key] = round(sorted(vals)[len(vals) // 2], 1) if vals else None
-    payload = {"samples": samples, "median_ms": median, "runs": runs, "segment_medians": segment_medians}
+    interactive_values = [r["interactive_ms"] for r in runs if isinstance(r.get("interactive_ms"), (int, float))]
+    interactive_median = (
+        round(statistics.median(interactive_values)) if interactive_values else None
+    )
+    payload = {
+        "samples": samples,
+        "median_ms": median,
+        "interactive_median_ms": interactive_median,
+        "runs": runs,
+        "segment_medians": segment_medians
+    }
     report = write_measurement(args.kind, payload, out=args.out, extra_meta={"url": args.url, "rounds": args.rounds})
-    print("[cold] SUMMARY " + json.dumps({"median_ms": median, "segment_medians": segment_medians}, ensure_ascii=False), flush=True)
+    print(
+        "[cold] SUMMARY "
+        + json.dumps(
+            {"median_ms": median, "interactive_median_ms": interactive_median, "segment_medians": segment_medians},
+            ensure_ascii=False,
+        ),
+        flush=True,
+    )
     print(f"[cold] 报告：{report}", flush=True)
 
 

@@ -18,7 +18,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
     // 锁定一只普通怪，记录它和玩家的状态，用于判断暂停期间是否真的冻结。
     const target = await page.evaluate(async () => {
-      const s = (await import("/src/runtime.js")).state;
+      const s = window.__ONEKNIFE_E2E__.modules.runtime.state;
       const entity = s.entities.find((item) => item.alive && !item.friendly && !item.npc && !item.boss);
       if (!entity) return null;
       s.player.x = entity.x - 120;

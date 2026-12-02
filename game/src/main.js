@@ -84,7 +84,8 @@ import {
   renderPlayer,
   renderInventory,
   renderTravelConfirm,
-  spriteCacheStats
+  spriteCacheStats,
+  spriteHeight
 } from "./render.js";
 import { persistGame, readSavedGame, clearStorage, sanitizeSavedGame, migrateSave, CURRENT_SAVE_VERSION } from "./persist.js";
 import {
@@ -139,6 +140,10 @@ import {
   abyssEntrySupplyGain,
   shouldDeferAbyssBossVictory
 } from "./endgame.js";
+// 0.10.26 二包方案：战斗规则作为入口包的静态依赖一起下发。
+// 0.10.24 的懒加载在 4G 上要额外等一次 5KB chunk 的 RTT（实测 250–330ms），
+// 选职业后的等待比它省下的首屏字节更贵；合并后首屏仍只有 vendor + main 两个 JS。
+import * as COMBAT_PACK from "./combat-pack.js";
 // 0.10.25 冷启动分段：所有同步依赖已求值，main.js 正文从这里开始执行。
 if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:main-body");
 // 0.10.24 首屏瘦身：战斗/首领规则（怪物行为、精英词缀结算、地图威胁）改为按需 chunk。
@@ -192,56 +197,51 @@ import {
   configureLogger
 } from "./logger.js";
 
-// 战斗 chunk 单例：并发调用（双击职业卡 / 读档竞态）只发一次请求。
+// 战斗规则已并入入口包：保留单例 Promise 形状，调用点无需从 await 改成同步。
 let combatPackPromise = null;
 function ensureCombatPack() {
   if (combatPackPromise) return combatPackPromise;
-  combatPackPromise = Promise.all([import("./monster-abilities.js"), import("./elite.js"), import("./threat.js")])
-    .then(([abilities, elite, threat]) => {
-      ({
-        resolveAbilities,
-        attackShapeConfig,
-        rollPassive,
-        rollBlindMiss,
-        applyDefensePassives,
-        reflectDamage,
-        resolveLethalSave,
-        packHuntMultiplier,
-        packHuntRange,
-        lowHpDamageMultiplier,
-        enrageMultiplier,
-        enrageSpeedMultiplier,
-        resolveOnDeath,
-        PASSIVE_PARAMS
-      } = abilities);
-      ({
-        ELITE_TUNING,
-        GUARDIAN_RANGE,
-        GUARDIAN_RATIO,
-        SPLIT_TUNING,
-        echoDamageMult,
-        enrageGateMult,
-        hasAffix,
-        hoardDamageMult,
-        huntSpeedMult,
-        rollElite,
-        seededRandom
-      } = elite);
-      ({ createThreatRuntime, advanceThreat, threatDamageMultiplier, threatPotionMultiplier, threatHealMultiplier } = threat);
-      logInfo("boot", "combatPackReady", { modules: 3 });
-    })
-    .catch((error) => {
-      logError("boot", "combatPackFailed", { message: String(error?.message || error) });
-      showToast("战斗资源加载失败，请刷新重试");
-      combatPackPromise = null; // 允许用户刷新后重试
-      throw error;
-    });
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:combat-fetch-start");
+  combatPackPromise = Promise.resolve().then(() => {
+    ({
+      resolveAbilities,
+      attackShapeConfig,
+      rollPassive,
+      rollBlindMiss,
+      applyDefensePassives,
+      reflectDamage,
+      resolveLethalSave,
+      packHuntMultiplier,
+      packHuntRange,
+      lowHpDamageMultiplier,
+      enrageMultiplier,
+      enrageSpeedMultiplier,
+      resolveOnDeath,
+      PASSIVE_PARAMS
+    } = COMBAT_PACK);
+    ({
+      ELITE_TUNING,
+      GUARDIAN_RANGE,
+      GUARDIAN_RATIO,
+      SPLIT_TUNING,
+      echoDamageMult,
+      enrageGateMult,
+      hasAffix,
+      hoardDamageMult,
+      huntSpeedMult,
+      rollElite,
+      seededRandom
+    } = COMBAT_PACK);
+    ({ createThreatRuntime, advanceThreat, threatDamageMultiplier, threatPotionMultiplier, threatHealMultiplier } = COMBAT_PACK);
+    if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:combat-fetch-end");
+    logInfo("boot", "combatPackReady", { modules: 3, requests: 0, inlined: true });
+  });
   return combatPackPromise;
 }
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.25";
+const CURRENT_APP_VERSION = "0.10.26";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -473,6 +473,8 @@ export function createEntities(map) {
 }
 
 export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
+  // 0.10.26：读档会先于首帧进入 loadMap，这里补一次画布初始化；新档首帧已做过则跳过。
+  if (!canvas.width) resizeCanvas();
   const map = MAPS[mapId];
   // 0.8.7：进图前后各一条 info。进图失败、坐标异常、首领血量丢失都能从上下文直接看出来。
   if (!map) {
@@ -592,12 +594,15 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
 
 export async function chooseClass(classId) {
   logInfo("boot", "chooseClass", { classId, name: CLASSES[classId]?.name || null });
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-start");
   // 0.10.24：先把战斗规则 chunk 拉齐再建状态，避免 loadMap 里 rollElite 还是 undefined。
   await ensureCombatPack();
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:combat-ready");
   setState(createState(classId));
   // 0.4.3：仅新档开启三步引导。
   state.player.guideStep = 1;
   loadMap("ash_outskirts", 480, 780, true);
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:map-ready");
   $("classModal").classList.add("hidden");
   // 0.8.6：选完职业立即落盘。此前只在升级/通关/拾取等事件才 persistGame，
   // 玩家选完职业立刻刷新会退回职业选择，等于白选一次。
@@ -610,6 +615,7 @@ export async function chooseClass(classId) {
   // 从未真正显示。目标提示降级为日志，让最重要的第一步引导最后弹出。
   showToast("新手引导 1/3：用 WASD / 摇杆移动，走出营地一段距离");
   renderAll();
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-rendered");
 }
 
 export function findTarget() {
@@ -3378,6 +3384,8 @@ let frameCount = 0;
 let slowFrameCount = 0;
 
 function frame(timestamp) {
+  // 0.10.26：首帧才初始化画布，把布局重排让出主线程；职业卡先可见、可点。
+  if (frameCount === 0) resizeCanvas();
   if (frameCount === 0 && typeof performance !== "undefined" && performance.mark) {
     performance.mark("boot:first-frame");
   }
@@ -3411,6 +3419,15 @@ if (TEST_MODE) {
     // 只挂在 TEST_MODE 下，正式构建不暴露；测试直接复用页面已载入的模块实例，
     // 不再二次 import（macOS Chrome 上动态 import 偶发拿不到已缓存的模块图）。
     testApi: { loadMap, setPaused, castSkill, renderAll, state: () => state },
+    // 0.10.26：首屏改为 main.js + vendor.js 后，测试不能再 import("/src/runtime.js")，
+    // 否则拿到的是第二份模块实例，断言会与游戏状态脱节。这里只透出回归实际用到的成员，
+    // 仍受 TEST_MODE 门禁保护，正式包不暴露。
+    modules: {
+      runtime: { state, mapProgress },
+      render: { renderAll, spriteHeight, getCamera, getViewScale },
+      persist: { persistGame },
+      main: { updateEntities, checkMapCompletion, defeat }
+    },
     // 0.8.13：仅 e2e 使用——对指定实体直接扣血，用于验证精英死亡词缀（分裂 / 毒爆）。
     // 走 defeat() 的完整死亡流程，但不经过玩家伤害公式，测试才能精确控制击杀时机。
     strike: (id, damage = 99999) => {
@@ -3606,8 +3623,8 @@ if (TEST_MODE) {
 }
 setupClasses();
 setupInput();
-resizeCanvas();
-// iOS 工具栏收展 / 窗口拖拽会触发 resize 事件风暴，用 rAF 合并到每帧最多一次重建画布。
+// 0.10.26：画布尺寸初始化会同步重排整页，放到首帧再做，先让职业卡进入可点击状态。
+// 读档 / 选职业会走 loadMap()，那里会补一次 resize，不会带着 0×0 画布进游戏。
 window.addEventListener("resize", () => scheduleResize());
 // 0.8.7 日志基础设施收尾：上下文注入 → 异常兜底 → 浏览器调试入口 → 启动横幅。
 // 顺序很重要：上下文先注入，后续所有日志（包括异常与启动横幅）都会自动带地图/关卡/职业/血量。

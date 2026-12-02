@@ -20,7 +20,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       return { deaths: save.player.deaths || 0, gold: save.player.gold };
     });
     const after = await page.evaluate(async () => {
-      const runtime = await import("/src/runtime.js");
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
       runtime.state.player.hp = 0;
       await new Promise((resolve) => setTimeout(resolve, 260));
       const save = JSON.parse(localStorage.getItem("oneknife999-prototype-save-v4"));

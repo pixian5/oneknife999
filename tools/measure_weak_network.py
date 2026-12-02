@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """弱网首屏测量（0.10.25 归档：dist/measure/<版本>-<时间戳>/）。
 
-390×844 手机视口 + 4G 节流（RTT 150ms / 1.6Mbps）。
+390×844 手机视口 + 4G/3G 节流（4G：RTT 150ms / 1.6Mbps；3G：RTT 300ms / 400kbps）。
 三个时间点，全部以 navigationStart 为 0：
 - FCP：首次内容绘制（PerformancePaintTiming）；
 - 主菜单：`#classOptions .class-option` 出现；
@@ -9,6 +9,7 @@
 
 跑法：
     python3 tools/measure_weak_network.py --rounds 3
+    python3 tools/measure_weak_network.py --rounds 3 --network 3g --kind weak-network-0.10.26-3g
     python3 tools/measure_weak_network.py --rounds 1 --kind weak-network-gzip --url http://127.0.0.1:4175/?e2e=1
 """
 import argparse
@@ -98,7 +99,14 @@ def click_box(cli, selector):
     return box
 
 
-def run_once(port, profile, url):
+NETWORKS = {
+    # 4G 沿用 0.10.25 口径；3G 取慢速 3G 的常用仿真值，避免把 3G 测成 4G。
+    "4g": {"latency": 150, "download": 1_600_000, "upload": 750_000, "type": "cellular4g", "label": "4G 150ms/1.6Mbps"},
+    "3g": {"latency": 300, "download": 400_000, "upload": 400_000, "type": "cellular3g", "label": "3G 300ms/400kbps"},
+}
+
+
+def run_once(port, profile, url, network="4g"):
     subprocess.run(["rm", "-rf", profile], check=False)
     chrome = launch(port, profile)
     deadline = time.time() + 40
@@ -114,6 +122,7 @@ def run_once(port, profile, url):
 
     cli.call("Page.enable")
     cli.call("Runtime.enable")
+    cli.call("Log.enable")
     cli.call("Network.enable")
     cli.call(
         "Emulation.setDeviceMetricsOverride",
@@ -123,13 +132,14 @@ def run_once(port, profile, url):
         mobile=True,
     )
     cli.call("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
+    net = NETWORKS[network]
     cli.call(
         "Network.emulateNetworkConditions",
         offline=False,
-        latency=150,
-        downloadThroughput=1_600_000 / 8,
-        uploadThroughput=750_000 / 8,
-        connectionType="cellular4g",
+        latency=net["latency"],
+        downloadThroughput=net["download"] / 8,
+        uploadThroughput=net["upload"] / 8,
+        connectionType=net["type"],
     )
     cli.call("Page.addScriptToEvaluateOnNewDocument", source=PROBE)
     cli.call("Page.navigate", url=url)
@@ -215,12 +225,39 @@ def run_once(port, profile, url):
     x1 = cli.ev("__ONEKNIFE_E2E__.snapshot().player.x")
     controllable = cli.ev("performance.now()")
     moved = abs(x1 - x0) > 2
+    play_marks_raw = cli.ev(
+        "JSON.stringify(Object.fromEntries(performance.getEntriesByType('mark').map(e=>[e.name,Math.round(e.startTime*10)/10])))"
+    )
+    try:
+        play_marks = json.loads(play_marks_raw) if play_marks_raw else {}
+    except json.JSONDecodeError:
+        play_marks = {}
 
-    # 首屏传输量（KB）
+    # 首屏传输量（KB）与错误：JS 异常、console.error、真实网络失败分开记，
+    # 避免把 404 favicon 或主动取消算成业务错误。
     bytes_in = 0
+    errors = []
+    req_urls = {}
     for e in cli.events:
-        if e.get("method") == "Network.loadingFinished":
-            bytes_in += e["params"].get("encodedDataLength", 0)
+        if e.get("method") == "Network.requestWillBeSent":
+            req_urls[e["params"].get("requestId")] = e["params"].get("request", {}).get("url", "")
+    for e in cli.events:
+        method = e.get("method")
+        params = e.get("params", {})
+        if method == "Network.loadingFinished":
+            bytes_in += params.get("encodedDataLength", 0)
+        elif method == "Runtime.exceptionThrown":
+            detail = params.get("exceptionDetails", {})
+            errors.append({"type": "exception", "text": detail.get("text", ""), "url": detail.get("url", "")})
+        elif method == "Log.entryAdded":
+            entry = params.get("entry", {})
+            if entry.get("level") == "error" and "favicon" not in entry.get("url", ""):
+                errors.append({"type": "console", "text": entry.get("text", ""), "url": entry.get("url", "")})
+        elif method == "Network.loadingFailed":
+            url = req_urls.get(params.get("requestId"), "")
+            if params.get("canceled") or "favicon" in url:
+                continue
+            errors.append({"type": "network", "text": params.get("errorText", ""), "url": url})
     chrome.terminate()
     time.sleep(0.5)
     return {
@@ -236,7 +273,10 @@ def run_once(port, profile, url):
         "menu_requests": menu_js["requests"],
         "menu_js_names": menu_js["names"],
         "menu_marks": menu_marks,
+        "play_marks": play_marks,
         "menu_top": json.loads(res_at_menu) if res_at_menu else [],
+        "errors": errors[:20],
+        "error_count": len(errors),
     }
 
 
@@ -247,10 +287,11 @@ def main():
     ap.add_argument("--port", type=int, default=9360)
     ap.add_argument("--out", default=None, help="兼容旧路径；默认 dist/measure/<版本>-<时间戳>/weak-network.json")
     ap.add_argument("--kind", default="weak-network", help="报告文件名前缀；gzip 口径用 weak-network-gzip")
+    ap.add_argument("--network", choices=sorted(NETWORKS), default="4g", help="节流档位；默认 4G")
     args = ap.parse_args()
 
     try:
-        with urllib.request.urlopen("http://127.0.0.1:4174/src/main.js", timeout=5) as resp:
+        with urllib.request.urlopen("http://127.0.0.1:4174/main.js", timeout=5) as resp:
             if resp.status != 200:
                 raise SystemExit("4174 异常")
     except Exception as exc:  # noqa: BLE001
@@ -259,7 +300,7 @@ def main():
     runs = []
     for i in range(args.rounds):
         port = args.port + i
-        r = run_once(port, f"/tmp/oneknife-weak-{port}", args.url)
+        r = run_once(port, f"/tmp/oneknife-weak-{port}", args.url, args.network)
         print(f"[weak] 第 {i + 1} 轮：{json.dumps(r, ensure_ascii=False)}", flush=True)
         runs.append(r)
 
@@ -274,12 +315,13 @@ def main():
             for k in ("fcp_ms", "menu_ms", "in_game_ms", "controllable_ms", "first_screen_kb", "menu_js_kb", "menu_requests")
         },
         "all_moved": all(r.get("moved") for r in runs),
+        "total_errors": sum(r.get("error_count", 0) for r in runs),
     }
     report = write_measurement(
         args.kind,
         summary,
         out=args.out,
-        extra_meta={"url": args.url, "rounds": args.rounds, "viewport": "390x844", "network": "4G 150ms/1.6Mbps"},
+        extra_meta={"url": args.url, "rounds": args.rounds, "viewport": "390x844", "network": NETWORKS[args.network]["label"]},
     )
     print("[weak] SUMMARY " + json.dumps(summary["median"], ensure_ascii=False), flush=True)
     print(f"[weak] 报告：{report}", flush=True)
