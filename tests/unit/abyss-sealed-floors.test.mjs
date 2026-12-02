@@ -16,7 +16,11 @@ import { buildAbyssMap } from "../../game/src/maps.js";
 test("F321–F330 封存名单完整且连续", () => {
   assert.equal(ABYSS_SEALED_LABEL, "实验层·未开放");
   assert.equal(ABYSS_OPEN_MAX_FLOOR, 320, "当前可玩上限必须是 F320");
-  assert.deepEqual([...ABYSS_SEALED_FLOORS], Array.from({ length: 10 }, (_, i) => 321 + i), "封存名单必须是 F321–F330");
+  assert.deepEqual(
+    [...ABYSS_SEALED_FLOORS],
+    Array.from({ length: 10 }, (_, i) => 321 + i),
+    "封存名单必须是 F321–F330"
+  );
 });
 
 test("入口判定：1–320 放行，F321 起与非法层一律拒绝", () => {
