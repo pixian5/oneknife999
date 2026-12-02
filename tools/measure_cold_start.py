@@ -171,12 +171,14 @@ def main():
     ap.add_argument("--verify-maps", action="store_true", help="职业卡出现后点击一次，验证 maps_init_start/end 与懒包请求")
     args = ap.parse_args()
 
+    # A/B 时 url 可指向 4176 基线；预检必须跟 url 同源，不能写死 4174。
+    base_url = args.url.split("?", 1)[0].rsplit("/", 1)[0]
     try:
-        with urllib.request.urlopen("http://127.0.0.1:4174/main.js", timeout=5) as resp:
+        with urllib.request.urlopen(f"{base_url}/main.js", timeout=5) as resp:
             if resp.status != 200:
-                raise SystemExit("4174 静态服务异常")
+                raise SystemExit(f"{base_url} 静态服务异常")
     except Exception as exc:  # noqa: BLE001
-        raise SystemExit(f"4174 没有服务：{exc}")
+        raise SystemExit(f"{base_url} 没有服务：{exc}")
 
     samples = []
     runs = []
