@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.28（已部署 Instabox 公网，见 [VERSION](VERSION)）
+- **当前版本**：0.10.29（已部署 Instabox 公网，见 [VERSION](VERSION)）
 
 ## 快速开始
 
@@ -47,6 +47,27 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 ```
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
+
+## 本版（0.10.29：首图种子门禁与 4G 冷缓存八轮）
+
+不动数值、不加层，只做收口：seed 一致性门禁、4G 冷缓存 8 轮、发布复核。三个数字：
+
+| 指标 | 结果 | 口径 |
+| --- | --- | --- |
+| 4G 可交互中位 | **2158 ms** | 390×844、RTT 150 ms、1.6 Mbps；8 轮 2159/2153/2153/2183/2163/2156/2348/2149，`controllable_ms`；中位 ≤2250 ms |
+| 4G 可交互 P95 | **2348 ms** | 最近秩法，n=8 即最大值；唯一高值含约 173 ms CDP 点击调度延迟 |
+| 首图种子断言 | **6 项** | 顺序、地图键、规则键、首图对象、首图规则、规范化 JSON SHA-256 |
+| 首屏 JS 请求 | **3** | `main.js` + `vendor.js` + `chunks/start-map.js`；`chunks/maps.js` 仍为懒包 |
+
+- seed 门禁：`tools/maps-seed-utils.mjs` 共享转换，`tools/check-maps-seed.mjs` 6 项断言；`npm run verify` 在 `build` 之前先跑校验，改 `ash_outskirts` 忘记重跑生成器会直接失败。
+- 4G 诊断：3 个首屏 JS 全部冷缓存（`js_cache_hits=0`），协议均 `http/1.1`，整页 6 条连接、`max_inflight` 43–45；瓶颈是 3 个 JS 与首屏图片争用连接，不是 Service Worker 缓存。
+- 静态服务：本地改为 HTTP/1.1；压缩 304 补 `Content-Type`/`Vary`/`Last-Modified`，修掉懒地图动态 import 被 304 判失败导致的假存档回归。
+- 校验：274 单测、素材 25.0 MB/940、存档 6/6、UI 12 视口、320 热区 0。
+- APK：`dist/oneknife999-0.10.29-debug.apk`，30,922,143 B，`versionCode=537`、`versionName=0.10.29`；APK 内 index/main/vendor/sw/maps/start-map 六文件与仓库逐字节一致。
+- CI：main run `46930564664` / work run `46930572372`，均 24/24 job success；公网六文件 sha256 与本地逐字节一致。
+- 详细记录 → [docs/20261203-0110-0.10.29-seed一致性与4G八轮-豆包.md](docs/20261203-0110-0.10.29-seed一致性与4G八轮-豆包.md)
+- 【当前开发进度】→ [docs/20261203-0110-当前开发进度-豆包.md](docs/20261203-0110-当前开发进度-豆包.md)
+- 【下一步待实现】→ [docs/20261203-0110-下一步待实现-豆包.md](docs/20261203-0110-下一步待实现-豆包.md)
 
 ## 本版（0.10.28：首图前置、三包首屏与 4G 零回退）
 
