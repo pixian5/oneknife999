@@ -30,7 +30,13 @@ from measure_common import write_measurement  # noqa: E402
 DEFAULT_CHROME = "/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome"
 PROBE = """
 window.__menuAt = null;
+window.__classClickAt = null;
 window.__longTasks = [];
+// 0.10.30：记录职业卡 click 真正到达页面的时刻；用于把 CDP 轮询/点击调度延迟从「页面内」计时剥离。
+document.addEventListener("click", (e) => {
+  const card = e.target && e.target.closest ? e.target.closest("#classOptions .class-option") : null;
+  if (card) window.__classClickAt = Math.round(e.timeStamp * 10) / 10;
+}, true);
 try {
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) window.__longTasks.push({ start: Math.round(e.startTime), dur: Math.round(e.duration) });
@@ -46,6 +52,14 @@ const t = setInterval(() => {
       const es = performance.getEntriesByType("resource").filter((e) => e.name.endsWith(".js"));
       return { kb: Math.round(es.reduce((s, e) => s + (e.transferSize || 0), 0) / 1024), count: es.length, requests: performance.getEntriesByType("resource").length, names: es.map((e) => e.name.split("/").pop()) };
     })();
+    // 0.10.30：首屏 3 个 JS 的 TTFB 与协商协议；TTFB 取 responseStart-requestStart，避免把下载耗时算进去。
+    window.__menuJsDetail = performance.getEntriesByType("resource").filter((e) => e.name.endsWith(".js")).map((e) => ({
+      name: e.name.split("/").pop(),
+      ttfb: Math.round((e.responseStart || 0) - (e.requestStart || 0)),
+      duration: Math.round(e.duration || 0),
+      protocol: e.nextHopProtocol || null,
+      transferSize: e.transferSize || 0
+    }));
     window.__fcp = (performance.getEntriesByName("first-contentful-paint")[0] || {}).startTime || null;
     clearInterval(t);
   }
@@ -102,6 +116,8 @@ def launch(port, profile):
 
 
 def click_box(cli, selector):
+    # 记录 CDP 发出点击前的页面时间；后续用 boot:choose-start 与 menuAt 的差值剥离调度延迟。
+    sent_at = cli.ev("performance.now()")
     box = json.loads(
         cli.ev(
             "(()=>{const e=document.querySelector('%s');if(!e)return 'null';"
@@ -111,6 +127,7 @@ def click_box(cli, selector):
     )
     for kind in ("mousePressed", "mouseReleased"):
         cli.call("Input.dispatchMouseEvent", type=kind, x=box["x"], y=box["y"], button="left", clickCount=1)
+    box["cdp_send_ms"] = round(float(sent_at), 1)
     return box
 
 
@@ -184,7 +201,7 @@ def network_diagnostics(events):
     }
 
 
-def run_once(port, profile, url, network="4g"):
+def run_once(port, profile, url, network="4g", menu_only=False):
     subprocess.run(["rm", "-rf", profile], check=False)
     chrome = launch(port, profile)
     deadline = time.time() + 40
@@ -233,6 +250,40 @@ def run_once(port, profile, url, network="4g"):
         chrome.terminate()
         raise SystemExit("主菜单没出现")
 
+    if menu_only:
+        # 0.10.30：H2 复用测量只关心首屏菜单出现前的网络面，不进入游戏，
+        # 因此生产公开站点无需暴露 __ONEKNIFE_E2E__ 也能测。
+        time.sleep(0.25)
+        js_detail_raw = cli.ev("JSON.stringify(window.__menuJsDetail || [])")
+        menu_js_raw = cli.ev("JSON.stringify(window.__menuJs || {kb:0,count:0,requests:0,names:[]})")
+        menu_res_raw = cli.ev("JSON.stringify(window.__menuRes || [])")
+        menu_bytes = cli.ev("window.__menuBytes || 0")
+        fcp_raw = cli.ev("window.__fcp === null ? null : window.__fcp")
+        diag = network_diagnostics(cli.events)
+        chrome.terminate()
+        time.sleep(0.5)
+        try:
+            js_detail = json.loads(js_detail_raw) if js_detail_raw else []
+            menu_js = json.loads(menu_js_raw) if menu_js_raw else {"kb": 0, "count": 0, "requests": 0, "names": []}
+            menu_res = json.loads(menu_res_raw) if menu_res_raw else []
+        except json.JSONDecodeError:
+            js_detail, menu_js, menu_res = [], {"kb": 0, "count": 0, "requests": 0, "names": []}, []
+        return {
+            "fcp_ms": round(fcp_raw) if fcp_raw else None,
+            "menu_ms": round(menu_at),
+            "first_screen_kb": round((menu_bytes or 0) / 1024),
+            "menu_js_kb": menu_js.get("kb", 0),
+            "menu_js_count": menu_js.get("count", 0),
+            "menu_requests": menu_js.get("requests", 0),
+            "menu_js_names": menu_js.get("names", []),
+            "menu_js_detail": js_detail,
+            "menu_top": menu_res,
+            "network_diag": diag,
+            "long_tasks_top3": [],
+            "errors": [],
+            "error_count": 0,
+        }
+
     # 0.10.27：不在点击前做资源统计的 CDP 往返；PROBE 已在菜单出现时冻结。
     # 进游戏：点第一张职业卡
     box = click_box(cli, "#classOptions .class-option")
@@ -276,6 +327,7 @@ def run_once(port, profile, url, network="4g"):
     time.sleep(0.2)
     x1 = cli.ev("__ONEKNIFE_E2E__.snapshot().player.x")
     controllable = cli.ev("performance.now()")
+    click_event_at = cli.ev("window.__classClickAt === null ? null : window.__classClickAt")
     moved = abs(x1 - x0) > 2
     play_marks_raw = cli.ev(
         "JSON.stringify(Object.fromEntries(performance.getEntriesByType('mark').map(e=>[e.name,Math.round(e.startTime*10)/10])))"
@@ -289,6 +341,19 @@ def run_once(port, profile, url, network="4g"):
         play_marks = json.loads(play_marks_raw) if play_marks_raw else {}
     except json.JSONDecodeError:
         play_marks = {}
+    # 0.10.30：页面内时间 = 端到端时间 - (boot:choose-start - menuAt)。
+    # menuAt 由页面 30ms 轮询写入，Python 侧每 200ms 轮询读取后再发 CDP 点击；
+    # 这段间隔属于测量自动化，不属于页面性能。剥离后仍保留导航、加载、选职业后的页面初始化。
+    choose_start = play_marks.get("boot:choose-start")
+    click_gap = round(float(choose_start) - float(menu_at), 1) if choose_start is not None and menu_at is not None else 0.0
+    if click_gap < 0:
+        click_gap = 0.0
+    page_controllable = round(float(controllable) - click_gap, 1)
+    js_detail_raw = cli.ev("JSON.stringify(window.__menuJsDetail || [])")
+    try:
+        js_detail = json.loads(js_detail_raw) if js_detail_raw else []
+    except json.JSONDecodeError:
+        js_detail = []
     if "res_at_menu" not in dir():
         res_at_menu = cli.ev("JSON.stringify(window.__menuRes || [])")
         bytes_at_menu = cli.ev("window.__menuBytes || 0")
@@ -329,6 +394,11 @@ def run_once(port, profile, url, network="4g"):
             if params.get("canceled") or "favicon" in url:
                 continue
             errors.append({"type": "network", "text": params.get("errorText", ""), "url": url})
+    long_tasks_top3 = sorted(
+        [item for item in long_tasks if isinstance(item, dict) and item.get("start", 0) <= float(controllable)],
+        key=lambda item: item.get("dur", 0),
+        reverse=True,
+    )[:3]
     chrome.terminate()
     time.sleep(0.5)
     return {
@@ -336,6 +406,11 @@ def run_once(port, profile, url, network="4g"):
         "menu_ms": round(menu_at),
         "in_game_ms": in_game,
         "controllable_ms": round(controllable),
+        "page_controllable_ms": page_controllable,
+        "click_gap_ms": click_gap,
+        "click_send_ms": box.get("cdp_send_ms"),
+        "click_event_ms": click_event_at,
+        "choose_start_ms": choose_start,
         "moved": moved,
         "first_screen_kb": round(bytes_in / 1024),
         "menu_kb": round((bytes_at_menu or 0) / 1024),
@@ -343,11 +418,13 @@ def run_once(port, profile, url, network="4g"):
         "menu_js_count": menu_js["count"],
         "menu_requests": menu_js["requests"],
         "menu_js_names": menu_js["names"],
+        "menu_js_detail": js_detail,
         "menu_marks": menu_marks,
         "play_marks": play_marks,
         "menu_top": json.loads(res_at_menu) if res_at_menu else [],
         "network_diag": network_diagnostics(cli.events),
         "long_tasks": long_tasks,
+        "long_tasks_top3": long_tasks_top3,
         "errors": errors[:20],
         "error_count": len(errors),
     }
@@ -362,6 +439,7 @@ def main():
     ap.add_argument("--out", default=None, help="兼容旧路径；默认 dist/measure/<版本>-<时间戳>/weak-network.json")
     ap.add_argument("--kind", default="weak-network", help="报告文件名前缀；gzip 口径用 weak-network-gzip")
     ap.add_argument("--network", choices=sorted(NETWORKS), default="4g", help="节流档位；默认 4G")
+    ap.add_argument("--menu-only", action="store_true", help="只测到主菜单出现，不进入游戏；用于生产站点 H2 网络面测量")
     args = ap.parse_args()
     urls = [item.strip() for item in args.urls.split(",") if item.strip()] or [args.url]
 
@@ -377,7 +455,7 @@ def main():
     for i in range(args.rounds):
         port = args.port + i
         url = urls[i % len(urls)]
-        r = run_once(port, f"/tmp/oneknife-weak-{port}", url, args.network)
+        r = run_once(port, f"/tmp/oneknife-weak-{port}", url, args.network, args.menu_only)
         r["url"] = url
         print(f"[weak] 第 {i + 1} 轮（{url}）：{json.dumps(r, ensure_ascii=False)}", flush=True)
         runs.append(r)
@@ -396,25 +474,44 @@ def main():
         # 最近秩法：n=8 时 P95 取最大值，避免小样本被插值掩盖尾部。
         return round(vals[max(0, math.ceil(0.95 * len(vals)) - 1)])
 
+    medians = {
+            k: med(k)
+        for k in ("fcp_ms", "menu_ms", "in_game_ms", "controllable_ms", "page_controllable_ms", "click_gap_ms", "first_screen_kb", "menu_js_kb", "menu_requests")
+    }
+    p95s = {
+        k: p95(k)
+        for k in ("fcp_ms", "menu_ms", "in_game_ms", "controllable_ms", "page_controllable_ms", "click_gap_ms", "first_screen_kb", "menu_js_kb", "menu_requests")
+    }
     summary = {
         "runs": runs,
         "origins": urls,
-        "median": {
-            k: med(k)
-            for k in ("fcp_ms", "menu_ms", "in_game_ms", "controllable_ms", "first_screen_kb", "menu_js_kb", "menu_requests")
+        "median": medians,
+        "p95": p95s,
+        "page_p95_pass": (p95s["page_controllable_ms"] <= 2250) if p95s["page_controllable_ms"] is not None else None,
+        "js_ttfb": {
+            "median_ms": round(statistics.median([item["ttfb"] for r in runs for item in r.get("menu_js_detail", []) if isinstance(item.get("ttfb"), (int, float))])) if any(r.get("menu_js_detail") for r in runs) else None,
+            "max_ms": max([item["ttfb"] for r in runs for item in r.get("menu_js_detail", []) if isinstance(item.get("ttfb"), (int, float))], default=None),
+            "protocols": sorted({item.get("protocol") for r in runs for item in r.get("menu_js_detail", []) if item.get("protocol")}),
         },
-        "p95": {
-            k: p95(k)
-            for k in ("fcp_ms", "menu_ms", "in_game_ms", "controllable_ms", "first_screen_kb", "menu_js_kb", "menu_requests")
+        "network": {
+            "js_connection_count": [r.get("network_diag", {}).get("js_connection_count") for r in runs],
+            "max_inflight": [r.get("network_diag", {}).get("max_inflight") for r in runs],
+            "connection_count": [r.get("network_diag", {}).get("connection_count") for r in runs],
         },
         "all_moved": all(r.get("moved") for r in runs),
         "total_errors": sum(r.get("error_count", 0) for r in runs),
     }
+    if summary["page_p95_pass"] is False:
+        summary["page_long_tasks_top3"] = sorted(
+            [task for r in runs for task in r.get("long_tasks_top3", []) if isinstance(task, dict)],
+            key=lambda task: task.get("dur", 0),
+            reverse=True,
+        )[:3]
     report = write_measurement(
         args.kind,
         summary,
         out=args.out,
-        extra_meta={"url": args.url, "urls": urls, "rounds": args.rounds, "viewport": "390x844", "network": NETWORKS[args.network]["label"]},
+        extra_meta={"url": args.url, "urls": urls, "rounds": args.rounds, "viewport": "390x844", "network": NETWORKS[args.network]["label"], "menu_only": args.menu_only},
     )
     print("[weak] SUMMARY " + json.dumps(summary["median"], ensure_ascii=False), flush=True)
     print(f"[weak] 报告：{report}", flush=True)

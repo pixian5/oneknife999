@@ -3,10 +3,16 @@
 // 校验 SEED_MAPS / SEED_RULES 与完整 maps.js 中 ash_outskirts 的转换结果逐字节一致，并输出 SHA-256。
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { MAPS, MAP_CLEAR_RULES } from "../game/src/maps.js";
-import { SEED_MAPS, SEED_ORDER, SEED_RULES } from "../game/src/maps-seed.js";
 import { SEED_IDS, buildSeedData } from "./maps-seed-utils.mjs";
 
+// 0.10.30：允许单测传入临时种子文件，验证「篡改种子必须 exit 1」；
+// 默认仍读仓库生成物，CI 口径不变。
+const seedArg = process.argv.indexOf("--seed-path");
+const seedPath = resolve(seedArg >= 0 ? process.argv[seedArg + 1] : fileURLToPath(new URL("../game/src/maps-seed.js", import.meta.url)));
+const { SEED_MAPS, SEED_ORDER, SEED_RULES } = await import(pathToFileURL(seedPath).href);
 const expected = buildSeedData(MAPS, MAP_CLEAR_RULES);
 const errors = [];
 let checks = 0;
