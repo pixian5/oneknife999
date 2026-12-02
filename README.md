@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.30（已部署 Instabox 公网，见 [VERSION](VERSION)）
+- **当前版本**：0.10.31（已部署 Instabox 公网，见 [VERSION](VERSION)）
 
 ## 快速开始
 
@@ -47,6 +47,27 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 ```
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
+
+## 本版（0.10.31：同宿主 H2 A/B 与事件驱动测量）
+
+只做测量与收口，不动数值、不加层。三个数字：
+
+| 指标 | 结果 | 口径 |
+| --- | --- | --- |
+| H2 页面收益 | **P95 11.7%**；P50 7.4% | Instabox 同一入口、同一构建，h1/h2 各 8 轮交替；页面内 `page_controllable_ms` |
+| 改后端到端 P95 | **2422 ms** | 事件驱动测量器，4G 150 ms/1.6 Mbps，8 轮；P50 2275 ms |
+| 反代恢复检查项 | **8** | `deploy/instabox-h2/restore.sh`，执行与 `--check` 均 8/8 PASS |
+
+- 同宿主 A/B：H2 页面 P50 5776 / P95 6174 ms，H1 P50 6239 / P95 6991 ms；首屏 JS 连接数 1 vs 3，H2 JS TTFB 反而更高（P50 534 vs 424 ms）。P50 未达 10%，**不合并 `vendor/start-map`**。
+- 事件驱动：`MutationObserver` + `Runtime.addBinding` + rAF 取代 30/200/10/20 ms 轮询；同构建 8 轮页面 P50 2215 / P95 2359 ms，端到端 P50 2275 / P95 2422 ms。旧工具同构建对照页面 P95 2424、端到端 P95 2556，未出现测量器回退；页面 P95 仍超 2250 ms。
+- H2 恢复：`deploy/instabox-h2/restore.sh` 管理 Python 8082 与 nginx 8080，只认自己的 pidfile 和指定配置；实测 8/8，A/B 后已恢复生产路由，公网六文件逐字节一致。
+- seed 第 4 条边界：构造“哈希相同、对象不等”的种子，checker 必须 exit 1 且报 `SEED_MAPS["ash_outskirts"]`、不报哈希不一致；4/4 seed，全量 **278/278**。
+- 校验：素材 **940 个 / 25.0 MB**、存档 **6/6**、UI **12 视口**、320×568 热区 **0 不合格**。
+- APK：`dist/oneknife999-0.10.31-debug.apk`，30,922,143 B，`versionCode=539`、`versionName=0.10.31`；包内六文件逐字节一致。
+- 公网：`dc8d8be`，六文件 HTTP 200 + 逐字节 MATCH；CI main `46936135255` / work `46936142761`，均 success。
+- 详细记录 → [docs/20261203-0223-0.10.31-同宿主H2AB与事件驱动收口-豆包.md](docs/20261203-0223-0.10.31-同宿主H2AB与事件驱动收口-豆包.md)
+- 【当前开发进度】→ [docs/20261203-0223-当前开发进度-豆包.md](docs/20261203-0223-当前开发进度-豆包.md)
+- 【下一步待实现】→ [docs/20261203-0223-下一步待实现-豆包.md](docs/20261203-0223-下一步待实现-豆包.md)
 
 ## 本版（0.10.30：页面内计时、H2 复用与 seed 负例）
 
