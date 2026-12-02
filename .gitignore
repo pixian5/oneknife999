@@ -100,3 +100,7 @@ game/cordova_plugins.js
 
 # 0.10.23 素材压缩原件备份（本地留档，不入库）
 art-source/asset-backup-*/
+
+# 0.10.24 预压缩侧车（构建产物，部署时由 tools/precompress.mjs 生成）
+game/**/*.br
+game/**/*.gz

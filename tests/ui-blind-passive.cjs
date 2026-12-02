@@ -4,7 +4,7 @@ const { browserLaunchOptions } = require("./browser-options.cjs");
 
 // 致盲被动接线回归（0.7.2，U-ABIL-01）：
 // `blind`（无名雾 / 雪隐）此前只有定义没有消费点，0.7.1 接通后这里做端到端确认：
-// 把玩家放在带 blind 的怪旁边不还手，等它命中 → snapshot().player.blind 必须 > 0，
+// 把玩家放在带 blind 的怪旁边不还手，等它命中 → snapshot()?.player.blind 必须 > 0，
 // 且 blindMissChance 等于该被动的默认失手概率（0.3）。用例不攻击，避免把怪打死或干扰判定。
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const ROOT = BASE_URL.split("?")[0];
@@ -118,10 +118,10 @@ function makeSavedRun({ mapId, x, y }) {
           { timeout: 15000 }
         );
       }
-      hpStart = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().player.hp);
+      hpStart = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player.hp);
       for (let i = 0; i < 50; i += 1) {
         await sleep(500);
-        const player = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().player);
+        const player = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player);
         hpEnd = player.hp;
         if ((player.blind || 0) > 0) {
           blinded = player;

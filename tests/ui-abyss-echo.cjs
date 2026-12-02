@@ -46,7 +46,7 @@ async function inject(page, save) {
     },
     { key: SAVE_KEY, save }
   );
-  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F90");
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F90");
   await page.waitForTimeout(220);
 }
 
@@ -81,7 +81,7 @@ async function inject(page, save) {
     // 1) 先杀回响：B 方案应判定“提前击破”，不置 bossDefeated、不清小怪、不发印记。
     const early = await page.evaluate(() => {
       const api = window.__ONEKNIFE_E2E__;
-      const boss = api.snapshot().entities.find((entity) => entity.boss);
+      const boss = api.snapshot()?.entities.find((entity) => entity.boss);
       const beforeMarks = api.testApi.state().player.marks || 0;
       api.strike(boss.id, 999999);
       const after = api.snapshot();
@@ -110,7 +110,7 @@ async function inject(page, save) {
       for (const entity of normals.slice(0, 5)) api.strike(entity.id, 999999);
       const boss = st.entities.find((entity) => entity.boss);
       if (boss) boss.respawn = 0.3;
-      return { kills: api.snapshot().progress["abyss-F90"].kills, normals: normals.length };
+      return { kills: api.snapshot()?.progress["abyss-F90"].kills, normals: normals.length };
     });
     assert.equal(cleared.kills, 5, `清怪计数错误：${cleared.kills}/5`);
 
@@ -124,7 +124,7 @@ async function inject(page, save) {
 
     const final = await page.evaluate(() => {
       const api = window.__ONEKNIFE_E2E__;
-      const boss = api.snapshot().entities.find((entity) => entity.boss);
+      const boss = api.snapshot()?.entities.find((entity) => entity.boss);
       const beforeMarks = api.testApi.state().player.marks || 0;
       api.strike(boss.id, 999999);
       const after = api.snapshot();
@@ -142,7 +142,7 @@ async function inject(page, save) {
 
     // 3) 已完成 F90 刷新后不生成敌人，按 T 进 F91；首次进层只补 1 瓶。
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F90");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F90");
     await page.waitForTimeout(200);
     const reloaded = await page.evaluate(() => {
       const s = window.__ONEKNIFE_E2E__.snapshot();
@@ -155,7 +155,7 @@ async function inject(page, save) {
     assert.equal(reloaded.completed, true, "已完成 F90 读档后 completed 丢失");
     assert.equal(reloaded.boss, false, "已完成 F90 读档不应生成回响");
     await page.keyboard.press("t");
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F91");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F91");
     await page.waitForTimeout(300);
     const f91 = await page.evaluate(() => {
       const s = window.__ONEKNIFE_E2E__.snapshot();
@@ -165,9 +165,9 @@ async function inject(page, save) {
     assert.equal(f91.potion, reloaded.potion + 1, `F91 入口补给错误：${reloaded.potion} -> ${f91.potion}`);
     assert.equal(f91.visited, true, "F91 未写 visitedMaps");
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F91");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F91");
     await page.waitForTimeout(200);
-    const f91Reload = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().player.potion);
+    const f91Reload = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player.potion);
     assert.equal(f91Reload, f91.potion, "刷新后重复领取了 F91 入口补给");
 
     assert.deepEqual(errors, [], `页面存在异常：${errors.join(" | ")}`);

@@ -27,6 +27,10 @@ expect("game/src/main.js CURRENT_APP_VERSION", appVersion);
 const cacheVersion = swJs.match(/CACHE_VERSION\s*=\s*["']oneknife999-v([^"']+)["']/)?.[1];
 expect("game/sw.js CACHE_VERSION", cacheVersion);
 
+// 0.10.24：战斗规则改成按需 chunk，主菜单不请求、也不进 SW 预缓存；
+// 这三个模块允许不在 SHELL 里，但文件必须存在（缺失会在选职业时 404）。
+const LAZY_MODULES = new Set(["monster-abilities.js", "elite.js", "threat.js"]);
+
 // Service Worker 的 SHELL 必须覆盖 game/src 下全部顶层 ES 模块，否则离线启动会缺模块。
 const shellBlock = swJs.match(/const SHELL\s*=\s*\[([\s\S]*?)\];/)?.[1];
 if (!shellBlock) {
@@ -38,7 +42,7 @@ if (!shellBlock) {
   const sourceSet = new Set(sourceModules);
 
   for (const name of sourceModules) {
-    if (!shellSet.has(name)) errors.push(`game/sw.js SHELL 缺少 ./src/${name}`);
+    if (!shellSet.has(name) && !LAZY_MODULES.has(name)) errors.push(`game/sw.js SHELL 缺少 ./src/${name}`);
   }
   for (const name of shellModules) {
     if (!sourceSet.has(name)) errors.push(`game/sw.js SHELL 多出 ./src/${name}，源文件不存在`);

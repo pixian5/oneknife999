@@ -48,7 +48,7 @@ function abyssSave(completed = false) {
       },
       { key: SAVE_KEY, save: abyssSave(false) }
     );
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F2");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
     await page.waitForTimeout(180);
 
     const hud = await page.evaluate(() => ({
@@ -97,7 +97,7 @@ function abyssSave(completed = false) {
     await page.keyboard.press("t");
     await page.waitForTimeout(220);
     const blocked = await page.evaluate(() => ({
-      map: window.__ONEKNIFE_E2E__.snapshot().currentMapId,
+      map: window.__ONEKNIFE_E2E__.snapshot()?.currentMapId,
       toast: document.querySelector("#toast")?.textContent
     }));
     assert.equal(blocked.map, "abyss-F2", "未完成本层却能按 T 跳层");
@@ -116,9 +116,9 @@ function abyssSave(completed = false) {
     });
     assert.equal(persisted["abyss-F2"]?.completed, true, "当前深层进度没有写入存档");
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F2");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
     await page.waitForTimeout(180);
-    const afterReload = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().progress["abyss-F2"]);
+    const afterReload = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.progress["abyss-F2"]);
     assert.equal(afterReload?.completed, true, "刷新后当前深层进度丢失");
 
     await page.evaluate(
@@ -128,7 +128,7 @@ function abyssSave(completed = false) {
       },
       { key: SAVE_KEY, save: abyssSave(true) }
     );
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F2");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
     await page.waitForTimeout(180);
     // 0.8.60：已通关深层读档后不应再生成任何敌怪。
     const cleared = await page.evaluate(() => ({
@@ -162,7 +162,7 @@ function abyssSave(completed = false) {
     assert.deepEqual(hostiles, [], `已通关深层仍生成敌怪：${hostiles.join("、")}`);
 
     await page.keyboard.press("t");
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F3");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F3");
     assert.deepEqual(errors, [], "深层 HUD 测试期间页面异常");
 
     // 0.8.60：第 10 层里程碑文案与深层专属奖励说明。
@@ -178,7 +178,7 @@ function abyssSave(completed = false) {
       },
       { key: SAVE_KEY, save: milestoneSave }
     );
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F10");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F10");
     await page.waitForTimeout(180);
     const milestone = await page.evaluate(() => ({
       region: document.querySelector(".region-tip")?.textContent,
@@ -213,7 +213,7 @@ function abyssSave(completed = false) {
       },
       { key: SAVE_KEY, save: abyssSave(false) }
     );
-    await mobilePage.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F2");
+    await mobilePage.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
     await mobilePage.waitForTimeout(180);
     const mobileLayout = await mobilePage.evaluate(() => ({
       region: document.querySelector(".region-tip")?.textContent,

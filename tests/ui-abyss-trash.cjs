@@ -49,7 +49,7 @@ function f110Save() {
       },
       { key: SAVE_KEY, save: f110Save() }
     );
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F110");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F110");
     await page.waitForTimeout(260);
 
     // 只打前 5 只任务怪，保留第六个营位的巡逻压力。

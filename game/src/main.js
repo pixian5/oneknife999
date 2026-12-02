@@ -139,8 +139,10 @@ import {
   abyssEntrySupplyGain,
   shouldDeferAbyssBossVictory
 } from "./endgame.js";
-import {
-  resolveAbilities,
+// 0.10.24 首屏瘦身：战斗/首领规则（怪物行为、精英词缀结算、地图威胁）改为按需 chunk。
+// 主菜单只显示职业卡，不需要这些规则；选职业或读档前由 ensureCombatPack() 一次性拉齐。
+// 这里保留同名 let 绑定，正文数百处调用点无需改名。
+let resolveAbilities,
   attackShapeConfig,
   rollPassive,
   rollBlindMiss,
@@ -153,10 +155,8 @@ import {
   enrageMultiplier,
   enrageSpeedMultiplier,
   resolveOnDeath,
-  PASSIVE_PARAMS
-} from "./monster-abilities.js";
-import {
-  ELITE_TUNING,
+  PASSIVE_PARAMS;
+let ELITE_TUNING,
   GUARDIAN_RANGE,
   GUARDIAN_RATIO,
   SPLIT_TUNING,
@@ -166,9 +166,8 @@ import {
   hoardDamageMult,
   huntSpeedMult,
   rollElite,
-  seededRandom
-} from "./elite.js";
-import { createThreatRuntime, advanceThreat, threatDamageMultiplier, threatPotionMultiplier, threatHealMultiplier } from "./threat.js";
+  seededRandom;
+let createThreatRuntime, advanceThreat, threatDamageMultiplier, threatPotionMultiplier, threatHealMultiplier;
 import { PASSIVE_FX, SKILL_FX, ULTIMATE_FX } from "./assets.js";
 import { sfx, unlockAudio } from "./audio.js";
 import { setupInput } from "./input.js";
@@ -191,9 +190,56 @@ import {
   configureLogger
 } from "./logger.js";
 
+// 战斗 chunk 单例：并发调用（双击职业卡 / 读档竞态）只发一次请求。
+let combatPackPromise = null;
+function ensureCombatPack() {
+  if (combatPackPromise) return combatPackPromise;
+  combatPackPromise = Promise.all([import("./monster-abilities.js"), import("./elite.js"), import("./threat.js")])
+    .then(([abilities, elite, threat]) => {
+      ({
+        resolveAbilities,
+        attackShapeConfig,
+        rollPassive,
+        rollBlindMiss,
+        applyDefensePassives,
+        reflectDamage,
+        resolveLethalSave,
+        packHuntMultiplier,
+        packHuntRange,
+        lowHpDamageMultiplier,
+        enrageMultiplier,
+        enrageSpeedMultiplier,
+        resolveOnDeath,
+        PASSIVE_PARAMS
+      } = abilities);
+      ({
+        ELITE_TUNING,
+        GUARDIAN_RANGE,
+        GUARDIAN_RATIO,
+        SPLIT_TUNING,
+        echoDamageMult,
+        enrageGateMult,
+        hasAffix,
+        hoardDamageMult,
+        huntSpeedMult,
+        rollElite,
+        seededRandom
+      } = elite);
+      ({ createThreatRuntime, advanceThreat, threatDamageMultiplier, threatPotionMultiplier, threatHealMultiplier } = threat);
+      logInfo("boot", "combatPackReady", { modules: 3 });
+    })
+    .catch((error) => {
+      logError("boot", "combatPackFailed", { message: String(error?.message || error) });
+      showToast("战斗资源加载失败，请刷新重试");
+      combatPackPromise = null; // 允许用户刷新后重试
+      throw error;
+    });
+  return combatPackPromise;
+}
+
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.23";
+const CURRENT_APP_VERSION = "0.10.24";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -542,8 +588,10 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   renderAll();
 }
 
-export function chooseClass(classId) {
+export async function chooseClass(classId) {
   logInfo("boot", "chooseClass", { classId, name: CLASSES[classId]?.name || null });
+  // 0.10.24：先把战斗规则 chunk 拉齐再建状态，避免 loadMap 里 rollElite 还是 undefined。
+  await ensureCombatPack();
   setState(createState(classId));
   // 0.4.3：仅新档开启三步引导。
   state.player.guideStep = 1;
@@ -2712,13 +2760,15 @@ export function saveGame() {
   showToast("进度已保存在本机浏览器");
   log("进度已保存：下次打开可继续当前职业、装备与地图通关状态。", "loot");
 }
-export function loadGame() {
+export async function loadGame() {
   try {
     const restored = readSavedGame();
     if (!restored) {
       logInfo("save", "loadSkipped", { reason: "noValidSave" });
       return false;
     }
+    // 有档才需要战斗规则；首访新玩家在读档这里不会多下任何字节。
+    await ensureCombatPack();
     const { saved, migrated, fromVersion } = restored;
     setState(createState(saved.classId));
     Object.assign(state.player, saved.player);
@@ -3579,7 +3629,8 @@ logInfo("boot", "ready", {
   logCapacity: loggerConfig().capacity,
   maps: MAP_ORDER.length
 });
-if (!loadGame()) {
+// 0.10.24：loadGame 变成 async（有档时才按需拉战斗 chunk），这里用顶层 await 保持顺序。
+if (!(await loadGame())) {
   $("classModal").classList.remove("hidden");
   logInfo("boot", "chooseClassPrompt");
 }

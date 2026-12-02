@@ -64,7 +64,7 @@ async function prepareMonster(page, { mapId, monsterName }) {
       state.player.recovery = 0;
       state.player.resource = 100;
       state.player.cooldowns = [0, 0, 0, 0];
-      const maxHp = window.__ONEKNIFE_E2E__.snapshot().player.maxHp;
+      const maxHp = window.__ONEKNIFE_E2E__.snapshot()?.player.maxHp;
       state.player.hp = maxHp;
       const target = state.entities.find(
         (entity) => entity.alive && !entity.boss && !entity.npc && !entity.friendly && entity.name.includes(monsterName)
@@ -157,7 +157,7 @@ async function castRealArmorBreak(page, { mapId, monsterName }) {
       state.player.level = 30;
       state.player.invulnerable = 0;
       state.player.attackTimer = 999;
-      state.player.hp = window.__ONEKNIFE_E2E__.snapshot().player.maxHp;
+      state.player.hp = window.__ONEKNIFE_E2E__.snapshot()?.player.maxHp;
       state.player.resource = 100;
       state.player.cooldowns = [0, 0, 0, 0];
       state.player.castWindup = 0;

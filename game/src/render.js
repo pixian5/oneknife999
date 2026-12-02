@@ -10,9 +10,8 @@ import {
   MARKS_SET_PRICE
 } from "./config.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth } from "./maps.js";
-import { ATTACK_SHAPES } from "./monster-abilities.js";
+import { ATTACK_SHAPES, ELITE_AFFIXES } from "./combat-data.js";
 import { SKILL_FX, TACTICAL_PROP, LANDMARK_PROP } from "./assets.js";
-import { ELITE_AFFIXES } from "./elite.js";
 import { resolveMonsterSpriteName, resolveBossSprite, resolveBossUiPortrait, resolveMapBackgroundName } from "./assets.js";
 import {
   resolveDifficulty,

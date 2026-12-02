@@ -10,7 +10,7 @@
 // 更新语义：index.html 里 SW 地址带版本查询串（?v=0.8.78），版本变更触发浏览器重新安装
 // SW → activate 清旧缓存 → 壳与素材按需重取。e2e/探针（?e2e=1）由 main.js 侧不注册，互不影响。
 
-const CACHE_VERSION = "oneknife999-v0.10.23";
+const CACHE_VERSION = "oneknife999-v0.10.24";
 // 0.8.39：应用壳必须包含全部 ES 模块。此前只缓存 index.html/game.css/manifest，
 // 而 SW 注册发生在整张模块图加载完之后——首次会话的 src/*.js 全绕过缓存，
 // 离线再开时 main.js 取不到，启动画面（z-index 99）永久停留。
@@ -24,7 +24,6 @@ const SHELL = [
   "./src/combat.js",
   "./src/config.js",
   "./src/drops.js",
-  "./src/elite.js",
   "./src/endgame.js",
   "./src/feedback.js",
   "./src/geometry.js",
@@ -33,13 +32,12 @@ const SHELL = [
   "./src/logger.js",
   "./src/main.js",
   "./src/maps.js",
-  "./src/monster-abilities.js",
+  "./src/combat-data.js",
   "./src/persist.js",
   "./src/render.js",
   "./src/runtime.js",
   "./src/shop.js",
   "./src/skills.js",
-  "./src/threat.js",
   "./src/util.js"
 ];
 

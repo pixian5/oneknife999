@@ -48,7 +48,7 @@ function abyssSave() {
       },
       { key: SAVE_KEY, save: abyssSave() }
     );
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F2");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
     await page.waitForTimeout(180);
 
     const result = await page.evaluate(async () => {

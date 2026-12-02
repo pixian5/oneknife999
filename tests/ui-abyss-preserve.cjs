@@ -47,7 +47,7 @@ async function runCase(browser, url) {
     },
     { key: SAVE_KEY, save: f91Save() }
   );
-  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot().currentMapId === "abyss-F91");
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F91");
   await page.waitForTimeout(220);
   const result = await page.evaluate(() => {
     const api = window.__ONEKNIFE_E2E__;

@@ -312,6 +312,8 @@
     </div>
 
     <div class="class-modal skill-modal hidden" id="skillModal" role="dialog" aria-modal="true" aria-label="技能升级">
+      <!-- 0.10.24：关闭按钮移出滚动区，窄屏内容超长时也固定可见（320×568 曾落到折叠线以下）。 -->
+      <button class="icon-button modal-close" data-close-modal>关闭</button>
       <div class="skill-modal-box">
         <div class="section-heading">
           <span><img class="section-icon" src="assets/panel-skill.webp" alt="" /> 技能升级</span><b id="skillModalPoints">可用技能点：0</b>
@@ -320,23 +322,23 @@
           升级获得技能点；每级提高该技能倍率 +6%（原型简化，上限 10 级）。按 K 或点击右上角「技能」关闭。
         </p>
         <div class="skill-modal-list" id="skillModalList"></div>
-        <button class="icon-button" data-close-modal>关闭</button>
       </div>
     </div>
 
     <!-- 0.6.0 P2 怪物图鉴：106 种收集度，按章节分组，未收集项置灰 -->
     <div class="class-modal skill-modal hidden" id="bestiaryModal" role="dialog" aria-modal="true" aria-label="怪物图鉴">
+      <button class="icon-button modal-close" data-close-bestiary>关闭</button>
       <div class="skill-modal-box">
         <div class="section-heading">
           <span><i class="section-icon">◈</i> 怪物图鉴</span><b id="bestiaryStats">0 / 0</b>
         </div>
         <p class="skill-modal-tip">击败过的怪物会记入图鉴。共 10 章 106 种，灰色为未收集。</p>
         <div class="bestiary-list" id="bestiaryList"></div>
-        <button class="icon-button" data-close-bestiary>关闭</button>
       </div>
     </div>
 
     <div class="class-modal skill-modal hidden" id="settingsModal" role="dialog" aria-modal="true" aria-label="键位设置">
+      <button class="icon-button modal-close" data-close-settings>关闭</button>
       <div class="skill-modal-box">
         <div class="section-heading">
           <span><img class="section-icon" src="assets/panel-key.webp" alt="" /> 键位设置</span
@@ -362,8 +364,7 @@
         </div>
         <div class="keybind-actions">
           <button class="icon-button" id="keybindReset">恢复默认</button>
-          <button class="icon-button" data-close-settings>关闭</button>
-        </div>
+          </div>
       </div>
     </div>
 

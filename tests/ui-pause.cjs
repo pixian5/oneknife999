@@ -37,7 +37,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.ok(target, "第 1 关没有可锁定的普通怪");
     await page.mouse.click(target.x, target.y);
     await page.waitForTimeout(200);
-    assert.equal(await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().player.targetId), target.id, "暂停前未能锁定目标");
+    assert.equal(await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player.targetId), target.id, "暂停前未能锁定目标");
 
     await page.locator("#pauseBtn").click();
     const pausedMeta = await page.evaluate(() => window.__ONEKNIFE_E2E__.meta());
@@ -60,7 +60,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     await page.keyboard.press("x");
     await page.waitForTimeout(250);
     const afterAttack = await page.evaluate((id) => {
-      const entity = window.__ONEKNIFE_E2E__.snapshot().entities.find((item) => item.id === id);
+      const entity = window.__ONEKNIFE_E2E__.snapshot()?.entities.find((item) => item.id === id);
       return entity.hp;
     }, target.id);
     assert.equal(afterAttack, before.enemyHp, "暂停期间按 X 仍然造成了伤害");

@@ -55,7 +55,7 @@ async function clearMap(page) {
       await page.waitForTimeout(500);
       const confirm = page.locator("[data-travel-ok]");
       if ((await confirm.count()) > 0 && (await confirm.first().isVisible())) await confirm.first().click();
-      const now = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
+      const now = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.currentMapId);
       if (now !== before.currentMapId) break;
       assert.ok(attempt < 4, `第 ${index + 1} 张图通关后按 T 未能前进`);
     }

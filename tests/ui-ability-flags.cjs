@@ -77,7 +77,7 @@ async function readSignatures(page, query) {
     { mapId: MAP_ID },
     { timeout: 15000 }
   );
-  const entities = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().entities);
+  const entities = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.entities);
   return entities.map((entity) => ({
     id: entity.id,
     attackShape: entity.attackShape,

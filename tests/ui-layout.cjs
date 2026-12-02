@@ -147,8 +147,35 @@ async function audit(browser, viewport) {
     await page.locator("[data-close-settings]").click();
   }
 
+  // 6. 0.10.24 窄屏弹窗：滚动内容高于视口时，关闭按钮必须仍在视口内且可命中。
+  // 320×568 的技能列表会把滚动区撑到 688px；修复前「关闭」在列表末尾，量到 1×1。
+  await page.locator("#skillBtn").click();
+  await page.waitForTimeout(250);
+  const minClose = viewport.width <= 760 ? 44 : 32;
+  const modal = await page.evaluate((minSize) => {
+    const close = document.querySelector("#skillModal [data-close-modal]");
+    const box = document.querySelector("#skillModal .skill-modal-box");
+    const rect = close.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return {
+      width: rect.width,
+      height: rect.height,
+      top: rect.top,
+      bottom: rect.bottom,
+      inViewport: rect.width >= minSize && rect.height >= minSize && rect.top >= 0 && rect.bottom <= innerHeight,
+      hittable: hit === close || (hit && close.contains(hit)),
+      scrollable: box.scrollHeight > box.clientHeight + 2
+    };
+  }, minClose);
+  assert.ok(modal.inViewport, `${tag} 弹窗关闭按钮不在视口内或小于 ${minClose}px：${JSON.stringify(modal)}`);
+  assert.ok(modal.hittable, `${tag} 弹窗关闭按钮中心点不可命中：${JSON.stringify(modal)}`);
+  await page.locator("#skillModal [data-close-modal]").click();
+  assert.ok(!(await page.locator("#skillModal").isVisible()), `${tag} 弹窗关闭按钮点击后未关闭`);
+
   process.stdout.write(
-    `LAYOUT ${tag}: PASS  画布 ${Math.round(data.canvas.width)}×${Math.round(data.canvas.height)} · 动作条高 ${Math.round(data.actionBar.height)}\n`
+    `LAYOUT ${tag}: PASS  画布 ${Math.round(data.canvas.width)}×${Math.round(data.canvas.height)} · 动作条高 ${Math.round(data.actionBar.height)}${
+      modal.scrollable ? " · 弹窗滚动关闭可见" : ""
+    }\n`
   );
   await context.close();
 }

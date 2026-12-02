@@ -587,7 +587,7 @@ async function runJourney(browser, runIndex) {
     await clearMap(page, mapId);
     // 0.8.8：在 checkpoint 触发整页 reload 之前读取时间线，否则页面重载会把事件缓冲清空。
     const stageEvents = await page.evaluate(() => (window.__ONEKNIFE_E2E__?.timeline ? window.__ONEKNIFE_E2E__.timeline(400) : []));
-    const needNow = await page.evaluate((id) => window.__ONEKNIFE_E2E__.snapshot().progress[id]?.need || 0, mapId);
+    const needNow = await page.evaluate((id) => window.__ONEKNIFE_E2E__.snapshot()?.progress[id]?.need || 0, mapId);
     await assertAutoSaveCheckpoint(page, mapId);
     const stat = {
       stage: mapIndex + 1,

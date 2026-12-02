@@ -62,7 +62,7 @@ async function tapEntity(page, entity, bodyFraction) {
     });
     assert.ok(normal, "第 1 关没有可锁定的普通怪");
     await tapEntity(page, normal, 0.55);
-    const afterNormal = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().player);
+    const afterNormal = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player);
     assert.equal(afterNormal.targetId, normal.id, `触屏点 ${normal.name} 胸口未锁定，target=${afterNormal.targetId}`);
 
     const boss = await page.evaluate(async () => {
@@ -75,9 +75,9 @@ async function tapEntity(page, entity, bodyFraction) {
       return { id: entity.id, name: entity.name, x: entity.x, y: entity.y, radius: entity.radius };
     });
     if (boss) {
-      const targetBeforeBossTap = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().player.targetId);
+      const targetBeforeBossTap = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player.targetId);
       const bossPoint = await tapEntity(page, boss, 0.75);
-      const afterBoss = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().player);
+      const afterBoss = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player);
       if (afterBoss.targetId !== boss.id) {
         const diag = await page.evaluate(
           async ({ id, point, beforeTarget }) => {

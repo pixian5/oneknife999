@@ -164,7 +164,7 @@ async function verifyLayoutStability(page) {
 
   // 0.6.8：共享 runner 帧率低，主循环 dt 被钳在 0.05s，固定 sleep(650) 可能只推进几帧，
   // 位移达不到阈值。改为「按住按键轮询，直到位移达标或超时」，与帧率解耦。
-  const playerY = () => page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().player.y);
+  const playerY = () => page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player.y);
   const holdUntil = async (key, reached, timeoutMs = 8000) => {
     await pressKey(page, key, true);
     const start = Date.now();
@@ -230,7 +230,7 @@ async function verifyBossRespawnCountdown(page) {
   // 0.6.8：慢机器上 dt 被钳制，冷却推进慢，30 秒可能打不死首领，放宽到 60 秒。
   for (let i = 0; i < 240 && !bossDead; i += 1) {
     await sleep(250);
-    bossDead = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().entities.some((entity) => entity.boss && !entity.alive));
+    bossDead = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.entities.some((entity) => entity.boss && !entity.alive));
   }
   await page.evaluate(() => clearInterval(window.__autoAttack));
   assert.ok(bossDead, "首领未在 60 秒内被击杀");

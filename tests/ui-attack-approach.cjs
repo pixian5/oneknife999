@@ -65,12 +65,15 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     // 等待普攻冷却结束后，真实键盘 X 仍应造成伤害。
     await page.waitForTimeout(1100);
     const hpBeforeKey = await page.evaluate(
-      (id) => window.__ONEKNIFE_E2E__.snapshot().entities.find((item) => item.id === id).hp,
+      (id) => window.__ONEKNIFE_E2E__.snapshot()?.entities.find((item) => item.id === id).hp,
       setup.id
     );
     await page.keyboard.press("x");
     await page.waitForTimeout(260);
-    const hpAfterKey = await page.evaluate((id) => window.__ONEKNIFE_E2E__.snapshot().entities.find((item) => item.id === id).hp, setup.id);
+    const hpAfterKey = await page.evaluate(
+      (id) => window.__ONEKNIFE_E2E__.snapshot()?.entities.find((item) => item.id === id).hp,
+      setup.id
+    );
     assert.ok(hpAfterKey < hpBeforeKey, `键盘 X 未造成伤害：${hpBeforeKey} → ${hpAfterKey}`);
 
     assert.deepEqual(errors, [], "自动接近测试期间页面异常");

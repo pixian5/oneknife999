@@ -16,6 +16,8 @@ function walk(dir, result = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     // 跳过 Finder 的 .DS_Store 与本地抠图报告：它们不是运行包素材，不应计入总量。
     if (entry.name.startsWith(".") || entry.name === "_cutout_report.json") continue;
+    // 0.10.24：预压缩侧车是传输产物，不是美术素材，不能计入 940 的文件门禁。
+    if (entry.name.endsWith(".br") || entry.name.endsWith(".gz")) continue;
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
       walk(path, result);

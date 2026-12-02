@@ -99,7 +99,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   }
   await page.evaluate(() => clearInterval(window.__autoAttack));
 
-  const endLogs = await page.evaluate(() => window.__ONEKNIFE_E2E__?.snapshot().logs.slice(-3));
+  const endLogs = await page.evaluate(() => window.__ONEKNIFE_E2E__?.snapshot()?.logs.slice(-3));
   process.stdout.write(`NAMEPLATE LOGS ${JSON.stringify(endLogs)}\n`);
   process.stdout.write(`NAMEPLATE AUDIT ${JSON.stringify(totals)}\n`);
   assert.equal(errors.length, 0, `页面异常：${errors.join(" | ")}`);

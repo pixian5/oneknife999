@@ -9,16 +9,11 @@
 // 本模块只放纯函数与常量，不依赖 state / DOM，方便单测；实体上的具体结算在 main.js。
 
 // 八条行为词缀。desc 会直接显示在铭牌上方，所以必须短（≤14 字）。
-export const ELITE_AFFIXES = {
-  enrage: { name: "狂怒", desc: "残血时攻速大增", color: "#f16d66" },
-  guardian: { name: "护卫", desc: "为首领分摊伤害", color: "#78b6ec" },
-  echo: { name: "回响", desc: "复制你的技能余波", color: "#c79bf0" },
-  split: { name: "分裂", desc: "死亡后裂成两只弱体", color: "#e7b36b" },
-  hunt: { name: "追猎", desc: "追击时移速更快", color: "#f0a35e" },
-  hoard: { name: "守财", desc: "离开刷新点后减伤", color: "#e7c66b" },
-  purge: { name: "净化", desc: "命中时驱散破势", color: "#dff3ff" },
-  toxic: { name: "毒爆", desc: "死亡时留下毒区", color: "#8fc7a2" }
-};
+
+import { ELITE_AFFIXES } from "./combat-data.js";
+
+// 兼容旧导入路径：单测与 render 历史上都从 elite 取 ELITE_AFFIXES。
+export { ELITE_AFFIXES };
 
 // 互斥对：两条都偏「提速」或都偏「拖时间」，同时出现会把反制窗口压没。
 export const ELITE_MUTEX = [

@@ -185,7 +185,7 @@ def main():
 
     deadline = time.time() + 45
     while time.time() < deadline:
-        if cli.ev("window.__ONEKNIFE_E2E__ && !!__ONEKNIFE_E2E__.snapshot().entities.length"):
+        if cli.ev("window.__ONEKNIFE_E2E__ && !!__ONEKNIFE_E2E__.snapshot()?.entities?.length"):
             break
         time.sleep(0.3)
     time.sleep(1.2)  # 等 HUD 布局稳定

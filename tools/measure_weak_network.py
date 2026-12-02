@@ -146,6 +146,14 @@ def run_once(port, profile, url):
         ".sort((a,b)=>b.t-a.t).slice(0,8))"
     )
     bytes_at_menu = cli.ev("performance.getEntriesByType('resource').reduce((s,e)=>s+(e.transferSize||0),0)")
+    # 0.10.24：首屏 JS 传输量与请求数（transferSize 已含 br/gzip 压缩后的实际字节）。
+    menu_js = cli.ev(
+        "JSON.stringify((()=>{const es=performance.getEntriesByType('resource').filter(e=>e.name.endsWith('.js'));"
+        "return {kb:Math.round(es.reduce((s,e)=>s+(e.transferSize||0),0)/1024),count:es.length,"
+        "requests:performance.getEntriesByType('resource').length,"
+        "names:es.map(e=>e.name.split('/').pop())};})())"
+    )
+    menu_js = json.loads(menu_js) if menu_js else {"kb": 0, "count": 0, "requests": 0, "names": []}
     fcp = json.loads(
         cli.ev(
             "JSON.stringify((performance.getEntriesByName('first-contentful-paint')[0]||{}).startTime||null)"
@@ -153,14 +161,32 @@ def run_once(port, profile, url):
     )
 
     # 进游戏：点第一张职业卡
-    click_box(cli, "#classOptions .class-option")
+    box = click_box(cli, "#classOptions .class-option")
+    print(f"[weak] 点击职业卡 {box}", flush=True)
+    print(
+        "[weak] 命中元素："
+        + str(
+            cli.ev(
+                "(()=>{const e=document.elementFromPoint(%d,%d);return e?e.tagName+'.'+e.className:'null'})()"
+                % (box["x"], box["y"])
+            )
+        ),
+        flush=True,
+    )
 
     in_game = None
+    null_logged = False
     deadline = time.time() + 60
     while time.time() < deadline:
         raw = cli.ev("window.__ONEKNIFE_E2E__ ? JSON.stringify(__ONEKNIFE_E2E__.snapshot()) : null")
         if raw:
             snap = json.loads(raw)
+            if snap is None:
+                if not null_logged:
+                    null_logged = True
+                    print("[weak] snapshot=null，最近日志：" + str(cli.ev("JSON.stringify((__ONEKNIFE_E2E__.logs?.()||[]).slice(-4))"))[:600], flush=True)
+                time.sleep(1)
+                continue
             if snap.get("entities"):
                 in_game = round(cli.ev("performance.now()"))
                 break
@@ -194,6 +220,10 @@ def run_once(port, profile, url):
         "moved": moved,
         "first_screen_kb": round(bytes_in / 1024),
         "menu_kb": round((bytes_at_menu or 0) / 1024),
+        "menu_js_kb": menu_js["kb"],
+        "menu_js_count": menu_js["count"],
+        "menu_requests": menu_js["requests"],
+        "menu_js_names": menu_js["names"],
         "menu_top": json.loads(res_at_menu) if res_at_menu else [],
     }
 
@@ -203,6 +233,7 @@ def main():
     ap.add_argument("--url", default="http://127.0.0.1:4174/?e2e=1")
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--port", type=int, default=9360)
+    ap.add_argument("--out", default=None, help="报告路径；默认 dist/weak-network-<VERSION>.json")
     args = ap.parse_args()
 
     try:
@@ -225,10 +256,14 @@ def main():
 
     summary = {
         "runs": runs,
-        "median": {k: med(k) for k in ("fcp_ms", "menu_ms", "in_game_ms", "controllable_ms", "first_screen_kb")},
+        "median": {
+            k: med(k)
+            for k in ("fcp_ms", "menu_ms", "in_game_ms", "controllable_ms", "first_screen_kb", "menu_js_kb", "menu_requests")
+        },
         "all_moved": all(r.get("moved") for r in runs),
     }
-    out = ROOT / "dist" / "weak-network-0.10.23.json"
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    out = Path(args.out) if args.out else ROOT / "dist" / f"weak-network-{version}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print("[weak] SUMMARY " + json.dumps(summary["median"], ensure_ascii=False), flush=True)

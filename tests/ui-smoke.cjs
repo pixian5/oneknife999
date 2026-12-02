@@ -97,7 +97,7 @@ async function verifyViewport(browser, viewport) {
   const tooltip = areaSkill.locator(".skill-tooltip");
   await assert.doesNotReject(() => tooltip.waitFor({ state: "visible" }));
   assert.match(await tooltip.textContent(), /范围：以角色为中心/);
-  const previewSkill = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().player.previewSkill);
+  const previewSkill = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player.previewSkill);
   assert.equal(previewSkill, 1, `${viewport.name} 范围技能悬停未启用角色中心范围预览`);
 
   // 0.3.2 键位：普攻默认 X（紧邻 1-4 技能键），设置面板可改键并同步 HUD，恢复默认后回到 X
@@ -120,7 +120,7 @@ async function verifyViewport(browser, viewport) {
   const pad = page.locator("#joystickPad");
   const padBox = await pad.boundingBox();
   assert.ok(padBox && padBox.width >= 60 && padBox.height >= 60, `${viewport.name} 摇杆尺寸异常：${JSON.stringify(padBox)}`);
-  const beforeX = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().player.x);
+  const beforeX = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player.x);
   const centerX = padBox.x + padBox.width / 2;
   const centerY = padBox.y + padBox.height / 2;
   await page.mouse.move(centerX, centerY);
@@ -130,7 +130,7 @@ async function verifyViewport(browser, viewport) {
   const activeDuringDrag = await page.evaluate(() => document.querySelector("#joystickPad").classList.contains("active"));
   assert.equal(activeDuringDrag, true, `${viewport.name} 摇杆拖拽时未进入激活态`);
   await page.mouse.up();
-  const afterX = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().player.x);
+  const afterX = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player.x);
   assert.ok(afterX - beforeX > 20, `${viewport.name} 摇杆拖拽未使角色向右移动：${beforeX} → ${afterX}`);
   const activeAfterRelease = await page.evaluate(() => document.querySelector("#joystickPad").classList.contains("active"));
   assert.equal(activeAfterRelease, false, `${viewport.name} 松开后摇杆未复位`);
