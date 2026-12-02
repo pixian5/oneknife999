@@ -132,9 +132,9 @@ const report = {
 mkdirSync(resolve(ROOT, "dist"), { recursive: true });
 writeFileSync(resolve(ROOT, `dist/bundle-report-${VERSION}.json`), `${JSON.stringify(report, null, 2)}\n`);
 console.log(
-  `[bundle] ${VERSION} 首屏 2 请求：main ${(main.bytes / 1024).toFixed(1)}KB + vendor ${(vendor.bytes / 1024).toFixed(
-    1
-  )}KB；懒地图 ${(maps.bytes / 1024).toFixed(1)}KB（选职业后加载）；战斗规则已内联`
+  `[bundle] ${VERSION} 首屏执行 2 请求（vendor+main），maps 用 modulepreload 预载 = 3 个 JS：main ${(main.bytes / 1024).toFixed(1)}KB + vendor ${(
+    vendor.bytes / 1024
+  ).toFixed(1)}KB；懒地图 ${(maps.bytes / 1024).toFixed(1)}KB（选职业后加载）；战斗规则已内联`
 );
 if (warnings.length) {
   console.error("[bundle] 非循环依赖警告：");

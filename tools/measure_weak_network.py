@@ -29,9 +29,23 @@ from measure_common import write_measurement  # noqa: E402
 DEFAULT_CHROME = "/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome"
 PROBE = """
 window.__menuAt = null;
+window.__longTasks = [];
+try {
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) window.__longTasks.push({ start: Math.round(e.startTime), dur: Math.round(e.duration) });
+  }).observe({ type: "longtask", buffered: true });
+} catch (_) {}
 const t = setInterval(() => {
   if (document.querySelector('#classOptions .class-option')) {
     window.__menuAt = Math.round(performance.now());
+    // 0.10.27：菜单一出现就冻结首屏资源/JS 统计，避免点职业前再做多次 CDP 往返，污染可交互计时。
+    window.__menuRes = performance.getEntriesByType("resource").map((e) => ({ n: e.name.split("/").pop(), t: e.transferSize || 0, d: Math.round(e.duration) })).sort((a, b) => b.t - a.t).slice(0, 8);
+    window.__menuBytes = performance.getEntriesByType("resource").reduce((s, e) => s + (e.transferSize || 0), 0);
+    window.__menuJs = (() => {
+      const es = performance.getEntriesByType("resource").filter((e) => e.name.endsWith(".js"));
+      return { kb: Math.round(es.reduce((s, e) => s + (e.transferSize || 0), 0) / 1024), count: es.length, requests: performance.getEntriesByType("resource").length, names: es.map((e) => e.name.split("/").pop()) };
+    })();
+    window.__fcp = (performance.getEntriesByName("first-contentful-paint")[0] || {}).startTime || null;
     clearInterval(t);
   }
 }, 30);
@@ -155,32 +169,7 @@ def run_once(port, profile, url, network="4g"):
         chrome.terminate()
         raise SystemExit("主菜单没出现")
 
-    res_at_menu = cli.ev(
-        "JSON.stringify(performance.getEntriesByType('resource').map(e=>({n:e.name.split('/').pop(),t:e.transferSize||0,d:Math.round(e.duration)}))"
-        ".sort((a,b)=>b.t-a.t).slice(0,8))"
-    )
-    bytes_at_menu = cli.ev("performance.getEntriesByType('resource').reduce((s,e)=>s+(e.transferSize||0),0)")
-    # 0.10.24：首屏 JS 传输量与请求数（transferSize 已含 br/gzip 压缩后的实际字节）。
-    menu_js = cli.ev(
-        "JSON.stringify((()=>{const es=performance.getEntriesByType('resource').filter(e=>e.name.endsWith('.js'));"
-        "return {kb:Math.round(es.reduce((s,e)=>s+(e.transferSize||0),0)/1024),count:es.length,"
-        "requests:performance.getEntriesByType('resource').length,"
-        "names:es.map(e=>e.name.split('/').pop())};})())"
-    )
-    menu_js = json.loads(menu_js) if menu_js else {"kb": 0, "count": 0, "requests": 0, "names": []}
-    menu_marks_raw = cli.ev(
-        "JSON.stringify(Object.fromEntries(performance.getEntriesByType('mark').map(e=>[e.name,Math.round(e.startTime*10)/10])))"
-    )
-    try:
-        menu_marks = json.loads(menu_marks_raw) if menu_marks_raw else {}
-    except json.JSONDecodeError:
-        menu_marks = {}
-    fcp = json.loads(
-        cli.ev(
-            "JSON.stringify((performance.getEntriesByName('first-contentful-paint')[0]||{}).startTime||null)"
-        )
-    )
-
+    # 0.10.27：不在点击前做资源统计的 CDP 往返；PROBE 已在菜单出现时冻结。
     # 进游戏：点第一张职业卡
     box = click_box(cli, "#classOptions .class-option")
     print(f"[weak] 点击职业卡 {box}", flush=True)
@@ -195,23 +184,22 @@ def run_once(port, profile, url, network="4g"):
         flush=True,
     )
 
+    # 0.10.27：用页面内 10ms 轮询记录“第一只怪出现”的真实时刻，替代 CDP 200ms 轮询；
+    # 后者会把异步地图包的加载时间量化成 0/200/400ms，A/B 不可比。
+    cli.ev(
+        "window.__inGameAt=null;window.__inGameTimer=setInterval(()=>{"
+        "const e=window.__ONEKNIFE_E2E__;"
+        "const ok=e&&(e.hasGameplay?e.hasGameplay():((e.snapshot&&e.snapshot().entities)||[]).length>0);"
+        "if(ok){window.__inGameAt=performance.now();clearInterval(window.__inGameTimer);}},10)"
+    )
     in_game = None
-    null_logged = False
     deadline = time.time() + 60
     while time.time() < deadline:
-        raw = cli.ev("window.__ONEKNIFE_E2E__ ? JSON.stringify(__ONEKNIFE_E2E__.snapshot()) : null")
-        if raw:
-            snap = json.loads(raw)
-            if snap is None:
-                if not null_logged:
-                    null_logged = True
-                    print("[weak] snapshot=null，最近日志：" + str(cli.ev("JSON.stringify((__ONEKNIFE_E2E__.logs?.()||[]).slice(-4))"))[:600], flush=True)
-                time.sleep(1)
-                continue
-            if snap.get("entities"):
-                in_game = round(cli.ev("performance.now()"))
-                break
-        time.sleep(0.2)
+        val = cli.ev("window.__inGameAt")
+        if val:
+            in_game = round(val)
+            break
+        time.sleep(0.02)
     if not in_game:
         chrome.terminate()
         raise SystemExit("进不了游戏")
@@ -228,10 +216,29 @@ def run_once(port, profile, url, network="4g"):
     play_marks_raw = cli.ev(
         "JSON.stringify(Object.fromEntries(performance.getEntriesByType('mark').map(e=>[e.name,Math.round(e.startTime*10)/10])))"
     )
+    long_tasks_raw = cli.ev("JSON.stringify(window.__longTasks || [])")
+    try:
+        long_tasks = json.loads(long_tasks_raw) if long_tasks_raw else []
+    except json.JSONDecodeError:
+        long_tasks = []
     try:
         play_marks = json.loads(play_marks_raw) if play_marks_raw else {}
     except json.JSONDecodeError:
         play_marks = {}
+    if "res_at_menu" not in dir():
+        res_at_menu = cli.ev("JSON.stringify(window.__menuRes || [])")
+        bytes_at_menu = cli.ev("window.__menuBytes || 0")
+        menu_js_raw = cli.ev("JSON.stringify(window.__menuJs || {kb:0,count:0,requests:0,names:[]})")
+        menu_js = json.loads(menu_js_raw) if menu_js_raw else {"kb": 0, "count": 0, "requests": 0, "names": []}
+        fcp_raw = cli.ev("window.__fcp === null ? null : window.__fcp")
+        fcp = fcp_raw
+    menu_marks_raw = cli.ev(
+        "JSON.stringify(Object.fromEntries(performance.getEntriesByType('mark').map(e=>[e.name,Math.round(e.startTime*10)/10])))"
+    )
+    try:
+        menu_marks = json.loads(menu_marks_raw) if menu_marks_raw else {}
+    except json.JSONDecodeError:
+        menu_marks = {}
 
     # 首屏传输量（KB）与错误：JS 异常、console.error、真实网络失败分开记，
     # 避免把 404 favicon 或主动取消算成业务错误。
@@ -275,6 +282,7 @@ def run_once(port, profile, url, network="4g"):
         "menu_marks": menu_marks,
         "play_marks": play_marks,
         "menu_top": json.loads(res_at_menu) if res_at_menu else [],
+        "long_tasks": long_tasks,
         "errors": errors[:20],
         "error_count": len(errors),
     }

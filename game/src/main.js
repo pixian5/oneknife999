@@ -594,6 +594,7 @@ export async function chooseClass(classId) {
   }
   logInfo("boot", "mapsReady", mapsStats());
   setState(createState(classId));
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:state-ready");
   // 0.4.3：仅新档开启三步引导。
   state.player.guideStep = 1;
   loadMap("ash_outskirts", 480, 780, true);
@@ -602,6 +603,7 @@ export async function chooseClass(classId) {
   // 0.8.6：选完职业立即落盘。此前只在升级/通关/拾取等事件才 persistGame，
   // 玩家选完职业立刻刷新会退回职业选择，等于白选一次。
   persistGame();
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:persist-end");
   log(`你选择了 <b>${CLASSES[classId].name}</b>，矿道深处传来石碑碎裂声。`);
   log("百图征途开启：每关都要完成<b>普通怪清剿</b>并击破<b>区域首领</b>。", "loot");
   log("前 10 关每图提升一级，后期逐步变为每 2、3、4 图提升一级。", "loot");
@@ -611,6 +613,7 @@ export async function chooseClass(classId) {
   showToast("新手引导 1/3：用 WASD / 摇杆移动，走出营地一段距离");
   renderAll();
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-rendered");
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:render-end");
 }
 
 export function findTarget() {
@@ -3407,6 +3410,8 @@ function frame(timestamp) {
 }
 if (TEST_MODE) {
   window.__ONEKNIFE_E2E__ = {
+    // 0.10.27：给弱网测量一个零 JSON 开销的“场上已有实体”探针，避免轮询快照带来的 200ms 量化误差。
+    hasGameplay: () => Boolean(state && state.entities && state.entities.length),
     // 0.8.8：结构化事件时间线（击杀/掉落/升级/通关/存档等），供流程级断言使用。
     timeline: (limit = 300) => traceEvents(limit),
     // 0.8.41：贴图缓存占用探针，回归时核对「连跑多关内存不涨」

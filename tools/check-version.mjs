@@ -47,11 +47,12 @@ if (!shellBlock) {
   }
 }
 
-// 首屏只允许一个 modulepreload（vendor）、一个 module script（main）、一份 CSS；
-// 这是 0.10.26「两包 + 单 CSS」的硬约束，防止后续又把 20 个 src 模块加回来。
+// 0.10.27：首屏允许 vendor 与懒地图包两个 modulepreload；地图包只下载/编译，不执行，
+// 真正初始化仍由选职业后的 loadMaps() 触发。其余模块不得再加回首屏。
 const preloads = [...indexHtml.matchAll(/<link\s+rel="modulepreload"\s+href="([^"]+)"/g)].map((match) => match[1]);
-if (preloads.length !== 1 || preloads[0] !== "vendor.js") {
-  errors.push(`game/index.html modulepreload 应为唯一的 vendor.js，实际 ${JSON.stringify(preloads)}`);
+const expectedPreloads = ["vendor.js", "chunks/maps.js"];
+if (preloads.length !== expectedPreloads.length || preloads.some((name, index) => name !== expectedPreloads[index])) {
+  errors.push(`game/index.html modulepreload 应为 ${JSON.stringify(expectedPreloads)}，实际 ${JSON.stringify(preloads)}`);
 }
 const moduleScripts = [...indexHtml.matchAll(/<script\s+type="module"\s+src="([^"]+)"/g)].map((match) => match[1]);
 if (moduleScripts.length !== 1 || moduleScripts[0] !== "main.js") {
