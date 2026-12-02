@@ -168,6 +168,10 @@ def launch(port, profile, force_http1=False):
     # 同宿主 A/B：h1 只关 HTTP/2，不换 URL、不换宿主；报告里的 nextHopProtocol 必须回到 http/1.1。
     if force_http1:
         args.append("--disable-http2")
+    # 0.10.32：本地 Caddy H2 用自签证书；只在本机归因复测时显式放行，
+    # 公网 https 测量仍走正常证书校验。
+    if os.environ.get("ONEKNIFE_CHROME_INSECURE") == "1":
+        args.append("--ignore-certificate-errors")
     args.append("about:blank")
     return subprocess.Popen(
         args,
