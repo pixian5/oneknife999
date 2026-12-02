@@ -193,7 +193,7 @@ import {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.21";
+const CURRENT_APP_VERSION = "0.10.22";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -3004,7 +3004,7 @@ export function enterAbyss() {
     }
   }
   const floor = Math.max(state.abyssFloor || 0, state.abyssBest || 0) + 1;
-  // 0.10.21：F321–F330 实验层封存。这里必须挡住，否则按 T 会直接进默认档的一击墙层。
+  // 0.10.22：F321–F330 实验层封存。这里必须挡住，否则按 T 会直接进默认档的一击墙层。
   if (!canEnterAbyssFloor(floor)) {
     logInfo("abyss", "enterBlocked", { reason: "sealed", floor, max: ABYSS_OPEN_MAX_FLOOR });
     showToast(`${ABYSS_SEALED_LABEL}：深层当前开放到 F${ABYSS_OPEN_MAX_FLOOR}，F${floor} 暂不可进入`);
