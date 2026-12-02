@@ -8,6 +8,7 @@ const { browserLaunchOptions } = require("./browser-options.cjs");
 //   1) 飘字（数字类 fillText）不会在铭牌之后绘制并命中铭牌矩形（0.4.1 的主 bug）；
 //   2) 特效环（r ≥ 16 的 arc）不会在铭牌之后绘制并命中铭牌（移除小半径的移动目标圈，r=13）；
 //   3) 铭牌之间互不遮挡（0.4.2 阶梯避让生效；容许极少量 3 级台阶仍不够的贴脸场景）。
+// 0.10.34：铭牌缓存后 fillText 只在重建时发生，plate 计数按重建次数解释。
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAMPLE_MS = 900;
 const RUN_SECONDS = Number(process.env.ONEKNIFE_NAMEPLATE_SECONDS || 6);
@@ -104,7 +105,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   process.stdout.write(`NAMEPLATE AUDIT ${JSON.stringify(totals)}\n`);
   assert.equal(errors.length, 0, `页面异常：${errors.join(" | ")}`);
   assert.ok(totals.floats > 10, `采样内飘字过少（${totals.floats}），场景未覆盖战斗`);
-  assert.ok(totals.plates > 30, `采样内铭牌过少（${totals.plates}），场景未覆盖怪群`);
+  // 0.10.34 起铭牌按实体签名缓存：稳态帧只 drawImage 缓存画布，只有签名变化才重新 fillText。
+  // 这里采到的 Lv 文本是缓存重建次数，不再等于每帧铭牌数；仍要求多次重建覆盖怪群。
+  assert.ok(totals.plates > 10, `采样内铭牌重建过少（${totals.plates}），场景未覆盖怪群`);
   assert.equal(totals.floatOnPlate, 0, `飘字压铭牌 ${totals.floatOnPlate} 次（0.4.1 回归）`);
   assert.equal(totals.ringOnPlate, 0, `特效环压铭牌 ${totals.ringOnPlate} 次`);
   assert.equal(totals.plateOnPlate, 0, `铭牌互压 ${totals.plateOnPlate} 次（阶梯避让失效或 3 级台阶不够）`);
