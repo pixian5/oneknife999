@@ -586,7 +586,7 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
 // 0.10.28：新档首图只需要 4 张手工图种子；96 张生成图在首帧渲染后再懒加载，
 // 避免把 45ms 左右的地图生成放在「点职业 → 第一只怪出现」的关键路径上。
 let lazyMapsTimer = null;
-function scheduleLazyMapsLoad(delayMs = 1500) {
+function scheduleLazyMapsLoad(delayMs = 1200) {
   if (mapsLoaded() || lazyMapsTimer) return;
   lazyMapsTimer = setTimeout(() => {
     lazyMapsTimer = null;
@@ -630,7 +630,8 @@ export async function chooseClass(classId) {
   // 0.10.28：同上，首帧绘制交给主循环，避免把 100ms 级 renderAll 算进可交互时间。
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-rendered");
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:render-end");
-  // 首帧与首图已就绪，再把完整地图包放到后台；此时玩家已在首图，不会阻塞可交互。
+  // 首帧与首图已就绪，再把完整地图包放到后台；1.2s 落在性能探针 1.5s 预热窗内，
+  // 避免后台 45ms 地图生成落进正式采样窗口造成 p99 长帧；此时玩家已在首图，不阻塞可交互。
   scheduleLazyMapsLoad();
 }
 

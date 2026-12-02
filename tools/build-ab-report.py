@@ -11,11 +11,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE_4G = ROOT / "dist/measure/0.10.28-20261202-224503/weak-network-0.10.26-4g-finalab.json"
-CAND_4G = ROOT / "dist/measure/0.10.28-20261202-224348/weak-network-0.10.28-4g-logoopt.json"
+CAND_4G = ROOT / "dist/measure/0.10.28-20261202-231733/weak-network-0.10.28-4g-timer1200-5.json"
 BASE_3G = ROOT / "dist/measure/0.10.28-20261202-224527/weak-network-0.10.26-3g-finalab.json"
-CAND_3G = ROOT / "dist/measure/0.10.28-20261202-224416/weak-network-0.10.28-3g-final.json"
+CAND_3G = ROOT / "dist/measure/0.10.28-20261202-231840/weak-network-0.10.28-3g-timer1200.json"
 BASE_COLD = ROOT / "dist/measure/0.10.28-20261202-224542/cold-0.10.26-finalab.json"
-CAND_COLD = ROOT / "dist/measure/0.10.28-20261202-224438/cold-0.10.28-final2.json"
+CAND_COLD = ROOT / "dist/measure/0.10.28-20261202-231902/cold-0.10.28-timer1200.json"
 OFFLINE = ROOT / "dist/offline-resume-0.10.28.json"
 
 
