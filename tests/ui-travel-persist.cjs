@@ -25,6 +25,7 @@ async function bootToFirstMap(browser, guideStep) {
   await page.locator('[data-class="warrior"]').click();
   await page.waitForTimeout(200);
 
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
   const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
   const current = catalog[0];
   const next = catalog[1];

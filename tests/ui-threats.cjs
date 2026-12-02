@@ -30,6 +30,8 @@ async function boot(page) {
   // 新档会弹职业选择；选第一个职业后进入灰烬边境。
   if (await page.locator("#classOptions button").count()) await page.click("#classOptions button");
   await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId, { timeout: 20000 });
+  // 0.10.28：威胁图都在懒地图包里，直接 loadMap 前先等完整 100 图。
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
   return errors;
 }
 

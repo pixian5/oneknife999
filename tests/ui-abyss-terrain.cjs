@@ -32,6 +32,7 @@ const emptySlots = () => ({
   await page.locator('[data-class="warrior"]').click();
   await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
 
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
   const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
   const cleared = {};
   for (const entry of catalog)
@@ -80,6 +81,8 @@ const emptySlots = () => ({
   const load = async () => {
     await page.goto(`${ROOT}/?e2e=1`, { waitUntil: "load" });
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+    // 0.10.28：loadMap 的绘制交给主循环下一帧，标题/区域面板不再同步刷新；等一帧再断言 DOM。
+    await page.waitForTimeout(120);
   };
   const state = () =>
     page.evaluate(() => {

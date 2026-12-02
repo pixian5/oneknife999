@@ -19,6 +19,7 @@ const SAVE_KEY = "oneknife999-prototype-save-v4";
   await page.locator('[data-class="warrior"]').click();
   await page.waitForTimeout(250);
 
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
   const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
   const current = catalog[0];
   const next = catalog[1];

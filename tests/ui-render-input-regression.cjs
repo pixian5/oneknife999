@@ -139,6 +139,11 @@ async function verifyLayoutStability(page) {
   await page.waitForSelector('[data-class="warrior"]', { timeout: 15000 });
   await page.locator('[data-class="warrior"]').click();
   await page.waitForSelector("#skillBar [data-skill]", { timeout: 15000 });
+  // 0.10.28：完整地图包会在选职业后懒加载并重建区域导航；静止帧断言前先让它落地并重绘一次。
+  await page.evaluate(async () => {
+    await window.__ONEKNIFE_E2E__.maps.load();
+    window.__ONEKNIFE_E2E__.testApi.renderAll();
+  });
 
   assert.equal(await page.locator("#skillBar [data-skill]").count(), 4, "技能栏应渲染 4 个技能");
 

@@ -113,6 +113,7 @@ function assertOnlyDimension(fallback, armName, baseline, arm, dimension) {
     await page.waitForSelector('[data-class="warrior"]', { timeout: 15000 });
     await page.locator('[data-class="warrior"]').click();
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+    await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
     const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
     const map = catalog.find((entry) => entry.id === MAP_ID);
     assert.ok(map, `关卡目录里找不到地图 ${MAP_ID}`);

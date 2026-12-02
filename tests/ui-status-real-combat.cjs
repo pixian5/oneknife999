@@ -14,6 +14,8 @@ const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
 
 async function readCatalog(page) {
+  // 0.10.28：完整 100 图在选职业后才懒加载；目录类断言先显式等地图包。
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
   return page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
 }
 
@@ -35,6 +37,8 @@ async function enterGame(page) {
       });
       if (needClass) await page.evaluate(() => document.querySelector('[data-class="warrior"]')?.click());
       await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+      // 0.10.28：真实战斗用例要直接 loadMap 后面的关卡，先等懒地图包落地。
+      await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
       return;
     } catch (error) {
       lastError = error;

@@ -79,6 +79,7 @@ function makeSavedRun({ mapId, x, y }) {
     await page.locator('[data-class="warrior"]').click();
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
 
+    await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
     const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
     const targetMap = catalog.find((map) => map.monsterProfiles.some((profile) => profile.name.includes(BLIND_MONSTER)));
     assert.ok(targetMap, `关卡目录里找不到含「${BLIND_MONSTER}」的地图`);

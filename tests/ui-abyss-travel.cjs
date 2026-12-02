@@ -32,6 +32,7 @@ const emptySlots = () => ({
   await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
 
   // 用 catalog 生成「百图已通关」存档：enterAbyss 要求 clearedMaps >= 100。
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
   const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
   const mapProgress = {};
   for (const entry of catalog)
