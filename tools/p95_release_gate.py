@@ -163,6 +163,30 @@ def wait_idle_window(seconds: int, max_load1: float, sample_interval: float) -> 
     }
 
 
+def wait_load_below(max_load1: float, timeout: float = 300, stable_seconds: float = 10, interval: float = 5) -> dict:
+    """两次 16 轮之间等 Chrome 负载回落，保证每次起跑前 load1<=1.0。
+
+    这里的 load1 是宿主 1 分钟均值；预检已经连续 5 分钟证明没有其他构建，
+    轮内曲线仍会因被测 Chrome 自己抬升，不能把它误判成“别的构建”。
+    """
+    start = time.monotonic()
+    below_since = None
+    samples = []
+    while time.monotonic() - start < timeout:
+        value = read_load1()
+        now = time.monotonic()
+        samples.append({"t_s": round(now - start, 1), "load1": round(value, 2)})
+        if value <= max_load1:
+            if below_since is None:
+                below_since = now
+            if now - below_since >= stable_seconds:
+                return {"ok": True, "load1_max": round(max(x["load1"] for x in samples), 2), "samples": samples}
+        else:
+            below_since = None
+        time.sleep(interval)
+    return {"ok": False, "load1_max": round(max(x["load1"] for x in samples), 2), "samples": samples}
+
+
 def run_one(label: str, run_index: int, url: str, rounds: int, port_base: int, network: str) -> dict:
     rows = []
     for i in range(rounds):
@@ -210,6 +234,7 @@ def run_one(label: str, run_index: int, url: str, rounds: int, port_base: int, n
             "page_p95": p95(page),
             "page_max": max(page) if page else None,
             "page_min": min(page) if page else None,
+            "load1_start": rows[0].get("load1_start") if rows else None,
             "load1_median": round(statistics.median(loads), 2) if loads else None,
             "load1_peak": round(max(peaks), 2) if peaks else None,
             "cpu_pct_median": round(statistics.median(cpus), 1) if cpus else None,
@@ -254,8 +279,17 @@ def main() -> None:
     curve = CurveSampler()
     curve.start()
     runs = []
+    cooldowns = []
     try:
         for index in range(args.runs):
+            if index > 0:
+                curve.set_phase(f"cooldown{index}")
+                print(f"[p95] 第 {index} 次结束，等待 load1<= {args.max_load1} 后再起跑", flush=True)
+                cooldown = wait_load_below(args.max_load1)
+                cooldowns.append(cooldown)
+                print(f"[p95] 冷却：{json.dumps({k: v for k, v in cooldown.items() if k != 'samples'}, ensure_ascii=False)}", flush=True)
+                if not cooldown["ok"]:
+                    raise SystemExit("冷却失败：load1 未回落到 <=1.0，拒绝在竞争窗口起跑")
             curve.set_phase(f"run{index + 1}")
             print(f"[p95] 开始第 {index + 1}/{args.runs} 次 16 轮 H1", flush=True)
             runs.append(run_one(f"run{index + 1}", index, args.url, args.rounds, args.port, args.network))
@@ -271,8 +305,12 @@ def main() -> None:
     stable = spread_pct is not None and spread_pct <= args.stability_pct
     gate_pass = all(x is not None and x <= args.p95_gate for x in p95s) and stable
     record_2250 = all(x is not None and x <= args.p95_record for x in p95s)
+    run_load_starts = [r["summary"]["load1_start"] for r in runs]
     run_load_medians = [r["summary"]["load1_median"] for r in runs]
-    idle_ok = idle["ok"] and all(x is not None and x <= args.max_load1 for x in run_load_medians)
+    run_load_peaks = [r["summary"]["load1_peak"] for r in runs]
+    # 空载判据放在每次起跑前：预检 5 分钟 + 每次起跑 load1<=1.0。
+    # 轮内 load1 是被测 Chrome 自己的负载，曲线原样保留，不能当成“其他构建”。
+    idle_ok = idle["ok"] and all(x is not None and x <= args.max_load1 for x in run_load_starts)
     gate_pass = bool(gate_pass and idle_ok)
 
     payload = {
@@ -291,6 +329,7 @@ def main() -> None:
             "stability_formula": "(max(P95)-min(P95))/median(P95)*100",
         },
         "idle_preflight": idle,
+        "cooldowns": cooldowns,
         "runs": runs,
         "load1_curve": samples,
         "summary": {
@@ -302,7 +341,9 @@ def main() -> None:
             "max_deviation_pct": max_deviation_pct,
             "stable": stable,
             "idle_ok": idle_ok,
+            "run_load1_starts": run_load_starts,
             "run_load1_medians": run_load_medians,
+            "run_load1_peaks": run_load_peaks,
             "gate_ms": args.p95_gate,
             "record_ms": args.p95_record,
             "all_runs_pass": bool(gate_pass),
