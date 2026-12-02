@@ -135,6 +135,25 @@ export function shouldDeferAbyssBossVictory(rule, kills, need) {
   return currentKills < targetKills;
 }
 
+// 0.10.20：深层开放上限与实验层封存名单。
+// F321–F330 在 0.10.19/0.10.20 两轮标定后仍未通过验收（弱层 F322 单轮 36 死 > 29），
+// 按用户决定封存：入口直接挡住，避免按 T 越过 F320 掉进「默认档 = 一击墙」的不可玩层。
+// 将来要重新开放，必须先让 tests/unit/abyss-sealed-floors.test.mjs 失败、再改这里，不允许静默放开。
+export const ABYSS_OPEN_MAX_FLOOR = 320;
+export const ABYSS_SEALED_LABEL = "实验层·未开放";
+export const ABYSS_SEALED_FLOORS = Object.freeze(Array.from({ length: 10 }, (_, i) => 321 + i));
+
+// 该层是否在封存名单里（F321–F330）。
+export function isAbyssFloorSealed(floor) {
+  return ABYSS_SEALED_FLOORS.includes(Math.floor(Number(floor) || 0));
+}
+
+// 该层是否允许进入：1–320 开放，321 起（含封存名单与更深层）一律不允许。
+export function canEnterAbyssFloor(floor) {
+  const f = Math.floor(Number(floor) || 0);
+  return f >= 1 && f <= ABYSS_OPEN_MAX_FLOOR && !isAbyssFloorSealed(f);
+}
+
 // 该层是否为 Boss 层；每 10 层一次。
 export function isAbyssBossFloor(floor) {
   return Math.max(1, Math.floor(Number(floor) || 1)) % ABYSS_RULES.bossEvery === 0;
