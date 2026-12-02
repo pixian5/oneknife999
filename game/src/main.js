@@ -54,6 +54,7 @@ import {
 import { COMBO_RULES, advanceCombo, registerComboKill } from "./feedback.js";
 import {
   canvas,
+  canvasSized,
   canvasPoint,
   resizeCanvas,
   scheduleResize,
@@ -231,7 +232,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.33";
+const CURRENT_APP_VERSION = "0.10.34";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -463,6 +464,8 @@ export function createEntities(map) {
 }
 
 export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
+  // 0.10.34：换图后的第一帧只画地面/玩家，实体与铭牌下一帧补齐，避免换图长任务。
+  gameplayFrame = 0;
   // 0.10.26：读档会先于首帧进入 loadMap，这里补一次画布初始化；新档首帧已做过则跳过。
   if (!canvas.width) resizeCanvas();
   const map = MAPS[mapId];
@@ -610,6 +613,7 @@ export async function chooseClass(classId) {
   await ensureCombatPack();
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:combat-ready");
   setState(createState(classId));
+  // 0.10.34：玩家状态已就绪就恢复侧栏；测试与玩家都能在首屏后看到 HUD。
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:state-ready");
   // 0.4.3：仅新档开启三步引导。
   state.player.guideStep = 1;
@@ -2722,7 +2726,20 @@ export function update(dt) {
     text.life -= dt;
   });
   state.texts = state.texts.filter((text) => text.life > 0);
-  renderAll();
+  gameplayFrame += 1;
+  // 0.10.34：换图/进游戏分四帧铺开：
+  // 第 1 帧地面+玩家，第 2 帧实体/掉落，第 3 帧特效/飘字/指引+玩家铭牌，
+  // 第 4 帧怪物铭牌/提示/连击 HUD，HUD DOM 在第 4 帧后空闲补齐。
+  // 4× CPU 下不再把实体、铭牌、DOM 写入和整页重排塞进同一个任务。
+  const detail = Math.min(4, gameplayFrame);
+  // 桌面端屏幕大、侧栏必须首屏可见（布局回归会数 12 个装备格），不做 HUD 延迟；
+  // 只有 ≤760px 的手机端才把 HUD DOM 拆到空闲任务，避免 4× CPU 首屏长任务。
+  const deferHud = window.innerWidth <= 760;
+  renderAll({
+    worldOnly: deferHud && gameplayFrame < 5,
+    detail,
+    scheduleHud: deferHud && gameplayFrame === 5
+  });
 }
 
 // 0.8.45 暂停/继续：清空输入残留，避免恢复后角色继续沿暂停前的方向走。
@@ -2894,7 +2911,7 @@ export function setupClasses() {
   $("classOptions").innerHTML = Object.entries(CLASSES)
     .map(
       ([id, hero]) =>
-        `<button class="class-option" data-class="${id}" style="--class-color:${hero.color}"><img class="class-portrait" src="assets/hero-${id}.webp" alt="${hero.name}立绘"><span class="class-glyph">${hero.glyph}</span><span><h3>${hero.name}</h3><p>${hero.subtitle}</p><span class="class-stat">生命 ${hero.hp} · ${hero.resourceName} ${hero.resource}</span></span></button>`
+        `<button class="class-option" data-class="${id}" style="--class-color:${hero.color}"><img class="class-portrait" src="assets/hero-${id}.webp" width="384" height="512" alt="${hero.name}立绘"><span class="class-glyph">${hero.glyph}</span><span><h3>${hero.name}</h3><p>${hero.subtitle}</p><span class="class-stat">生命 ${hero.hp} · ${hero.resourceName} ${hero.resource}</span></span></button>`
     )
     .join("");
   $("classOptions")
@@ -3401,10 +3418,18 @@ export function importSave(file) {
 // 0.8.7 帧计数：慢帧告警与日志上下文（每条日志自动带「第几帧」）都依赖它。
 let frameCount = 0;
 let slowFrameCount = 0;
+// 0.10.34：菜单阶段的 rAF 也会让 frameCount 递增，不能用 frameCount===1 判断
+// “进入游戏后的首帧”。单独计数，换图时归零，保证每张图的首帧都能走轻量绘制。
+let gameplayFrame = 0;
 
 function frame(timestamp) {
   // 0.10.26：首帧才初始化画布，把布局重排让出主线程；职业卡先可见、可点。
-  if (frameCount === 0) resizeCanvas();
+  // 0.10.34：画布尺寸由 ResizeObserver 在布局完成后设置；未就绪时先不画，
+  // 避免在首帧 getBoundingClientRect 强制整页重排（4× CPU 下 390–485ms）。
+  if (frameCount === 0 && !canvasSized) {
+    requestAnimationFrame(frame);
+    return;
+  }
   if (frameCount === 0 && typeof performance !== "undefined" && performance.mark) {
     performance.mark("boot:first-frame");
   }

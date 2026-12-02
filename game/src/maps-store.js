@@ -19,15 +19,19 @@ export function mapsLoaded() {
 }
 
 // 地图包只加载一次；并发调用复用同一 Promise。
+// 0.10.34 弱网：动态 import 失败只重试 1 次，第二次仍失败就返回同一个 rejected Promise，
+// 不做无限重试；页面刷新后才会重新尝试，避免弱网下反复请求拖垮首屏。
 export function loadMaps() {
   if (mapsPromise) return mapsPromise;
-  mapsPromise = import("./maps.js").then((module) => {
-    Object.assign(MAPS, module.MAPS);
-    MAP_ORDER.splice(0, MAP_ORDER.length, ...module.MAP_ORDER);
-    Object.assign(MAP_CLEAR_RULES, module.MAP_CLEAR_RULES);
-    mapsModule = module;
-    return module;
-  });
+  mapsPromise = import("./maps.js")
+    .catch(() => import("./maps.js"))
+    .then((module) => {
+      Object.assign(MAPS, module.MAPS);
+      MAP_ORDER.splice(0, MAP_ORDER.length, ...module.MAP_ORDER);
+      Object.assign(MAP_CLEAR_RULES, module.MAP_CLEAR_RULES);
+      mapsModule = module;
+      return module;
+    });
   return mapsPromise;
 }
 

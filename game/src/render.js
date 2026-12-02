@@ -103,7 +103,11 @@ function drawableSize(drawable) {
 
 function releaseDrawable(drawable) {
   if (!drawable) return;
-  // canvas 主动清零才能让浏览器回收像素内存；Image 用空 src 解除引用
+  // ImageBitmap 需要显式 close；canvas 主动清零才能让浏览器回收像素内存；Image 用空 src 解除引用
+  if (typeof drawable.close === "function") {
+    drawable.close();
+    return;
+  }
   if (typeof drawable.getContext === "function") {
     drawable.width = 0;
     drawable.height = 0;
@@ -131,47 +135,135 @@ function trimSpriteCache(keepKey = null) {
   }
 }
 
-function startSpriteLoad(entry) {
-  spriteInFlight += 1;
-  const img = entry.drawable;
-  const done = (ok) => {
-    if (entry.finished) return; // onload / onerror 可能因 src 清空再次触发，只结算一次
-    entry.finished = true;
-    spriteInFlight = Math.max(0, spriteInFlight - 1);
-    if (!entry.dead && spriteCache.get(entry.key) === entry && ok) {
-      const w = img.naturalWidth;
-      const h = img.naturalHeight;
-      if (w && h) {
-        const maxSide = spriteMaxSide(entry.key);
-        const scale = Math.min(1, maxSide / Math.max(w, h));
-        const targetW = Math.max(1, Math.round(w * scale));
-        const targetH = Math.max(1, Math.round(h * scale));
-        if (scale < 1) {
-          // 降采样后只保留小图，原 2048 解码位图立刻放弃，避免常驻内存
-          const small = document.createElement("canvas");
-          small.width = targetW;
-          small.height = targetH;
-          const g = small.getContext("2d");
-          g.drawImage(img, 0, 0, targetW, targetH);
-          entry.drawable = small;
-          entry.bytes = targetW * targetH * 4;
-          spriteBytes += entry.bytes;
-          img.onload = null;
-          img.onerror = null;
-          img.src = "";
-        } else {
-          entry.bytes = w * h * 4;
-          spriteBytes += entry.bytes;
+// 0.10.34：图片 onload 后不再同步 drawImage 降采样（2048² → 256² 在 4× CPU 下会顶出长任务）。
+// 把解码/降采样放进 requestIdleCallback，主线程有空才做；每帧最多处理一张，避免空闲回调自己变成长任务。
+const scheduleIdle =
+  typeof requestIdleCallback === "function" ? (fn, timeout = 300) => requestIdleCallback(fn, { timeout }) : (fn) => setTimeout(fn, 0);
+
+function finishSpriteLoad(entry, img, ok) {
+  if (entry.finished) return; // onload / onerror 可能因 src 清空再次触发，只结算一次
+  entry.finished = true;
+  if (!ok) {
+    // 失败资源只重试 1 次：第一次失败后换 src 重发一次；第二次仍失败就放弃，
+    // 不进入无限重试，也不阻塞后面的贴图队列。
+    if (!entry.dead && !entry.retried && spriteCache.get(entry.key) === entry) {
+      entry.retried = true;
+      entry.finished = false;
+      scheduleIdle(() => {
+        if (entry.dead || spriteCache.get(entry.key) !== entry) {
+          spriteInFlight = Math.max(0, spriteInFlight - 1);
+          const next = spriteQueue.shift();
+          if (next) startSpriteLoad(next);
+          return;
         }
-        entry.ready = true;
-      }
+        img.src = entry.src;
+      }, 120);
+      return;
     }
+    spriteInFlight = Math.max(0, spriteInFlight - 1);
     trimSpriteCache(entry.key);
     const next = spriteQueue.shift();
     if (next) startSpriteLoad(next);
-  };
-  img.onload = () => done(true);
-  img.onerror = () => done(false);
+    return;
+  }
+  scheduleIdle(() => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      spriteInFlight = Math.max(0, spriteInFlight - 1);
+      trimSpriteCache(entry.key);
+      const next = spriteQueue.shift();
+      if (next) startSpriteLoad(next);
+    };
+    // 用 ImageBitmap 替换原 Image：解码/缩放发生在浏览器图像线程，不再落回游戏帧。
+    const commitBitmap = (bitmap, targetW, targetH) => {
+      if (entry.dead || spriteCache.get(entry.key) !== entry) {
+        if (typeof bitmap.close === "function") bitmap.close();
+        finish();
+        return;
+      }
+      entry.drawable = bitmap;
+      entry.bytes = targetW * targetH * 4;
+      spriteBytes += entry.bytes;
+      img.onload = null;
+      img.onerror = null;
+      img.src = ""; // 原图不再需要，释放源码流
+      entry.ready = true;
+      finish();
+    };
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    if (!w || !h) {
+      finish();
+      return;
+    }
+    const maxSide = spriteMaxSide(entry.key);
+    const scale = Math.min(1, maxSide / Math.max(w, h));
+    const targetW = Math.max(1, Math.round(w * scale));
+    const targetH = Math.max(1, Math.round(h * scale));
+
+    // 现代浏览器：createImageBitmap 在 worker 侧解码并缩放，避免 img.decode/canvas 降采样本身成为长任务。
+    if (typeof createImageBitmap === "function") {
+      try {
+        createImageBitmap(img, {
+          resizeWidth: targetW,
+          resizeHeight: targetH,
+          resizeQuality: "medium"
+        }).then(
+          (bitmap) => commitBitmap(bitmap, targetW, targetH),
+          () => decodeFallback()
+        );
+        return;
+      } catch (_) {
+        // 继续走下面的 decode 回退
+      }
+    }
+
+    // 回退：老浏览器没有 createImageBitmap 时，先 decode 再决定是否降采样。
+    function decodeFallback() {
+      const finalize = () => {
+        if (settled) return;
+        if (!entry.dead && spriteCache.get(entry.key) === entry) {
+          if (scale < 1) {
+            // 降采样后只保留小图，原 2048 解码位图立刻放弃，避免常驻内存
+            const small = document.createElement("canvas");
+            small.width = targetW;
+            small.height = targetH;
+            const g = small.getContext("2d");
+            g.drawImage(img, 0, 0, targetW, targetH);
+            entry.drawable = small;
+            entry.bytes = targetW * targetH * 4;
+            spriteBytes += entry.bytes;
+            img.onload = null;
+            img.onerror = null;
+            img.src = "";
+          } else {
+            entry.bytes = w * h * 4;
+            spriteBytes += entry.bytes;
+            img.__spritePending = false;
+          }
+          entry.ready = true;
+        }
+        finish();
+      };
+      try {
+        const decoded = typeof img.decode === "function" ? img.decode() : null;
+        if (decoded && typeof decoded.then === "function") decoded.then(finalize, finalize);
+        else finalize();
+      } catch (_) {
+        finalize();
+      }
+    }
+    decodeFallback();
+  }, 300);
+}
+
+function startSpriteLoad(entry) {
+  spriteInFlight += 1;
+  const img = entry.drawable;
+  img.onload = () => finishSpriteLoad(entry, img, true);
+  img.onerror = () => finishSpriteLoad(entry, img, false);
   img.src = entry.src;
 }
 
@@ -183,14 +275,17 @@ function loadSprite(key, src) {
     spriteCache.set(key, hit);
     return hit.drawable;
   }
-  const entry = { key, src, drawable: new Image(), bytes: 0, ready: false, dead: false, finished: false };
+  const drawable = new Image();
+  drawable.__spritePending = true;
+  const entry = { key, src, drawable, bytes: 0, ready: false, dead: false, finished: false, retried: false };
   spriteCache.set(key, entry);
   if (spriteInFlight < MAX_IN_FLIGHT) startSpriteLoad(entry);
   else spriteQueue.push(entry);
   trimSpriteCache(key);
   return entry.drawable;
 }
-const spriteReady = (img) => !!img && (img.naturalWidth ? img.complete && img.naturalWidth > 0 : img.width > 0);
+// pending 的 Image 虽已 complete，但首次 drawImage 会触发同步像素解码；必须等 idle/ImageBitmap 完成。
+const spriteReady = (img) => !!img && !img.__spritePending && (img.naturalWidth ? img.complete && img.naturalWidth > 0 : img.width > 0);
 
 const tintCache = new Map(); // `key|color` -> { canvas, bytes }
 let tintBytes = 0;
@@ -245,6 +340,7 @@ const drawableReady = (source) => !!source && (source.naturalWidth ? source.comp
 const wrap = document.querySelector("#canvasWrap");
 
 let dpr = 1;
+export let canvasSized = false;
 
 let toastTimer = null;
 
@@ -261,18 +357,55 @@ function panelChanged(keyElement, signature) {
 }
 
 let resizeScheduled = false;
-export function resizeCanvas() {
-  const rect = canvas.getBoundingClientRect();
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.floor(rect.width * dpr);
-  canvas.height = Math.floor(rect.height * dpr);
+let canvasCssWidth = 0;
+let canvasCssHeight = 0;
+let canvasRect = { left: 0, top: 0, width: 0, height: 0 };
+
+function applyCanvasSize() {
+  if (!canvasCssWidth || !canvasCssHeight) return;
+  dpr = Math.min(window.devicePixelRatio || 1, 1);
+  const width = Math.floor(canvasCssWidth * dpr);
+  const height = Math.floor(canvasCssHeight * dpr);
+  // 只在尺寸真变化时重设 backing store；重复赋值会清空画布并触发样式失效。
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  canvasSized = true;
   logDebug("hud", "resize", {
-    cssWidth: Math.round(rect.width),
-    cssHeight: Math.round(rect.height),
+    cssWidth: Math.round(canvasCssWidth),
+    cssHeight: Math.round(canvasCssHeight),
     dpr,
     pixels: `${canvas.width}x${canvas.height}`
   });
+}
+
+// 0.10.34：用 ResizeObserver 拿画布 CSS 尺寸，替代首帧 / 每次指针事件里的
+// getBoundingClientRect() 同步强制布局。4× CPU 下首帧 resizeCanvas 的 Layout
+// 曾达到 390–485ms，占满整个长任务；observer 在布局完成后回调，不再把整页脏节点拖进来。
+if (typeof ResizeObserver === "function") {
+  const observer = new ResizeObserver((entries) => {
+    const box = entries[0]?.contentRect;
+    if (!box || box.width <= 0 || box.height <= 0) return;
+    canvasCssWidth = box.width;
+    canvasCssHeight = box.height;
+    // observer 回调时布局已稳定，这里读一次位置供指针坐标换算缓存，避免 canvasPoint 每次强制布局。
+    const rect = canvas.getBoundingClientRect();
+    canvasRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    applyCanvasSize();
+  });
+  observer.observe(canvas);
+}
+
+export function resizeCanvas() {
+  // 兜底：ResizeObserver 尚未回调时用窗口尺寸，不读 DOM；observer 回调会立刻纠正。
+  if (!canvasCssWidth) {
+    canvasCssWidth = window.innerWidth;
+    canvasCssHeight = window.innerHeight;
+    canvasRect = { left: 0, top: 0, width: canvasCssWidth, height: canvasCssHeight };
+  }
+  applyCanvasSize();
 }
 
 // resize 事件风暴（iOS 工具栏收展、窗口拖拽）合并到每帧最多一次画布重建。
@@ -286,7 +419,7 @@ export function scheduleResize() {
 }
 
 export function canvasPoint(event) {
-  const rect = canvas.getBoundingClientRect();
+  const rect = canvasRect.width ? canvasRect : canvas.getBoundingClientRect();
   const scale = getViewScale();
   const view = getCamera();
   return { x: (event.clientX - rect.left) / scale + view.x, y: (event.clientY - rect.top) / scale + view.y };
@@ -323,13 +456,13 @@ export function setViewZoom(value) {
 }
 
 export function getViewScale() {
-  return Math.min(canvas.clientWidth / 940, canvas.clientHeight / 590) * viewZoom;
+  return Math.min(canvasCssWidth / 940, canvasCssHeight / 590) * viewZoom;
 }
 
 export function getCamera(scale = getViewScale()) {
   const map = activeMap();
-  const halfW = canvas.clientWidth / scale / 2;
-  const halfH = canvas.clientHeight / scale / 2;
+  const halfW = canvasCssWidth / scale / 2;
+  const halfH = canvasCssHeight / scale / 2;
   return { x: clamp(state.player.x - halfW, 0, map.width - halfW * 2), y: clamp(state.player.y - halfH, 0, map.height - halfH * 2) };
 }
 
@@ -479,41 +612,73 @@ function paintGroundLayer(target, map, bgImg) {
     ctx.lineTo(map.width, y);
     ctx.stroke();
   }
-  drawLandmarks(target, map);
+  drawLandmarks(target, map, false);
+}
+
+// 0.10.34：静态地面层改为 1× 生成 + 视口裁剪绘制。
+// 原实现按 dpr=2 生成 3840×2160 级别的大画布，每帧整张 drawImage；4× CPU 下
+// drawWorld 自耗时 200ms、getGroundLayer 141ms，是首帧 642ms 长任务的主因。
+// 手机视口下地图本身被缩小到 0.4–0.6 倍，1× 已足够清晰；每帧只裁当前视口几百万像素。
+// 地标贴图不再烘进地面层（避免贴图异步就绪后整层重建），改为每帧只画少量已就绪贴图。
+const GROUND_LAYER_SCALE = 0.5;
+let groundLayerRebuilding = false;
+
+function buildGroundLayer(map, bgKey, bg) {
+  const layer = document.createElement("canvas");
+  layer.width = Math.ceil(map.width * GROUND_LAYER_SCALE);
+  layer.height = Math.ceil(map.height * GROUND_LAYER_SCALE);
+  const layerCtx = layer.getContext("2d");
+  layerCtx.scale(GROUND_LAYER_SCALE, GROUND_LAYER_SCALE);
+  paintGroundLayer(layerCtx, map, bg);
+  return { mapId: map.id, scale: GROUND_LAYER_SCALE, canvas: layer, bgKey };
 }
 
 function getGroundLayer(map) {
-  // 按 dpr 绘制静态层；0.8.5：优先每图底图 map-cXX-YY，加载前回退章节氛围图。
+  // 按 1× 绘制静态层；0.8.5：优先每图底图 map-cXX-YY，加载前回退章节氛围图。
   const mapBgName = resolveMapBackgroundName(map);
   const mapBg = loadSprite(`map-bg-${mapBgName}`, `assets/${mapBgName}`);
   const chapterBg = loadSprite(`chapter-bg-${map.chapter}`, `assets/chapter-${String(map.chapter).padStart(2, "0")}.webp`);
   const bgKey = spriteReady(mapBg) ? mapBgName : spriteReady(chapterBg) ? `chapter-${map.chapter}` : "none";
-  // 0.8.29 地标贴图进缓存键：异步就绪后重建一次静态层，让贴图替换几何。
-  const propKey = ["prop-watchtower", "prop-signpost", "prop-banner", "prop-rockpile"]
-    .map((name) => (spriteReady(loadSprite(name, `assets/${name}.webp`)) ? 1 : 0))
-    .join("");
-  const cacheKey = `${bgKey}|${propKey}`;
-  if (groundLayer?.mapId === map.id && groundLayer?.dpr === dpr && groundLayer?.bgKey === cacheKey) {
+  const cacheKey = `${bgKey}|${GROUND_LAYER_SCALE}`;
+  if (groundLayer?.mapId === map.id && groundLayer?.bgKey === cacheKey) {
     return groundLayer.canvas;
   }
-  const layer = document.createElement("canvas");
-  const scale = Math.max(1, dpr);
-  layer.width = map.width * scale;
-  layer.height = map.height * scale;
-  const layerCtx = layer.getContext("2d");
-  layerCtx.scale(scale, scale);
   const bg = bgKey === mapBgName ? mapBg : bgKey === "none" ? null : chapterBg;
-  paintGroundLayer(layerCtx, map, bg);
-  groundLayer = { mapId: map.id, dpr: scale, canvas: layer, bgKey: cacheKey };
-  return layer;
+  // 底图异步就绪后不把整层重建塞进当前帧：先继续用旧层，空闲时重建，下一帧自然切换。
+  if (groundLayer && groundLayer.mapId === map.id && !groundLayerRebuilding) {
+    groundLayerRebuilding = true;
+    const stale = groundLayer;
+    scheduleIdle(() => {
+      try {
+        if (groundLayer === stale) groundLayer = buildGroundLayer(map, cacheKey, bg);
+      } finally {
+        groundLayerRebuilding = false;
+      }
+    }, 500);
+    return stale.canvas;
+  }
+  groundLayer = buildGroundLayer(map, cacheKey, bg);
+  return groundLayer.canvas;
 }
 
-export function drawWorld() {
+// 地标贴图独立绘制：只画已经解码完成的少量 prop，不再触发地面层重建。
+function drawLandmarkProps(map) {
+  map.landmarks.forEach((l) => {
+    const propKey = LANDMARK_PROP[l.type];
+    if (!propKey) return;
+    const prop = loadSprite(propKey, `assets/${propKey}.webp`);
+    if (!spriteReady(prop)) return;
+    const size = l.r * 2.4;
+    ctx.drawImage(prop, l.x - size / 2, l.y - size * 0.78, size, size);
+  });
+}
+
+export function drawWorld(detail = 4) {
   const map = activeMap();
   const scale = getViewScale();
   const view = getCamera(scale);
-  const width = canvas.clientWidth / scale;
-  const height = canvas.clientHeight / scale;
+  const width = canvasCssWidth / scale;
+  const height = canvasCssHeight / scale;
   ctx.save();
   ctx.scale(scale, scale);
   // 0.3.3 震屏：只偏移绘制，不影响点击命中与相机几何（render 层临时视觉）。
@@ -524,59 +689,92 @@ export function drawWorld() {
   ctx.translate(-view.x, -view.y);
   ctx.fillStyle = "#1a2c23";
   ctx.fillRect(view.x, view.y, width, height);
-  ctx.drawImage(getGroundLayer(map), 0, 0, map.width, map.height);
-  drawTacticalPoints(map);
-  drawExits(map);
-  drawHazards();
-  drawHealZones();
-  state.drops.forEach(drawDrop);
-  for (const entity of state.entities) {
-    if (entity.alive) drawEntity(entity);
+  // 只把视口覆盖到的地面区域从离屏层裁出来，避免每帧缩放整张 2MP+ 大图。
+  const ground = getGroundLayer(map);
+  const sxWorld = Math.max(0, view.x);
+  const syWorld = Math.max(0, view.y);
+  const exWorld = Math.min(map.width, view.x + width);
+  const eyWorld = Math.min(map.height, view.y + height);
+  if (exWorld > sxWorld && eyWorld > syWorld) {
+    const gx = ground.width / map.width;
+    const gy = ground.height / map.height;
+    ctx.drawImage(
+      ground,
+      sxWorld * gx,
+      syWorld * gy,
+      (exWorld - sxWorld) * gx,
+      (eyWorld - syWorld) * gy,
+      sxWorld,
+      syWorld,
+      exWorld - sxWorld,
+      eyWorld - syWorld
+    );
   }
-  drawPierceBeam();
-  drawSkillRangePreview();
-  drawAttackRange();
+  if (detail >= 1) {
+    drawLandmarkProps(map);
+    drawTacticalPoints(map);
+    drawExits(map);
+    drawHazards();
+    drawHealZones();
+  }
+  if (detail >= 1) {
+    state.drops.forEach(drawDrop);
+    for (const entity of state.entities) {
+      if (entity.alive) drawEntity(entity);
+    }
+    drawPierceBeam();
+    drawSkillRangePreview();
+    drawAttackRange();
+  }
   drawPlayer();
   // 0.8.29 技能特效贴图：命中点渐隐闪光（缩放 0.6→1.15）。
-  for (const item of fx.skillFx || []) {
-    const sprite = loadSprite(`fx-skill-${item.key}`, `assets/fx-skill-${item.key}.webp`);
-    if (!spriteReady(sprite)) continue;
-    const ratio = 1 - item.life / item.total;
-    const size = 34 + ratio * 30;
-    ctx.save();
-    ctx.globalAlpha = clamp(item.life / item.total, 0, 1) * 0.95;
-    ctx.drawImage(sprite, item.x - size / 2, item.y - size / 2, size, size);
-    ctx.restore();
-  }
+  if (detail >= 2)
+    for (const item of fx.skillFx || []) {
+      const sprite = loadSprite(`fx-skill-${item.key}`, `assets/fx-skill-${item.key}.webp`);
+      if (!spriteReady(sprite)) continue;
+      const ratio = 1 - item.life / item.total;
+      const size = 34 + ratio * 30;
+      ctx.save();
+      ctx.globalAlpha = clamp(item.life / item.total, 0, 1) * 0.95;
+      ctx.drawImage(sprite, item.x - size / 2, item.y - size / 2, size, size);
+      ctx.restore();
+    }
   // 0.3.3：目标指引箭头 + 升级光环在世界坐标系内绘制，跟随相机但不受 HUD 布局影响。
-  drawGuideArrow();
-  drawLevelUpFx();
-  state.particles.forEach(drawParticle);
-  state.texts.forEach((text) => drawText(text, view, width));
+  if (detail >= 2) {
+    drawGuideArrow();
+    drawLevelUpFx();
+    state.particles.forEach(drawParticle);
+    state.texts.forEach((text) => drawText(text, view, width));
+  }
   // 0.4.1 铭牌最后画：粒子、飘字、技能特效都在世界内绘制，若铭牌先画会被它们盖住
   // 名字与血条（尤其伤害飘字原本正好落在铭牌三行上）。统一收到最上层，读血更稳。
   // 同一层内按 y 升序（远→近）绘制，重叠时让更靠近镜头的角色铭牌压在上面。
   // 0.4.2 阶梯避让：怪群贴脸时铭牌互相遮挡（0.4.1 复测最差 57.7%）。
   // 同屏铭牌按纵深排序后逐个放置，与已放置铭牌水平重叠时整牌向上错开一级（高度+3px 台阶，最多 3 级），
   // 保证读血不被邻牌盖住；代价是邻牌进出重叠区时位置有轻微跳动。
-  const nameplates = state.entities
-    .filter((entity) => entity.alive)
-    .map((entity) => ({
-      baseY: entity.y,
-      top: nameplateTop(entity),
-      height: NAMEPLATE_HEIGHT,
-      width: entity.boss ? 160 : 118,
-      centerX: entity.x,
-      draw: (top) => drawNameplate(entity, top)
-    }));
-  nameplates.push({
-    baseY: state.player.y,
-    top: playerNameplateTop(),
-    height: PLAYER_NAMEPLATE_HEIGHT,
-    width: 88,
-    centerX: state.player.x,
-    draw: (top) => drawPlayerNameplate(top)
-  });
+  // 0.10.34：第 3 帧只画玩家铭牌，怪物铭牌留到第 4 帧；首次创建小画布的开销不再叠在实体帧上。
+  const nameplates =
+    detail < 4
+      ? []
+      : state.entities
+          .filter((entity) => entity.alive)
+          .map((entity) => ({
+            baseY: entity.y,
+            top: nameplateTop(entity),
+            height: NAMEPLATE_HEIGHT,
+            width: entity.boss ? 160 : 118,
+            centerX: entity.x,
+            draw: (top) => drawNameplate(entity, top)
+          }));
+  if (detail >= 3)
+    nameplates.push({
+      baseY: state.player.y,
+      top: playerNameplateTop(),
+      height: PLAYER_NAMEPLATE_HEIGHT,
+      width: 88,
+      centerX: state.player.x,
+      draw: (top) => drawPlayerNameplate(top)
+    });
   nameplates.sort((a, b) => a.baseY - b.baseY);
   const placedPlates = [];
   for (const entry of nameplates) {
@@ -593,8 +791,8 @@ export function drawWorld() {
     placedPlates.push({ centerX: entry.centerX, width: entry.width, top });
     entry.draw(top);
   }
-  drawMonsterTooltip(view, width, height);
-  if (moveTarget) {
+  if (detail >= 4) drawMonsterTooltip(view, width, height);
+  if (detail >= 4 && moveTarget) {
     ctx.strokeStyle = "rgba(98, 213, 198, .7)";
     ctx.setLineDash([5, 6]);
     ctx.beginPath();
@@ -604,7 +802,7 @@ export function drawWorld() {
   }
   ctx.restore();
   // 连击 HUD 使用屏幕坐标绘制，不随相机移动（世界坐标恢复后再画）。
-  drawComboHud();
+  if (detail >= 4) drawComboHud();
 }
 
 // 目标指引箭头：按关卡阶段指向「最近的普通怪 → 首领 → 前进出口」，箭头绕玩家 54px，
@@ -652,12 +850,8 @@ export function drawGuideArrow() {
   ctx.restore();
   ctx.save();
   ctx.globalAlpha = 0.72;
-  ctx.fillStyle = guide.color;
-  ctx.font = "10px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(`${guide.label} · ${Math.round(dist / 30)} 格`, state.player.x, state.player.y + 82);
+  drawTextLabel(`${guide.label} · ${Math.round(dist / 30)} 格`, state.player.x, state.player.y + 82, "10px sans-serif", guide.color);
   ctx.restore();
-  ctx.textAlign = "start";
 }
 
 // 升级光环：fx.levelUp 在 1.1 秒内衰减，画一圈向外扩散的金色圆环。
@@ -677,7 +871,7 @@ export function drawLevelUpFx() {
 // 连击 HUD：屏幕顶部居中显示当前连击，临近结束（<0.8s）逐帧淡出。
 export function drawComboHud() {
   if (fx.combo < 2) return;
-  const width = canvas.clientWidth;
+  const width = canvasCssWidth;
   const alpha = clamp(fx.comboTimer / 0.8, 0, 1);
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -832,7 +1026,73 @@ export function drawSiteDetails(target, map) {
   ctx.restore();
 }
 
-export function drawTacticalPoints(map) {
+export // 0.10.34：地图静态文字离屏缓存。
+// 4× CPU 下 drawTacticalPoints / drawExits / drawGuideArrow 每帧重复 measureText + fillText，
+// 单个回调自耗时 120–225ms。文字内容只在「已激活/未开启/距离格数」变化时变，
+// 缓存成小画布后每帧只 drawImage；出口整块标签（底板+两行字）也一起缓存。
+const labelCanvasCache = new Map();
+const labelMeasure = document.createElement("canvas").getContext("2d");
+function getTextLabel(text, font, color) {
+  const key = `${font}|${color}|${text}`;
+  const hit = labelCanvasCache.get(key);
+  if (hit) return hit;
+  labelMeasure.font = font;
+  const fontSize = Number.parseInt(font, 10) || 12;
+  const width = Math.max(1, Math.ceil(labelMeasure.measureText(text).width) + 4);
+  const height = Math.max(1, Math.ceil(fontSize * 1.5));
+  const scale = 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const target = canvas.getContext("2d");
+  target.scale(scale, scale);
+  target.font = font;
+  target.fillStyle = color;
+  target.textAlign = "center";
+  target.fillText(text, width / 2, fontSize);
+  const entry = { canvas, width, height, fontSize };
+  if (labelCanvasCache.size >= 256) labelCanvasCache.clear();
+  labelCanvasCache.set(key, entry);
+  return entry;
+}
+function drawTextLabel(text, x, baselineY, font, color) {
+  const entry = getTextLabel(text, font, color);
+  ctx.drawImage(entry.canvas, x - entry.width / 2, baselineY - entry.fontSize, entry.width, entry.height);
+}
+
+const exitLabelCache = new Map();
+function getExitLabel(exit, forward, unlocked, color) {
+  const key = `${exit.label}|${forward}|${unlocked}|${color}`;
+  const hit = exitLabelCache.get(key);
+  if (hit) return hit;
+  const width = 110;
+  const height = 38;
+  const scale = 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const target = canvas.getContext("2d");
+  target.scale(scale, scale);
+  target.fillStyle = "rgba(9, 16, 19, .8)";
+  roundedRect(target, 0, 0, width, height, 4);
+  target.fill();
+  target.strokeStyle = `rgba(${color}, .5)`;
+  target.lineWidth = 1;
+  target.stroke();
+  target.fillStyle = unlocked ? (forward ? "#e7b36b" : "#62d5c6") : "#ee9b91";
+  target.font = "600 12px sans-serif";
+  target.textAlign = "center";
+  target.fillText(`${forward ? "→" : "←"} ${exit.label}`, width / 2, 16);
+  target.fillStyle = "#8d9ca0";
+  target.font = "10px sans-serif";
+  target.fillText(unlocked ? (forward ? "已开启 · 进入下一关" : "返回上一关") : "未开启 · 完成当前关卡", width / 2, 30);
+  const entry = { canvas, width, height };
+  if (exitLabelCache.size >= 32) exitLabelCache.clear();
+  exitLabelCache.set(key, entry);
+  return entry;
+}
+
+function drawTacticalPoints(map) {
   const progress = mapProgress(map.id);
   const pulse = 0.55 + Math.sin(Date.now() / 520) * 0.18;
   ctx.save();
@@ -912,26 +1172,25 @@ export function drawTacticalPoints(map) {
       ctx.lineWidth = 2;
       ctx.stroke();
     }
-    ctx.fillStyle = claimed ? "rgba(160, 170, 170, .55)" : "rgba(244, 234, 201, .72)";
-    ctx.font = "11px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(
+    drawTextLabel(
       claimed ? (point.kind === "site" ? point.name + "（已激活）" : point.name + "（已搜空）") : point.name,
       point.x,
-      point.y + 49
+      point.y + 49,
+      "11px sans-serif",
+      claimed ? "rgba(160, 170, 170, .55)" : "rgba(244, 234, 201, .72)"
     );
   });
   ctx.textAlign = "start";
   ctx.restore();
 }
 
-export function drawLandmarks(target, map) {
+export function drawLandmarks(target, map, withProps = true) {
   const ctx = target;
   ctx.save();
   map.landmarks.forEach((l) => {
     // 0.8.29 地标贴图：瞭望塔/路牌/旗帜/岩石四类有对应 prop，未就绪回退几何。
     const propKey = LANDMARK_PROP[l.type];
-    if (propKey) {
+    if (withProps && propKey) {
       const prop = loadSprite(propKey, `assets/${propKey}.webp`);
       if (spriteReady(prop)) {
         const size = l.r * 2.4;
@@ -995,25 +1254,11 @@ export function drawExits(map) {
     ctx.setLineDash([8, 6]);
     ctx.strokeRect(exit.x, exit.y, exit.w, exit.h);
     ctx.setLineDash([]);
-    // 标签
-    ctx.fillStyle = "rgba(9, 16, 19, .8)";
-    const labelW = 110,
-      labelH = 38;
-    const lx = exit.x + exit.w / 2 - labelW / 2;
-    const ly = exit.y + exit.h / 2 - labelH / 2;
-    roundedRect(ctx, lx, ly, labelW, labelH, 4);
-    ctx.fill();
-    ctx.strokeStyle = `rgba(${color}, .5)`;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = unlocked ? (forward ? "#e7b36b" : "#62d5c6") : "#ee9b91";
-    ctx.font = "600 12px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(`${forward ? "→" : "←"} ${exit.label}`, exit.x + exit.w / 2, ly + 16);
-    ctx.fillStyle = "#8d9ca0";
-    ctx.font = "10px sans-serif";
-    ctx.fillText(unlocked ? (forward ? "已开启 · 进入下一关" : "返回上一关") : "未开启 · 完成当前关卡", exit.x + exit.w / 2, ly + 30);
-    ctx.textAlign = "start";
+    // 标签整块（底板 + 两行字）离屏缓存，避免每帧 2 次 fillText。
+    const label = getExitLabel(exit, forward, unlocked, color);
+    const lx = exit.x + exit.w / 2 - label.width / 2;
+    const ly = exit.y + exit.h / 2 - label.height / 2;
+    ctx.drawImage(label.canvas, lx, ly, label.width, label.height);
   });
   ctx.restore();
 }
@@ -1338,30 +1583,57 @@ export function floatYAbovePlayer(offset = 6) {
   return playerNameplateTop() - offset;
 }
 
-export function drawNameplate(entity, topOverride) {
-  const width = entity.boss ? NAMEPLATE_WIDTH.boss : NAMEPLATE_WIDTH.normal;
-  const left = entity.x - width / 2;
-  const top = topOverride ?? nameplateTop(entity);
-  ctx.fillStyle = "rgba(9, 16, 19, .82)";
-  roundedRect(ctx, left, top, width, NAMEPLATE_HEIGHT, 3);
-  ctx.fill();
+// 0.10.34：名牌离屏缓存。
+// 画像显示 4× CPU 下 drawNameplate 自耗时 531.9ms（7.9s 采样），其中大量是每帧重复
+// 排版/描边同一块名字与血条。名字、精英词缀、等级在实体生命周期内基本不变，
+// 血条只在受伤/回血时变化；因此按「实体 + 显示签名」缓存成小画布，平时只 drawImage。
+// 签名含血量整数、阶段、破甲剩余秒与 dpr：数值一变才重画，避免血条长期不更新。
+const NAMEPLATE_PAD_TOP = 14;
+const NAMEPLATE_PAD_BOTTOM = 18;
+const NAMEPLATE_TOTAL_HEIGHT = NAMEPLATE_HEIGHT + NAMEPLATE_PAD_TOP + NAMEPLATE_PAD_BOTTOM;
+const nameplateCache = new WeakMap();
+let playerNameplateCache = null;
+
+function nameplateSignature(entity) {
+  return [
+    entity.level,
+    entity.name,
+    entity.npc ? 1 : 0,
+    entity.boss ? 1 : 0,
+    entity.phase,
+    entity.elite?.title || "",
+    entity.elite?.exclusive ? 1 : 0,
+    (entity.elite?.affixes || []).join(","),
+    Math.ceil(entity.hp),
+    entity.maxHp,
+    Math.ceil(Number(entity.armorBreakTimer) || 0),
+    dpr
+  ].join("|");
+}
+
+function paintNameplate(target, entity, width, top) {
+  const left = 0;
+  const center = width / 2;
+  target.fillStyle = "rgba(9, 16, 19, .82)";
+  roundedRect(target, left, top, width, NAMEPLATE_HEIGHT, 3);
+  target.fill();
   // 0.8.13 精英：金色描边 + 名字金色 + 上方词缀名（接战前就能读到，满足 04 分卷的「可读提示」）。
   if (entity.elite) {
-    ctx.strokeStyle = "#e7b36b";
-    ctx.lineWidth = 1;
-    roundedRect(ctx, left + 0.5, top + 0.5, width - 1, NAMEPLATE_HEIGHT - 1, 3);
-    ctx.stroke();
+    target.strokeStyle = "#e7b36b";
+    target.lineWidth = 1;
+    roundedRect(target, left + 0.5, top + 0.5, width - 1, NAMEPLATE_HEIGHT - 1, 3);
+    target.stroke();
   }
-  ctx.fillStyle = entity.elite ? "#f0d29a" : entity.npc ? "#eef4ef" : entity.boss ? "#f3b1a8" : "#c7d2cb";
-  ctx.font = `${entity.boss || entity.npc ? 11 : 9}px sans-serif`;
-  ctx.textAlign = "center";
+  target.fillStyle = entity.elite ? "#f0d29a" : entity.npc ? "#eef4ef" : entity.boss ? "#f3b1a8" : "#c7d2cb";
+  target.font = `${entity.boss || entity.npc ? 11 : 9}px sans-serif`;
+  target.textAlign = "center";
   // 0.8.80：专属精英把唯一称号放等级行，基础怪名留给目标栏 / tooltip；这样 118px 名牌不压缩。
   const displayName = entity.elite?.title || entity.name;
   // 专属精英的称号与普通怪名都可能接近 118px 名牌宽度；maxWidth 让 Canvas 自动横向压缩，
   // 不截断名字，也不会压出名牌外。
-  ctx.fillText(
+  target.fillText(
     `Lv.${entity.level} ${entity.elite ? "◆ " : ""}${displayName}${entity.npc ? " · 玩家" : ""}${entity.boss ? ` · P${entity.phase}` : ""}`,
-    entity.x,
+    center,
     top + 11,
     width - 8
   );
@@ -1371,26 +1643,51 @@ export function drawNameplate(entity, topOverride) {
       .filter(Boolean)
       .join(" · ");
     if (label) {
-      ctx.fillStyle = "#e7b36b";
-      ctx.font = "9px sans-serif";
-      ctx.fillText(label, entity.x, top - 4, width + 30);
+      target.fillStyle = "#e7b36b";
+      target.font = "9px sans-serif";
+      target.fillText(label, center, top - 4, width + 30);
     }
   }
-  ctx.fillStyle = "#8d9ca0";
-  ctx.font = "8px sans-serif";
-  ctx.fillText(`${Math.ceil(entity.hp)} / ${entity.maxHp}`, entity.x, top + 21);
-  ctx.fillStyle = "#0c1518";
-  ctx.fillRect(left + 7, top + 25, width - 14, 4);
-  ctx.fillStyle = entity.boss ? "#f16d66" : "#8fc7a2";
-  ctx.fillRect(left + 7, top + 25, (width - 14) * clamp(entity.hp / entity.maxHp, 0, 1), 4);
+  target.fillStyle = "#8d9ca0";
+  target.font = "8px sans-serif";
+  target.fillText(`${Math.ceil(entity.hp)} / ${entity.maxHp}`, center, top + 21);
+  target.fillStyle = "#0c1518";
+  target.fillRect(left + 7, top + 25, width - 14, 4);
+  target.fillStyle = entity.boss ? "#f16d66" : "#8fc7a2";
+  target.fillRect(left + 7, top + 25, (width - 14) * clamp(entity.hp / entity.maxHp, 0, 1), 4);
   // 0.4.2 破甲可视化：目标仍处于破甲窗口时，铭牌下方给出图标与剩余秒数。
   if ((Number(entity.armorBreakTimer) || 0) > 0) {
-    ctx.fillStyle = "#e7b36b";
-    ctx.font = "9px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(`⚔ 破甲 -15% · ${Math.ceil(entity.armorBreakTimer)}s`, entity.x, top + NAMEPLATE_HEIGHT + 10);
+    target.fillStyle = "#e7b36b";
+    target.font = "9px sans-serif";
+    target.textAlign = "center";
+    target.fillText(`⚔ 破甲 -15% · ${Math.ceil(entity.armorBreakTimer)}s`, center, top + NAMEPLATE_HEIGHT + 10);
   }
-  ctx.textAlign = "start";
+  target.textAlign = "start";
+}
+
+function getNameplateCanvas(entity, width) {
+  const signature = nameplateSignature(entity);
+  const hit = nameplateCache.get(entity);
+  if (hit && hit.signature === signature && hit.width === width) return hit;
+  const scale = Math.min(2, Math.max(1, dpr || 1));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(width * scale);
+  canvas.height = Math.ceil(NAMEPLATE_TOTAL_HEIGHT * scale);
+  const target = canvas.getContext("2d");
+  target.scale(scale, scale);
+  target.translate(0, NAMEPLATE_PAD_TOP);
+  paintNameplate(target, entity, width, 0);
+  const entry = { canvas, width, signature, totalHeight: NAMEPLATE_TOTAL_HEIGHT };
+  nameplateCache.set(entity, entry);
+  return entry;
+}
+
+export function drawNameplate(entity, topOverride) {
+  const width = entity.boss ? NAMEPLATE_WIDTH.boss : NAMEPLATE_WIDTH.normal;
+  const top = topOverride ?? nameplateTop(entity);
+  const entry = getNameplateCanvas(entity, width);
+  // 缓存画布含顶部词缀/底部破甲留白，绘制时把原点抬回 top-PAD_TOP。
+  ctx.drawImage(entry.canvas, entity.x - width / 2, top - NAMEPLATE_PAD_TOP, width, entry.totalHeight);
 }
 
 export function drawMonsterTooltip(view, viewWidth, viewHeight) {
@@ -1633,26 +1930,46 @@ export function drawPlayer() {
 
 // 玩家铭牌与怪物铭牌一样收到场景最上层绘制（drawWorld 调用），
 // 避免伤害飘字、连击光环等后画内容盖住生命条。
-export function drawPlayerNameplate() {
-  const maxHp = playerMaxHp();
+function paintPlayerNameplate(target, top) {
   const width = PLAYER_NAMEPLATE_WIDTH;
-  const left = state.player.x - width / 2;
-  const top = playerNameplateTop();
+  const left = 0;
+  const center = width / 2;
+  target.fillStyle = "rgba(8, 15, 18, .82)";
+  roundedRect(target, left, top, width, PLAYER_NAMEPLATE_HEIGHT, 3);
+  target.fill();
+  target.fillStyle = "#eef3f4";
+  target.font = "10px sans-serif";
+  target.textAlign = "center";
+  target.fillText(`Lv.${state.player.level} 灰烬旅人`, center, top + 10);
+  target.fillStyle = "#0c1518";
+  target.fillRect(left + 6, top + 15, 76, 5);
+  target.fillStyle = "#f16d66";
+  target.fillRect(left + 6, top + 15, 76 * clamp(state.player.hp / playerMaxHp(), 0, 1), 5);
+  target.textAlign = "start";
+}
+
+function getPlayerNameplateCanvas() {
+  const maxHp = playerMaxHp();
+  const signature = `${state.player.level}|${Math.ceil(state.player.hp)}|${maxHp}|${dpr}`;
+  if (playerNameplateCache && playerNameplateCache.signature === signature) return playerNameplateCache;
+  const scale = Math.min(2, Math.max(1, dpr || 1));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(PLAYER_NAMEPLATE_WIDTH * scale);
+  canvas.height = Math.ceil(PLAYER_NAMEPLATE_HEIGHT * scale);
+  const target = canvas.getContext("2d");
+  target.scale(scale, scale);
+  paintPlayerNameplate(target, 0);
+  playerNameplateCache = { canvas, signature };
+  return playerNameplateCache;
+}
+
+export function drawPlayerNameplate(topOverride) {
+  const top = topOverride ?? playerNameplateTop();
+  const entry = getPlayerNameplateCanvas();
   ctx.save();
   ctx.globalAlpha = state.player.invulnerable > 0 && Math.floor(state.player.invulnerable * 8) % 2 === 0 ? 0.45 : 1;
-  ctx.fillStyle = "rgba(8, 15, 18, .82)";
-  roundedRect(ctx, left, top, width, PLAYER_NAMEPLATE_HEIGHT, 3);
-  ctx.fill();
-  ctx.fillStyle = "#eef3f4";
-  ctx.font = "10px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(`Lv.${state.player.level} 灰烬旅人`, state.player.x, top + 10);
-  ctx.fillStyle = "#0c1518";
-  ctx.fillRect(left + 6, top + 15, 76, 5);
-  ctx.fillStyle = "#f16d66";
-  ctx.fillRect(left + 6, top + 15, 76 * clamp(state.player.hp / maxHp, 0, 1), 5);
+  ctx.drawImage(entry.canvas, state.player.x - PLAYER_NAMEPLATE_WIDTH / 2, top, PLAYER_NAMEPLATE_WIDTH, PLAYER_NAMEPLATE_HEIGHT);
   ctx.restore();
-  ctx.textAlign = "start";
 }
 export function drawParticle(particle) {
   ctx.save();
@@ -2615,26 +2932,57 @@ export function renderGuide() {
   setText($("guideText"), GUIDE_TEXTS[step]);
 }
 
-export function renderAll() {
+let hudAfterFirstFrameScheduled = false;
+function scheduleHudAfterFirstFrame() {
+  if (hudAfterFirstFrameScheduled) return;
+  hudAfterFirstFrameScheduled = true;
+  // 0.10.34：HUD 首次构建也拆成两段空闲任务：先核心战斗栏，再背包/商店/日志/图鉴。
+  // 单个空闲任务过重仍会形成 >300ms 长任务，拆开后每段只做一半 DOM 重建。
+  scheduleIdle(() => {
+    if (!state) {
+      hudAfterFirstFrameScheduled = false;
+      return;
+    }
+    renderAll({ skipWorld: true, hudPart: 1 });
+    scheduleIdle(() => {
+      hudAfterFirstFrameScheduled = false;
+      if (state) renderAll({ skipWorld: true, hudPart: 2 });
+    }, 120);
+  }, 0);
+}
+
+export function renderAll(options = {}) {
   if (!state) return;
-  drawWorld();
-  renderMapHeader();
-  renderMapObjective();
-  renderQuestChain();
-  renderRegion();
-  renderPlayer();
-  renderTarget();
-  renderStatusIcons();
-  renderNormalAttack();
-  renderSkills();
-  renderSkillModal();
-  renderEquipment();
-  renderInventory();
-  renderShopPanel();
-  renderLog();
-  renderBoss();
-  renderGuide();
-  renderBestiary();
+  if (!options.skipWorld) drawWorld(Number.isInteger(options.detail) ? options.detail : 4);
+  // 0.10.34：首帧只画世界，HUD 的几十个 DOM 写入与整页重排挪到空闲回调。
+  // 4× CPU 下首帧 renderAll 的 JS + Layout 合计 300ms+，拆开后首帧长任务显著下降；
+  // HUD 最迟 400ms 内补齐，玩家在首帧就能看到场景与角色。
+  if (options.worldOnly) {
+    if (options.scheduleHud) scheduleHudAfterFirstFrame();
+    return;
+  }
+  const hudPart = Number(options.hudPart) || 0;
+  if (hudPart === 0 || hudPart === 1) {
+    renderMapHeader();
+    renderMapObjective();
+    renderQuestChain();
+    renderRegion();
+    renderPlayer();
+    renderTarget();
+    renderStatusIcons();
+    renderNormalAttack();
+    renderSkills();
+  }
+  if (hudPart === 0 || hudPart === 2) {
+    renderSkillModal();
+    renderEquipment();
+    renderInventory();
+    renderShopPanel();
+    renderLog();
+    renderBoss();
+    renderGuide();
+    renderBestiary();
+  }
   setText($("coords"), `坐标 ${Math.round(state.player.x)}, ${Math.round(state.player.y)}`);
   // 操作提示与弹窗说明跟随自定义键位，避免玩家改键后看到旧按键。
   // 0.8.14：≤760px 只留一行能放下的操作，WASD 在触屏上没有意义。
