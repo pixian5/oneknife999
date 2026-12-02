@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CHECKER = join(ROOT, "tools/check-maps-seed.mjs");
@@ -36,3 +36,36 @@ for (const [name, from, to] of cases) {
     }
   });
 }
+
+// 0.10.31：哈希相同但对象不等的边界。
+// 用 Proxy 的 toJSON 让种子整体 JSON 哈希仍等于正确种子，但 ash_outskirts 的 name 已篡改；
+// 这样哈希断言会通过，必须由对象深比较单独报错，证明 6 项断言没有互相掩盖。
+test("maps-seed 边界：哈希相同但对象不等必须由深比较拦住", () => {
+  const seedUrl = pathToFileURL(SEED).href;
+  const source = `import { SEED_MAPS as BASE_SEED_MAPS } from ${JSON.stringify(seedUrl)};
+export { SEED_ORDER, SEED_RULES } from ${JSON.stringify(seedUrl)};
+const tampered = {
+  ...BASE_SEED_MAPS,
+  ash_outskirts: { ...BASE_SEED_MAPS.ash_outskirts, name: "灰烬村外·哈希碰撞" }
+};
+export const SEED_MAPS = new Proxy(tampered, {
+  get(target, prop) {
+    if (prop === "toJSON") return () => BASE_SEED_MAPS;
+    return target[prop];
+  },
+  ownKeys() { return Reflect.ownKeys(BASE_SEED_MAPS); },
+  getOwnPropertyDescriptor(target, prop) { return Object.getOwnPropertyDescriptor(BASE_SEED_MAPS, prop); }
+});
+`;
+  const dir = mkdtempSync(join(tmpdir(), "oneknife-seed-collision-"));
+  const file = join(dir, "maps-seed.js");
+  try {
+    writeFileSync(file, source, "utf8");
+    const result = spawnSync(process.execPath, [CHECKER, "--seed-path", file], { encoding: "utf8" });
+    assert.notEqual(result.status, 0, "哈希相同但对象不等的种子仍然通过");
+    assert.match(result.stderr, /SEED_MAPS\["ash_outskirts"\]/);
+    assert.doesNotMatch(result.stderr, /种子逐字节哈希不一致/, "哈希断言不应先报错，否则无法证明深比较单独生效");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

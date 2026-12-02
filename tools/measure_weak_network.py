@@ -31,39 +31,71 @@ DEFAULT_CHROME = "/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/ch
 PROBE = """
 window.__menuAt = null;
 window.__classClickAt = null;
+window.__clickRafAt = null;
+window.__inGameAt = null;
+window.__gameWatchStarted = false;
 window.__longTasks = [];
-// 0.10.30：记录职业卡 click 真正到达页面的时刻；用于把 CDP 轮询/点击调度延迟从「页面内」计时剥离。
+// 0.10.31：用 MutationObserver 代替 30ms 轮询，菜单一进 DOM 就冻结时间并通知 CDP；
+// Python 侧收到 Runtime.bindingCalled 后立刻发点击，不再等 200ms 轮询窗口。
+function __oneknifeFreezeMenu() {
+  if (window.__menuAt !== null) return;
+  if (!document.querySelector('#classOptions .class-option')) return;
+  window.__menuAt = Math.round(performance.now() * 10) / 10;
+  window.__menuRes = performance.getEntriesByType("resource").map((e) => ({ n: e.name.split("/").pop(), t: e.transferSize || 0, d: Math.round(e.duration) })).sort((a, b) => b.t - a.t).slice(0, 8);
+  window.__menuBytes = performance.getEntriesByType("resource").reduce((s, e) => s + (e.transferSize || 0), 0);
+  window.__menuJs = (() => {
+    const es = performance.getEntriesByType("resource").filter((e) => e.name.endsWith(".js"));
+    return { kb: Math.round(es.reduce((s, e) => s + (e.transferSize || 0), 0) / 1024), count: es.length, requests: performance.getEntriesByType("resource").length, names: es.map((e) => e.name.split("/").pop()) };
+  })();
+  window.__menuJsDetail = performance.getEntriesByType("resource").filter((e) => e.name.endsWith(".js")).map((e) => ({
+    name: e.name.split("/").pop(),
+    ttfb: Math.round((e.responseStart || 0) - (e.requestStart || 0)),
+    duration: Math.round(e.duration || 0),
+    protocol: e.nextHopProtocol || null,
+    transferSize: e.transferSize || 0
+  }));
+  window.__fcp = (performance.getEntriesByName("first-contentful-paint")[0] || {}).startTime || null;
+  if (typeof window.__oneknifeMenuReady === "function") window.__oneknifeMenuReady(String(window.__menuAt));
+}
+let __oneknifeMenuObserver = null;
+function __oneknifeWatchMenu() {
+  if (__oneknifeMenuObserver) return;
+  const root = document.documentElement || document;
+  if (!root) { requestAnimationFrame(__oneknifeWatchMenu); return; }
+  __oneknifeMenuObserver = new MutationObserver(__oneknifeFreezeMenu);
+  __oneknifeMenuObserver.observe(root, { childList: true, subtree: true });
+  __oneknifeFreezeMenu();
+}
+requestAnimationFrame(__oneknifeWatchMenu);
+// 点击后由 rAF 逐帧检查第一只怪，不再让 Python 每 20ms 轮询页面。
+function __oneknifeWatchGame() {
+  if (window.__gameWatchStarted) return;
+  window.__gameWatchStarted = true;
+  const tick = () => {
+    const e = window.__ONEKNIFE_E2E__;
+    const ok = e && (e.hasGameplay ? e.hasGameplay() : (((e.snapshot && e.snapshot().entities) || []).length > 0));
+    if (ok) {
+      window.__inGameAt = Math.round(performance.now() * 10) / 10;
+      if (typeof window.__oneknifeGameReady === "function") window.__oneknifeGameReady(String(window.__inGameAt));
+      return;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
 document.addEventListener("click", (e) => {
   const card = e.target && e.target.closest ? e.target.closest("#classOptions .class-option") : null;
-  if (card) window.__classClickAt = Math.round(e.timeStamp * 10) / 10;
+  if (card) {
+    window.__classClickAt = Math.round(e.timeStamp * 10) / 10;
+    requestAnimationFrame(() => { window.__clickRafAt = Math.round(performance.now() * 10) / 10; });
+    __oneknifeWatchGame();
+  }
 }, true);
 try {
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) window.__longTasks.push({ start: Math.round(e.startTime), dur: Math.round(e.duration) });
   }).observe({ type: "longtask", buffered: true });
 } catch (_) {}
-const t = setInterval(() => {
-  if (document.querySelector('#classOptions .class-option')) {
-    window.__menuAt = Math.round(performance.now());
-    // 0.10.27：菜单一出现就冻结首屏资源/JS 统计，避免点职业前再做多次 CDP 往返，污染可交互计时。
-    window.__menuRes = performance.getEntriesByType("resource").map((e) => ({ n: e.name.split("/").pop(), t: e.transferSize || 0, d: Math.round(e.duration) })).sort((a, b) => b.t - a.t).slice(0, 8);
-    window.__menuBytes = performance.getEntriesByType("resource").reduce((s, e) => s + (e.transferSize || 0), 0);
-    window.__menuJs = (() => {
-      const es = performance.getEntriesByType("resource").filter((e) => e.name.endsWith(".js"));
-      return { kb: Math.round(es.reduce((s, e) => s + (e.transferSize || 0), 0) / 1024), count: es.length, requests: performance.getEntriesByType("resource").length, names: es.map((e) => e.name.split("/").pop()) };
-    })();
-    // 0.10.30：首屏 3 个 JS 的 TTFB 与协商协议；TTFB 取 responseStart-requestStart，避免把下载耗时算进去。
-    window.__menuJsDetail = performance.getEntriesByType("resource").filter((e) => e.name.endsWith(".js")).map((e) => ({
-      name: e.name.split("/").pop(),
-      ttfb: Math.round((e.responseStart || 0) - (e.requestStart || 0)),
-      duration: Math.round(e.duration || 0),
-      protocol: e.nextHopProtocol || null,
-      transferSize: e.transferSize || 0
-    }));
-    window.__fcp = (performance.getEntriesByName("first-contentful-paint")[0] || {}).startTime || null;
-    clearInterval(t);
-  }
-}, 30);
 """
 
 
@@ -91,24 +123,54 @@ class Cdp:
         res = self.call("Runtime.evaluate", expression=expr, returnByValue=True, awaitPromise=await_promise)
         return res.get("result", {}).get("value")
 
+    def wait_binding(self, name, timeout=90):
+        """等待页面主动调用 Runtime.addBinding 注入的回调，避免 Python 轮询页面。"""
+        deadline = time.time() + timeout
+        old_timeout = self.ws.gettimeout()
+        try:
+            while True:
+                for event in list(self.events):
+                    if event.get("method") == "Runtime.bindingCalled" and event.get("params", {}).get("name") == name:
+                        self.events.remove(event)
+                        return event.get("params", {}).get("payload")
+                remaining = deadline - time.time()
+                if remaining <= 0:
+                    return None
+                self.ws.settimeout(min(5.0, remaining))
+                try:
+                    msg = json.loads(self.ws.recv())
+                except websocket.WebSocketTimeoutException:
+                    continue
+                if msg.get("method") == "Runtime.bindingCalled" and msg.get("params", {}).get("name") == name:
+                    return msg.get("params", {}).get("payload")
+                if "method" in msg:
+                    self.events.append(msg)
+        finally:
+            self.ws.settimeout(old_timeout)
 
-def launch(port, profile):
+
+def launch(port, profile, force_http1=False):
     chrome = "/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome"
     import os
 
     chrome = os.environ.get("ONEKNIFE_CHROMIUM_PATH", DEFAULT_CHROME)
+    args = [
+        chrome,
+        "--headless=new",
+        f"--remote-debugging-port={port}",
+        f"--user-data-dir={profile}",
+        "--no-first-run",
+        "--disable-gpu",
+        "--mute-audio",
+        "--remote-allow-origins=*",
+        "--disable-quic",
+    ]
+    # 同宿主 A/B：h1 只关 HTTP/2，不换 URL、不换宿主；报告里的 nextHopProtocol 必须回到 http/1.1。
+    if force_http1:
+        args.append("--disable-http2")
+    args.append("about:blank")
     return subprocess.Popen(
-        [
-            chrome,
-            "--headless=new",
-            f"--remote-debugging-port={port}",
-            f"--user-data-dir={profile}",
-            "--no-first-run",
-            "--disable-gpu",
-            "--mute-audio",
-            "--remote-allow-origins=*",
-            "about:blank",
-        ],
+        args,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
@@ -116,15 +178,17 @@ def launch(port, profile):
 
 
 def click_box(cli, selector):
-    # 记录 CDP 发出点击前的页面时间；后续用 boot:choose-start 与 menuAt 的差值剥离调度延迟。
-    sent_at = cli.ev("performance.now()")
-    box = json.loads(
-        cli.ev(
-            "(()=>{const e=document.querySelector('%s');if(!e)return 'null';"
-            "const r=e.getBoundingClientRect();return JSON.stringify({x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)})})()"
-            % selector
-        )
+    # 0.10.31：坐标与页面时间合并成一次 evaluate，少一次 CDP 往返；
+    # boot:choose-start 与 menuAt 的差值仍用于剥离点击调度。
+    raw = cli.ev(
+        "(()=>{const e=document.querySelector('%s');if(!e)return 'null';"
+        "const r=e.getBoundingClientRect();return JSON.stringify({x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),now:Math.round(performance.now()*10)/10})})()"
+        % selector
     )
+    if raw == "null" or raw is None:
+        raise SystemExit(f"找不到点击目标：{selector}")
+    box = json.loads(raw)
+    sent_at = box.pop("now")
     for kind in ("mousePressed", "mouseReleased"):
         cli.call("Input.dispatchMouseEvent", type=kind, x=box["x"], y=box["y"], button="left", clickCount=1)
     box["cdp_send_ms"] = round(float(sent_at), 1)
@@ -201,9 +265,9 @@ def network_diagnostics(events):
     }
 
 
-def run_once(port, profile, url, network="4g", menu_only=False):
+def run_once(port, profile, url, network="4g", menu_only=False, force_http1=False):
     subprocess.run(["rm", "-rf", profile], check=False)
-    chrome = launch(port, profile)
+    chrome = launch(port, profile, force_http1=force_http1)
     deadline = time.time() + 40
     cli = None
     while cli is None:
@@ -219,6 +283,9 @@ def run_once(port, profile, url, network="4g", menu_only=False):
     cli.call("Runtime.enable")
     cli.call("Log.enable")
     cli.call("Network.enable")
+    # 页面出现菜单/第一只怪时主动回调；addBinding 必须先于 navigate。
+    cli.call("Runtime.addBinding", name="__oneknifeMenuReady")
+    cli.call("Runtime.addBinding", name="__oneknifeGameReady")
     cli.call(
         "Emulation.setDeviceMetricsOverride",
         width=390,
@@ -239,16 +306,12 @@ def run_once(port, profile, url, network="4g", menu_only=False):
     cli.call("Page.addScriptToEvaluateOnNewDocument", source=PROBE)
     cli.call("Page.navigate", url=url)
 
-    menu_at = None
-    deadline = time.time() + 90
-    while time.time() < deadline:
-        menu_at = cli.ev("window.__menuAt === null ? null : window.__menuAt")
-        if menu_at:
-            break
-        time.sleep(0.2)
+    # 0.10.31：事件驱动等待主菜单；绑定超时仍用页面值兜底并标记，避免静默把旧轮询口径混进报告。
+    menu_payload = cli.wait_binding("__oneknifeMenuReady", timeout=90)
+    menu_at = float(menu_payload) if menu_payload else cli.ev("window.__menuAt === null ? null : window.__menuAt")
     if not menu_at:
         chrome.terminate()
-        raise SystemExit("主菜单没出现")
+        raise SystemExit("主菜单事件未触发")
 
     if menu_only:
         # 0.10.30：H2 复用测量只关心首屏菜单出现前的网络面，不进入游戏，
@@ -299,25 +362,13 @@ def run_once(port, profile, url, network="4g", menu_only=False):
         flush=True,
     )
 
-    # 0.10.27：用页面内 10ms 轮询记录“第一只怪出现”的真实时刻，替代 CDP 200ms 轮询；
-    # 后者会把异步地图包的加载时间量化成 0/200/400ms，A/B 不可比。
-    cli.ev(
-        "window.__inGameAt=null;window.__inGameTimer=setInterval(()=>{"
-        "const e=window.__ONEKNIFE_E2E__;"
-        "const ok=e&&(e.hasGameplay?e.hasGameplay():((e.snapshot&&e.snapshot().entities)||[]).length>0);"
-        "if(ok){window.__inGameAt=performance.now();clearInterval(window.__inGameTimer);}},10)"
-    )
-    in_game = None
-    deadline = time.time() + 60
-    while time.time() < deadline:
-        val = cli.ev("window.__inGameAt")
-        if val:
-            in_game = round(val)
-            break
-        time.sleep(0.02)
+    # 0.10.31：点击后由页面 rAF 逐帧检测第一只怪，直接等 binding；不再注入 10ms setInterval，
+    # 也取消 Python 20ms 轮询，避免把轮询间隔算进可交互时间。
+    game_payload = cli.wait_binding("__oneknifeGameReady", timeout=60)
+    in_game = round(float(game_payload)) if game_payload else None
     if not in_game:
         chrome.terminate()
-        raise SystemExit("进不了游戏")
+        raise SystemExit("进游戏事件未触发")
 
     # 能不能动：按 D 400ms，看 x 是否变化
     x0 = cli.ev("__ONEKNIFE_E2E__.snapshot().player.x")
@@ -399,6 +450,7 @@ def run_once(port, profile, url, network="4g", menu_only=False):
         key=lambda item: item.get("dur", 0),
         reverse=True,
     )[:3]
+    click_raf_at = cli.ev("window.__clickRafAt === null ? null : window.__clickRafAt")
     chrome.terminate()
     time.sleep(0.5)
     return {
@@ -410,6 +462,7 @@ def run_once(port, profile, url, network="4g", menu_only=False):
         "click_gap_ms": click_gap,
         "click_send_ms": box.get("cdp_send_ms"),
         "click_event_ms": click_event_at,
+        "click_raf_ms": click_raf_at,
         "choose_start_ms": choose_start,
         "moved": moved,
         "first_screen_kb": round(bytes_in / 1024),
@@ -440,8 +493,12 @@ def main():
     ap.add_argument("--kind", default="weak-network", help="报告文件名前缀；gzip 口径用 weak-network-gzip")
     ap.add_argument("--network", choices=sorted(NETWORKS), default="4g", help="节流档位；默认 4G")
     ap.add_argument("--menu-only", action="store_true", help="只测到主菜单出现，不进入游戏；用于生产站点 H2 网络面测量")
+    ap.add_argument("--http-modes", default="h2", help="逗号分隔 h2/h1；多值按轮次交替，同一 URL、同一宿主只换协议")
     args = ap.parse_args()
     urls = [item.strip() for item in args.urls.split(",") if item.strip()] or [args.url]
+    http_modes = [item.strip().lower() for item in args.http_modes.split(",") if item.strip()]
+    if not http_modes or any(item not in ("h1", "h2") for item in http_modes):
+        raise SystemExit("--http-modes 只能是 h1/h2，逗号分隔")
 
     for url in urls:
         try:
@@ -455,9 +512,11 @@ def main():
     for i in range(args.rounds):
         port = args.port + i
         url = urls[i % len(urls)]
-        r = run_once(port, f"/tmp/oneknife-weak-{port}", url, args.network, args.menu_only)
+        http_mode = http_modes[i % len(http_modes)]
+        r = run_once(port, f"/tmp/oneknife-weak-{port}", url, args.network, args.menu_only, force_http1=(http_mode == "h1"))
         r["url"] = url
-        print(f"[weak] 第 {i + 1} 轮（{url}）：{json.dumps(r, ensure_ascii=False)}", flush=True)
+        r["http_mode"] = http_mode
+        print(f"[weak] 第 {i + 1} 轮（{http_mode} {url}）：{json.dumps(r, ensure_ascii=False)}", flush=True)
         runs.append(r)
 
     def values(key):
@@ -473,6 +532,30 @@ def main():
             return None
         # 最近秩法：n=8 时 P95 取最大值，避免小样本被插值掩盖尾部。
         return round(vals[max(0, math.ceil(0.95 * len(vals)) - 1)])
+
+    def p95_values(vals):
+        vals = sorted(vals)
+        return round(vals[max(0, math.ceil(0.95 * len(vals)) - 1)]) if vals else None
+
+    def by_mode(mode):
+        subset = [r for r in runs if r.get("http_mode") == mode]
+        def vals(key):
+            return [r[key] for r in subset if isinstance(r.get(key), (int, float))]
+        page = vals("page_controllable_ms")
+        e2e = vals("controllable_ms")
+        ttfb = [item["ttfb"] for r in subset for item in r.get("menu_js_detail", []) if isinstance(item.get("ttfb"), (int, float))]
+        return {
+            "rounds": len(subset),
+            "page_p50": round(statistics.median(page)) if page else None,
+            "page_p95": p95_values(page),
+            "e2e_p50": round(statistics.median(e2e)) if e2e else None,
+            "e2e_p95": p95_values(e2e),
+            "js_ttfb_p50": round(statistics.median(ttfb)) if ttfb else None,
+            "js_ttfb_p95": p95_values(ttfb),
+            "js_connection_count": [r.get("network_diag", {}).get("js_connection_count") for r in subset],
+            "max_inflight": [r.get("network_diag", {}).get("max_inflight") for r in subset],
+            "protocols": sorted({item.get("protocol") for r in subset for item in r.get("menu_js_detail", []) if item.get("protocol")}),
+        }
 
     medians = {
             k: med(k)
@@ -498,9 +581,18 @@ def main():
             "max_inflight": [r.get("network_diag", {}).get("max_inflight") for r in runs],
             "connection_count": [r.get("network_diag", {}).get("connection_count") for r in runs],
         },
+        "by_http_mode": {mode: by_mode(mode) for mode in http_modes},
         "all_moved": all(r.get("moved") for r in runs),
         "total_errors": sum(r.get("error_count", 0) for r in runs),
     }
+    h1 = summary["by_http_mode"].get("h1")
+    h2 = summary["by_http_mode"].get("h2")
+    if h1 and h2 and h1.get("page_p50") and h2.get("page_p50") and h1.get("page_p95") and h2.get("page_p95"):
+        summary["h2_page_gain_pct"] = {
+            "p50": round((h1["page_p50"] - h2["page_p50"]) / h1["page_p50"] * 100, 1),
+            "p95": round((h1["page_p95"] - h2["page_p95"]) / h1["page_p95"] * 100, 1),
+            "basis": "同一 URL、同一 Instabox 宿主；仅浏览器 h1/h2 协商不同",
+        }
     if summary["page_p95_pass"] is False:
         summary["page_long_tasks_top3"] = sorted(
             [task for r in runs for task in r.get("long_tasks_top3", []) if isinstance(task, dict)],
@@ -511,7 +603,7 @@ def main():
         args.kind,
         summary,
         out=args.out,
-        extra_meta={"url": args.url, "urls": urls, "rounds": args.rounds, "viewport": "390x844", "network": NETWORKS[args.network]["label"], "menu_only": args.menu_only},
+        extra_meta={"url": args.url, "urls": urls, "rounds": args.rounds, "viewport": "390x844", "network": NETWORKS[args.network]["label"], "menu_only": args.menu_only, "http_modes": http_modes},
     )
     print("[weak] SUMMARY " + json.dumps(summary["median"], ensure_ascii=False), flush=True)
     print(f"[weak] 报告：{report}", flush=True)
