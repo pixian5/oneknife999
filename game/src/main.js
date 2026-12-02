@@ -3423,7 +3423,15 @@ if (TEST_MODE) {
     // 否则拿到的是第二份模块实例，断言会与游戏状态脱节。这里只透出回归实际用到的成员，
     // 仍受 TEST_MODE 门禁保护，正式包不暴露。
     modules: {
-      runtime: { state, mapProgress },
+      // 0.10.26：state 是模块级可变绑定，打包后必须用 getter 暴露；
+      // 若写成 { state }，对象属性会在建桥时捕获 null，之后 setState() 不会同步。
+      runtime: {
+        get state() {
+          return state;
+        },
+        activeMap,
+        mapProgress
+      },
       render: { renderAll, spriteHeight, getCamera, getViewScale },
       persist: { persistGame },
       main: { updateEntities, checkMapCompletion, defeat }

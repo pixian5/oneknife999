@@ -5,9 +5,17 @@ async function enterGame(page, baseUrl) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       await page.goto(baseUrl, { waitUntil: "load", timeout: 20000 });
+      // 0.10.26：不能只等职业卡出现——卡片在 setupClasses() 就进了 DOM，
+      // 此时 loadGame() 可能还没跑完。必须等 E2E 桥就绪，并且「已有存档状态」或「职业弹窗已打开」。
       await page.waitForFunction(
-        () => Boolean(document.querySelector('[data-class="warrior"]')) || Boolean(window.__ONEKNIFE_E2E__?.snapshot()),
-        { timeout: 15000 }
+        () => {
+          const api = window.__ONEKNIFE_E2E__;
+          if (!api) return false;
+          if (api.snapshot()?.player) return true;
+          const modal = document.querySelector("#classModal");
+          return Boolean(modal && !modal.classList.contains("hidden"));
+        },
+        { timeout: 30000 }
       );
       // 职业选择只是准备步骤；直接点 DOM，避开 Playwright 对 transform 卡片的 actionability 等待。
       const needClass = await page.evaluate(() => {
@@ -15,7 +23,7 @@ async function enterGame(page, baseUrl) {
         return Boolean(card && !document.querySelector("#classModal")?.classList.contains("hidden"));
       });
       if (needClass) await page.evaluate(() => document.querySelector('[data-class="warrior"]')?.click());
-      await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+      await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.player), { timeout: 30000 });
       return;
     } catch (error) {
       lastError = error;
