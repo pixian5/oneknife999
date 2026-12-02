@@ -139,6 +139,8 @@ import {
   abyssEntrySupplyGain,
   shouldDeferAbyssBossVictory
 } from "./endgame.js";
+// 0.10.25 冷启动分段：所有同步依赖已求值，main.js 正文从这里开始执行。
+if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:main-body");
 // 0.10.24 首屏瘦身：战斗/首领规则（怪物行为、精英词缀结算、地图威胁）改为按需 chunk。
 // 主菜单只显示职业卡，不需要这些规则；选职业或读档前由 ensureCombatPack() 一次性拉齐。
 // 这里保留同名 let 绑定，正文数百处调用点无需改名。
@@ -239,7 +241,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.24";
+const CURRENT_APP_VERSION = "0.10.25";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -2873,6 +2875,8 @@ export function setupClasses() {
   $("classOptions")
     .querySelectorAll("button")
     .forEach((button) => button.addEventListener("click", () => chooseClass(button.dataset.class)));
+  // 0.10.25：职业卡已入 DOM 且点击处理器已挂上，这是冷启动「可交互」的准确时刻。
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:interactive");
 }
 
 export function usePotion() {
@@ -3374,6 +3378,9 @@ let frameCount = 0;
 let slowFrameCount = 0;
 
 function frame(timestamp) {
+  if (frameCount === 0 && typeof performance !== "undefined" && performance.mark) {
+    performance.mark("boot:first-frame");
+  }
   const dt = Math.min((timestamp - lastTime) / 1000 || 0, 0.05);
   lastTime = timestamp;
   frameCount += 1;
@@ -3630,6 +3637,8 @@ logInfo("boot", "ready", {
   maps: MAP_ORDER.length
 });
 // 0.10.24：loadGame 变成 async（有档时才按需拉战斗 chunk），这里用顶层 await 保持顺序。
+// 0.10.25 冷启动分段：读档判定完成（新档不拉 chunk），用于区分 localStorage/异步开销。
+if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:save-ready");
 if (!(await loadGame())) {
   $("classModal").classList.remove("hidden");
   logInfo("boot", "chooseClassPrompt");
@@ -3637,6 +3646,7 @@ if (!(await loadGame())) {
 requestAnimationFrame(frame);
 // 0.8.36 PWA：移除启动画面（游戏可交互即撤品牌占位）。
 document.getElementById("bootSplash")?.classList.add("hidden");
+if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:splash-hidden");
 // 0.8.36 PWA：注册 Service Worker（正式环境才注册；e2e/探针跳过，避免缓存干扰测试断言）。
 if (!TEST_MODE && "serviceWorker" in navigator && ["https:", "http:"].includes(location.protocol)) {
   navigator.serviceWorker.register(`sw.js?v=${CURRENT_APP_VERSION}`).catch((error) => {

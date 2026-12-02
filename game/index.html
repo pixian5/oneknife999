@@ -5,6 +5,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#101820" />
     <title>一刀999 · 百图征途</title>
+    <!-- 0.10.25 冷启动分段起点：head 内第一段 JS 执行，供 measure_cold_start.py 取 performance.mark。 -->
+    <script>
+      performance.mark("boot:html");
+    </script>
+    <!-- 0.10.25：静态依赖图提前并行拉取，消除「main.js 解析后才发现 import」的瀑布等待。
+         只列首屏同步模块；战斗/首领三个按需 chunk 故意不预载，避免主菜单多下字节。 -->
+    <link rel="modulepreload" href="src/main.js" />
+    <link rel="modulepreload" href="src/config.js" />
+    <link rel="modulepreload" href="src/maps.js" />
+    <link rel="modulepreload" href="src/geometry.js" />
+    <link rel="modulepreload" href="src/util.js" />
+    <link rel="modulepreload" href="src/runtime.js" />
+    <link rel="modulepreload" href="src/feedback.js" />
+    <link rel="modulepreload" href="src/render.js" />
+    <link rel="modulepreload" href="src/combat-data.js" />
+    <link rel="modulepreload" href="src/persist.js" />
+    <link rel="modulepreload" href="src/combat.js" />
+    <link rel="modulepreload" href="src/skills.js" />
+    <link rel="modulepreload" href="src/drops.js" />
+    <link rel="modulepreload" href="src/shop.js" />
+    <link rel="modulepreload" href="src/endgame.js" />
+    <link rel="modulepreload" href="src/assets.js" />
+    <link rel="modulepreload" href="src/audio.js" />
+    <link rel="modulepreload" href="src/input.js" />
+    <link rel="modulepreload" href="src/keybinds.js" />
+    <link rel="modulepreload" href="src/logger.js" />
     <link rel="stylesheet" href="game.css" />
     <!-- 0.8.36 PWA 应用化：可安装到主屏幕、全屏运行、二次访问离线可玩（见 sw.js） -->
     <link rel="manifest" href="manifest.webmanifest" />

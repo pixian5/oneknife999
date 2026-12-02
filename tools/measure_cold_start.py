@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""冷启动到主菜单耗时测量（0.10.22 打包路径）。
+"""冷启动到主菜单耗时测量（0.10.25 起带 performance.mark 分段）。
 
 口径：从 navigationStart（performance.now() 的 0 点）到 #classOptions 里出现第一张
 职业卡（.class-option）为止，单位 ms。每次用全新 profile（冷缓存），跑 3 轮取中位数。
+分段：HTML → 首个业务 JS（config.js）→ main.js 正文 → 职业卡可交互 → 第一个游戏帧。
 
 跑法：
-    python3 tools/measure_cold_start.py            # 默认打 4174（APK 解包后的静态服务）
+    python3 tools/measure_cold_start.py            # 默认打 4174（本地静态服务）
+输出：dist/measure/<版本>-<时间戳>/cold-start.json（保留最近 10 份，见 measure_common.py）
 """
 import argparse
 import json
@@ -20,6 +22,7 @@ import websocket
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+from measure_common import write_measurement  # noqa: E402
 
 DEFAULT_CHROME = "/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome"
 
@@ -76,11 +79,51 @@ class Cdp:
                 return msg.get("result", {})
 
 
+def _marks(port_cli):
+    """读取 performance.mark；旧版本没有 mark 时返回空 dict。"""
+    raw = port_cli.call(
+        "Runtime.evaluate",
+        expression="JSON.stringify(Object.fromEntries(performance.getEntriesByType('mark').map(e=>[e.name,Math.round(e.startTime*10)/10])))",
+        returnByValue=True,
+    ).get("result", {}).get("value")
+    try:
+        return json.loads(raw) if raw else {}
+    except json.JSONDecodeError:
+        return {}
+
+
+def _segments(marks, card_ms):
+    """把 mark 转成可读分段；缺 mark 的段为 None。"""
+    def at(name):
+        value = marks.get(name)
+        return value if isinstance(value, (int, float)) else None
+
+    html = at("boot:html")
+    first_js = at("boot:first-js")
+    main_body = at("boot:main-body")
+    interactive = at("boot:interactive")
+    first_frame = at("boot:first-frame")
+
+    def diff(a, b):
+        return round(b - a, 1) if a is not None and b is not None else None
+
+    return {
+        "html_to_first_js": diff(html, first_js),
+        "first_js_to_main_body": diff(first_js, main_body),
+        "main_body_to_interactive": diff(main_body, interactive),
+        "interactive_to_first_frame": diff(interactive, first_frame),
+        "html_to_interactive": diff(html, interactive),
+        "card_to_first_frame": round(first_frame - card_ms, 1) if first_frame is not None and card_ms else None,
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:4174/?e2e=1")
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--port", type=int, default=9340)
+    ap.add_argument("--out", default=None, help="兼容旧路径；默认 dist/measure/<版本>-<时间戳>/cold-start.json")
+    ap.add_argument("--kind", default="cold-start", help="报告文件名前缀")
     args = ap.parse_args()
 
     try:
@@ -91,6 +134,7 @@ def main():
         raise SystemExit(f"4174 没有服务：{exc}")
 
     samples = []
+    runs = []
     for i in range(args.rounds):
         port = args.port + i
         profile = f"/tmp/oneknife-cold-{port}"
@@ -125,21 +169,27 @@ def main():
             if value:
                 break
             time.sleep(0.2)
+        marks = _marks(cli) if value else {}
         chrome.terminate()
         subprocess.run(["sleep", "1"], check=False)
         print(f"[cold] 第 {i + 1} 轮：{value} ms", flush=True)
+        print(f"[cold] 分段：{json.dumps(_segments(marks, value), ensure_ascii=False)}", flush=True)
         samples.append(value)
+        runs.append({"card_ms": value, "marks": marks, "segments": _segments(marks, value)})
 
     ok = [s for s in samples if isinstance(s, int) and s > 0]
     if len(ok) != args.rounds:
         raise SystemExit(f"有轮次没测到：{samples}")
     ok_sorted = sorted(ok)
     median = ok_sorted[len(ok_sorted) // 2] if len(ok_sorted) % 2 else (ok_sorted[len(ok_sorted) // 2 - 1] + ok_sorted[len(ok_sorted) // 2]) // 2
-    payload = {"samples": samples, "median_ms": median}
-    out = ROOT / "dist/cold-start-0.10.23.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("[cold] SUMMARY " + json.dumps(payload, ensure_ascii=False), flush=True)
+    segment_medians = {}
+    for key in runs[0]["segments"] if runs else []:
+        vals = [r["segments"].get(key) for r in runs if isinstance(r["segments"].get(key), (int, float))]
+        segment_medians[key] = round(sorted(vals)[len(vals) // 2], 1) if vals else None
+    payload = {"samples": samples, "median_ms": median, "runs": runs, "segment_medians": segment_medians}
+    report = write_measurement(args.kind, payload, out=args.out, extra_meta={"url": args.url, "rounds": args.rounds})
+    print("[cold] SUMMARY " + json.dumps({"median_ms": median, "segment_medians": segment_medians}, ensure_ascii=False), flush=True)
+    print(f"[cold] 报告：{report}", flush=True)
 
 
 if __name__ == "__main__":

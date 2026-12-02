@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""弱网首屏测量（0.10.23）：390×844 手机视口 + 4G 节流（RTT 150ms / 1.6Mbps）。
+"""弱网首屏测量（0.10.25 归档：dist/measure/<版本>-<时间戳>/）。
 
+390×844 手机视口 + 4G 节流（RTT 150ms / 1.6Mbps）。
 三个时间点，全部以 navigationStart 为 0：
 - FCP：首次内容绘制（PerformancePaintTiming）；
 - 主菜单：`#classOptions .class-option` 出现；
@@ -8,6 +9,7 @@
 
 跑法：
     python3 tools/measure_weak_network.py --rounds 3
+    python3 tools/measure_weak_network.py --rounds 1 --kind weak-network-gzip --url http://127.0.0.1:4175/?e2e=1
 """
 import argparse
 import json
@@ -21,6 +23,8 @@ from pathlib import Path
 import websocket
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from measure_common import write_measurement  # noqa: E402
 DEFAULT_CHROME = "/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome"
 PROBE = """
 window.__menuAt = null;
@@ -154,6 +158,13 @@ def run_once(port, profile, url):
         "names:es.map(e=>e.name.split('/').pop())};})())"
     )
     menu_js = json.loads(menu_js) if menu_js else {"kb": 0, "count": 0, "requests": 0, "names": []}
+    menu_marks_raw = cli.ev(
+        "JSON.stringify(Object.fromEntries(performance.getEntriesByType('mark').map(e=>[e.name,Math.round(e.startTime*10)/10])))"
+    )
+    try:
+        menu_marks = json.loads(menu_marks_raw) if menu_marks_raw else {}
+    except json.JSONDecodeError:
+        menu_marks = {}
     fcp = json.loads(
         cli.ev(
             "JSON.stringify((performance.getEntriesByName('first-contentful-paint')[0]||{}).startTime||null)"
@@ -224,6 +235,7 @@ def run_once(port, profile, url):
         "menu_js_count": menu_js["count"],
         "menu_requests": menu_js["requests"],
         "menu_js_names": menu_js["names"],
+        "menu_marks": menu_marks,
         "menu_top": json.loads(res_at_menu) if res_at_menu else [],
     }
 
@@ -233,7 +245,8 @@ def main():
     ap.add_argument("--url", default="http://127.0.0.1:4174/?e2e=1")
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--port", type=int, default=9360)
-    ap.add_argument("--out", default=None, help="报告路径；默认 dist/weak-network-<VERSION>.json")
+    ap.add_argument("--out", default=None, help="兼容旧路径；默认 dist/measure/<版本>-<时间戳>/weak-network.json")
+    ap.add_argument("--kind", default="weak-network", help="报告文件名前缀；gzip 口径用 weak-network-gzip")
     args = ap.parse_args()
 
     try:
@@ -262,11 +275,14 @@ def main():
         },
         "all_moved": all(r.get("moved") for r in runs),
     }
-    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-    out = Path(args.out) if args.out else ROOT / "dist" / f"weak-network-{version}.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    report = write_measurement(
+        args.kind,
+        summary,
+        out=args.out,
+        extra_meta={"url": args.url, "rounds": args.rounds, "viewport": "390x844", "network": "4G 150ms/1.6Mbps"},
+    )
     print("[weak] SUMMARY " + json.dumps(summary["median"], ensure_ascii=False), flush=True)
+    print(f"[weak] 报告：{report}", flush=True)
 
 
 if __name__ == "__main__":

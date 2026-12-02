@@ -12,6 +12,7 @@ const packageJson = JSON.parse(read("package.json"));
 const packageLock = JSON.parse(read("package-lock.json"));
 const mainJs = read("game/src/main.js");
 const swJs = read("game/sw.js");
+const indexHtml = read("game/index.html");
 
 const expect = (label, actual) => {
   if (actual !== version) errors.push(`${label} = ${JSON.stringify(actual)}，应为 ${version}`);
@@ -47,6 +48,21 @@ if (!shellBlock) {
   for (const name of shellModules) {
     if (!sourceSet.has(name)) errors.push(`game/sw.js SHELL 多出 ./src/${name}，源文件不存在`);
     if (!existsSync(join(ROOT, "game/src", name))) errors.push(`game/sw.js SHELL 引用的 ./src/${name} 不存在`);
+  }
+
+  // 0.10.25：首屏 modulepreload 必须完整覆盖同步模块图，避免退回「main.js 解析后才发现 import」的瀑布；
+  // 同时禁止预载按需 prompt chunk，否则主菜单会重新多下战斗规则。
+  const preloads = [...indexHtml.matchAll(/<link\s+rel="modulepreload"\s+href="src\/([^"]+\.js)"/g)].map((m) => m[1]);
+  const preloadSet = new Set(preloads);
+  for (const name of sourceModules) {
+    if (LAZY_MODULES.has(name)) {
+      if (preloadSet.has(name)) errors.push(`game/index.html 不应 modulepreload 按需模块 ${name}`);
+    } else if (!preloadSet.has(name)) {
+      errors.push(`game/index.html 缺少 modulepreload src/${name}`);
+    }
+  }
+  for (const name of preloadSet) {
+    if (!sourceSet.has(name)) errors.push(`game/index.html modulepreload 多出 src/${name}，源文件不存在`);
   }
 }
 

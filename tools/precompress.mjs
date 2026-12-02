@@ -12,7 +12,9 @@ import path from "node:path";
 
 const EXTS = new Set([".js", ".mjs", ".css", ".json", ".svg", ".webmanifest"]);
 const ROOT = process.argv[2] || "game";
-const REPORT = process.argv[3] || "dist/precompress-0.10.24.json";
+// 0.10.25：报告路径不能写死版本，否则下一轮重跑会覆盖上一版证据。
+const VERSION = fs.readFileSync("VERSION", "utf8").trim();
+const REPORT = process.argv[3] || `dist/precompress-${VERSION}.json`;
 
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
