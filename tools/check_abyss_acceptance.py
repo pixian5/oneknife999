@@ -133,4 +133,8 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except BrokenPipeError:
+        # 管道被 head 之类截断时不当作失败退出
+        raise SystemExit(0)
