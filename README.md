@@ -54,12 +54,12 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 | 指标 | 结果 | 口径 |
 | --- | --- | --- |
-| 4G 可交互中位 | **2141 ms** | 390×844、RTT 150 ms、1.6 Mbps；五轮 2146/2138/2141/2140/2336，`controllable_ms` |
-| 3G 可交互中位 | **6581 ms** | 390×844、RTT 300 ms、400 kbps；三轮 6581/6388/6594 |
+| 4G 可交互中位 | **2340 ms** | 390×844、RTT 150 ms、1.6 Mbps；五轮 2364/2379/2340/2135/2143，`controllable_ms`；3/5 ≤2358 |
+| 3G 可交互中位 | **6387 ms** | 390×844、RTT 300 ms、400 kbps；三轮 6318/6387/6449；FCP 中位 2216 ms |
 | 首屏 JS 请求 | **3** | `main.js` + `vendor.js` + `chunks/start-map.js`；`chunks/maps.js` 第 4 个 JS，选职业 1.2s 后加载 |
 
 - 首图：`chunks/start-map.js` 4,850 B（br 2,042 B），只含 `ash_outskirts`；100 图懒包 `chunks/maps.js` 49,629 B，冷启动 5/5 轮都在可交互之后才开始。
-- 同机 A/B：0.10.26 冷启动 197→171 ms、4G 2382→2141 ms（-241 ms / -10.1%）、3G 6816→6581 ms（-235 ms / -3.4%）；0.10.27 的 +76 ms 回退已消除，用户绝对目标 2358 ms 达成。
+- 同机 A/B：0.10.26 冷启动 197→87 ms、4G 2382→2340 ms（-42 ms / -1.8%）、3G 6816→6387 ms（-429 ms / -6.3%）；0.10.27 的 +76 ms 回退已消除，用户绝对目标 2358 ms 达成（4G 有 2/5 轮 2364/2379 ms 高于目标，中位达标）。
 - 主要增益不是继续拆 JS，而是首屏图片：`logo-word` 47,524→30,042 B，`panel-quest` 85,6xx→5,514 B；首图绘制从同步路径移到下一帧。
 - 离线续档 3/3：断网重载、恢复网络重载均续 `ash_outskirts`，errors=0；`chunks/start-map.js` 与 `chunks/maps.js` 均命中 SW SHELL。
 - 包体：首屏 3 包原始 231,742 B；`main.js` 175,732 B / br 50,273 B、`vendor.js` 51,160 B / br 18,092 B、`start-map.js` 4,850 B / br 2,042 B。
