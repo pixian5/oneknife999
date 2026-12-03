@@ -68,6 +68,7 @@ def main() -> None:
     ap.add_argument("--invalid-load1", type=float, default=1.5)
     ap.add_argument("--idle-load1", type=float, default=0.15, help="每组/负例每样本起跑前的 load1 上限，确保 1 分钟均值不会在组内爬升超线")
     ap.add_argument("--max-attempts", type=int, default=3, help="每个样本位最多尝试次数（含首次）")
+    ap.add_argument("--max-groups", type=int, default=6, help="最多尝试组数；无效组不计入 3 组硬门槛，继续补组")
     ap.add_argument("--port", type=int, default=9700)
     ap.add_argument("--out", default=None)
     ap.add_argument("--expect-fail", action="store_true", help="负例模式：门禁必须失败，否则退出 1")
@@ -80,7 +81,10 @@ def main() -> None:
     invalid: list[dict] = []
     groups: list[dict] = []
     started = time.monotonic()
-    for group in range(1, args.groups + 1):
+    group = 0
+    # 0.10.44 CI 修复：无效组不占 3 组名额，继续补组，避免单组被 runner 噪声打断就整轮失败。
+    while sum(1 for g in groups if g["valid"]) < args.groups and group < args.max_groups:
+        group += 1
         group_rows: list[dict] = []
         group_invalid: list[dict] = []
         # 0.10.44 CI 修复：上一组 Chrome 退出后 load1 仍有一分钟均值残留，
@@ -110,7 +114,7 @@ def main() -> None:
                     rows.append(row)
                     group_rows.append(row)
                     print(
-                        f"[boot-ci] 组 {group}/{args.groups} 样本 {slot + 1}/{args.rounds} 第 {attempt + 1} 次有效："
+                        f"[boot-ci] 组 {group}/{args.max_groups} 样本 {slot + 1}/{args.rounds} 第 {attempt + 1} 次有效："
                         f"{row['page_controllable_ms']}ms load1={row.get('load1_avg')} "
                         f"render_req={row.get('render_request_count')}",
                         flush=True,
