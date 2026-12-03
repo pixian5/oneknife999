@@ -28,13 +28,19 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: 启动静态服务
         run: |
-          python3 tools/serve_static.py 4174 game > /tmp/boot-ci-server.log 2>&1 &
-          for i in $(seq 1 40); do
-            if curl -fsS -o /dev/null http://127.0.0.1:4174/; then exit 0; fi
-            sleep 0.5
+          # 0.10.43 修复：GitHub Actions 的 bash -e 下不要用 `if curl -f` 直接退出循环；
+          # 显式取状态码并最多等 60 秒，失败时打印服务日志。
+          nohup python3 tools/serve_static.py 4174 game > /tmp/boot-ci-server.log 2>&1 &
+          code=""
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4174/ || true)
+            if [ "$code" = "200" ]; then break; fi
+            sleep 1
           done
-          cat /tmp/boot-ci-server.log
-          exit 1
+          if [ "$code" != "200" ]; then
+            cat /tmp/boot-ci-server.log
+            exit 1
+          fi
       - name: 首屏门禁（5 有效样本，load1 环境闸）
         env:
           ONEKNIFE_CHANNEL: chromium
