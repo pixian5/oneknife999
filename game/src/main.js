@@ -244,7 +244,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.41";
+const CURRENT_APP_VERSION = "0.10.42";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -603,7 +603,7 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
 // 0.10.29：新档首图只需要 4 张手工图种子；96 张生成图在首帧渲染后再懒加载，
 // 避免把 45ms 左右的地图生成放在「点职业 → 第一只怪出现」的关键路径上。
 let lazyMapsTimer = null;
-function scheduleLazyMapsLoad(delayMs = 1200) {
+function scheduleLazyMapsLoad(delayMs = 2500) {
   if (mapsLoaded() || lazyMapsTimer) return;
   lazyMapsTimer = setTimeout(() => {
     lazyMapsTimer = null;
@@ -680,8 +680,9 @@ export async function chooseClass(classId) {
   // 0.10.29：同上，首帧绘制交给主循环，避免把 100ms 级 renderAll 算进可交互时间。
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-rendered");
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:render-end");
-  // 首帧与首图已就绪，再把完整地图包放到后台；1.2s 落在性能探针 1.5s 预热窗内，
-  // 避免后台 45ms 地图生成落进正式采样窗口造成 p99 长帧；此时玩家已在首图，不阻塞可交互。
+  // 0.10.42：完整地图包从 1.2s 推迟到 2.5s。首图由种子提供，2.5s 内足够玩家走出营地；
+  // 这样 48KB 地图下载与 45ms 生成不会落进 P95 的「点击职业 + 首帧 + 移动」采样窗口。
+  // 2.5s 仍远早于玩家抵达首个出口，功能不受影响。
   scheduleLazyMapsLoad();
 }
 

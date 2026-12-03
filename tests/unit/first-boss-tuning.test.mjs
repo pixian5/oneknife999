@@ -4,7 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const maps = readFileSync(new URL("../../game/src/maps.js", import.meta.url), "utf8");
-const render = readFileSync(new URL("../../game/src/render.js", import.meta.url), "utf8");
+const render =
+  readFileSync(new URL("../../game/src/render.js", import.meta.url), "utf8") +
+  "\n" +
+  readFileSync(new URL("../../game/src/render-hud.js", import.meta.url), "utf8");
 
 test("第一关首领 720 HP / 30 攻 / 12 防", () => {
   const block = maps.slice(maps.indexOf('name: "裂碑领主"'), maps.indexOf("drops:", maps.indexOf('name: "裂碑领主"')));

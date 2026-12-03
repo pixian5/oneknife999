@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const source = readFileSync(join(root, "game", "src", "render.js"), "utf8");
+const source =
+  readFileSync(join(root, "game", "src", "render.js"), "utf8") + "\n" + readFileSync(join(root, "game", "src", "render-hud.js"), "utf8");
 
 test("equipIconKey 覆盖左右手镯与左右戒指", () => {
   const body = source.match(/function equipIconKey\(slot\) \{[\s\S]*?\n\}/);

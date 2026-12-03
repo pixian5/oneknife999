@@ -6,7 +6,10 @@ import { test } from "node:test";
 
 const input = readFileSync(new URL("../../game/src/input.js", import.meta.url), "utf8");
 const main = readFileSync(new URL("../../game/src/main.js", import.meta.url), "utf8");
-const render = readFileSync(new URL("../../game/src/render.js", import.meta.url), "utf8");
+const render =
+  readFileSync(new URL("../../game/src/render.js", import.meta.url), "utf8") +
+  "\n" +
+  readFileSync(new URL("../../game/src/render-hud.js", import.meta.url), "utf8");
 
 test("点击锁定按立绘胶囊判定而非只按脚底半径", () => {
   assert.match(input, /function entityClickHit\s*\(point, entity\)/);

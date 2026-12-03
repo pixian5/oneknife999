@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 
 const html = readFileSync(new URL("../../game/index.html", import.meta.url), "utf8");
 const css = readFileSync(new URL("../../game/game.css", import.meta.url), "utf8");
-const render = readFileSync(new URL("../../game/src/render.js", import.meta.url), "utf8");
+const render =
+  readFileSync(new URL("../../game/src/render.js", import.meta.url), "utf8") +
+  "\n" +
+  readFileSync(new URL("../../game/src/render-hud.js", import.meta.url), "utf8");
 
 test("HUD 有独立生命条与当前/最大文本", () => {
   assert.match(html, /id="hpBar"/);
