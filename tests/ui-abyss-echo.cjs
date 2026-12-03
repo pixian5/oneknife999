@@ -114,7 +114,9 @@ async function inject(page, save) {
     });
     assert.equal(cleared.kills, 5, `清怪计数错误：${cleared.kills}/5`);
 
-    await page.waitForTimeout(700);
+    // 0.10.39：软件渲染/共享 runner 上帧间隔会被拉长，0.3s 重生在 700ms 墙钟内可能只推进几帧。
+    // 放宽到 1500ms，仍远小于真实重生周期；断言本身不变。
+    await page.waitForTimeout(1500);
     const respawned = await page.evaluate(() => {
       const s = window.__ONEKNIFE_E2E__.snapshot();
       return { bossAlive: Boolean(s.entities.find((entity) => entity.boss)?.alive), progress: s.progress["abyss-F90"] };

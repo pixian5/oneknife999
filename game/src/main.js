@@ -635,6 +635,9 @@ function releaseClassPending() {
   setTimeout(() => {
     // 此时游戏区已显示，同步量一次画布；首帧直接用正确尺寸绘制，observer 不再清空。
     syncCanvasSize();
+    // 0.10.39 修复：syncCanvasSize() 可能重设 canvas.width/height 并清空位图；
+    // 若懒绘制层已经先画过一帧，这里必须补画，否则移动端会停在空白画布直到下一次 UI 重绘。
+    renderAll();
     firstFrameGateOpen = true;
   }, 16);
   // 0.10.35：侧栏留到首帧之后再显示，把手机首屏/选职业后的整页布局拆成两段。

@@ -93,6 +93,10 @@ export function loadRender() {
       module.setViewZoom(viewZoom);
       // 首帧前画布可能已经用兜底尺寸画过 0×0；这里按真实布局再校准一次。
       module.syncCanvasSize();
+      // 0.10.39 修复：真实绘制层赶在 releaseClassPending 的 16ms 定时器之前加载时，
+      // syncCanvasSize() 会走 ready 分支而不再经过兜底实现；必须在这里同步标记尺寸已就绪，
+      // 否则主循环会永远卡在 !canvasSized，首帧与 class-revealing 都无法结束。
+      canvasSized = true;
       replay();
       window.dispatchEvent(new Event("oneknife:render-ready"));
       return module;
@@ -117,12 +121,20 @@ export function canvasPoint(event) {
 }
 
 export function resizeCanvas() {
-  if (ready) return renderModule.resizeCanvas();
+  if (ready) {
+    const result = renderModule.resizeCanvas();
+    canvasSized = true;
+    return result;
+  }
   sizeCanvasFallback();
 }
 
 export function syncCanvasSize() {
-  if (ready) return renderModule.syncCanvasSize();
+  if (ready) {
+    const result = renderModule.syncCanvasSize();
+    canvasSized = true;
+    return result;
+  }
   return sizeCanvasFallback();
 }
 
