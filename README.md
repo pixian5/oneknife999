@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.44（本地构建完成；3 组有效 P95 未取得，见 [VERSION](VERSION)）
+- **当前版本**：0.10.44（菜单先行；菜单 10,335B / 0 JS；进入游戏前三包 56,847B；P95 中位 1,040ms，见 [VERSION](VERSION)）
 
 ## 快速开始
 
@@ -48,23 +48,26 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
-## 本版（0.10.44：菜单先行、首屏 10.3KB、三包仍 56.8KB）
+## 本版（0.10.44：菜单先行、菜单 10.3KB、三包 56.8KB、P95 中位 1040ms）
 
-只动启动结构与首屏测量，不改玩法数值、关卡、存档格式。三个数字：
+只动启动结构与首屏测量，不改玩法数值、关卡、存档格式。数字：
 
 | 指标 | 结果 | 口径 |
 | --- | --- | --- |
 | 菜单首屏 | **10,335B br / 0 JS 请求** | HTML br；内联 JS 5,025B；职业卡静态 DOM |
-| 点击后三包 | **56,847B br / 3 请求** | main 32,666 + vendor 22,140 + start 2,041；未达 ≤45KB |
-| 16×3 P95 | **未取得 3 组有效值** | 单组 14/16 有效，P95 1,117ms；2 核宿主 load1 2–3，余组不足 |
+| 进入游戏前三包 | **56,847B br / 3 请求** | main 32,666 + vendor 22,140 + start 2,041；超 45KB 11,847B |
+| 到可玩（含 render） | **79,724B br / 4 请求** | 三包 + render 12,542B；超 45KB 34,724B |
+| 16×3 P95 | **976 / 1,040 / 1,104ms，中位 1,040ms** | 三组有效轮 16/15/14；波动 12.3%；未 ≤1000ms |
 
 - `game/index.html` 删除静态 module 入口与三条 `modulepreload`；菜单可见后 0ms 异步预载三包，点击职业 `import("./main.js")`，pendingClass 自动选职业。
 - 新增 `tools/report-boot-bytes.mjs`：内联 ≤8KB、无静态 module/preload 的构建断言；`dist/boot-bytes-0.10.44.json` 为字节事实源。
-- CI 门改为 **3 组×5 有效样本**，`valid_group_count >=3` 硬门槛；负例 1×3 仍要求非 0。
-- `p95_release_gate.py` 改为逐轮 `load1>1.5` 剔除并单列 `excluded_rounds`。
-- Boot Perf Gate run `47124181478` 最终 **failure**：15 样本全 `missing_page_controllable`，根因 GitHub runner 没有写死的 Chromium 路径，不是性能超门；workflow 已加路径定位，尚未 dispatch 新 run。
-- `npm run check` 通过；单测 278/278、布局 9/9、冒烟 3/3、存档 6/6、启动负例 3/3。`npm run verify` 首跑仅 Prettier 两文件失败，已修。
-- 未完成：三包 ≤45KB、3 组有效 P95、APK vc552、公网部署、双端推送、新 gate run。
+- CI 门改为 **3 组×5 有效样本**，`valid_group_count >=3` 硬门槛；无效组不占名额、最多补到 6 组；负例 1×3 且 +200ms 后必须非 0。
+- `p95_release_gate.py` 逐轮 `load1>1.5` 剔除并单列；组间冷却降到 load1≤0.15。
+- Boot Perf Gate run `47124181478` 最终 **failure**：15 样本全 `missing_page_controllable`，根因 GitHub runner 没有写死的 Chromium 路径，不是性能超门。
+- 补组 run `47140292551` 最终 **success**：正例 3 组 956/951/954ms（median 954），负例 3/3 有效 median 1,005ms，+200ms 被拦。
+- `npm run verify` 278/278；单测 278/278、布局 9/9、冒烟 3/3、存档 6/6、启动负例 3/3。
+- APK vc552 25,284,786B；公网 Instabox `4ae28d2` 九文件 9/9；GitHub + GitCode main/work 双推。
+- **未完成**：真正的职业/路由代码拆分；三包 ≤45KB；P95 中位 ≤1000ms。CI 门已绿色。
 - 详细记录 → [docs/20261203-2300-0.10.44-菜单先行与首屏字节-豆包.md](docs/20261203-2300-0.10.44-菜单先行与首屏字节-豆包.md)
 - 【当前开发进度】→ [docs/20261203-2300-当前开发进度-豆包.md](docs/20261203-2300-当前开发进度-豆包.md)
 - 【下一步待实现】→ [docs/20261203-2300-下一步待实现-豆包.md](docs/20261203-2300-下一步待实现-豆包.md)
