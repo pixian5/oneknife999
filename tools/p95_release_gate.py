@@ -270,6 +270,8 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=9600)
     ap.add_argument("--idle-seconds", type=int, default=300, help="跑前连续空载秒数；默认 5 分钟")
     ap.add_argument("--max-load1", type=float, default=1.0)
+    ap.add_argument("--cooldown-load1", type=float, default=0.15, help="每组起跑前等待的 load1 上限；比剔除线更低，避免 16 轮内爬升超线")
+    ap.add_argument("--idle-load1", type=float, default=0.15, help="空载预检的 load1 上限；确保第一组也从真正空载起跑")
     ap.add_argument("--stability-pct", type=float, default=STABILITY_PCT)
     ap.add_argument("--p95-gate", type=float, default=P95_GATE_MS)
     ap.add_argument("--p95-record", type=float, default=P95_RECORD_MS)
@@ -288,7 +290,7 @@ def main() -> None:
         raise SystemExit("固定口径只允许本地同宿主 URL；公网入口只作对照，不混算")
 
     print(f"[p95] 开始空载预检：load1<={args.max_load1} 连续 {args.idle_seconds}s", flush=True)
-    idle = wait_idle_window(args.idle_seconds, args.max_load1, 5.0)
+    idle = wait_idle_window(args.idle_seconds, args.idle_load1, 5.0)
     print(f"[p95] 空载预检：{json.dumps({k: v for k, v in idle.items() if k != 'samples'}, ensure_ascii=False)}", flush=True)
     if not idle["ok"]:
         raise SystemExit("空载预检失败：宿主 load1 未连续 5 分钟 <=1.0")
@@ -302,7 +304,7 @@ def main() -> None:
             if index > 0:
                 curve.set_phase(f"cooldown{index}")
                 print(f"[p95] 第 {index} 次结束，等待 load1<= {args.max_load1} 后再起跑", flush=True)
-                cooldown = wait_load_below(args.max_load1)
+                cooldown = wait_load_below(args.cooldown_load1, timeout=300, stable_seconds=10)
                 cooldowns.append(cooldown)
                 print(f"[p95] 冷却：{json.dumps({k: v for k, v in cooldown.items() if k != 'samples'}, ensure_ascii=False)}", flush=True)
                 if not cooldown["ok"]:
