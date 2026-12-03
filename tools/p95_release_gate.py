@@ -187,7 +187,7 @@ def wait_load_below(max_load1: float, timeout: float = 300, stable_seconds: floa
     return {"ok": False, "load1_max": round(max(x["load1"] for x in samples), 2), "samples": samples}
 
 
-def run_one(label: str, run_index: int, url: str, rounds: int, port_base: int, network: str) -> dict:
+def run_one(label: str, run_index: int, url: str, rounds: int, port_base: int, network: str, max_load1: float) -> dict:
     rows = []
     for i in range(rounds):
         port = port_base + run_index * 100 + i
@@ -222,7 +222,20 @@ def run_one(label: str, run_index: int, url: str, rounds: int, port_base: int, n
             f"top1={top[0]['dur'] if top else None}",
             flush=True,
         )
-    page = [r["page_controllable_ms"] for r in rows if isinstance(r.get("page_controllable_ms"), (int, float))]
+    # 0.10.44：按“每轮 load1”剔除，而不是只看每组中位；被剔除的轮次单列保留原值。
+    valid_rows = [r for r in rows if isinstance(r.get("load1_avg"), (int, float)) and r["load1_avg"] <= max_load1]
+    excluded_rows = [
+        {
+            "round": r.get("round"),
+            "page_controllable_ms": r.get("page_controllable_ms"),
+            "load1_avg": r.get("load1_avg"),
+            "load1_peak": r.get("load1_peak"),
+            "reason": f"load1_avg>{max_load1}",
+        }
+        for r in rows
+        if r not in valid_rows
+    ]
+    page = [r["page_controllable_ms"] for r in valid_rows if isinstance(r.get("page_controllable_ms"), (int, float))]
     loads = [r["load1_avg"] for r in rows if isinstance(r.get("load1_avg"), (int, float))]
     peaks = [r["load1_peak"] for r in rows if isinstance(r.get("load1_peak"), (int, float))]
     cpus = [r["cpu_pct"] for r in rows if isinstance(r.get("cpu_pct"), (int, float))]
@@ -232,6 +245,8 @@ def run_one(label: str, run_index: int, url: str, rounds: int, port_base: int, n
         "rounds": rows,
         "summary": {
             "rounds": len(rows),
+            "valid_rounds": len(valid_rows),
+            "excluded_rounds": excluded_rows,
             "page_p50": p50(page),
             "page_p95": p95(page),
             "page_max": max(page) if page else None,
@@ -294,7 +309,7 @@ def main() -> None:
                     raise SystemExit("冷却失败：load1 未回落到 <=1.0，拒绝在竞争窗口起跑")
             curve.set_phase(f"run{index + 1}")
             print(f"[p95] 开始第 {index + 1}/{args.runs} 次 16 轮 H1", flush=True)
-            runs.append(run_one(f"run{index + 1}", index, args.url, args.rounds, args.port, args.network))
+            runs.append(run_one(f"run{index + 1}", index, args.url, args.rounds, args.port, args.network, args.max_load1))
     finally:
         samples = curve.stop()
 

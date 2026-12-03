@@ -21,9 +21,6 @@
     </script>
     <!-- 0.10.28：首屏 3 包 = main + vendor + start-map；start-map 只含首图数据，
          100 张地图仍在完整地图懒包，选职业 1.5s 后加载，绝不放回首屏。 -->
-    <link rel="modulepreload" href="main.js" />
-    <link rel="modulepreload" href="vendor.js" />
-    <link rel="modulepreload" href="chunks/start-map.js" />
     <!-- 0.10.37：boot 6 张里桌面首屏可见的三张职业立绘先于章节图；移动端不预载，避免隐藏图抢首屏带宽。 -->
     <link rel="preload" as="image" href="assets/hero-warrior.webp" media="(min-width: 761px)" fetchpriority="high" />
     <link rel="preload" as="image" href="assets/hero-mage.webp" media="(min-width: 761px)" fetchpriority="high" />
@@ -32,7 +29,6 @@
     <link rel="preload" as="image" href="assets/logo-word.webp" media="(min-width: 761px)" fetchpriority="low" />
     <link rel="preload" as="image" href="assets/icon-192.png" media="(min-width: 761px)" fetchpriority="low" />
     <link rel="preload" as="image" href="assets/icon-512.png" media="(min-width: 761px)" fetchpriority="low" />
-    <script type="module" src="main.js"></script>
     <!-- 0.10.41：CSS 解析分段标记，供 profile_boot_phases.py 区分解析与网络/JS。 -->
     <script>performance.mark("boot:css-start");</script>
     <!-- 0.10.37：首屏关键 CSS 全量内联；game.css 仍是唯一源文件，构建时自动同步。 -->
@@ -102,7 +98,7 @@
           location.reload();
         });
         setTimeout(function () {
-          if (!ready && !document.querySelector("#classOptions .class-option")) {
+          if (!ready && (window.__oneknifePendingClass || !document.querySelector("#classOptions .class-option"))) {
             showBootError("加载超时，请检查网络后重试。");
           }
         }, 8000);
@@ -353,27 +349,51 @@
       </div>
       <div class="modal-footnote">本原型使用服务器权威规则的前端模拟：掉落、升级和装备结果可在右侧实时查看。</div>
     </div>
+    <style>.class-option.is-pending{opacity:.72;cursor:progress}.modal.is-pending{opacity:.94}</style>
     <script>
       // 0.10.39：静态职业卡的早点击队列。main.js 到达前先记录选择并打点，
       // 启动逻辑读取 __oneknifePendingClass 后直接选职业，避免等待绘制层/地图包。
       (function () {
+        var mainLoading = null;
+        function preloadGame() {
+          // 0.10.44：菜单先行的三包并行预载。顺序固定 main/vendor/start-map，
+          // 不新增请求：点击前 0 个 JS，点击后仍只有这 3 个 module 请求。
+          var files = ["main.js", "vendor.js", "chunks/start-map.js"];
+          for (var i = 0; i < files.length; i += 1) {
+            if (document.querySelector('link[data-boot-module="' + files[i] + '"]')) continue;
+            var link = document.createElement("link");
+            link.rel = "modulepreload";
+            link.href = files[i];
+            link.setAttribute("data-boot-module", files[i]);
+            document.head.appendChild(link);
+          }
+          if (!mainLoading) {
+            mainLoading = import("./main.js").catch(function (error) {
+              window.__oneknifeShowBootError?.("游戏脚本加载失败，请检查网络后重试。");
+              throw error;
+            });
+          }
+          return mainLoading;
+        }
         function pickClass(event) {
           if (window.__oneknifeGameBooted || window.__oneknifePendingClass) return;
           var card = event.target && event.target.closest ? event.target.closest("#classOptions .class-option") : null;
           if (!card || !card.dataset.class) return;
           window.__oneknifePendingClass = card.dataset.class;
           if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-start");
-          // 0.10.43 修复：这里原来的 150ms 预取永远晚于 chooseClass() 的 loadRender()，
-          // 实际效果是 render.js 被下载两次（render_req=2，0 命中）。删除预取，
-          // 只保留 chooseClass 的一次动态 import；命中/未命中由 boot_ci_gate 统计。
           card.classList.add("is-pending");
           var modal = document.getElementById("classModal");
           if (modal) modal.classList.add("is-pending");
+          // 0.10.44：点击只记录 pendingClass 并确保三包预载；main 顶层读取后自动选职业。
+          preloadGame();
         }
         document.addEventListener("click", pickClass, true);
         // 静态卡已在 DOM：立即撤掉品牌启动层，让首屏菜单真正可见、可点。
         var splash = document.getElementById("bootSplash");
         if (splash) splash.classList.add("hidden");
+        // 0.10.44：菜单可见即异步预载三包（0ms 任务，不阻塞首帧菜单）。
+        // 下载不再等点击；若用户已点职业，main 会消费 pendingClass 自动开局。
+        setTimeout(preloadGame, 0);
       })();
     </script>
 

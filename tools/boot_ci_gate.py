@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""0.10.43 首屏 CI 门：median(5 轮) <=1000ms，带 host load1 环境闸。
+"""0.10.44 首屏 CI 门：3 组 × 5 个有效样本，组中位再取中位 <=1000ms。
 
-规则（用户 0.10.43 指定）：
-- 每轮独立 Chrome、独立 profile、4G、H1；
+规则（用户 0.10.44 指定）：
+- 每组 5 轮，每轮独立 Chrome、独立 profile、4G、H1；
 - 每轮记录 host load1（起跑值 / 轮内中位 / 峰值）；
-- 起跑 load1 > 1.5 或轮内中位 > 1.5 的轮次标 invalid，不进 median；
-- 每个样本位最多重跑 3 次；拿不到 5 个有效样本就退出 2（环境无效），不硬刷；
-- 5 个有效样本 median <=1000ms 才算 pass；
+- 起跑 load1 > 1.5 或轮内中位 > 1.5 的轮次标 invalid，不进组中位；
+- 每组必须拿满 5 个有效样本才算有效组；每个样本位最多重跑 3 次；
+- 有效组数 >=3 是硬门槛，防单组抽签；组中位再取中位 <=1000ms 才算 pass；
+- 负例仍要求有效组充足且门禁非 0，避免“样本不足”被当成负例成功；
 - 输出每个样本的 render.js 请求次数：1=预取命中，2=预取未命中。
 
 用法：
@@ -61,7 +62,8 @@ def classify(row: dict, limit: float) -> tuple[bool, str | None]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:4174/?e2e=1")
-    ap.add_argument("--rounds", type=int, default=5)
+    ap.add_argument("--groups", type=int, default=3, help="有效组数硬门槛；每组 --rounds 个有效样本")
+    ap.add_argument("--rounds", type=int, default=5, help="每组有效样本数")
     ap.add_argument("--gate", type=float, default=1000.0)
     ap.add_argument("--invalid-load1", type=float, default=1.5)
     ap.add_argument("--max-attempts", type=int, default=3, help="每个样本位最多尝试次数（含首次）")
@@ -70,47 +72,77 @@ def main() -> None:
     ap.add_argument("--expect-fail", action="store_true", help="负例模式：门禁必须失败，否则退出 1")
     args = ap.parse_args()
 
-    if args.rounds < 1 or args.max_attempts < 1:
-        raise SystemExit("--rounds / --max-attempts 必须 >=1")
+    if args.groups < 1 or args.rounds < 1 or args.max_attempts < 1:
+        raise SystemExit("--groups / --rounds / --max-attempts 必须 >=1")
 
     rows: list[dict] = []
     invalid: list[dict] = []
+    groups: list[dict] = []
     started = time.monotonic()
-    for slot in range(args.rounds):
-        last = None
-        for attempt in range(args.max_attempts):
-            port = args.port + slot * 10 + attempt
-            try:
-                row = measure_once(port, args.url)
-            except Exception as error:  # noqa: BLE001
-                row = {"page_controllable_ms": None, "error": str(error), "load1_start": None, "load1_avg": None}
-            row.update({"slot": slot + 1, "attempt": attempt + 1})
-            last = row
-            ok, reason = classify(row, args.invalid_load1)
-            if ok:
-                rows.append(row)
-                print(
-                    f"[boot-ci] 样本 {slot + 1}/{args.rounds} 第 {attempt + 1} 次有效："
-                    f"{row['page_controllable_ms']}ms load1={row.get('load1_avg')} "
-                    f"render_req={row.get('render_request_count')}",
-                    flush=True,
-                )
-                break
-            row["invalid_reason"] = reason
-            invalid.append(row)
-            print(f"[boot-ci] 样本 {slot + 1} 第 {attempt + 1} 次无效：{reason}", flush=True)
-        else:
-            # 3 次都无效：保留最后一次用于证据，但不计入中位数。
-            if last:
-                rows.append({**last, "valid": False})
-            print(f"[boot-ci] 样本 {slot + 1} 连续 {args.max_attempts} 次无效，记环境无效", flush=True)
+    for group in range(1, args.groups + 1):
+        group_rows: list[dict] = []
+        group_invalid: list[dict] = []
+        for slot in range(args.rounds):
+            last = None
+            for attempt in range(args.max_attempts):
+                port = args.port + (group - 1) * 100 + slot * 10 + attempt
+                try:
+                    row = measure_once(port, args.url)
+                except Exception as error:  # noqa: BLE001
+                    row = {"page_controllable_ms": None, "error": str(error), "load1_start": None, "load1_avg": None}
+                row.update({"group": group, "slot": slot + 1, "attempt": attempt + 1})
+                last = row
+                ok, reason = classify(row, args.invalid_load1)
+                if ok:
+                    rows.append(row)
+                    group_rows.append(row)
+                    print(
+                        f"[boot-ci] 组 {group}/{args.groups} 样本 {slot + 1}/{args.rounds} 第 {attempt + 1} 次有效："
+                        f"{row['page_controllable_ms']}ms load1={row.get('load1_avg')} "
+                        f"render_req={row.get('render_request_count')}",
+                        flush=True,
+                    )
+                    break
+                row["invalid_reason"] = reason
+                invalid.append(row)
+                group_invalid.append(row)
+                detail = f"{reason} error={row.get('error')}" if row.get("error") else reason
+                print(f"[boot-ci] 组 {group} 样本 {slot + 1} 第 {attempt + 1} 次无效：{detail}", flush=True)
+            else:
+                # 3 次都无效：保留最后一次用于证据，但不计入中位数。
+                if last:
+                    rows.append({**last, "valid": False})
+                    group_rows.append({**last, "valid": False})
+                print(f"[boot-ci] 组 {group} 样本 {slot + 1} 连续 {args.max_attempts} 次无效，记环境无效", flush=True)
+        values = [
+            r["page_controllable_ms"]
+            for r in group_rows
+            if r.get("valid") is not False and isinstance(r.get("page_controllable_ms"), (int, float))
+        ]
+        group_median = round(statistics.median(values)) if values else None
+        group_valid = len(values) == args.rounds
+        groups.append({
+            "group": group,
+            "valid": group_valid,
+            "valid_count": len(values),
+            "median_ms": group_median,
+            "load1_medians": [r.get("load1_avg") for r in group_rows if r.get("load1_avg") is not None],
+            "invalid_count": len(group_invalid)
+        })
+        print(
+            f"[boot-ci] 组 {group} 汇总：{'有效' if group_valid else '无效'} "
+            f"median={group_median} 有效样本={len(values)}/{args.rounds}",
+            flush=True
+        )
 
     valid_values = [r["page_controllable_ms"] for r in rows if r.get("valid") is not False and isinstance(r.get("page_controllable_ms"), (int, float))]
-    median_ms = round(statistics.median(valid_values)) if valid_values else None
+    valid_groups = [g for g in groups if g["valid"]]
+    group_medians = [g["median_ms"] for g in valid_groups]
+    median_ms = round(statistics.median(group_medians)) if group_medians else None
     render_counts = [r.get("render_request_count") for r in rows if isinstance(r.get("render_request_count"), int)]
     hits = sum(1 for n in render_counts if n == 1)
     misses = sum(1 for n in render_counts if n and n > 1)
-    enough = len(valid_values) == args.rounds
+    enough = len(valid_groups) >= args.groups
     gate_ok = bool(enough and median_ms is not None and median_ms <= args.gate)
     # 负例模式：只有“样本充足且门禁被触发”才算负例通过；
     # 样本不足是环境无效，不能当成负例成功。
@@ -119,7 +151,8 @@ def main() -> None:
     payload = {
         "url": args.url,
         "spec": {
-            "rounds": args.rounds,
+            "groups": args.groups,
+            "rounds_per_group": args.rounds,
             "gate_ms": args.gate,
             "invalid_load1": args.invalid_load1,
             "max_attempts": args.max_attempts,
@@ -127,8 +160,11 @@ def main() -> None:
             "network": "4g",
             "http_mode": "h1",
         },
+        "groups": groups,
         "valid_samples": valid_values,
         "valid_count": len(valid_values),
+        "valid_group_count": len(valid_groups),
+        "group_medians": group_medians,
         "median_ms": median_ms,
         "enough_samples": enough,
         "invalid_count": len(invalid),
@@ -142,14 +178,14 @@ def main() -> None:
         "boot-ci-gate" + ("-negative" if args.expect_fail else ""),
         payload,
         out=args.out,
-        extra_meta={"rounds": args.rounds, "gate_ms": args.gate, "invalid_load1": args.invalid_load1},
+        extra_meta={"groups": args.groups, "rounds_per_group": args.rounds, "gate_ms": args.gate, "invalid_load1": args.invalid_load1},
     )
     print(f"[boot-ci] 报告 {report}", flush=True)
-    print("[boot-ci] SUMMARY " + json.dumps({k: payload[k] for k in ("valid_samples", "valid_count", "median_ms", "invalid_count", "render_prefetch", "pass")}, ensure_ascii=False), flush=True)
+    print("[boot-ci] SUMMARY " + json.dumps({k: payload[k] for k in ("valid_group_count", "group_medians", "valid_count", "median_ms", "invalid_count", "render_prefetch", "pass")}, ensure_ascii=False), flush=True)
 
     if args.expect_fail:
         if not enough:
-            print("[boot-ci] 环境无效：负例有效样本不足，不能判定门禁可信。", flush=True)
+            print("[boot-ci] 环境无效：负例有效组不足，不能判定门禁可信。", flush=True)
             raise SystemExit(2)
         if gate_ok:
             print("[boot-ci] 负例失败：人为 +200ms 后仍然过门，门禁不可信。", flush=True)
@@ -157,12 +193,12 @@ def main() -> None:
         print("[boot-ci] 负例通过：人为 +200ms 被门禁拦下。", flush=True)
         return
     if not enough:
-        print("[boot-ci] 环境无效：有效样本不足 5 个，拒绝宣布达标。", flush=True)
+        print(f"[boot-ci] 环境无效：有效组 {len(valid_groups)}/{args.groups}，拒绝宣布达标。", flush=True)
         raise SystemExit(2)
     if not passed:
-        print(f"[boot-ci] 失败：median={median_ms}ms > {args.gate}ms。", flush=True)
+        print(f"[boot-ci] 失败：组中位={median_ms}ms > {args.gate}ms。", flush=True)
         raise SystemExit(1)
-    print(f"[boot-ci] 通过：median={median_ms}ms <= {args.gate}ms。", flush=True)
+    print(f"[boot-ci] 通过：{len(valid_groups)} 组有效，组中位={median_ms}ms <= {args.gate}ms。", flush=True)
 
 
 if __name__ == "__main__":

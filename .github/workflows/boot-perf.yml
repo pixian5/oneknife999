@@ -1,6 +1,6 @@
-# 0.10.43 首屏性能门禁：nightly + 手动触发，不挂每次 push。
-# 口径：5 个有效样本 median <=1000ms；load1>1.5 的轮次 invalid，最多重跑 3 次；
-# 负例用 ?bootDelay=200 人为 +200ms，必须被门禁拦下。
+# 0.10.44 首屏性能门禁：nightly + 手动触发，不挂每次 push。
+# 口径：3 个有效组，每组 5 个有效样本；组中位再取中位 <=1000ms；有效组 <3 直接失败。
+# load1>1.5 的轮次 invalid，最多重跑 3 次；负例用 ?bootDelay=200 人为 +200ms，必须被门禁拦下。
 name: Boot Perf Gate
 
 on:
@@ -11,7 +11,7 @@ on:
 
 jobs:
   boot-perf:
-    name: 首屏 median(5) <=1000ms
+    name: 首屏 3 组×5 有效样本 <=1000ms
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -26,6 +26,15 @@ jobs:
           python3 -m pip install --user websocket-client
       - name: 安装 Chromium
         run: npx playwright install --with-deps chromium
+      - name: 定位 Chromium 可执行文件
+        run: |
+          # 0.10.44 修复：测量脚本默认写死云端沙箱路径，GitHub runner 必须显式覆盖。
+          CHROME=$(find "$HOME/.cache/ms-playwright" -path '*/chrome-linux/chrome' -type f | head -1)
+          if [ -z "$CHROME" ]; then
+            echo "未找到 Playwright Chromium"; exit 1
+          fi
+          echo "ONEKNIFE_CHROMIUM_PATH=$CHROME" >> "$GITHUB_ENV"
+          echo "Chromium: $CHROME"
       - name: 启动静态服务
         run: |
           # 0.10.43 修复：GitHub Actions 的 bash -e 下不要用 `if curl -f` 直接退出循环；
@@ -41,14 +50,14 @@ jobs:
             cat /tmp/boot-ci-server.log
             exit 1
           fi
-      - name: 首屏门禁（5 有效样本，load1 环境闸）
+      - name: 首屏门禁（3 有效组×5 样本，load1 环境闸）
         env:
           ONEKNIFE_CHANNEL: chromium
           PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
         run: |
           python3 tools/boot_ci_gate.py \
             --url 'http://127.0.0.1:4174/?e2e=1' \
-            --rounds 5 --gate 1000 --invalid-load1 1.5 --max-attempts 3
+            --groups 3 --rounds 5 --gate 1000 --invalid-load1 1.5 --max-attempts 3
       - name: 负例（人为 +200ms 必须失败）
         env:
           ONEKNIFE_CHANNEL: chromium
@@ -56,7 +65,7 @@ jobs:
         run: |
           python3 tools/boot_ci_gate.py \
             --url 'http://127.0.0.1:4174/?e2e=1&bootDelay=200' \
-            --rounds 3 --gate 1000 --invalid-load1 1.5 --max-attempts 3 --expect-fail
+            --groups 1 --rounds 3 --gate 1000 --invalid-load1 1.5 --max-attempts 3 --expect-fail
       - uses: actions/upload-artifact@v4
         if: always()
         with:

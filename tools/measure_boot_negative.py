@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""0.10.43 启动负例回归：断网 / 关键资源 404 / 存档损坏。
+"""0.10.44 启动负例回归：断网 / 关键资源 404 / 存档损坏。
 
 固定地图种子后，每个负例独立 Chrome profile，只验证三件事：
 1. 不白屏：body 有可见文本或启动兜底卡片；
@@ -218,7 +218,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:4174")
     ap.add_argument("--port", type=int, default=9700)
-    ap.add_argument("--kind", default="weak-network-0.10.43-boot-negative")
+    VERSION = (ROOT / "VERSION").read_text().strip()
+    ap.add_argument("--kind", default=f"weak-network-{VERSION}-boot-negative")
     args = ap.parse_args()
     base = args.url.rstrip("/")
 
@@ -229,7 +230,7 @@ def main() -> None:
     except Exception as exc:  # noqa: BLE001
         raise SystemExit(f"静态服务不可用：{exc}")
 
-    run_dir = ROOT / "dist" / "measure" / f"0.10.43-boot-negative-{time.strftime('%Y%m%d-%H%M%S')}"
+    run_dir = ROOT / "dist" / "measure" / f"{VERSION}-boot-negative-{time.strftime('%Y%m%d-%H%M%S')}"
     run_dir.mkdir(parents=True, exist_ok=True)
     cases = {}
     for name, func, _base_port in (

@@ -104,7 +104,10 @@ const chunks = output
     isDynamicEntry: item.isDynamicEntry,
     imports: item.imports,
     dynamicImports: item.dynamicImports,
-    modules: Object.keys(item.modules).map((id) => id.replace(`${GAME}/src/`, ""))
+    modules: Object.entries(item.modules).map(([id, meta]) => ({
+      id: id.replace(`${GAME}/src/`, ""),
+      renderedBytes: meta.renderedLength || 0
+    }))
   }));
 const main = chunks.find((item) => item.file === "main.js");
 const vendor = chunks.find((item) => item.file === "vendor.js");
@@ -141,10 +144,20 @@ const totalBytes = chunks.reduce((sum, item) => sum + item.bytes, 0);
 const report = {
   version: VERSION,
   generatedAt: new Date().toISOString(),
+  // 0.10.44：菜单先行。HTML 内联 bootstrap 先出职业卡，三包在菜单可见后异步预载、
+  // 点击职业时 import；因此“首屏菜单”0 个外部 JS 请求，开局仍是这 3 个请求。
   firstScreen: {
+    mode: "menu-first",
+    requests: 0,
+    files: [],
+    bytes: 0,
+    note: "职业卡与 bootstrap 已内联；三包在菜单可见后异步预载"
+  },
+  entry: {
     requests: 3,
     files: [main, vendor, startMap].map(({ file, bytes }) => ({ file, bytes })),
-    bytes: main.bytes + vendor.bytes + startMap.bytes
+    bytes: main.bytes + vendor.bytes + startMap.bytes,
+    when: "点击职业后，三包并行"
   },
   lazy: {
     requests: 2,
@@ -159,7 +172,7 @@ const report = {
 mkdirSync(resolve(ROOT, "dist"), { recursive: true });
 writeFileSync(resolve(ROOT, `dist/bundle-report-${VERSION}.json`), `${JSON.stringify(report, null, 2)}\n`);
 console.log(
-  `[bundle] ${VERSION} 首屏 3 请求（vendor+start-map+main）：main ${(main.bytes / 1024).toFixed(1)}KB + vendor ${(
+  `[bundle] ${VERSION} 菜单先行：首屏 0 JS 请求；开局 3 请求 main ${(main.bytes / 1024).toFixed(1)}KB + vendor ${(
     vendor.bytes / 1024
   ).toFixed(
     1

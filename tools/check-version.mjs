@@ -47,18 +47,26 @@ if (!shellBlock) {
   }
 }
 
-// 0.10.28：首屏 3 包 = main + vendor + start-map；main 先预载，避免入口被两个预载排在后面。
-// maps 只允许懒加载，不得预载。
+// 0.10.44：菜单先行。HTML 不得再静态引用 main/vendor/start-map；
+// 三包由内联 bootstrap 在菜单可见后异步预载、点击职业时 import，保持总请求数 3。
 const modulePreloads = [...indexHtml.matchAll(/<link\s+rel="modulepreload"\s+href="([^"]+)"/g)].map((match) => match[1]);
-const expectedPreloads = ["main.js", "vendor.js", "chunks/start-map.js"];
-if (modulePreloads.length !== expectedPreloads.length || modulePreloads.some((name, index) => name !== expectedPreloads[index])) {
-  errors.push(`game/index.html modulepreload 应为 ${JSON.stringify(expectedPreloads)}，实际 ${JSON.stringify(modulePreloads)}`);
+if (modulePreloads.length !== 0) {
+  errors.push(`game/index.html 不应有静态 modulepreload（0.10.44 菜单先行），实际 ${JSON.stringify(modulePreloads)}`);
 }
-if (/chunks\/maps\.js/.test(indexHtml)) errors.push("game/index.html 不应预载 chunks/maps.js，地图必须懒加载");
 const moduleScripts = [...indexHtml.matchAll(/<script\s+type="module"\s+src="([^"]+)"/g)].map((match) => match[1]);
-if (moduleScripts.length !== 1 || moduleScripts[0] !== "main.js") {
-  errors.push(`game/index.html module script 应为唯一的 main.js，实际 ${JSON.stringify(moduleScripts)}`);
+if (moduleScripts.length !== 0) {
+  errors.push(`game/index.html 不应有静态 module script（0.10.44 菜单先行），实际 ${JSON.stringify(moduleScripts)}`);
 }
+if (!/files\s*=\s*\["main\.js",\s*"vendor\.js",\s*"chunks\/start-map\.js"\]/.test(indexHtml)) {
+  errors.push("game/index.html 内联 bootstrap 缺少三包并行预载清单");
+}
+if (!/import\("\.\/main\.js"\)/.test(indexHtml)) errors.push('game/index.html 内联 bootstrap 缺少 import("./main.js")');
+const inlineJsBytes = [...indexHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].reduce(
+  (sum, match) => sum + Buffer.byteLength(match[1]),
+  0
+);
+if (inlineJsBytes > 8192) errors.push(`内联 bootstrap ${inlineJsBytes}B 超过 8KB`);
+if (/chunks\/maps\.js/.test(indexHtml)) errors.push("game/index.html 不应预载 chunks/maps.js，地图必须懒加载");
 // 0.10.38：首屏只内联关键 CSS，非首屏样式由 main.js 首帧后加载 game-deferred.css。
 const stylesheets = [...indexHtml.matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map((match) => match[1]);
 if (stylesheets.length !== 0) {
