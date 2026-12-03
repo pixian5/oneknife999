@@ -244,7 +244,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.40";
+const CURRENT_APP_VERSION = "0.10.41";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -3532,9 +3532,9 @@ window.addEventListener(
 window.addEventListener(
   "oneknife:first-frame",
   () => {
-    // 0.10.40 首屏加载策略：非关键 CSS 与装饰图都推迟到可操作之后，避免首帧后的
+    // 0.10.41 首屏加载策略：非关键 CSS 与装饰图都推迟到可操作之后，避免首帧后的
     // 样式重算/图片解码长任务落进移动采样窗口；先保证玩家能走能打。
-    // 0.10.40：非关键 CSS 与装饰图都推迟到可操作之后，避免首帧后的样式重算/图片解码
+    // 0.10.41：非关键 CSS 与装饰图都推迟到可操作之后，避免首帧后的样式重算/图片解码
     // 落进移动采样窗口；UI 用例在 enterGame 里等样式表真正可用后再取样。
     const hydrateDecor = () => {
       loadDeferredCss();
