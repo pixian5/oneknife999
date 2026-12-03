@@ -8,6 +8,16 @@
     <!-- 0.10.25 冷启动分段起点：head 内第一段 JS 执行，供 measure_cold_start.py 取 performance.mark。 -->
     <script>
       performance.mark("boot:html");
+      // 0.10.43：首屏 CI 负例专用。?bootDelay=200 在解析阶段人为阻塞 200ms，
+      // 用来验证「median(5 轮) <=1000ms」硬门会真实失败；正常访问不受影响。
+      (function () {
+        var delay = Number(new URLSearchParams(location.search).get("bootDelay")) || 0;
+        if (delay > 0 && delay <= 1000) {
+          var start = performance.now();
+          while (performance.now() - start < delay) {}
+          performance.mark("boot:delay");
+        }
+      })();
     </script>
     <!-- 0.10.28：首屏 3 包 = main + vendor + start-map；start-map 只含首图数据，
          100 张地图仍在完整地图懒包，选职业 1.5s 后加载，绝不放回首屏。 -->
@@ -347,24 +357,15 @@
       // 0.10.39：静态职业卡的早点击队列。main.js 到达前先记录选择并打点，
       // 启动逻辑读取 __oneknifePendingClass 后直接选职业，避免等待绘制层/地图包。
       (function () {
-        function prefetchRender() {
-          if (document.querySelector('link[data-lazy-render-preload]')) return;
-          var preload = document.createElement("link");
-          preload.rel = "modulepreload";
-          preload.href = "chunks/render.js";
-          preload.setAttribute("data-lazy-render-preload", "1");
-          preload.setAttribute("fetchpriority", "low");
-          document.head.appendChild(preload);
-        }
         function pickClass(event) {
           if (window.__oneknifeGameBooted || window.__oneknifePendingClass) return;
           var card = event.target && event.target.closest ? event.target.closest("#classOptions .class-option") : null;
           if (!card || !card.dataset.class) return;
           window.__oneknifePendingClass = card.dataset.class;
           if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-start");
-          setTimeout(prefetchRender, 150);
-          // 0.10.41：绘制包 20KB 会在 4G 上与 main.js 抢带宽。点击后先让 main 跑 150ms，
-          // 再以低优先级 modulepreload 预取；既保留首帧约 0.9s，又不把 P95 拖回 1.1s。
+          // 0.10.43 修复：这里原来的 150ms 预取永远晚于 chooseClass() 的 loadRender()，
+          // 实际效果是 render.js 被下载两次（render_req=2，0 命中）。删除预取，
+          // 只保留 chooseClass 的一次动态 import；命中/未命中由 boot_ci_gate 统计。
           card.classList.add("is-pending");
           var modal = document.getElementById("classModal");
           if (modal) modal.classList.add("is-pending");

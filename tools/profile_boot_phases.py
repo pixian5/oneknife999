@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""0.10.41 首屏分段归因：TTFB / HTML 下载与解析 / CSS 解析 / JS 下载与执行 / 首帧。
+"""0.10.43 首屏分段归因：TTFB / HTML 下载与解析 / CSS 解析 / JS 下载与执行 / 首帧。
 
 与 p95_release_gate.py 使用同一移动端 4G H1 口径，但只跑少量冷启动，采集：
 - Navigation Timing：TTFB、HTML 下载、DOM/load；

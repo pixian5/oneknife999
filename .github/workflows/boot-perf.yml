@@ -1,0 +1,59 @@
+# 0.10.43 首屏性能门禁：nightly + 手动触发，不挂每次 push。
+# 口径：5 个有效样本 median <=1000ms；load1>1.5 的轮次 invalid，最多重跑 3 次；
+# 负例用 ?bootDelay=200 人为 +200ms，必须被门禁拦下。
+name: Boot Perf Gate
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 每天 19:00 UTC = 次日 03:00 Asia/Shanghai，避开白天宿主负载。
+    - cron: "0 19 * * *"
+
+jobs:
+  boot-perf:
+    name: 首屏 median(5) <=1000ms
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: 安装依赖
+        run: |
+          npm ci
+          python3 -m pip install --user websocket-client
+      - name: 安装 Chromium
+        run: npx playwright install --with-deps chromium
+      - name: 启动静态服务
+        run: |
+          python3 tools/serve_static.py 4174 game > /tmp/boot-ci-server.log 2>&1 &
+          for i in $(seq 1 40); do
+            if curl -fsS -o /dev/null http://127.0.0.1:4174/; then exit 0; fi
+            sleep 0.5
+          done
+          cat /tmp/boot-ci-server.log
+          exit 1
+      - name: 首屏门禁（5 有效样本，load1 环境闸）
+        env:
+          ONEKNIFE_CHANNEL: chromium
+          PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
+        run: |
+          python3 tools/boot_ci_gate.py \
+            --url 'http://127.0.0.1:4174/?e2e=1' \
+            --rounds 5 --gate 1000 --invalid-load1 1.5 --max-attempts 3
+      - name: 负例（人为 +200ms 必须失败）
+        env:
+          ONEKNIFE_CHANNEL: chromium
+          PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
+        run: |
+          python3 tools/boot_ci_gate.py \
+            --url 'http://127.0.0.1:4174/?e2e=1&bootDelay=200' \
+            --rounds 3 --gate 1000 --invalid-load1 1.5 --max-attempts 3 --expect-fail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-perf-reports
+          path: dist/measure/**/boot-ci-gate*.json
+          if-no-files-found: warn

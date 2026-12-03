@@ -313,6 +313,9 @@ def network_diagnostics(events):
         )
     protocols = sorted({item["protocol"] for item in js if item["protocol"]})
     connection_ids = {item.get("connectionId") for item in responses.values() if item.get("connectionId") is not None}
+    # 0.10.43：单独统计绘制包请求次数。1 次 = 预取命中；2 次 = 预取未命中并重复下载。
+    render_js = [item for item in js if item["name"] == "render.js"]
+    render_hud_js = [item for item in js if item["name"].startswith("render-hud")]
     return {
         "max_inflight": max_inflight,
         "request_count": len(requests),
@@ -321,7 +324,11 @@ def network_diagnostics(events):
         "first_screen_js": js,
         "js_cache_hits": sum(1 for item in js if item["fromDiskCache"] or item["fromServiceWorker"] or item["fromPrefetchCache"]),
         "js_protocols": protocols,
-        "js_connection_count": len({item["connectionId"] for item in js if item["connectionId"] is not None})
+        "js_connection_count": len({item["connectionId"] for item in js if item["connectionId"] is not None}),
+        "render_request_count": len(render_js),
+        "render_requests": render_js,
+        "render_hud_request_count": len(render_hud_js),
+        "render_hud_requests": render_hud_js
     }
 
 

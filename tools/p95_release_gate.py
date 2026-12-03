@@ -211,6 +211,8 @@ def run_one(label: str, run_index: int, url: str, rounds: int, port_base: int, n
             "protocols": [x.get("protocol") for x in r.get("menu_js_detail", [])],
             "long_tasks_top3": top,
             "js_connection_count": r.get("network_diag", {}).get("js_connection_count"),
+            "render_request_count": r.get("network_diag", {}).get("render_request_count"),
+            "render_requests": r.get("network_diag", {}).get("render_requests", []),
             **host,
         }
         rows.append(row)
