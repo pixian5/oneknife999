@@ -168,6 +168,7 @@ let ELITE_TUNING,
   seededRandom;
 let createThreatRuntime, advanceThreat, threatDamageMultiplier, threatPotionMultiplier, threatHealMultiplier;
 import { PASSIVE_FX, SKILL_FX, ULTIMATE_FX } from "./assets.js";
+import { prefetchNextChapter } from "./asset-packs.js";
 import { sfx, unlockAudio } from "./audio.js";
 import { setupInput } from "./input.js";
 import { keyLabel } from "./keybinds.js";
@@ -233,7 +234,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.35";
+const CURRENT_APP_VERSION = "0.10.36";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -585,6 +586,8 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   });
   // 0.10.29：首图绘制约 100ms（390×844、实体全量），不能塞在「点职业 → 首怪出现」的同步路径里。
   // 主循环每帧都会 renderAll，这里交给下一帧；loadGame 路径也会在底部统一启动 RAF。
+  // 0.10.36：进图 3 秒后空闲预取下一章底图，首屏带宽不被挤占。
+  prefetchNextChapter(map.chapter);
 }
 
 // 0.10.29：新档首图只需要 4 张手工图种子；96 张生成图在首帧渲染后再懒加载，
