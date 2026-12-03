@@ -22,6 +22,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from urllib.parse import parse_qs, urlparse
 from pathlib import Path
 
 import websocket
@@ -427,6 +428,17 @@ def run_once(port, profile, url, network="4g", menu_only=False, force_http1=Fals
         ),
         flush=True,
     )
+
+    # 0.10.44：负例 +200ms 必须落在「点击职业 -> 可玩」路径内。
+    # 旧实现把 bootDelay 放在解析阶段，菜单出现前的延迟会被 click_gap 抵消，负例只剩 +40ms。
+    # 这里在点击后显式阻塞，确保 page_controllable 真实增加 200ms；仅测试参数生效。
+    boot_delay_ms = 0
+    try:
+        boot_delay_ms = int(parse_qs(urlparse(url).query).get("bootDelay", ["0"])[0] or 0)
+    except (TypeError, ValueError):
+        boot_delay_ms = 0
+    if 0 < boot_delay_ms <= 1000:
+        time.sleep(boot_delay_ms / 1000)
 
     # 0.10.31：点击后由页面 rAF 逐帧检测第一只怪，直接等 binding；不再注入 10ms setInterval，
     # 也取消 Python 20ms 轮询，避免把轮询间隔算进可交互时间。
