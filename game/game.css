@@ -29,8 +29,9 @@ body {
   color: var(--ink);
   font-size: 14px;
 }
-/* 传奇风主背景：暗红战场底图 + 暗色渐变遮罩，保证 UI 可读性 */
-body {
+/* 传奇风主背景：暗红战场底图 + 暗色渐变遮罩，保证 UI 可读性。
+   0.10.37：选职业/首帧阶段底图不可见，先给纯色，首帧后再加载 205KB 战场背景，避免抢 main.js 的 4G 带宽。 */
+body:not(.class-pending):not(.class-revealing) {
   background:
     linear-gradient(180deg, rgba(9, 13, 16, 0.72), rgba(7, 10, 13, 0.86)),
     url(assets/bg-battlefield.webp) center 18% / cover no-repeat fixed,
@@ -3186,6 +3187,57 @@ body.paused .action-bar {
 }
 #bootSplash.hidden {
   display: none;
+}
+
+/* 0.10.37：启动兜底卡片。main.js 404、脚本执行异常或 8 秒仍未出职业卡时，
+   用可读中文提示替代原来的“直接藏启动层”，避免玩家只看到空白页。 */
+#bootFallback {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #101820;
+}
+#bootFallback[hidden] {
+  display: none;
+}
+#bootFallback .boot-fallback-card {
+  width: min(360px, 88vw);
+  padding: 24px 22px;
+  border: 1px solid rgba(231, 179, 107, 0.35);
+  border-radius: 10px;
+  background: #17242a;
+  text-align: center;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+}
+#bootFallback strong {
+  display: block;
+  color: #e7b36b;
+  font-family: Georgia, serif;
+  font-size: 18px;
+  letter-spacing: 0.06em;
+}
+#bootFallback p {
+  margin: 10px 0 18px;
+  color: #9fb0ad;
+  font-size: 13px;
+  line-height: 1.7;
+}
+#bootFallback button {
+  min-width: 132px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid rgba(231, 179, 107, 0.55);
+  border-radius: 6px;
+  background: rgba(231, 179, 107, 0.12);
+  color: #f0c98e;
+  cursor: pointer;
+}
+#bootFallback button:active {
+  transform: translateY(1px);
 }
 
 /* 0.10.34：选职业弹窗阶段侧栏整体在遮罩下，content-visibility:auto 让浏览器跳过

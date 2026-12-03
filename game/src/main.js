@@ -79,7 +79,15 @@ import {
   spriteCacheStats,
   spriteHeight
 } from "./render.js";
-import { persistGame, readSavedGame, clearStorage, sanitizeSavedGame, migrateSave, CURRENT_SAVE_VERSION } from "./persist.js";
+import {
+  persistGame,
+  readSavedGame,
+  takeSaveReadIssue,
+  clearStorage,
+  sanitizeSavedGame,
+  migrateSave,
+  CURRENT_SAVE_VERSION
+} from "./persist.js";
 import {
   castTiming,
   computeDamage,
@@ -234,7 +242,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.36";
+const CURRENT_APP_VERSION = "0.10.37";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -2837,7 +2845,10 @@ export async function loadGame() {
   try {
     const restored = readSavedGame();
     if (!restored) {
-      logInfo("save", "loadSkipped", { reason: "noValidSave" });
+      // 0.10.37：坏档不再静默回退。给玩家可读提示，同时保留结构化日志供排查。
+      const issue = takeSaveReadIssue();
+      if (issue) showToast("存档读取失败，已回退到新档，请重新选择职业");
+      logInfo("save", "loadSkipped", { reason: issue || "noValidSave" });
       return false;
     }
     // 有档才需要战斗规则与地图；首访新玩家在读档这里不会多下任何字节。
@@ -2944,7 +2955,7 @@ export function setupClasses() {
   $("classOptions").innerHTML = Object.entries(CLASSES)
     .map(
       ([id, hero]) =>
-        `<button class="class-option" data-class="${id}" style="--class-color:${hero.color}"><img class="class-portrait" src="assets/hero-${id}.webp" width="384" height="512" alt="${hero.name}立绘"><span class="class-glyph">${hero.glyph}</span><span><h3>${hero.name}</h3><p>${hero.subtitle}</p><span class="class-stat">生命 ${hero.hp} · ${hero.resourceName} ${hero.resource}</span></span></button>`
+        `<button class="class-option" data-class="${id}" style="--class-color:${hero.color}"><img class="class-portrait" loading="lazy" decoding="async" fetchpriority="high" src="assets/hero-${id}.webp" width="384" height="512" alt="${hero.name}立绘"><span class="class-glyph">${hero.glyph}</span><span><h3>${hero.name}</h3><p>${hero.subtitle}</p><span class="class-stat">生命 ${hero.hp} · ${hero.resourceName} ${hero.resource}</span></span></button>`
     )
     .join("");
   $("classOptions")
@@ -3765,6 +3776,8 @@ if (!(await loadGame())) {
 requestAnimationFrame(frame);
 // 0.8.36 PWA：移除启动画面（游戏可交互即撤品牌占位）。
 document.getElementById("bootSplash")?.classList.add("hidden");
+// 0.10.37：通知 index.html 的启动兜底收起；若之前因慢网显示过错误卡片，这里会撤回。
+window.dispatchEvent(new Event("oneknife:boot-ready"));
 if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:splash-hidden");
 // 0.8.36 PWA：注册 Service Worker（正式环境才注册；e2e/探针跳过，避免缓存干扰测试断言）。
 // 0.10.29：离线续档回归需在 TEST_MODE 下也注册 SW；只接受显式 ?sw=1，普通 ?e2e=1 仍跳过缓存。

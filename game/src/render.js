@@ -86,6 +86,32 @@ const spriteCache = new Map(); // key -> { key, src, drawable, bytes, ready, dea
 let spriteBytes = 0;
 let spriteInFlight = 0;
 const spriteQueue = [];
+// 0.10.37：第一章的章节图/5 张底图共 6 张，等首帧画完再下载；首帧前用纯色地面，
+// 避免 6 张图与 main.js 争 4G 带宽，把「点职业 → 第一只怪可动」拖过 2 秒。
+const deferredSprites = new Set();
+let firstFrameAssetsReleased = false;
+function isChapterPackAsset(src) {
+  return /\/assets\/(?:chapter-\d{2}|map-c\d{2}-\d{2})\.webp$/.test(String(src || ""));
+}
+function queueSpriteLoad(entry) {
+  if (spriteInFlight < MAX_IN_FLIGHT) startSpriteLoad(entry);
+  else spriteQueue.push(entry);
+}
+function releaseDeferredSprites() {
+  if (firstFrameAssetsReleased) return;
+  firstFrameAssetsReleased = true;
+  for (const entry of deferredSprites) {
+    if (entry.dead || spriteCache.get(entry.key) !== entry) continue;
+    queueSpriteLoad(entry);
+  }
+  deferredSprites.clear();
+}
+if (typeof window !== "undefined") {
+  // 首帧标记在 frame() 绘制前打点；再等两帧，确保第一章资源一定落在首帧之后。
+  window.addEventListener("oneknife:first-frame", () => requestAnimationFrame(() => requestAnimationFrame(releaseDeferredSprites)), {
+    once: true
+  });
+}
 
 // 按 key 前缀决定降采样后的最大边（像素）。只降采样，不放大。
 function spriteMaxSide(key) {
@@ -279,8 +305,11 @@ function loadSprite(key, src) {
   drawable.__spritePending = true;
   const entry = { key, src, drawable, bytes: 0, ready: false, dead: false, finished: false, retried: false };
   spriteCache.set(key, entry);
-  if (spriteInFlight < MAX_IN_FLIGHT) startSpriteLoad(entry);
-  else spriteQueue.push(entry);
+  if (!firstFrameAssetsReleased && isChapterPackAsset(src)) {
+    deferredSprites.add(entry);
+  } else {
+    queueSpriteLoad(entry);
+  }
   trimSpriteCache(key);
   return entry.drawable;
 }

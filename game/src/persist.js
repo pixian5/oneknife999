@@ -7,6 +7,16 @@ import { logDebug, logInfo, logWarn, logError } from "./logger.js";
 // 当前存档 schema 版本：每次结构变化 +1，并在下方迁移表补一个纯函数即可。
 export const CURRENT_SAVE_VERSION = 4;
 
+// 0.10.37：记录本次读档失败原因（只保留最近一次），由 main.js 转成可读提示。
+// null = 本次没有坏档；读取成功或主动清除后消费掉，避免每次启动重复弹窗。
+let lastReadIssue = null;
+
+export function takeSaveReadIssue() {
+  const issue = lastReadIssue;
+  lastReadIssue = null;
+  return issue;
+}
+
 // 迁移表：键 = 源版本号，值 = 把存档从「键版本」升级到「键版本 + 1」的纯函数。
 // 约定：纯函数只读写传入对象（可返回新对象），不触碰 localStorage 与游戏状态。
 const SAVE_MIGRATIONS = {
@@ -91,6 +101,7 @@ export function persistGame() {
 // 读取存档并升级到当前版本：优先当前 key，再依次回退 v3 / v2 旧 key（不删除旧档）。
 // 返回 { saved, migrated, fromVersion }，无存档或无法迁移时返回 null。
 export function readSavedGame() {
+  lastReadIssue = null;
   try {
     const raw =
       localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY_V2);
@@ -100,11 +111,13 @@ export function readSavedGame() {
     }
     const parsed = JSON.parse(raw);
     if (!parsed || !CLASSES[parsed.classId]) {
+      lastReadIssue = "readRejected";
       logWarn("save", "readRejected", { bytes: raw.length, classId: parsed?.classId || null });
       return null;
     }
     const result = migrateSave(parsed);
     if (!result) {
+      lastReadIssue = "migrateFailed";
       logWarn("save", "migrateFailed", { bytes: raw.length, version: parsed.saveVersion ?? 2 });
       return null;
     }
@@ -120,6 +133,7 @@ export function readSavedGame() {
     return result;
   } catch (error) {
     // 存档损坏（截断/非法 JSON）按无存档处理，但留下诊断线索而不是静默吞掉。
+    lastReadIssue = "parseFailed";
     logWarn("save", "readFailed", { message: String(error && error.message ? error.message : error) });
     return null;
   }
@@ -127,6 +141,7 @@ export function readSavedGame() {
 
 // 清除 v4 当前存档与 v3 / v2 旧存档。
 export function clearStorage() {
+  lastReadIssue = null;
   localStorage.removeItem(STORAGE_KEY);
   localStorage.removeItem(LEGACY_STORAGE_KEY);
   localStorage.removeItem(LEGACY_STORAGE_KEY_V2);

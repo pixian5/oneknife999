@@ -59,11 +59,12 @@ const moduleScripts = [...indexHtml.matchAll(/<script\s+type="module"\s+src="([^
 if (moduleScripts.length !== 1 || moduleScripts[0] !== "main.js") {
   errors.push(`game/index.html module script 应为唯一的 main.js，实际 ${JSON.stringify(moduleScripts)}`);
 }
+// 0.10.37：首屏 CSS 全量内联，不再有阻塞的 game.css 请求；game.css 仍是唯一源文件。
 const stylesheets = [...indexHtml.matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map((match) => match[1]);
-if (stylesheets.length !== 1 || stylesheets[0] !== "game.css") {
-  errors.push(`game/index.html stylesheet 应为唯一的 game.css，实际 ${JSON.stringify(stylesheets)}`);
+if (stylesheets.length !== 0) {
+  errors.push(`game/index.html 不应再有外部 stylesheet（0.10.37 起内联），实际 ${JSON.stringify(stylesheets)}`);
 }
-if (/<style[\s>]/i.test(indexHtml)) errors.push("game/index.html 仍有内联 <style>，应并入 game.css");
+if (!/<style id="gameCss">/.test(indexHtml)) errors.push('game/index.html 缺少 <style id="gameCss"> 内联样式');
 if (/["']src\/[^"']+\.js["']/.test(indexHtml)) errors.push("game/index.html 仍直接引用 src/*.js");
 
 for (const file of ["game/main.js", "game/vendor.js"]) {
