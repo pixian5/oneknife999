@@ -3251,3 +3251,9 @@ body.paused .action-bar {
 .side-panel {
   contain: layout paint;
 }
+
+/* 0.10.40 首屏加载策略：职业菜单阶段背后只有纯色，不需要实时高斯模糊；
+   去掉 pending 态的 backdrop-filter，减少首屏合成/光栅化开销。 */
+.class-pending .class-modal {
+  backdrop-filter: none;
+}

@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 # 只压这四类文本资源：脚本、样式、数据、矢量图。
-COMPRESSIBLE_EXTS = {".js", ".mjs", ".css", ".json", ".svg", ".webmanifest"}
+COMPRESSIBLE_EXTS = {".js", ".mjs", ".css", ".json", ".svg", ".webmanifest", ".html"}
 # 0.10.24 调试开关：ONEKNIFE_COMPRESSION=off 可强制回退到未压缩直出，
 # 用于复测「改前/改后」同一文件的传输字节（同一台服务、同一份文件）。
 COMPRESSION_MODE = os.environ.get("ONEKNIFE_COMPRESSION", "on").lower()
@@ -165,6 +165,13 @@ class Handler(SimpleHTTPRequestHandler):
     def send_head(self):
         path = self.translate_path(self.path)
         if os.path.isdir(path):
+            # 0.10.40：目录入口也要走预压缩协商，否则 `/` 会绕过 index.html.br，
+            # 首屏要多传约 44KB 未压缩 HTML。
+            index = os.path.join(path, "index.html")
+            if os.path.isfile(index):
+                compressed = self._serve_compressed(index)
+                if compressed is not None:
+                    return compressed
             return super().send_head()
         if not os.path.isfile(path):
             return super().send_head()

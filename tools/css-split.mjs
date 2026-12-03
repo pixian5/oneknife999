@@ -114,14 +114,19 @@ export function buildCriticalCss() {
   // 只保留选职业遮罩真正会用到的基础壳、弹窗、Toast、手机弹窗和启动兜底。
   // HUD/侧栏/动作条都在遮罩下，首帧前不参与可见布局，全部交给 deferred。
   const base = css.slice(0, css.indexOf(".game-layout {"));
-  const modal = css.slice(css.indexOf(".class-modal {"), css.indexOf("@keyframes pulse {"));
-  const mobile = css.slice(css.indexOf("@media (max-width: 760px) {"), viewportStart);
+  // 0.10.40：旧写法把 modal / mobile / hidden 三段重叠拼接，关键 CSS 里有约 4.5KB
+  // 完全重复的选择器。这里按不重叠边界重组：单条弹窗壳 + 从 .hidden 到 .point-badge
+  // 的菜单段（已包含移动端媒体查询与 Toast），首屏规则不重复。
+  const modalStart = css.indexOf(".class-modal {");
+  const modalEnd = css.indexOf(".class-modal.hidden {", modalStart);
+  if (modalStart < 0 || modalEnd < 0) throw new Error("CSS 拆分：缺少 .class-modal 规则");
+  const modal = css.slice(modalStart, modalEnd);
   const hidden = blockFromTo(css, ".hidden {", "\n.point-badge {");
   const bootSplash = blockFromTo(css, "#bootSplash {", "\n#bootFallback {");
   const bootFallback = blockFromTo(css, "#bootFallback {", `\n${BOOT_FALLBACK_MARK}`);
   const perf = css.slice(css.indexOf(BOOT_FALLBACK_MARK));
 
-  return minifyCss(`${base}\n${modal}\n${mobile}\n${hidden}\n${bootSplash}\n${bootFallback}\n${perf}`);
+  return minifyCss(`${base}\n${modal}\n${hidden}\n${bootSplash}\n${bootFallback}\n${perf}`);
 }
 
 export function buildDeferredCss() {

@@ -484,6 +484,7 @@ def run_once(port, profile, url, network="4g", menu_only=False, force_http1=Fals
     bytes_in = 0
     errors = []
     req_urls = {}
+    req_bytes = {}
     for e in cli.events:
         if e.get("method") == "Network.requestWillBeSent":
             req_urls[e["params"].get("requestId")] = e["params"].get("request", {}).get("url", "")
@@ -491,7 +492,11 @@ def run_once(port, profile, url, network="4g", menu_only=False, force_http1=Fals
         method = e.get("method")
         params = e.get("params", {})
         if method == "Network.loadingFinished":
-            bytes_in += params.get("encodedDataLength", 0)
+            encoded = params.get("encodedDataLength", 0)
+            bytes_in += encoded
+            req_id = params.get("requestId")
+            if req_id in req_urls:
+                req_bytes[req_urls[req_id]] = req_bytes.get(req_urls[req_id], 0) + encoded
         elif method == "Runtime.exceptionThrown":
             detail = params.get("exceptionDetails", {})
             errors.append({"type": "exception", "text": detail.get("text", ""), "url": detail.get("url", "")})
@@ -533,7 +538,14 @@ def run_once(port, profile, url, network="4g", menu_only=False, force_http1=Fals
         "menu_marks": menu_marks,
         "play_marks": play_marks,
         "menu_top": json.loads(res_at_menu) if res_at_menu else [],
-        "network_diag": network_diagnostics(cli.events),
+        "network_diag": {
+            **network_diagnostics(cli.events),
+            "largest_requests": sorted(
+                ({"name": url.rsplit("/", 1)[-1], "kb": round(size / 1024, 1)} for url, size in req_bytes.items()),
+                key=lambda item: item["kb"],
+                reverse=True,
+            )[:12],
+        },
         "long_tasks": long_tasks,
         "long_tasks_top3": long_tasks_top3,
         "errors": errors[:20],

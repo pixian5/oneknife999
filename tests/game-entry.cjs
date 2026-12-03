@@ -55,6 +55,25 @@ async function enterGame(page, baseUrl) {
         },
         { timeout: 30000, polling: 100 }
       );
+      // 0.10.40：deferred CSS 生效会改变画布布局并触发一次清空+补帧；
+      // 等样式表真正可用后再交给用例取样，避免把中间空白态当成渲染失败。
+      await page.waitForFunction(
+        () => {
+          const link = document.querySelector('link[data-deferred-css="1"]');
+          if (link && !link.sheet) return false;
+          const canvas = document.querySelector("#gameCanvas");
+          const actionBar = document.querySelector(".action-bar");
+          if (!canvas || !actionBar) return false;
+          // link.sheet 在下载完成前就可能非空；以布局真正生效为准：
+          // 画布已有高度且动作条落在视口内，才说明 deferred CSS 已参与计算。
+          // 桌面动作条 fixed、手机是底部栅格，不能只认 position:fixed。
+          const canvasRect = canvas.getBoundingClientRect();
+          const actionRect = actionBar.getBoundingClientRect();
+          return canvasRect.height > 100 && actionRect.bottom <= window.innerHeight + 1;
+        },
+        { timeout: 30000, polling: 50 }
+      );
+      await page.waitForTimeout(200);
       return;
     } catch (error) {
       lastError = error;

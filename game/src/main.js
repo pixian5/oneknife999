@@ -244,7 +244,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.39";
+const CURRENT_APP_VERSION = "0.10.40";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -3492,6 +3492,17 @@ function loadDeferredCss() {
   link.rel = "stylesheet";
   link.href = `game-deferred.css?v=${CURRENT_APP_VERSION}`;
   link.dataset.deferredCss = "1";
+  // 延迟 CSS 到达会改变画布布局并清空位图；样式生效后同步尺寸并补一帧，避免空白。
+  link.addEventListener("load", () => {
+    requestAnimationFrame(() => {
+      try {
+        syncCanvasSize();
+        renderAll();
+      } catch (error) {
+        console.warn("[boot] deferred css 后重绘失败", error);
+      }
+    });
+  });
   document.head.appendChild(link);
 }
 // 0.10.38：职业立绘/Logo 等启动图在菜单出现后再下载；状态图标更晚，首帧后下载。
@@ -3521,9 +3532,16 @@ window.addEventListener(
 window.addEventListener(
   "oneknife:first-frame",
   () => {
-    loadDeferredCss();
-    hydrateImages("data-status-src");
-    hydrateImages("data-ui-src");
+    // 0.10.40 首屏加载策略：非关键 CSS 与装饰图都推迟到可操作之后，避免首帧后的
+    // 样式重算/图片解码长任务落进移动采样窗口；先保证玩家能走能打。
+    // 0.10.40：非关键 CSS 与装饰图都推迟到可操作之后，避免首帧后的样式重算/图片解码
+    // 落进移动采样窗口；UI 用例在 enterGame 里等样式表真正可用后再取样。
+    const hydrateDecor = () => {
+      loadDeferredCss();
+      hydrateImages("data-status-src");
+      hydrateImages("data-ui-src");
+    };
+    setTimeout(hydrateDecor, 700);
   },
   { once: true }
 );

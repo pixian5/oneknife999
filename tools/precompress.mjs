@@ -2,7 +2,7 @@
 // 0.10.24 首屏传输瘦身：为文本资源生成 br/gzip 侧车文件。
 //
 // 设计说明：
-// - 只在 .js/.mjs/.css/.json/.svg/.webmanifest 上生成，图片（WebP/PNG/JPG）本身已压缩，跳过；
+// - 只在 .js/.mjs/.css/.json/.svg/.webmanifest/.html 上生成，图片（WebP/PNG/JPG）本身已压缩，跳过；
 // - br 用 quality 11（发布期一次性成本，换最小传输字节），gzip 用 level 9 作为回退；
 // - 侧车比源文件大就不写（极小文件压缩后反而膨胀），并顺手清理过期侧车；
 // - 服务端 tools/serve_static.py 会校验侧车 mtime 不旧于源文件，过期自动回退原文件。
@@ -10,7 +10,7 @@ import { brotliCompressSync, gzipSync, constants as zlibConstants } from "node:z
 import fs from "node:fs";
 import path from "node:path";
 
-const EXTS = new Set([".js", ".mjs", ".css", ".json", ".svg", ".webmanifest"]);
+const EXTS = new Set([".js", ".mjs", ".css", ".json", ".svg", ".webmanifest", ".html"]);
 const ROOT = process.argv[2] || "game";
 // 0.10.25：报告路径不能写死版本，否则下一轮重跑会覆盖上一版证据。
 const VERSION = fs.readFileSync("VERSION", "utf8").trim();
