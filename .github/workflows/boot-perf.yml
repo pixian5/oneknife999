@@ -29,9 +29,10 @@ jobs:
       - name: 定位 Chromium 可执行文件
         run: |
           # 0.10.44 修复：测量脚本默认写死云端沙箱路径，GitHub runner 必须显式覆盖。
-          CHROME=$(find "$HOME/.cache/ms-playwright" -path '*/chrome-linux/chrome' -type f | head -1)
+          # 0.10.44 CI 修复：Playwright 新版把 chromium 放在 chrome-linux64/，旧版在 chrome-linux/，两处都要找。
+          CHROME=$(find "$HOME/.cache/ms-playwright" \( -path '*/chrome-linux64/chrome' -o -path '*/chrome-linux/chrome' \) -type f | head -1)
           if [ -z "$CHROME" ]; then
-            echo "未找到 Playwright Chromium"; exit 1
+            echo "未找到 Playwright Chromium"; find "$HOME/.cache/ms-playwright" -maxdepth 3 -name chrome -type f; exit 1
           fi
           echo "ONEKNIFE_CHROMIUM_PATH=$CHROME" >> "$GITHUB_ENV"
           echo "Chromium: $CHROME"
