@@ -30,8 +30,12 @@ jobs:
           if [ -z "$CHROME" ]; then
             echo "未找到 Playwright Chromium"; find "$HOME/.cache/ms-playwright" -maxdepth 3 -name chrome -type f; exit 1
           fi
-          echo "ONEKNIFE_CHROMIUM_PATH=$CHROME" >> "$GITHUB_ENV"
           echo "Chromium: $CHROME"
+          # GitHub runner 的 Chrome 沙箱常因 user namespace 限制起不来，CDP 会 40 秒超时。
+          # 用包装器补 --no-sandbox / --disable-dev-shm-usage，不改测量脚本。
+          printf '#!/usr/bin/env bash\nexec "%s" --no-sandbox --disable-dev-shm-usage "$@"\n' "$CHROME" > /tmp/chrome-ci
+          chmod +x /tmp/chrome-ci
+          echo "ONEKNIFE_CHROMIUM_PATH=/tmp/chrome-ci" >> "$GITHUB_ENV"
       - name: 启动静态服务
         run: |
           nohup python3 tools/serve_static.py 4174 game > /tmp/p95-server.log 2>&1 &
