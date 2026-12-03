@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import measure_weak_network as mw  # noqa: E402
 from measure_common import write_measurement  # noqa: E402
-from p95_release_gate import HostSampler  # noqa: E402
+from p95_release_gate import HostSampler, wait_load_below  # noqa: E402
 
 
 def measure_once(port: int, url: str) -> dict:
@@ -82,6 +82,12 @@ def main() -> None:
     for group in range(1, args.groups + 1):
         group_rows: list[dict] = []
         group_invalid: list[dict] = []
+        # 0.10.44 CI 修复：上一组 Chrome 退出后 load1 仍有一分钟均值残留，
+        # 组间不等会把第 3 组起跑值抬到 1.7+，误判成环境无效。这里等回落再起跑。
+        if group > 1:
+            print(f"[boot-ci] 组 {group} 起跑前等待 load1<={args.invalid_load1}", flush=True)
+            cooldown = wait_load_below(args.invalid_load1, timeout=180, stable_seconds=10)
+            print(f"[boot-ci] 组 {group} 冷却：{json.dumps({k: v for k, v in cooldown.items() if k != 'samples'}, ensure_ascii=False)}", flush=True)
         for slot in range(args.rounds):
             last = None
             for attempt in range(args.max_attempts):
