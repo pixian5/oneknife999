@@ -223,16 +223,31 @@ def launch(port, profile, force_http1=False):
 
 
 def click_box(cli, selector):
-    # 0.10.31：坐标与页面时间合并成一次 evaluate，少一次 CDP 往返；
-    # boot:choose-start 与 menuAt 的差值仍用于剥离点击调度。
-    raw = cli.ev(
+    # 0.10.39：静态职业卡随 HTML 先于 bootSplash 隐藏脚本出现，若立刻按坐标点击，
+    # elementFromPoint 会命中全屏启动层，导致“命中 DIV、进游戏事件未触发”。
+    # 这里等到该坐标真正落在职业卡上再发 CDP 点击，只等可点击，不提前改应用状态。
+    script = (
         "(()=>{const e=document.querySelector('%s');if(!e)return 'null';"
-        "const r=e.getBoundingClientRect();return JSON.stringify({x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),now:Math.round(performance.now()*10)/10})})()"
-        % selector
+        "const r=e.getBoundingClientRect();const x=Math.round(r.left+r.width/2),y=Math.round(r.top+r.height/2);"
+        "const hit=document.elementFromPoint(x,y);"
+        "const card=hit&&hit.closest?hit.closest('%s'):null;"
+        "return JSON.stringify({x,y,now:Math.round(performance.now()*10)/10,clickable:!!card,hit:hit?hit.tagName+'.'+hit.className:''})})()"
+        % (selector, selector)
     )
-    if raw == "null" or raw is None:
-        raise SystemExit(f"找不到点击目标：{selector}")
-    box = json.loads(raw)
+    deadline = time.time() + 8
+    while True:
+        raw = cli.ev(script)
+        if raw not in ("null", None):
+            box = json.loads(raw)
+            if box.get("clickable"):
+                break
+            if time.time() > deadline:
+                raise SystemExit(f"点击目标被遮挡：{selector} hit={box.get('hit')}")
+        elif time.time() > deadline:
+            raise SystemExit(f"找不到点击目标：{selector}")
+        time.sleep(0.02)
+    box.pop("clickable", None)
+    box.pop("hit", None)
     sent_at = box.pop("now")
     for kind in ("mousePressed", "mouseReleased"):
         cli.call("Input.dispatchMouseEvent", type=kind, x=box["x"], y=box["y"], button="left", clickCount=1)

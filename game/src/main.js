@@ -77,8 +77,10 @@ import {
   renderInventory,
   renderTravelConfirm,
   spriteCacheStats,
-  spriteHeight
-} from "./render.js";
+  spriteHeight,
+  isRenderReady,
+  loadRender
+} from "./render-lazy.js";
 import {
   persistGame,
   readSavedGame,
@@ -242,7 +244,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.38";
+const CURRENT_APP_VERSION = "0.10.39";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -647,6 +649,8 @@ function releaseClassPending() {
 export async function chooseClass(classId) {
   logInfo("boot", "chooseClass", { classId, name: CLASSES[classId]?.name || null });
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-start");
+  // 0.10.39：绘制层在选职业后才拉取，不阻塞 main.js / 首图实体创建；加载完成后自动接管画布。
+  loadRender().catch(() => {});
   // 0.10.29：只等战斗规则；地图包已由 seeds 提供首图，完整 100 图稍后后台加载。
   await ensureCombatPack();
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:combat-ready");
@@ -2952,15 +2956,22 @@ export function resetGame() {
 }
 
 export function setupClasses() {
-  $("classOptions").innerHTML = Object.entries(CLASSES)
-    .map(
-      ([id, hero]) =>
-        `<button class="class-option" data-class="${id}" style="--class-color:${hero.color}"><img class="class-portrait" decoding="async" data-boot-src="assets/hero-${id}.webp" width="384" height="512" alt="${hero.name}立绘"><span class="class-glyph">${hero.glyph}</span><span><h3>${hero.name}</h3><p>${hero.subtitle}</p><span class="class-stat">生命 ${hero.hp} · ${hero.resourceName} ${hero.resource}</span></span></button>`
-    )
-    .join("");
-  $("classOptions")
-    .querySelectorAll("button")
-    .forEach((button) => button.addEventListener("click", () => chooseClass(button.dataset.class)));
+  const root = $("classOptions");
+  // 0.10.39：index.html 已带静态职业卡时只补事件，不再 innerHTML 重建。
+  // 否则测量/玩家在“菜单已出现、main.js 刚到达”的窗口点击会点到被替换掉的旧节点。
+  if (!root.querySelector(".class-option")) {
+    root.innerHTML = Object.entries(CLASSES)
+      .map(
+        ([id, hero]) =>
+          `<button class="class-option" data-class="${id}" style="--class-color:${hero.color}"><img class="class-portrait" decoding="async" data-boot-src="assets/hero-${id}.webp" width="384" height="512" alt="${hero.name}立绘"><span class="class-glyph">${hero.glyph}</span><span><h3>${hero.name}</h3><p>${hero.subtitle}</p><span class="class-stat">生命 ${hero.hp} · ${hero.resourceName} ${hero.resource}</span></span></button>`
+      )
+      .join("");
+  }
+  root.querySelectorAll("button.class-option").forEach((button) => {
+    if (button.dataset.bound === "1") return;
+    button.dataset.bound = "1";
+    button.addEventListener("click", () => chooseClass(button.dataset.class));
+  });
   // 0.10.25：职业卡已入 DOM 且点击处理器已挂上，这是冷启动「可交互」的准确时刻。
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:interactive");
 }
@@ -3462,6 +3473,8 @@ export function importSave(file) {
 // 0.8.7 帧计数：慢帧告警与日志上下文（每条日志自动带「第几帧」）都依赖它。
 let frameCount = 0;
 let slowFrameCount = 0;
+// 0.10.39：首帧事件必须等绘制层接管后再发，避免延迟 CSS / 状态图抢绘制 chunk 的带宽。
+let firstFrameMarked = false;
 // 0.10.34：菜单阶段的 rAF 也会让 frameCount 递增，不能用 frameCount===1 判断
 // “进入游戏后的首帧”。单独计数，换图时归零，保证每张图的首帧都能走轻量绘制。
 let gameplayFrame = 0;
@@ -3487,7 +3500,21 @@ function hydrateImages(attribute) {
     img.removeAttribute(attribute);
   }
 }
-window.addEventListener("oneknife:boot-ready", () => hydrateImages("data-boot-src"), { once: true });
+window.addEventListener(
+  "oneknife:boot-ready",
+  () => {
+    // 0.10.39：手机端职业立绘被 CSS 隐藏，启动阶段下载只会和 main.js / 绘制包抢 4G。
+    // 桌面端首屏可见，保持立即加载；手机端推迟到空闲，首帧后再补。
+    if (window.matchMedia && window.matchMedia("(min-width: 761px)").matches) {
+      hydrateImages("data-boot-src");
+    } else if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(() => hydrateImages("data-boot-src"), { timeout: 2500 });
+    } else {
+      setTimeout(() => hydrateImages("data-boot-src"), 1200);
+    }
+  },
+  { once: true }
+);
 window.addEventListener(
   "oneknife:first-frame",
   () => {
@@ -3510,8 +3537,9 @@ function frame(timestamp) {
     requestAnimationFrame(frame);
     return;
   }
-  if (frameCount === 0 && typeof performance !== "undefined" && performance.mark) {
-    performance.mark("boot:first-frame");
+  if (!firstFrameMarked && isRenderReady()) {
+    firstFrameMarked = true;
+    if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:first-frame");
     // 0.10.35：首帧完成后再放侧栏，避免 84ms 的侧栏布局并进首帧任务。
     window.dispatchEvent(new Event("oneknife:first-frame"));
   }
@@ -3766,7 +3794,10 @@ if (TEST_MODE) {
     configureLog: (options) => configureLogger(options)
   };
 }
-setupClasses();
+// 0.10.39：index.html 先渲染静态职业卡，用户可能在 main.js 到达前就点选。
+// 此时保留静态卡不重建，等 loadGame() 后直接 chooseClass；否则按原流程挂事件。
+const pendingClass = window.__oneknifePendingClass;
+if (!pendingClass || !CLASSES[pendingClass]) setupClasses();
 setupInput();
 // 0.10.26：画布尺寸初始化会同步重排整页，放到首帧再做，先让职业卡进入可点击状态。
 // 读档 / 选职业会走 loadMap()，那里会补一次 resize，不会带着 0×0 画布进游戏。
@@ -3801,14 +3832,25 @@ logInfo("boot", "ready", {
 // 0.10.24：loadGame 变成 async（有档时才按需拉战斗 chunk），这里用顶层 await 保持顺序。
 // 0.10.25 冷启动分段：读档判定完成（新档不拉 chunk），用于区分 localStorage/异步开销。
 if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:save-ready");
-if (!(await loadGame())) {
-  $("classModal").classList.remove("hidden");
-  logInfo("boot", "chooseClassPrompt");
+const resumedSave = await loadGame();
+// 0.10.39：有档直接续玩时不会走 chooseClass()，必须在这里显式拉起懒绘制层，
+// 否则 0.10.39 的老玩家读档后只有 HUD/实体状态而画布空白（存档回归第 6 条已复现）。
+if (resumedSave) loadRender().catch((error) => console.warn("[oneknife999] 绘制层加载失败：", error));
+if (!resumedSave) {
+  if (pendingClass && CLASSES[pendingClass]) {
+    // 静态卡已由内联脚本标记 boot:choose-start；这里消费一次，避免刷新后重复选职业。
+    window.__oneknifePendingClass = null;
+    await chooseClass(pendingClass);
+  } else {
+    $("classModal").classList.remove("hidden");
+    logInfo("boot", "chooseClassPrompt");
+  }
 }
 requestAnimationFrame(frame);
 // 0.8.36 PWA：移除启动画面（游戏可交互即撤品牌占位）。
 document.getElementById("bootSplash")?.classList.add("hidden");
 // 0.10.37：通知 index.html 的启动兜底收起；若之前因慢网显示过错误卡片，这里会撤回。
+window.__oneknifeGameBooted = true;
 window.dispatchEvent(new Event("oneknife:boot-ready"));
 if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:splash-hidden");
 // 0.8.36 PWA：注册 Service Worker（正式环境才注册；e2e/探针跳过，避免缓存干扰测试断言）。

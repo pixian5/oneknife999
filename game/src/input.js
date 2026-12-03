@@ -20,7 +20,7 @@ import {
   spriteHeight,
   getViewZoom,
   setViewZoom
-} from "./render.js";
+} from "./render-lazy.js";
 import { $, distance } from "./util.js";
 import { isMuted, toggleMute, unlockAudio } from "./audio.js";
 import { loadKeybinds, actionForKey, setKeybind, resetKeybinds } from "./keybinds.js";

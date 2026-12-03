@@ -33,7 +33,13 @@ const VENDOR_MODULES = new Set([
   "keybinds.js",
   "runtime.js",
   "feedback.js",
-  "combat-data.js"
+  "combat-data.js",
+  // 0.10.39：以下模块同时被 main 与懒绘制包引用，放 vendor 避免 Rollup 抽出额外首屏 chunk。
+  // 绘制包只承担 canvas/DOM 绘制；共享规则与状态仍留在 vendor，避免重复实例。
+  "shop.js",
+  "drops.js",
+  "combat.js",
+  "endgame.js"
 ]);
 const VENDOR_PATHS = new Set([...VENDOR_MODULES].map((name) => resolve(GAME, "src", name)));
 
@@ -76,6 +82,8 @@ const { output } = await bundle.write({
     // 地图数据是唯一允许的第三个包；固定名便于测量与 SW 缓存键核对。
     if (chunk.name === "start-map") return "chunks/start-map.js";
     if (chunk.name === "maps") return "chunks/maps.js";
+    // 0.10.39：绘制层按需 chunk，固定名便于 SW 预缓存和负例断言。
+    if (chunk.name === "render") return "chunks/render.js";
     return "chunks/[name]-[hash].js";
   },
   manualChunks(id) {
@@ -103,8 +111,10 @@ const vendor = chunks.find((item) => item.file === "vendor.js");
 const combatPack = chunks.find((item) => item.file === "chunks/combat-pack.js");
 const startMap = chunks.find((item) => item.file === "chunks/start-map.js");
 const maps = chunks.find((item) => item.file === "chunks/maps.js");
+const render = chunks.find((item) => item.file === "chunks/render.js");
 if (!main || !vendor || !startMap) throw new Error("构建结果缺少 main.js / vendor.js / chunks/start-map.js");
 if (!maps) throw new Error("构建结果缺少懒地图 chunks/maps.js");
+if (!render) throw new Error("构建结果缺少懒绘制 chunks/render.js");
 if (main.imports.length !== 2 || main.imports[0] !== "vendor.js" || main.imports[1] !== "chunks/start-map.js") {
   throw new Error(`main.js 静态依赖应为 vendor + start-map：${JSON.stringify(main.imports)}`);
 }
@@ -118,6 +128,14 @@ if (!mapsImporter) throw new Error("没有任何首屏包把 chunks/maps.js 声�
 if (main.imports.includes("chunks/maps.js") || vendor.imports.includes("chunks/maps.js") || startMap.imports.includes("chunks/maps.js")) {
   throw new Error("地图包不能成为首屏静态依赖");
 }
+if (
+  main.imports.includes("chunks/render.js") ||
+  vendor.imports.includes("chunks/render.js") ||
+  startMap.imports.includes("chunks/render.js")
+) {
+  throw new Error("绘制包不能成为首屏静态依赖");
+}
+if (!main.dynamicImports.includes("chunks/render.js")) throw new Error("main.js 应动态加载 chunks/render.js");
 
 const totalBytes = chunks.reduce((sum, item) => sum + item.bytes, 0);
 const report = {
@@ -129,10 +147,10 @@ const report = {
     bytes: main.bytes + vendor.bytes + startMap.bytes
   },
   lazy: {
-    requests: 1,
-    files: [{ file: maps.file, bytes: maps.bytes }],
-    bytes: maps.bytes,
-    when: "选职业 / 读档后"
+    requests: 2,
+    files: [maps, render].map(({ file, bytes }) => ({ file, bytes })),
+    bytes: maps.bytes + render.bytes,
+    when: "选职业 / 读档后（绘制层优先，地图包随后）"
   },
   chunks,
   totalBytes,
