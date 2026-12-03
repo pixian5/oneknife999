@@ -2,7 +2,6 @@
 // render.js 只保留 Canvas 世界绘制与首帧所需逻辑；本模块在首帧后按需加载，
 // 承担右侧面板、商店、图鉴、任务链等 DOM 渲染，避免 29KB HUD 代码挤进首帧关键路径。
 import {
-  monsterProfile,
   EQUIPMENT_SLOTS,
   EQUIPMENT_SLOT_KEYS,
   effectiveItemPower,
@@ -12,6 +11,7 @@ import {
   MARKS_SET,
   MARKS_SET_PRICE
 } from "./config.js";
+import { monsterProfile } from "./monster-data.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
 import { campaignGrowth } from "./maps-core.js";
 import { ATTACK_SHAPES, ELITE_AFFIXES } from "./combat-data.js";

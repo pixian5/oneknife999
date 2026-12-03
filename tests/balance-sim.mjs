@@ -7,7 +7,8 @@
 // 随机数用 mulberry32 种子注入，输出可复现。
 
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth } from "../game/src/maps.js";
-import { CLASSES, COMMON_DROPS, EQUIPMENT_SLOTS, effectiveItemPower, equipmentHpBonus, equipmentDefenseBonus } from "../game/src/config.js";
+import { COMMON_DROPS, EQUIPMENT_SLOTS, effectiveItemPower, equipmentHpBonus, equipmentDefenseBonus } from "../game/src/config.js";
+import { CLASSES } from "../game/src/class-data.js";
 import { computeDamage, computeIncomingDamage } from "../game/src/combat.js";
 import { rollDropItem, rollDropCount } from "../game/src/drops.js";
 import { buyShopItem, reforgeQuote, reforgeAffix } from "../game/src/shop.js";

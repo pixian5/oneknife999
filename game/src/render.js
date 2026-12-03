@@ -1,5 +1,4 @@
 import {
-  monsterProfile,
   EQUIPMENT_SLOTS,
   EQUIPMENT_SLOT_KEYS,
   effectiveItemPower,
@@ -9,6 +8,7 @@ import {
   MARKS_SET,
   MARKS_SET_PRICE
 } from "./config.js";
+import { monsterProfile } from "./monster-data.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
 import { campaignGrowth } from "./maps-core.js";
 import { ATTACK_SHAPES, ELITE_AFFIXES } from "./combat-data.js";

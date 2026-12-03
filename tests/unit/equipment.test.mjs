@@ -2,7 +2,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CLASSES,
   EQUIPMENT_SLOTS,
   EQUIPMENT_SLOT_KEYS,
   enhanceQuote,
@@ -14,6 +13,7 @@ import {
   SKILL_UPGRADE,
   PK_RULES
 } from "../../game/src/config.js";
+import { CLASSES } from "../../game/src/class-data.js";
 import { setState, playerDefense, previewEquipStats } from "../../game/src/runtime.js";
 import { rollAffixes } from "../../game/src/drops.js";
 

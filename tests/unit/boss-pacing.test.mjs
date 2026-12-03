@@ -13,7 +13,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth } from "../../game/src/maps.js";
-import { CLASSES } from "../../game/src/config.js";
+import { CLASSES } from "../../game/src/class-data.js";
 import { computeDamage, bossDamageCapFraction } from "../../game/src/combat.js";
 const PICKED = [0, 24, 49, 74, 99];
 const CLASS_IDS = ["warrior", "mage", "taoist"];

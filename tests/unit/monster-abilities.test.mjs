@@ -22,7 +22,7 @@ import {
   resolveOnDeath
 } from "../../game/src/monster-abilities.js";
 import { MAPS } from "../../game/src/maps.js";
-import { MONSTER_BEHAVIORS } from "../../game/src/config.js";
+import { MONSTER_BEHAVIORS } from "../../game/src/monster-data.js";
 
 test("resolveAbilities：按名字精确匹配与章节前缀 suffix 匹配都能解析", () => {
   const exact = resolveAbilities("林皮蛛");
