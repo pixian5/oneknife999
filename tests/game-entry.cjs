@@ -2,6 +2,8 @@
 // 统一入口只重试「加载页面 + 选职业」，不吞任何业务断言。
 async function enterGame(page, baseUrl) {
   let lastError = null;
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(String(error && error.message ? error.message : error)));
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       await page.goto(baseUrl, { waitUntil: "load", timeout: 20000 });
@@ -56,6 +58,23 @@ async function enterGame(page, baseUrl) {
       return;
     } catch (error) {
       lastError = error;
+      // 0.10.39：CI 冷环境下若 E2E 桥/职业弹窗未就绪，留下页面状态与资源时间线，避免只看到 30s 超时。
+      const diagnostic = await page
+        .evaluate(() => ({
+          url: location.href,
+          bodyClass: document.body?.className || "",
+          cards: document.querySelectorAll("#classOptions .class-option").length,
+          modal: document.querySelector("#classModal")?.className || null,
+          splash: document.querySelector("#bootSplash")?.className || null,
+          e2e: Boolean(window.__ONEKNIFE_E2E__),
+          booted: Boolean(window.__oneknifeGameBooted),
+          resources: performance
+            .getEntriesByType("resource")
+            .filter((entry) => /main\.js|vendor\.js|start-map|render\.js/.test(entry.name))
+            .map((entry) => ({ name: entry.name.split("/").pop(), duration: Math.round(entry.duration), size: entry.transferSize }))
+        }))
+        .catch((evalError) => ({ evalError: String(evalError) }));
+      console.error("[enterGame] failure", JSON.stringify({ attempt, diagnostic, pageErrors: pageErrors.slice(-5) }));
       if (attempt < 2) await page.reload({ waitUntil: "load", timeout: 20000 }).catch(() => {});
     }
   }
