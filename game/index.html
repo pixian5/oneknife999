@@ -3450,16 +3450,16 @@ body.paused .action-bar {
             <!-- 0.8.75：中毒/减速/眩晕/致盲的状态图标；破甲是目标 debuff，放在目标栏。 -->
             <div class="status-strip hidden" id="playerStatusStrip" aria-label="玩家当前状态">
               <span class="status-chip" id="statusPoison" title="中毒：每层持续扣血">
-                <img loading="lazy" decoding="async" fetchpriority="low" src="assets/status-poison.webp" alt="中毒" /><em id="statusPoisonCount">×1</em>
+                <img decoding="async" fetchpriority="high" src="assets/status-poison.webp" alt="中毒" /><em id="statusPoisonCount">×1</em>
               </span>
               <span class="status-chip" id="statusSlow" title="减速：移动速度下降">
-                <img loading="lazy" decoding="async" fetchpriority="low" src="assets/status-slow.webp" alt="减速" /><em id="statusSlowCount">2s</em>
+                <img decoding="async" fetchpriority="high" src="assets/status-slow.webp" alt="减速" /><em id="statusSlowCount">2s</em>
               </span>
               <span class="status-chip no-count" id="statusStun" title="眩晕：短暂无法出手">
-                <img loading="lazy" decoding="async" fetchpriority="low" src="assets/status-stun.webp" alt="眩晕" /><em></em>
+                <img decoding="async" fetchpriority="high" src="assets/status-stun.webp" alt="眩晕" /><em></em>
               </span>
               <span class="status-chip" id="statusBlind" title="致盲：出手有概率落空">
-                <img loading="lazy" decoding="async" fetchpriority="low" src="assets/status-blind.webp" alt="致盲" /><em id="statusBlindCount">2s</em>
+                <img decoding="async" fetchpriority="high" src="assets/status-blind.webp" alt="致盲" /><em id="statusBlindCount">2s</em>
               </span>
             </div>
             <div class="meter-group">
@@ -3554,7 +3554,7 @@ body.paused .action-bar {
           <!-- 0.8.75：破甲是怪身上的 debuff，只跟当前目标显示，不混进玩家状态条。 -->
           <div class="target-status hidden" id="targetStatus" aria-label="目标减益">
             <span class="status-chip small" id="statusArmorBreak" title="破甲：目标防御降低 15%">
-              <img loading="lazy" decoding="async" fetchpriority="low" src="assets/status-armor-break.webp" alt="破甲" /><em id="statusArmorBreakCount">3s</em>
+              <img decoding="async" fetchpriority="high" src="assets/status-armor-break.webp" alt="破甲" /><em id="statusArmorBreakCount">3s</em>
             </span>
           </div>
         </div>
