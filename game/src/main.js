@@ -242,7 +242,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.37";
+const CURRENT_APP_VERSION = "0.10.38";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -2955,7 +2955,7 @@ export function setupClasses() {
   $("classOptions").innerHTML = Object.entries(CLASSES)
     .map(
       ([id, hero]) =>
-        `<button class="class-option" data-class="${id}" style="--class-color:${hero.color}"><img class="class-portrait" loading="lazy" decoding="async" fetchpriority="high" src="assets/hero-${id}.webp" width="384" height="512" alt="${hero.name}立绘"><span class="class-glyph">${hero.glyph}</span><span><h3>${hero.name}</h3><p>${hero.subtitle}</p><span class="class-stat">生命 ${hero.hp} · ${hero.resourceName} ${hero.resource}</span></span></button>`
+        `<button class="class-option" data-class="${id}" style="--class-color:${hero.color}"><img class="class-portrait" decoding="async" data-boot-src="assets/hero-${id}.webp" width="384" height="512" alt="${hero.name}立绘"><span class="class-glyph">${hero.glyph}</span><span><h3>${hero.name}</h3><p>${hero.subtitle}</p><span class="class-stat">生命 ${hero.hp} · ${hero.resourceName} ${hero.resource}</span></span></button>`
     )
     .join("");
   $("classOptions")
@@ -3465,6 +3465,38 @@ let slowFrameCount = 0;
 // 0.10.34：菜单阶段的 rAF 也会让 frameCount 递增，不能用 frameCount===1 判断
 // “进入游戏后的首帧”。单独计数，换图时归零，保证每张图的首帧都能走轻量绘制。
 let gameplayFrame = 0;
+
+// 0.10.38：首帧前只内联关键 CSS；进游戏面板/弹窗/图鉴样式放到首帧后加载，
+// 避免 30KB 非首屏 CSS 在 4G 上与 main.js、职业立绘抢带宽。
+let deferredCssRequested = false;
+function loadDeferredCss() {
+  if (deferredCssRequested) return;
+  deferredCssRequested = true;
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = `game-deferred.css?v=${CURRENT_APP_VERSION}`;
+  link.dataset.deferredCss = "1";
+  document.head.appendChild(link);
+}
+// 0.10.38：职业立绘/Logo 等启动图在菜单出现后再下载；状态图标更晚，首帧后下载。
+// 这样首屏 HTML 与 main.js 先占满 4G 带宽，图片不再反过来拖慢入口。
+function hydrateImages(attribute) {
+  for (const img of document.querySelectorAll(`img[${attribute}]`)) {
+    if (img.hasAttribute("src")) continue;
+    img.src = img.getAttribute(attribute);
+    img.removeAttribute(attribute);
+  }
+}
+window.addEventListener("oneknife:boot-ready", () => hydrateImages("data-boot-src"), { once: true });
+window.addEventListener(
+  "oneknife:first-frame",
+  () => {
+    loadDeferredCss();
+    hydrateImages("data-status-src");
+    hydrateImages("data-ui-src");
+  },
+  { once: true }
+);
 
 function frame(timestamp) {
   if (!firstFrameGateOpen) {

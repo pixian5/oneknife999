@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""0.10.37 启动负例回归：断网 / 关键资源 404 / 存档损坏。
+"""0.10.38 启动负例回归：断网 / 关键资源 404 / 存档损坏。
 
 固定地图种子后，每个负例独立 Chrome profile，只验证三件事：
 1. 不白屏：body 有可见文本或启动兜底卡片；
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import socket
 import subprocess
 import sys
 import time
@@ -77,6 +78,13 @@ def save_shot(cli: Cdp, path: Path) -> None:
             path.write_bytes(base64.b64decode(data))
     except Exception:  # noqa: BLE001
         pass
+
+
+def free_port() -> int:
+    """每次负例取空闲端口，避免上一轮残留 Chrome 占着固定端口导致 CDP 连错实例。"""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
 
 
 def open_page(port: int, profile: str, url: str):
@@ -210,7 +218,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:4174")
     ap.add_argument("--port", type=int, default=9700)
-    ap.add_argument("--kind", default="weak-network-0.10.37-boot-negative")
+    ap.add_argument("--kind", default="weak-network-0.10.38-boot-negative")
     args = ap.parse_args()
     base = args.url.rstrip("/")
 
@@ -221,15 +229,17 @@ def main() -> None:
     except Exception as exc:  # noqa: BLE001
         raise SystemExit(f"静态服务不可用：{exc}")
 
-    run_dir = ROOT / "dist" / "measure" / f"0.10.37-boot-negative-{time.strftime('%Y%m%d-%H%M%S')}"
+    run_dir = ROOT / "dist" / "measure" / f"0.10.38-boot-negative-{time.strftime('%Y%m%d-%H%M%S')}"
     run_dir.mkdir(parents=True, exist_ok=True)
     cases = {}
-    for name, func, port in (
+    for name, func, _base_port in (
         ("offline", case_offline, args.port),
         ("resource404", case_resource_404, args.port + 1),
         ("corruptSave", case_corrupt_save, args.port + 2),
     ):
-        print(f"[negative] 开始 {name}", flush=True)
+        # 不迷信固定端口：上一轮异常退出时可能留下 CDP 监听，连错实例会误判 SW。
+        port = free_port()
+        print(f"[negative] 开始 {name} (port={port})", flush=True)
         result = func(base, port, run_dir)
         cases[name] = result
         print(f"[negative] {name}: {json.dumps(result, ensure_ascii=False)}", flush=True)

@@ -572,7 +572,7 @@ p {
   bottom: 2px;
   left: 0;
   height: 9px;
-  background: url(assets/ui-divider.webp) center 50%/100% auto no-repeat;
+  background: linear-gradient(90deg, transparent, rgba(231, 179, 107, 0.55), transparent);
   opacity: 0.85;
 }
 .section-icon {
@@ -1194,7 +1194,7 @@ p {
   width: 190px;
   height: 11px;
   margin: 17px auto 0;
-  background: url(assets/ui-divider.webp) center 50%/100% auto no-repeat;
+  background: linear-gradient(90deg, transparent, rgba(231, 179, 107, 0.55), transparent);
   opacity: 0.9;
 }
 .class-intro h2 {
