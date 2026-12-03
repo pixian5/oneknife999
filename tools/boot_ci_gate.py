@@ -89,6 +89,12 @@ def main() -> None:
             cooldown = wait_load_below(args.invalid_load1, timeout=180, stable_seconds=10)
             print(f"[boot-ci] 组 {group} 冷却：{json.dumps({k: v for k, v in cooldown.items() if k != 'samples'}, ensure_ascii=False)}", flush=True)
         for slot in range(args.rounds):
+            # 0.10.44 CI 修复：负例 3 个样本连续跑时，上一只 Chrome 的 load1 会抬到 1.9+，
+            # 后两个样本被误判环境无效。负例样本间也等回落，正例不变。
+            if args.expect_fail and slot > 0:
+                print(f"[boot-ci] 负例样本 {slot + 1} 起跑前等待 load1<={args.invalid_load1}", flush=True)
+                cooldown = wait_load_below(args.invalid_load1, timeout=120, stable_seconds=5)
+                print(f"[boot-ci] 负例样本 {slot + 1} 冷却：{json.dumps({k: v for k, v in cooldown.items() if k != 'samples'}, ensure_ascii=False)}", flush=True)
             last = None
             for attempt in range(args.max_attempts):
                 port = args.port + (group - 1) * 100 + slot * 10 + attempt
