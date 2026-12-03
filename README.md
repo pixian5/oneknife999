@@ -62,6 +62,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 懒绘制竞态：0.10.39 CI 首跑 11 个 UI job 超时的根因是 `syncCanvasSize()` 重设 backing store 后没补 `renderAll()`；用例先固定 CSS 尺寸再把 canvas 改成 2×2，删掉补画时有色采样 0%，恢复后 100%。
 - 延迟 CSS：首帧后 700ms 加载 `game-deferred.css` 与 status/ui 图；样式到达后补 `syncCanvasSize() + renderAll()`，避免清空画布。UI 用例统一等“画布有高度 + 动作条在视口内”再取样。
 - 回归：278/278 单测、940 素材 / 19.6MB、6/6 存档、9/9 布局、3/3 冒烟、3/3 负例、P95 2500ms 门禁全过。
+- CI：代码提交 `2dc0b18`，GitHub main `47088646685`、work `47088675736`，双 **24/24 success**。
 - APK：`dist/oneknife999-0.10.40-debug.apk`，**25,350,503 B（24.18 MiB）**，vc548、versionName 0.10.40，sha256 `4592b774f01ec5e8ef42bc2bc367328fa82877bf487cd575fab7deebe6884fed`；包内九文件与 `game/` 逐字节 MATCH。
 - 详细记录 → [docs/20261203-1839-0.10.40-首屏1095ms与懒绘制竞态用例-豆包.md](docs/20261203-1839-0.10.40-首屏1095ms与懒绘制竞态用例-豆包.md)
 - 【当前开发进度】→ [docs/20261203-1839-当前开发进度-豆包.md](docs/20261203-1839-当前开发进度-豆包.md)
