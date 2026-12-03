@@ -66,6 +66,7 @@ def main() -> None:
     ap.add_argument("--rounds", type=int, default=5, help="每组有效样本数")
     ap.add_argument("--gate", type=float, default=1000.0)
     ap.add_argument("--invalid-load1", type=float, default=1.5)
+    ap.add_argument("--idle-load1", type=float, default=0.15, help="每组/负例每样本起跑前的 load1 上限，确保 1 分钟均值不会在组内爬升超线")
     ap.add_argument("--max-attempts", type=int, default=3, help="每个样本位最多尝试次数（含首次）")
     ap.add_argument("--port", type=int, default=9700)
     ap.add_argument("--out", default=None)
@@ -86,14 +87,14 @@ def main() -> None:
         # 组间不等会把第 3 组起跑值抬到 1.7+，误判成环境无效。这里等回落再起跑。
         if group > 1:
             print(f"[boot-ci] 组 {group} 起跑前等待 load1<={args.invalid_load1}", flush=True)
-            cooldown = wait_load_below(args.invalid_load1, timeout=180, stable_seconds=10)
+            cooldown = wait_load_below(args.idle_load1, timeout=300, stable_seconds=10)
             print(f"[boot-ci] 组 {group} 冷却：{json.dumps({k: v for k, v in cooldown.items() if k != 'samples'}, ensure_ascii=False)}", flush=True)
         for slot in range(args.rounds):
             # 0.10.44 CI 修复：负例 3 个样本连续跑时，上一只 Chrome 的 load1 会抬到 1.9+，
             # 后两个样本被误判环境无效。负例样本间也等回落，正例不变。
             if args.expect_fail and slot > 0:
                 print(f"[boot-ci] 负例样本 {slot + 1} 起跑前等待 load1<={args.invalid_load1}", flush=True)
-                cooldown = wait_load_below(args.invalid_load1, timeout=120, stable_seconds=5)
+                cooldown = wait_load_below(args.idle_load1, timeout=300, stable_seconds=10)
                 print(f"[boot-ci] 负例样本 {slot + 1} 冷却：{json.dumps({k: v for k, v in cooldown.items() if k != 'samples'}, ensure_ascii=False)}", flush=True)
             last = None
             for attempt in range(args.max_attempts):
