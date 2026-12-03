@@ -1,0 +1,65 @@
+# 0.10.44 发布口径 16×3 P95：同一 GitHub runner 顺序跑 3 组，每组 3 次×16 轮。
+# 仅手动触发。2 核云端沙箱的宿主 load1 常被邻居抬到 1.5 以上，无法稳定形成 3 个有效组；
+# 这里用独立 runner 做发布口径复核，报告里同时记录宿主 load1。
+name: P95 Three Groups
+
+on:
+  workflow_dispatch:
+
+jobs:
+  p95-three:
+    name: 16×3 三组有效 P95
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: 安装依赖
+        run: |
+          npm ci
+          python3 -m pip install --user websocket-client
+      - name: 安装 Chromium
+        run: npx playwright install --with-deps chromium
+      - name: 定位 Chromium 可执行文件
+        run: |
+          # Playwright 新版用 chrome-linux64/，旧版用 chrome-linux/，两处都找。
+          CHROME=$(find "$HOME/.cache/ms-playwright" \( -path '*/chrome-linux64/chrome' -o -path '*/chrome-linux/chrome' \) -type f | head -1)
+          if [ -z "$CHROME" ]; then
+            echo "未找到 Playwright Chromium"; find "$HOME/.cache/ms-playwright" -maxdepth 3 -name chrome -type f; exit 1
+          fi
+          echo "ONEKNIFE_CHROMIUM_PATH=$CHROME" >> "$GITHUB_ENV"
+          echo "Chromium: $CHROME"
+      - name: 启动静态服务
+        run: |
+          nohup python3 tools/serve_static.py 4174 game > /tmp/p95-server.log 2>&1 &
+          code=""
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4174/ || true)
+            if [ "$code" = "200" ]; then break; fi
+            sleep 1
+          done
+          if [ "$code" != "200" ]; then
+            cat /tmp/p95-server.log
+            exit 1
+          fi
+      - name: 16×3 三组 P95
+        env:
+          ONEKNIFE_CHANNEL: chromium
+          PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
+        run: |
+          python3 tools/p95_three_groups.py \
+            --url 'http://127.0.0.1:4174/?e2e=1' \
+            --rounds 16 --runs 3 --idle-seconds 10 \
+            --max-load1 1.5 --target-groups 3 --max-attempts 3 \
+            --port 10600 --min-valid-rounds 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p95-three-reports
+          path: |
+            dist/measure/**/p95-group-attempt-*.json
+            dist/p95-three-groups-*.json
+          if-no-files-found: warn
