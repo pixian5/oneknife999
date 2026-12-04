@@ -1,5 +1,5 @@
 # 《一刀999》CI：push / PR 自动回归。
-# 两段式——verify（语法 + 版本/素材门禁 + prettier + 单测，无浏览器）与 ui（关键浏览器回归矩阵）。
+# 两段式——verify（语法 + 版本/素材门禁 + 首屏 7 请求字节预算 + prettier + 单测 + 懒绘制防备用例）与 ui（关键浏览器回归矩阵）。
 # 浏览器统一用 playwright 自带 chromium（ONEKNIFE_CHANNEL=chromium），
 # 避免宿主 Chrome 版本漂移；静态服务按 tests/ 默认约定起在 4174 端口。
 name: CI
@@ -27,7 +27,7 @@ jobs:
       # 0.10.40：verify 里新增了「懒绘制首帧尺寸竞态」真实浏览器用例，必须装 chromium。
       - name: 安装 Chromium（防备用例）
         run: npx playwright install --with-deps chromium
-      - name: 语法 / 版本 / 素材 / 格式 / 单测 / 懒绘制防备用例
+      - name: 语法 / 版本 / 素材 / 首屏字节预算 / 格式 / 单测 / 懒绘制防备用例
         run: npm run verify
         env:
           ONEKNIFE_CHANNEL: chromium

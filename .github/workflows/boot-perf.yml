@@ -1,5 +1,6 @@
 # 0.10.44 首屏性能门禁：nightly + 手动触发，不挂每次 push。
-# 口径：3 个有效组，每组 5 个有效样本；组中位再取中位 <=1000ms；有效组 <3 直接失败。
+# 0.10.52 首屏字节预算：7 个 .br 合计，基线 73,355B、门限 74,000B（余量 645B）；不含 render-hud-panels。
+# 时间口径：3 个有效组，每组 5 个有效样本；组中位再取中位 <=1000ms；有效组 <3 直接失败。
 # load1>1.5 的轮次 invalid，最多重跑 3 次；负例用 ?bootDelay=200 人为 +200ms，必须被门禁拦下。
 name: Boot Perf Gate
 
@@ -24,6 +25,8 @@ jobs:
         run: |
           npm ci
           python3 -m pip install --user websocket-client
+      - name: 首屏字节预算（7 请求，不含 render-hud-panels）
+        run: npm run check:boot-budget
       - name: 安装 Chromium
         run: npx playwright install --with-deps chromium
       - name: 定位 Chromium 可执行文件

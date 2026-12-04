@@ -12,7 +12,7 @@
     "check": "node tools/check-maps-seed.mjs && node tools/check-syntax.mjs && node tools/check-version.mjs && node tools/check-asset-packs.mjs && node tools/check-inline-css.mjs",
     "format": "prettier --write \"game/src/**/*.js\" \"tests/**/*.{cjs,mjs}\" \"tools/**/*.mjs\"",
     "format:check": "prettier --check \"game/src/**/*.js\" \"tests/**/*.{cjs,mjs}\" \"tools/**/*.mjs\"",
-    "verify": "node tools/check-maps-seed.mjs && npm run build && npm run check && npm run format:check && npm run test:unit && npm run test:assets && npm run test:ui:lazy-race",
+    "verify": "node tools/check-maps-seed.mjs && npm run build && npm run check && npm run check:boot-budget && npm run format:check && npm run test:unit && npm run test:assets && npm run test:ui:lazy-race",
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:assets": "node tools/asset-audit.mjs --json > /dev/null && node tools/asset-budget.mjs",
     "test:ui": "node tests/ui-smoke.cjs",
@@ -52,7 +52,8 @@
     "test:ui:preserve": "node tests/ui-abyss-preserve.cjs",
     "verify:release": "bash tools/verify-release.sh",
     "test:longtask": "node tests/longtask-gate.cjs",
-    "test:ui:lazy-race": "node tests/ui-lazy-render-race.cjs"
+    "test:ui:lazy-race": "node tests/ui-lazy-render-race.cjs",
+    "check:boot-budget": "node tools/check-boot-budget.mjs"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",
