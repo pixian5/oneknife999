@@ -3352,3 +3352,46 @@ body.paused .action-bar {
     min-height: 0;
   }
 }
+
+/* 0.10.55：只补地图头/尾的首帧几何，不整段内联 deferred。
+   0.10.54 的 canvas 四条规则已固定外框，但 deferred 到达前 .map-header/.world-footer
+   仍是默认 block，canvas 会先矮 87px；这里复刻最终生效的头尾布局。 */
+@media (min-width: 761px) {
+  .map-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 0 4px 14px;
+  }
+  .map-header .eyebrow {
+    display: block;
+    font-size: 10px;
+  }
+  .map-header h1 {
+    margin: 0;
+    margin-top: 5px;
+    font-size: 23px;
+    font-weight: 600;
+    letter-spacing: 0.015em;
+  }
+  .world-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 4px 0;
+    font-size: 11px;
+  }
+  .mini-objectives {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+}
+@media (min-width: 761px) and (max-height: 760px) {
+  .map-header {
+    padding-bottom: 8px;
+  }
+  .world-footer {
+    padding-top: 6px;
+  }
+}

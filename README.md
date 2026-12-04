@@ -4,14 +4,14 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.54（首屏 7 请求账 **73,384B**，低于 74,000B 门限 616B；口径不含 `render-hud-panels`；**HF 已上线 0.10.54，Instabox 仍为 0.10.52**，见 [VERSION](VERSION)）
+- **当前版本**：0.10.55（首屏 7 请求账 **73,373B**，低于 74,000B 门限 627B；口径不含 `render-hud-panels`；**仅本地验证，HF 仍为 0.10.54，Instabox 仍为 0.10.52**，见 [VERSION](VERSION)）
 
 ## 快速开始
 
 **在线游玩**：
 
 - **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech
-- Hugging Face Space（静态托管，已同步 **0.10.53**）：https://xbzsb-oneknife999.static.hf.space
+- Hugging Face Space（静态托管，已同步 **0.10.54**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
 
@@ -48,7 +48,34 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
-## 本版（0.10.54：首帧 canvas 关键布局内联，HF size 96ms）
+## 本版（0.10.55：地图头尾规则内联，点击跳动 87px→0）
+
+只补首屏地图头/尾的最终几何，不改玩法、数值、关卡、存档格式、DOM id、显隐逻辑和文案。0.10.54 已固定 canvas 外框，但 deferred CSS 到达前 `.map-header` / `.world-footer` 仍是默认 block，点击职业后画布会从 **886×355** 长到 **886×442**。本轮把 5 组规则（503B）加入内联 critical，`game-deferred.css` 仍保持 37,590B 延迟加载。
+
+| 指标 | 结果 | 口径 |
+| --- | --- | --- |
+| 点击后画布跳动 | **0px（3/3 轮）** | 1280×720 真实 deferred 加载；点击前 886×442，点击后 0–5s 全为 442px |
+| 贡献拆分 | **地图头 63.5px + 地图尾 24px = 87.5px** | 头 125.5→62px、尾 46→22px；side/layout/action-bar 对 canvas 高度贡献 0 |
+| 最大单条 | **h1 字号/上下 margin 38.5px** | 其余：header flex/padding 14、720 高 padding 6、eyebrow 5、footer flex/padding 19、720 高 padding 5 |
+| 候选 A/B | **395B 版 6px；503B 版 0px** | 最终采用 503B，补 `.eyebrow` 与 `.mini-objectives` |
+| 首屏 7 请求账 | **73,373B / 7 请求** | main 30,937 + vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109 |
+| 门限 74,000B | **-627B（达标）** | 0.10.54 为 73,384B，净减 11B |
+| 内联 critical CSS | **13,616B** | 0.10.54 为 13,067B，+549B |
+| `index.html.br` | **11,342B** | 0.10.54 为 11,238B，+104B |
+| `game-deferred.css` | **37,590B** | 不变，仍 first-frame 后延迟加载 |
+| 本地 15 次 `size` | **P50/最差 36 / 41ms** | 同窗口 0.10.54 为 36 / 43ms，基本持平；15/15 成功，0 pageerror |
+| 本地 15 次可玩 | **P50/最差 695 / 733ms** | 同窗口 0.10.54 为 676 / 726ms，+19ms 属噪声级，未见回归 |
+| 验证 | **五套全过** | `check`、`check:boot-budget` 73,373/74,000、`test:unit` 281/281、`format:check`、`test:ui:layout` 9/9 |
+| 部署 | **仅本地验证** | 未部署 HF；HF 仍 0.10.54，Instabox 仍 0.10.52 |
+
+- 关键归因：87px 不来自 `side-panel` 或 `game-layout` 的 grid/flex，而是地图头 flex + h1 字号/margin，以及地图尾 flex + padding/字号；逐条贡献用“挂起 deferred → 累积注入最终规则”测得。
+- 关键取舍：只内联最终几何，不整段拉回 37,590B deferred；395B 版已到 6px，但补 108B 后完全归零，最终选 503B。
+- 边界：桌面规则只在 `min-width:761px` 生效；760px 及以下不套用。移动端 9 视口回归全过，但未做真机验收。
+- 详细归因与逐条表 → [docs/20261205-0440-0.10.55-地图头尾规则内联消除87px跳动-豆包.md](docs/20261205-0440-0.10.55-地图头尾规则内联消除87px跳动-豆包.md)
+- 【当前开发进度】→ [docs/20261205-0440-当前开发进度-豆包.md](docs/20261205-0440-当前开发进度-豆包.md)
+- 【下一步待实现】→ [docs/20261205-0440-下一步待实现-豆包.md](docs/20261205-0440-下一步待实现-豆包.md)
+
+## 0.10.54（首帧 canvas 关键布局内联，HF size 96ms）
 
 只改首屏 CSS 分层，不改玩法、数值、关卡、存档格式、DOM id、显隐逻辑和文案。把 `.game-layout`、`.world-panel`、`.canvas-wrap`、`#gameCanvas` 四条 canvas 首帧尺寸规则（含 760px 移动端对应规则）移入首屏内联 CSS；其余 37,590B `game-deferred.css` 继续延迟加载。
 
