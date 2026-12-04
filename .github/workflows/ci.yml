@@ -31,6 +31,10 @@ jobs:
         run: npm run verify
         env:
           ONEKNIFE_CHANNEL: chromium
+      # 0.10.55：verify 内的 npm run build 会生成 .br/.gz 侧车；这里只读校验，
+      # 不 sync、不改产物。任一 .js.gz 缺失/孤儿/解压哈希不符，job 直接红。
+      - name: 部署侧车完整性（build 后只 check，不 sync）
+        run: python3 scripts/deploy-sidecars.py check --root game
 
   ui:
     name: 浏览器回归 ${{ matrix.test }}
