@@ -4,14 +4,14 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.55（首屏 7 请求账 **73,373B**，低于 74,000B 门限 627B；口径不含 `render-hud-panels`；**HF 与 Instabox 均已上线 0.10.55**，见 [VERSION](VERSION)）
+- **当前版本**：0.10.56（本地，首屏 7 请求账 **73,059B**，低于 74,000B 门限 941B；口径不含 `render-hud-panels`；**HF 与 Instabox 仍为 0.10.55，0.10.56 未部署**，见 [VERSION](VERSION)）
 
 ## 快速开始
 
 **在线游玩**：
 
 - **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech
-- Hugging Face Space（静态托管，已同步 **0.10.55**）：https://xbzsb-oneknife999.static.hf.space
+- Hugging Face Space（静态托管，当前线上 **0.10.55**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
 
@@ -48,17 +48,40 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
-## 本版（0.10.55：地图头尾规则内联，点击跳动 87px→0）
+## 本版（0.10.56：存档导入导出懒加载，首屏 73,059B）
 
-只补首屏地图头/尾的最终几何，不改玩法、数值、关卡、存档格式、DOM id、显隐逻辑和文案。0.10.54 已固定 canvas 外框，但 deferred CSS 到达前 `.map-header` / `.world-footer` 仍是默认 block，点击职业后画布会从 **886×355** 长到 **886×442**。本轮按地图头、地图尾两组（5 个选择器，503B）加入内联 critical，`game-deferred.css` 仍保持 37,590B 延迟加载。
+把 `exportSave` / `importSave` 从 `main.js` 移到 `game/src/save-io.js`，主入口只留转发；首次点击导出或选择存档文件时才 `import("./save-io.js")`。按钮绑定、存档格式、导入校验/迁移/净化、导入后刷新都不变。懒包固定为 `chunks/save-io.js`，避免 hash 变化让 `main.js.br` 体积漂移。
+
+| 指标 | 结果 | 口径 |
+| --- | --- | --- |
+| 首屏 7 请求 | **73,059B / 74,000B，余量 941B** | main 30,623（-314）+ vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109 |
+| 懒包成本 | **598B br** | 首次点导出/导入才拉；首屏省 314B，但用一次存档功能总流量多 284B |
+| 点击职业 | **442→442、0px（3/3）** | 1280×720；886×442 全程不变，0 pageerror |
+| 存档功能 | **导出/导入均可用** | 导出 1,472B、`warrior/1/40`；清空 localStorage 后导入恢复同值 |
+| 验证 | **PASS** | `check`、`check:boot-budget`、`prettier --check`；连续两次构建 `main.js.br` SHA 一致 |
+| 部署 | **未部署** | 只本地验收；HF / Instabox 仍 0.10.55 |
 
 ### 【当前开发进度】
 
-0.10.55 已在 HF 与 Instabox 双端同版；点击职业跳动 **442→442、0px**（本地 3/3 + HF 3/3 + Instabox 3/3）；`.js.gz` 侧车已全量重建并接入 CI 断言（run 481/482 step 7 success）。
+0.10.56 本地完成：存档入口懒加载，首屏 **73,373→73,059B（-314B）**，余量 627→941B；0px 3/3，导出/导入真实跑通。净省只比 300B 止损线多 14B，941B 不是稳定安全垫。
 
 ### 【下一步待实现】
 
-- 首屏余量 **627B** 的取舍待定：先看 [0.10.56 首屏 627B 字节预算](docs/20261205-0626-0.10.56-首屏627B字节预算-豆包.md)。7 请求主表闭合 0B；HTML/CSS 是旁路，不重复计入；可再压 top3 估算约 6.6KB，均需改代码后重新算净变化。
+- 不再从存档入口抠字节；要继续扩余量，优先做预算 top3 的第 1 项 `monster-data` 首章子集（约 4.1KB）或第 2 项 `render` 细节外移（约 1.9KB）。
+- 0.10.56 部署与 HF/Instabox 双端 0px 复验未做。
+- 详细记录 → [0.10.56 存档懒模块净省 314B](docs/20261205-0640-0.10.56-存档懒模块净省314B-豆包.md)
+
+## 0.10.55（地图头尾规则内联，点击跳动 87px→0）
+
+只补首屏地图头/尾的最终几何，不改玩法、数值、关卡、存档格式、DOM id、显隐逻辑和文案。0.10.54 已固定 canvas 外框，但 deferred CSS 到达前 `.map-header` / `.world-footer` 仍是默认 block，点击职业后画布会从 **886×355** 长到 **886×442**。本轮按地图头、地图尾两组（5 个选择器，503B）加入内联 critical，`game-deferred.css` 仍保持 37,590B 延迟加载。
+
+### 0.10.55 当前开发进度
+
+0.10.55 已在 HF 与 Instabox 双端同版；点击职业跳动 **442→442、0px**（本地 3/3 + HF 3/3 + Instabox 3/3）；`.js.gz` 侧车已全量重建并接入 CI 断言（run 481/482 step 7 success）。
+
+### 0.10.55 下一步待实现
+
+- 首屏余量 **627B** 的取舍已在 0.10.56 实装：存档导出/导入移入懒模块，7 请求 **73,059B**（-314B）；懒包 598B，详见 [0.10.56 存档懒模块净省 314B](docs/20261205-0640-0.10.56-存档懒模块净省314B-豆包.md)。
 - HF 可玩 P95 已收窄到 **3.5s 内**，下一步看剩余压缩空间（`size`、`bound`、三包到达）。
 
 | 指标 | 结果 | 口径 |

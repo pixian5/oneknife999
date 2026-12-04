@@ -242,7 +242,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.55";
+const CURRENT_APP_VERSION = "0.10.56";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -3176,54 +3176,19 @@ export function upgradeSkill(index) {
   return runShopUi("upgradeSkill", [index]);
 }
 
-// 导出存档为 JSON 文件（换设备 / 备份）。
-export function exportSave() {
-  if (!persistGame()) {
-    logWarn("save", "exportBlocked", { reason: "persistFailed" });
-    return;
-  }
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (!raw) {
-    logWarn("save", "exportBlocked", { reason: "noData" });
-    showToast("没有可导出的存档");
-    return;
-  }
-  logInfo("save", "export", { bytes: raw.length, version: CURRENT_SAVE_VERSION, map: state.currentMapId });
-  const blob = new Blob([raw], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `oneknife999-save-v${CURRENT_SAVE_VERSION}-${new Date().toISOString().slice(0, 10)}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
-  showToast("存档已导出为 JSON 文件");
+// 0.10.56：存档导入/导出移到 save-io.js，首次点击导出或选择文件时才加载。
+// 主入口只保留转发；按钮绑定与调用方仍拿同名函数，语义不变。
+let saveIoPromise = null;
+function loadSaveIo() {
+  return saveIoPromise || (saveIoPromise = import("./save-io.js"));
 }
-
-// 导入存档 JSON：校验职业字段后写入并刷新。
-export function importSave(file) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const parsed = JSON.parse(String(reader.result));
-      if (!parsed || !CLASSES[parsed.classId]) throw new Error("invalid save");
-      // 0.8.31：先迁移再净化。旧档装备可能只在 player.equipment，若先净化会被清空成 12 槽 null。
-      const migrated = migrateSave(parsed);
-      if (!migrated) throw new Error("unsupported save");
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizeSavedGame(migrated.saved)));
-      logInfo("save", "import", {
-        bytes: String(reader.result).length,
-        classId: parsed.classId,
-        level: parsed.player?.level ?? null,
-        map: parsed.currentMapId || null
-      });
-      showToast("存档已导入，正在刷新……");
-      setTimeout(() => window.location.reload(), 400);
-    } catch (error) {
-      logWarn("save", "importFailed", { message: String(error && error.message ? error.message : error) });
-      showToast("导入失败：不是有效的存档文件");
-    }
-  };
-  reader.readAsText(file);
+export async function exportSave() {
+  const module = await loadSaveIo();
+  return module.exportSave(persistGame, STORAGE_KEY, CURRENT_SAVE_VERSION, state, showToast, logInfo, logWarn);
+}
+export async function importSave(file) {
+  const module = await loadSaveIo();
+  return module.importSave(STORAGE_KEY, CLASSES, migrateSave, sanitizeSavedGame, showToast, logInfo, logWarn, file);
 }
 
 // 0.8.7 帧计数：慢帧告警与日志上下文（每条日志自动带「第几帧」）都依赖它。

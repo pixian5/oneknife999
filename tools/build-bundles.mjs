@@ -86,6 +86,8 @@ const { output } = await bundle.write({
     if (chunk.name === "render") return "chunks/render.js";
     // 0.10.50：面板 chunk 固定名，失败重试时可用 import.meta.url + query 指向同一文件。
     if (chunk.name === "render-hud-panels") return "chunks/render-hud-panels.js";
+    // 0.10.56：存档懒模块固定名，避免 hash 变化影响 main 的 br 体积与 SW 预缓存核对。
+    if (chunk.name === "save-io") return "chunks/save-io.js";
     return "chunks/[name]-[hash].js";
   },
   manualChunks(id) {
