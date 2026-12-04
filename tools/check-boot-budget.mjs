@@ -1,53 +1,30 @@
 #!/usr/bin/env node
-// 0.10.52 首屏 7 请求字节预算：实测 / 门限 / 余量三值；超限时列出相对基线上涨的文件。
-// 口径固定为 7 个 .br 侧车之和，不含 render-hud-panels（面板懒 chunk）。
-import { readFileSync, readdirSync, statSync } from "node:fs";
+// 0.10.52 工具补丁：首屏 7 请求字节预算：实测 / 门限 / 余量三值；超限时列出相对基线上涨的文件。
+// 硬约束：首屏结论只能按 7 请求集合的合计算；单文件 delta 只用于定位，不能单独当优化收益。
+import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { BOOT_REQUEST_COUNT, BOOT_REQUEST_KEYS, resolveBootRequestFiles } from "./boot-request-set.mjs";
 
 const ROOT = resolve(new URL("..", import.meta.url).pathname);
 const GAME = resolve(ROOT, "game");
 const CONFIG = JSON.parse(readFileSync(resolve(ROOT, "tools/boot-budget.json"), "utf8"));
 
-const exactSpecs = [
-  { key: "main", file: "main.js.br" },
-  { key: "vendor", file: "vendor.js.br" },
-  { key: "start-map", file: "chunks/start-map.js.br" },
-  { key: "render", file: "chunks/render.js.br" }
-];
-const globSpecs = [
-  { key: "warrior", dir: "chunks", re: /^warrior-.*\.js\.br$/ },
-  { key: "monster-data", dir: "chunks", re: /^monster-data-.*\.js\.br$/ },
-  { key: "render-hud", dir: "chunks", re: /^render-hud-(?!panels).+\.js\.br$/ }
-];
-
-function sizeOf(rel) {
-  return statSync(resolve(GAME, rel)).size;
+if (CONFIG.requestCount !== BOOT_REQUEST_COUNT) {
+  throw new Error(`boot-budget.json 请求数 ${CONFIG.requestCount} 与唯一集合 ${BOOT_REQUEST_COUNT} 不一致`);
+}
+for (const key of BOOT_REQUEST_KEYS) {
+  if (typeof CONFIG.baselineFiles?.[key] !== "number") throw new Error(`boot-budget.json 缺少基线：${key}`);
 }
 
-function resolveGlob(spec) {
-  const dir = resolve(GAME, spec.dir);
-  const matches = readdirSync(dir).filter((name) => spec.re.test(name));
-  if (matches.length !== 1) {
-    throw new Error(`${spec.key} 匹配到 ${matches.length} 个文件，期望 1 个：${matches.join(", ") || "无"}`);
-  }
-  return `${spec.dir}/${matches[0]}`;
-}
-
-const files = [];
-for (const spec of exactSpecs) files.push({ ...spec, size: sizeOf(spec.file) });
-for (const spec of globSpecs) {
-  const file = resolveGlob(spec);
-  files.push({ key: spec.key, file, size: sizeOf(file) });
-}
-
-const baselineSum = Object.values(CONFIG.baselineFiles).reduce((sum, value) => sum + value, 0);
+// 从唯一集合解析 7 个 .br；缺文件/重复 chunk 会在这里直接抛错，而不是静默少数一个。
+const files = resolveBootRequestFiles(GAME);
+const baselineSum = BOOT_REQUEST_KEYS.reduce((sum, key) => sum + CONFIG.baselineFiles[key], 0);
 if (baselineSum !== CONFIG.baselineBytes) {
   throw new Error(`boot-budget.json 基线不一致：分项 ${baselineSum}B != 合计 ${CONFIG.baselineBytes}B`);
 }
 for (const file of files) {
   file.label = file.file.split("/").pop();
   file.baseline = CONFIG.baselineFiles[file.key];
-  if (typeof file.baseline !== "number") throw new Error(`boot-budget.json 缺少基线：${file.key}`);
   file.delta = file.size - file.baseline;
 }
 
@@ -79,9 +56,9 @@ if (total > limit) {
   console.error(`[boot-budget] FAIL：超出 ${total - limit}B`);
   const grown = files.filter((file) => file.delta > 0);
   if (grown.length > 0) {
-    console.error("[boot-budget] 相对基线上涨的文件：");
+    console.error("[boot-budget] 相对基线上涨的文件（单文件明细，未计净变化）：");
     for (const file of grown) {
-      console.error(`  ${file.key} ${file.label} ${file.size}B（+${file.delta}B，基线 ${file.baseline}B）`);
+      console.error(`  ${file.key} ${file.label} ${file.size}B（+${file.delta}B，基线 ${file.baseline}B） [未计净变化]`);
     }
   } else {
     console.error(`[boot-budget] 相对基线无文件上涨；门限低于当前基线 ${total - limit}B`);

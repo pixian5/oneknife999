@@ -53,7 +53,8 @@
     "verify:release": "bash tools/verify-release.sh",
     "test:longtask": "node tests/longtask-gate.cjs",
     "test:ui:lazy-race": "node tests/ui-lazy-render-race.cjs",
-    "check:boot-budget": "node tools/check-boot-budget.mjs"
+    "check:boot-budget": "node tools/check-boot-budget.mjs",
+    "audit:boot-delta": "node tools/audit-boot-delta.mjs"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",
