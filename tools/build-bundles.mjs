@@ -36,7 +36,7 @@ const VENDOR_MODULES = new Set([
   "combat-data.js",
   // 0.10.39：以下模块同时被 main 与懒绘制包引用，放 vendor 避免 Rollup 抽出额外首屏 chunk。
   // 绘制包只承担 canvas/DOM 绘制；共享规则与状态仍留在 vendor，避免重复实例。
-  "shop.js",
+  // 0.10.49：shop.js 只被商店面板/商店 UI 懒包使用，移出 vendor 首帧。
   "drops.js",
   "combat.js",
   "endgame.js"

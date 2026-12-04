@@ -11,11 +11,15 @@ import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const source =
-  readFileSync(join(root, "game", "src", "render.js"), "utf8") + "\n" + readFileSync(join(root, "game", "src", "render-hud.js"), "utf8");
+  readFileSync(join(root, "game", "src", "render.js"), "utf8") +
+  "\n" +
+  readFileSync(join(root, "game", "src", "render-hud.js"), "utf8") +
+  "\n" +
+  readFileSync(join(root, "game", "src", "render-hud-panels.js"), "utf8");
 
 test("equipIconKey 覆盖左右手镯与左右戒指", () => {
   const body = source.match(/function equipIconKey\(slot\) \{[\s\S]*?\n\}/);
-  assert.ok(body, "render.js 必须定义 equipIconKey(slot)");
+  assert.ok(body, "render-hud-panels.js 必须定义 equipIconKey(slot)");
   for (const slot of ["braceletL", "braceletR"]) assert.ok(body[0].includes(`"${slot}"`), `缺少 ${slot} 映射`);
   for (const slot of ["ringL", "ringR"]) assert.ok(body[0].includes(`"${slot}"`), `缺少 ${slot} 映射`);
   assert.ok(body[0].includes('"bracelet"') && body[0].includes('"ring"'), "必须复用 bracelet / ring 图标");
