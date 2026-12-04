@@ -187,7 +187,6 @@ import {
   logWarn,
   logError,
   logThrottled,
-  logSample,
   setLogContext,
   installGlobalErrorHooks,
   exposeLogConsole,
@@ -243,7 +242,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.47";
+const CURRENT_APP_VERSION = "0.10.48";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -843,17 +842,6 @@ export function resolveDamage(target, multiplier, skillName, kind, fxKey = null)
   if (fxKey) fx.skillFx.push({ key: fxKey, x: target.x, y: target.y - 12, life: 0.28, total: 0.28 });
   textAt(`${damage}`, target.x, floatYAboveNameplate(target, 6), kind === "爆发" ? "#e7b36b" : "#eff4ef", kind === "爆发" ? 18 : 13);
   if (skillName) log(`${skillName} 命中 <b>${target.name}</b>，造成 ${damage} 点伤害。`);
-  // 0.8.7：玩家输出按 8 次采样记一条，能看出「打不动」是伤害低、被盾吸收，还是被减伤被动吃掉。
-  logSample("player-hit", 8, "debug", "combat", "playerHit", {
-    target: target.id,
-    name: target.name,
-    kind,
-    damage,
-    mitigated: Math.max(0, rawDamage - damage),
-    hp: Math.round(target.hp),
-    maxHp: Math.round(target.maxHp),
-    crit: critical
-  });
   if (target.hp <= 0) defeat(target);
   return damage;
 }
@@ -895,18 +883,13 @@ export function normalAttack() {
   if (pauseState.paused) return; // 0.8.45 暂停期间不接任何战斗动作
   if (!state) return;
   const hero = activeHero();
-  // 0.8.7：普攻的每个「什么都不发生」分支都留痕——否则玩家反馈「攻击没反应」时无从判断。
   if (state.player.attackTimer > 0) {
-    logThrottled("attack-cooldown", 400, "debug", "input", "attackBlocked", {
-      reason: "cooldown",
-      remain: Math.round(state.player.attackTimer * 100) / 100
-    });
     return;
   }
   const target = findTarget();
   if (!target) {
     state.player.autoAttackId = null; // 0.8.47：没有目标就撤销自动接近意图
-    logThrottled("attack-notarget", 800, "debug", "input", "attackBlocked", { reason: "noTarget", range: hero.range });
+
     // 0.8.43：不再只弹“附近没有目标”。把最近的敌人距离报出来，玩家才知道该往哪走。
     const nearest = state.entities
       .filter((entity) => entity.alive && !entity.friendly && !entity.npc)
@@ -926,31 +909,16 @@ export function normalAttack() {
     // 提示里不再写死点击瞬间的距离，避免角色走到跟前了还残留“距离 289”。
     state.player.autoAttackId = target.id;
     setMoveTarget({ x: target.x, y: target.y });
-    logThrottled("attack-outrange", 400, "debug", "input", "attackBlocked", {
-      reason: "outOfRange",
-      target: target.id,
-      dist: targetDist,
-      range: hero.range
-    });
+
     return;
   }
   state.player.autoAttackId = null; // 已经在射程内，手动这一下直接打
   const normalAttackCost = state.classId === "mage" ? 8 : 0;
   if (normalAttackCost > 0 && state.player.resource < normalAttackCost) {
-    logThrottled("attack-resource", 600, "debug", "input", "attackBlocked", {
-      reason: "noResource",
-      need: normalAttackCost,
-      have: Math.round(state.player.resource)
-    });
     showToast(`${hero.resourceName}不足，普攻需要 ${normalAttackCost} 点${hero.resourceName}`);
     return;
   }
-  logSample("normal-attack", 12, "debug", "combat", "attack", {
-    target: target.id,
-    name: target.name,
-    dist: Math.round(distance(state.player, target)),
-    resource: Math.round(state.player.resource)
-  });
+
   state.player.attackTimer = hero.cooldown;
   state.player.resource = clamp(
     state.player.resource + (state.classId === "warrior" ? 6 : state.classId === "taoist" ? 4 : -normalAttackCost),
@@ -971,7 +939,7 @@ export function castSkill(index) {
   if (!skill || state.player.cooldowns[index] > 0 || (state.player.skillLock || 0) > 0) return;
   if ((state.player.castWindup || 0) > 0 || (state.player.recovery || 0) > 0) {
     // 前摇/后摇中不能再起手（docs/02：recovery 期间不能施法）。
-    logThrottled("cast-busy", 400, "debug", "skill", "castBlocked", { reason: "casting" });
+
     return;
   }
   if (state.player.resource < skill.cost) return; // 交给结算路径出提示，这里只挡重复起手
@@ -1033,29 +1001,14 @@ function resolveSkillCast(index) {
     return;
   }
   if (state.player.cooldowns[index] > 0) {
-    logThrottled(`skill-cd-${index}`, 400, "debug", "skill", "castBlocked", {
-      reason: "cooldown",
-      skill: skill.name,
-      remain: Math.round(state.player.cooldowns[index] * 100) / 100
-    });
     return;
   }
   // 0.6.0 P0 技能封锁（镇国符）：被封锁期间不能施法。
   if ((state.player.skillLock || 0) > 0) {
-    logThrottled("skill-lock", 600, "debug", "skill", "castBlocked", {
-      reason: "skillLock",
-      remain: Math.round(state.player.skillLock * 100) / 100
-    });
     showToast(`技能被封锁（剩余 ${state.player.skillLock.toFixed(1)} 秒）`);
     return;
   }
   if (state.player.resource < skill.cost) {
-    logThrottled(`skill-res-${index}`, 600, "debug", "skill", "castBlocked", {
-      reason: "noResource",
-      skill: skill.name,
-      need: skill.cost,
-      have: Math.round(state.player.resource)
-    });
     showToast(`${hero.resourceName}不足，击杀怪物或使用药水恢复`);
     return;
   }
@@ -1114,18 +1067,12 @@ function resolveSkillCast(index) {
     return;
   }
   if (!target) {
-    logThrottled("skill-notarget", 800, "debug", "skill", "castBlocked", { reason: "noTarget", skill: skill.name });
     showToast("先锁定一个目标");
     return;
   }
   if (distance(state.player, target) > skill.range) {
     setMoveTarget({ x: target.x, y: target.y });
-    logThrottled("skill-outrange", 500, "debug", "skill", "castBlocked", {
-      reason: "outOfRange",
-      skill: skill.name,
-      dist: Math.round(distance(state.player, target)),
-      range: skill.range
-    });
+
     showToast(`正在进入 ${skill.name} 的施法距离`);
     return;
   }
@@ -1205,19 +1152,11 @@ function resolveSkillCast(index) {
 export function oneMoment() {
   if (pauseState.paused) return; // 0.8.45 暂停期间不接任何战斗动作
   if (!state || state.player.charge < 100) {
-    logThrottled("onemoment-charge", 800, "debug", "skill", "burstBlocked", {
-      reason: "noCharge",
-      charge: Math.round(state.player.charge || 0)
-    });
     showToast("破势槽未满，先用职业行为积累一刀时刻");
     return;
   }
   const target = findTarget();
   if (!target || distance(state.player, target) > 330) {
-    logThrottled("onemoment-target", 800, "debug", "skill", "burstBlocked", {
-      reason: "noTarget",
-      dist: target ? Math.round(distance(state.player, target)) : null
-    });
     showToast("锁定一个目标再释放一刀时刻");
     return;
   }
@@ -1857,18 +1796,6 @@ export function applyOnHitPassives(attacker, damage) {
     const cap = PASSIVE_PARAMS.rageStack.max;
     attacker.rageStacks = Math.min(cap, (attacker.rageStacks || 0) + 1);
   }
-  // 0.8.7：记录触发后的最终状态（中毒层数 / 减速 / 致盲 / 封锁 / 攻速层），
-  // 按 10 次采样，既能看到「被控住」的现场，又不会刷爆缓冲。
-  logSample(`passive-${attacker.id}`, 10, "debug", "combat", "passiveHit", {
-    attacker: attacker.id,
-    passives: passives.map((passive) => passive.id),
-    poison: state.player.poison || 0,
-    slow: Boolean(state.player.slowTimer > 0),
-    blind: Boolean(state.player.blindTimer > 0),
-    potionLock: Math.round((state.player.potionLock || 0) * 10) / 10,
-    skillLock: Math.round((state.player.skillLock || 0) * 10) / 10,
-    rage: attacker.rageStacks || 0
-  });
 }
 
 // 击退玩家（冲锋 / 击退形态）：沿怪物→玩家方向推开，落地后夹在地图内。
@@ -1979,17 +1906,6 @@ export function playerDamage(dt) {
         // 0.8.88：同时写入互斥归因桶，首领普攻与深层杂兵不再共用 monster。
         const damageBucket = attacker.boss ? "bossNormal" : state.abyssFloor > 0 ? "abyssMob" : "normalMob";
         recordDamage("monster", total, damageBucket);
-        // 0.8.7：每 5 次怪物命中采样一条，带形态 / 段数 / 承伤前后血量，定位「为什么突然暴毙」。
-        logSample("monster-hit", 5, "debug", "combat", "monsterHit", {
-          attacker: attacker.id,
-          name: attacker.name,
-          boss: Boolean(attacker.boss),
-          shape: shape.id || attacker.abilities?.attack || "normal",
-          damage: total,
-          hits,
-          hp: Math.round(state.player.hp),
-          maxHp: Math.round(playerMax)
-        });
         // 0.7.6 诊断：记录最近一次伤害来源，死亡时它就是「致死怪」。
         // 只服务难度探针的死因统计，不参与结算，也不写入存档。
         state.player.lastKiller = attacker.name;
@@ -2049,14 +1965,6 @@ export function playerDamage(dt) {
       state.hazardStats = state.hazardStats || { detonated: 0, hit: 0 };
       state.hazardStats.detonated += 1;
       recordHazard(h.kind || "other", "detonated", 1);
-      // 0.8.7：每 5 次引爆采样一条，带玩家与圈心的距离，命中/落空的现场一目了然。
-      logSample("hazard-detonate", 5, "debug", "hazard", "detonate", {
-        kind: h.kind || "other",
-        radius: h.r,
-        damage: h.damage,
-        playerDistance: Math.round(distance(state.player, h)),
-        invulnerable: state.player.invulnerable > 0
-      });
       if (!atSanctuary && state.player.invulnerable <= 0 && distance(state.player, h) < h.r) {
         state.hazardStats.hit += 1;
         const amount = computeIncomingDamage({ attack: h.damage, attackerLevel: h.attackerLevel, defense: playerDefense() });
@@ -2090,11 +1998,7 @@ export function playerDamage(dt) {
       const amount = state.player.poison * 4;
       state.player.hp = Math.max(0, state.player.hp - amount);
       recordDamage("poison", amount);
-      logSample("poison-tick", 6, "debug", "combat", "poisonTick", {
-        stacks: state.player.poison,
-        amount,
-        hp: Math.round(state.player.hp)
-      });
+
       if (state.player.hp <= 0) state.player.lastKiller = "中毒";
       textAt(`-${amount}`, state.player.x, floatYAbovePlayer(6), "#a88ce3", 12);
     }
@@ -2637,7 +2541,7 @@ export function updateThreat(dt) {
         recordDamage("threat-heat", actual, "threat");
         textAt(`-${actual}`, state.player.x, floatYAbovePlayer(6), "#f0a35e", 13);
       }
-      logThrottled("threat-heat", 4000, "debug", "threat", "heatTick", { amount: actual, hp: Math.round(state.player.hp) });
+
       continue;
     }
     if (event.kind === "storm") {
@@ -2662,7 +2566,6 @@ export function updateThreat(dt) {
       state.player.slowTimer = Math.max(state.player.slowTimer || 0, event.duration);
       state.player.slowFactor = Math.min(state.player.slowFactor || 1, event.factor);
       textAt("潮汐", state.player.x, floatYAbovePlayer(28), "#6fa8b6", 13);
-      logThrottled("threat-tide", 3000, "debug", "threat", "tideSlow", { duration: event.duration, factor: event.factor });
     }
   }
 }
@@ -2986,22 +2889,16 @@ export function setupClasses() {
 export function usePotion() {
   if (pauseState.paused) return; // 0.8.45 暂停期间不接任何战斗动作
   if (!state || state.player.potion <= 0) {
-    logThrottled("potion-empty", 600, "debug", "item", "potionBlocked", { reason: "noPotion" });
     showToast("生命药水已用完");
     return;
   }
   // 0.6.0 P0 药水封锁（名册封锁）：被封锁期间不能喝药。
   if ((state.player.potionLock || 0) > 0) {
-    logThrottled("potion-lock", 600, "debug", "item", "potionBlocked", {
-      reason: "potionLock",
-      remain: Math.round(state.player.potionLock * 100) / 100
-    });
     showToast(`药水回复被封锁（剩余 ${state.player.potionLock.toFixed(1)} 秒）`);
     return;
   }
   const maxHp = playerMaxHp();
   if (state.player.hp >= maxHp) {
-    logThrottled("potion-full", 600, "debug", "item", "potionBlocked", { reason: "hpFull", hp: Math.round(state.player.hp), maxHp });
     showToast("生命值已满");
     return;
   }
