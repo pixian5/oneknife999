@@ -62,10 +62,12 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 | 验证          | 278/278 单测；三档 smoke 3/3；lazy-race、素材预算 PASS | 四块面板真实打开，无页面错误                                                                                    |
 | Instabox      | **未更新**，免费箱冷却到 2026-12-04 15:32:46           | 公网 409，不能写成已部署                                                                                        |
 | HF 应急入口   | **0.10.49**                                            | `/VERSION` 回读 0.10.49；7 个 `.br` 合计 73,592B                                                                |
+| HF 公网首图   | 3 次中位 **3,644ms**                                   | 同口径；0.10.48 Instabox 3,809ms 是不同宿主，只作参考                                                           |
 
 - 关键修复：`render.js` 还留着重复的 `renderKeybindPanel` 真实现，`input.js` 经 `render-lazy` 实际没走懒面板；改成代理后才真正省下字节，也暴露出面板 chunk 漏导入 `SKILL_UPGRADE` 的问题。
 - 验收补强：只跑 smoke 不够，smoke 会开设置/改键但不打开技能弹窗；本轮额外真实打开指南、旅行确认、技能弹窗（4 行）与键位（10 行），才抓到 `SKILL_UPGRADE is not defined`。
 - 应急入口：Hugging Face 静态站 `https://xbzsb-oneknife999.static.hf.space/`；Instabox 恢复后仍需按主入口流程重新部署并回读。
+- 冷却后一键部署：`tools/deploy-instabox.sh`（已 `--dry-run`，部署 → `/VERSION` 回读 → 7 请求字节核对；未执行）。
 - 详细记录 → [docs/20261204-1343-0.10.49-八面板懒加载与HF应急上线-豆包.md](docs/20261204-1343-0.10.49-八面板懒加载与HF应急上线-豆包.md)
 - 【当前开发进度】→ [docs/20261204-1343-当前开发进度-豆包.md](docs/20261204-1343-当前开发进度-豆包.md)
 - 【下一步待实现】→ [docs/20261204-1343-下一步待实现-豆包.md](docs/20261204-1343-下一步待实现-豆包.md)
