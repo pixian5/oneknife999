@@ -58,7 +58,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 ### 【下一步待实现】
 
-- 首屏余量 **627B** 的取舍待定：继续压字节，还是留给后续关键 CSS / 版本字符串。
+- 首屏余量 **627B** 的取舍待定：先看 [0.10.56 首屏 627B 字节预算](docs/20261205-0626-0.10.56-首屏627B字节预算-豆包.md)。7 请求主表闭合 0B；HTML/CSS 是旁路，不重复计入；可再压 top3 估算约 6.6KB，均需改代码后重新算净变化。
 - HF 可玩 P95 已收窄到 **3.5s 内**，下一步看剩余压缩空间（`size`、`bound`、三包到达）。
 
 | 指标 | 结果 | 口径 |
@@ -69,7 +69,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 | 候选 A/B | **395B 版 6px；503B 版 0px** | 最终采用 503B，补 `.eyebrow` 与 `.mini-objectives` |
 | 首屏 7 请求账 | **73,373B / 7 请求** | main 30,937 + vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109 |
 | 门限 74,000B | **-627B（达标）** | 0.10.54 为 73,384B，净减 11B |
-| 内联 critical CSS | **13,616B** | 0.10.54 为 13,067B，+549B |
+| 内联 critical CSS | **13,628B** | 实际 UTF-8；旧口径 13,616B 为 JS 字符串长度扣尾换行，差 12B（4 个中文 + 省略号 + 前导换行）；0.10.54 为 13,067B，+561B |
 | `index.html.br` | **11,342B** | 0.10.54 为 11,238B，+104B |
 | `game-deferred.css` | **37,590B** | 不变，仍 first-frame 后延迟加载 |
 | 本地 15 次 `size` | **P50/最差 36 / 41ms** | 同窗口 0.10.54 为 36 / 43ms，基本持平；15/15 成功，0 pageerror |
