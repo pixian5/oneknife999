@@ -4,14 +4,14 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.52（首屏 7 请求账 **73,355B**，低于 73,400B 目标 45B；HF 仍为 0.10.51，Instabox 主入口仍为 0.10.48，见 [VERSION](VERSION)）
+- **当前版本**：0.10.52（首屏 7 请求账 **73,355B**，低于 73,400B 目标 45B；Instabox 与 HF 均已上线 0.10.52，见 [VERSION](VERSION)）
 
 ## 快速开始
 
 **在线游玩**：
 
 - **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech
-- Hugging Face Space（静态托管，应急仍为 **0.10.51**）：https://xbzsb-oneknife999.static.hf.space
+- Hugging Face Space（静态托管，已同步 **0.10.52**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
 
@@ -61,12 +61,13 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 | 四面板阻断 | **4/4 提示** | 装备/背包/商店/图鉴；首次失败自动重试 `?panelRetry=1`，解除后 `?panelRetry=2` 恢复 |
 | 恢复值 | 装备 12、背包 12、商店 11、图鉴 0/106 + 10 章 | 1440×900 与 390×844 各一次；`pageerror=0` |
 | 验证 | 278/278 单测；三档 smoke 3/3；lazy-race PASS | 另跑格式、素材体积与状态图标回归 |
-| 部署 | **未部署** | HF 仍 0.10.51；Instabox 主入口仍 0.10.48 |
+| 部署 | **两处已上线** | Instabox 与 HF 均 `/VERSION=0.10.52`；7 个 `.br` 合计 73,355B；四面板 4/4 |
 
 - 关键取舍：`renderStatusIcons()` 的真实实现移入 `render-hud-panels.js`，HUD 只保留 `requestPanel("renderStatusIcons")`；新档首帧无状态，状态条不可见，面板 chunk 首帧后空闲预取。
 - 边界：面板 chunk 二次失败时状态图标不会刷新，直到重试恢复；战斗、数值、掉落不受影响。
 - 试过 Terser `passes: 3`，7 文件字节完全不变，已恢复 `passes: 2`。
 - 详细记录 → [docs/20261204-1538-0.10.52-状态图标移入面板chunk与首屏73355B-豆包.md](docs/20261204-1538-0.10.52-状态图标移入面板chunk与首屏73355B-豆包.md)
+- 上线记录 → [docs/20261204-1549-0.10.52-Instabox与HF上线-豆包.md](docs/20261204-1549-0.10.52-Instabox与HF上线-豆包.md)
 - 【当前开发进度】→ [docs/20261204-1538-当前开发进度-豆包.md](docs/20261204-1538-当前开发进度-豆包.md)
 - 【下一步待实现】→ [docs/20261204-1538-下一步待实现-豆包.md](docs/20261204-1538-下一步待实现-豆包.md)
 
