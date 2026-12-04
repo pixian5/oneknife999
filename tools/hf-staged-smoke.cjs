@@ -5,6 +5,7 @@ const { chromium } = require('playwright');
 
 const URL = process.env.HF_URL || 'https://xbzsb-oneknife999.static.hf.space/';
 const RUNS = Number(process.env.RUNS || 10);
+const GAP_MS = Math.max(5000, Number(process.env.GAP_MS || 5000));
 const OUT = process.env.OUT || '/tmp/hf-staged-10.json';
 const PER_RUN = process.env.PER_RUN || '/tmp/hf-staged-run';
 const VIEWPORT = { width: 1440, height: 900 };
@@ -202,6 +203,8 @@ async function oneRun(run) {
     return {
       run,
       ok: true,
+      startedAt: new Date(runStart).toISOString(),
+      finishedAt: new Date().toISOString(),
       stages,
       failedStage: null,
       totalMs: Date.now() - navStarted,
@@ -223,6 +226,8 @@ async function oneRun(run) {
     return {
       run,
       ok: false,
+      startedAt: new Date(runStart).toISOString(),
+      finishedAt: new Date().toISOString(),
       stages,
       failedStage,
       failedDetail: currentDetail,
@@ -249,7 +254,7 @@ async function oneRun(run) {
     runs.push(result);
     fs.writeFileSync(`${PER_RUN}${i}.json`, JSON.stringify(result, null, 2));
     process.stderr.write(`[hf-staged] run ${i} ${result.ok ? 'OK' : 'FAIL'} stage=${result.failedStage || '-'} total=${result.totalMs} playable=${result.playableMs ?? '-'}\n`);
-    if (i < RUNS) await sleep(2000);
+    if (i < RUNS) await sleep(GAP_MS);
   }
   fs.writeFileSync(OUT, JSON.stringify({ url: URL, at: new Date().toISOString(), runs }, null, 2));
   console.log(JSON.stringify({ url: URL, at: new Date().toISOString(), runs }, null, 2));
