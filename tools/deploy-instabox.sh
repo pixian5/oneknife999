@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # 0.10.49 收口后的一键部署脚本：只部署已提交、已推送的构建，不重新构建。
-# 流程：远端 git 对齐 -> 复制 VERSION -> 上传 7 个首图 .br + 面板 .br
-#       -> 公网 /VERSION 回读 -> 7 个首图 .br content-length 求和核对。
+# 流程：远端 git 对齐 -> 复制 VERSION -> 远端重建全部 .js.gz 并自检
+#       -> 上传 7 个首图 .br + 面板 .br -> 公网 /VERSION 与 7 个 .br 回读
+#       -> 公网 gzip/哈希/版本断言。
 # 用法：
 #   bash tools/deploy-instabox.sh                 # 部署当前 HEAD
 #   bash tools/deploy-instabox.sh <commit>        # 部署指定已推送 commit
 #   bash tools/deploy-instabox.sh --dry-run       # 只打印本地计划与期望字节，不连远端
-# 依赖：node、curl、base64、git；远端命令通过 INSTABOX_RUN 指定的辅助脚本执行。
+# 依赖：node、curl、base64、git、python3；远端命令通过 INSTABOX_RUN 指定的辅助脚本执行。
 # 注意：INSTABOX_RUN 内含 API key，本脚本不保存任何密钥。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,6 +15,7 @@ cd "$(dirname "$0")/.."
 HOST="${ONEKNIFE_PUBLIC_HOST:-https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech}"
 REMOTE_DIR="${ONEKNIFE_REMOTE_DIR:-/data/home/oneknife999}"
 INSTABOX_RUN="${INSTABOX_RUN:-/home/user/instabox-run.js}"
+SIDECARS="scripts/deploy-sidecars.py"
 DRY_RUN=0
 
 if [[ "${1:-}" == "--dry-run" ]]; then
@@ -56,20 +58,16 @@ SEVEN=(
   "$MONSTER"
   "$RENDER_HUD"
 )
-GZIP_ASSETS=("${SEVEN[@]}" "$PANEL")
-
 for f in "${SEVEN[@]}" "$PANEL"; do
   if [[ -z "$f" || ! -f "$f" || ! -f "$f.br" ]]; then
     echo "错误：构建产物缺失：${f:-<空>} 或 ${f:-<空>}.br；先跑 npm run build" >&2
     exit 1
   fi
 done
-for f in "${GZIP_ASSETS[@]}"; do
-  if [[ ! -f "$f.gz" ]]; then
-    echo "错误：gzip 侧车缺失：$f.gz；先跑 npm run build" >&2
-    exit 1
-  fi
-done
+if [[ ! -f "$SIDECARS" ]]; then
+  echo "错误：缺少共享侧车脚本 $SIDECARS" >&2
+  exit 1
+fi
 
 EXPECTED_BYTES=0
 for f in "${SEVEN[@]}"; do
@@ -109,22 +107,33 @@ remote() {
   fi
 }
 
-echo "== 1/3 远端对齐 commit 与 VERSION =="
+# 需要完整断言输出时用它；上传小文件仍用 remote() 的 tail -4。
+remote_full() {
+  local cmd="$1" out
+  if ! out="$(node "$INSTABOX_RUN" "$cmd" 2>&1)"; then
+    printf '%s\n' "$out" >&2
+    return 1
+  fi
+  printf '%s\n' "$out"
+  if [[ "$out" != *"EXIT:0"* ]]; then
+    echo "错误：远端命令失败：$cmd" >&2
+    return 1
+  fi
+}
+
+echo "== 1/5 远端对齐 commit 与 VERSION =="
 remote "cd '$REMOTE_DIR' && git fetch origin main && git reset --hard '$COMMIT' && cp VERSION game/VERSION && test \"\$(cat game/VERSION)\" = '$VERSION' && printf 'remote HEAD=%s VERSION=%s\\n' \"\$(git rev-parse --short HEAD)\" \"\$(cat game/VERSION)\""
 
-echo "== 2/3 上传 8 个 .br 侧车 + 8 个 .gz 侧车 =="
+echo "== 2/5 远端重建 .js.gz 并自检 =="
+remote_full "cd '$REMOTE_DIR' && python3 '$SIDECARS' sync --root '$REMOTE_DIR/game' && python3 '$SIDECARS' check --root '$REMOTE_DIR/game'"
+
+echo "== 3/5 上传 8 个 .br 侧车 =="
 for f in "${SEVEN[@]}" "$PANEL"; do
   rel="${f#game/}"
   b64="$(base64 "$f.br" | tr -d '\n')"
   remote "mkdir -p '$REMOTE_DIR/game/$(dirname "$rel")' && printf '%s' '$b64' | base64 -d > '$REMOTE_DIR/game/$rel.br' && test \"\$(stat -c%s '$REMOTE_DIR/game/$rel.br')\" = '$(stat -c%s "$f.br")' && printf 'uploaded %s %sB\\n' '$rel.br' \"\$(stat -c%s '$REMOTE_DIR/game/$rel.br')\""
 done
-for f in "${GZIP_ASSETS[@]}"; do
-  rel="${f#game/}"
-  b64="$(base64 "$f.gz" | tr -d '\n')"
-  remote "mkdir -p '$REMOTE_DIR/game/$(dirname "$rel")' && printf '%s' '$b64' | base64 -d > '$REMOTE_DIR/game/$rel.gz' && test \"\$(stat -c%s '$REMOTE_DIR/game/$rel.gz')\" = '$(stat -c%s "$f.gz")' && printf 'uploaded %s %sB\\n' '$rel.gz' \"\$(stat -c%s '$REMOTE_DIR/game/$rel.gz')\""
-done
-
-echo "== 3/3 公网回读 VERSION 与 7 请求字节 =="
+echo "== 4/5 公网回读 VERSION 与 7 请求字节 =="
 PUBLIC_VERSION="$(curl -fsS --max-time 30 "$HOST/VERSION" | tr -d '\r\n')"
 if [[ "$PUBLIC_VERSION" != "$VERSION" ]]; then
   echo "错误：公网 VERSION=$PUBLIC_VERSION，期望 $VERSION" >&2
@@ -142,5 +151,8 @@ if [[ "$ACTUAL_BYTES" != "$EXPECTED_BYTES" ]]; then
   echo "错误：公网 7 请求 br=$ACTUAL_BYTES，期望 $EXPECTED_BYTES" >&2
   exit 1
 fi
+
+echo "== 5/5 公网 gzip/哈希/版本断言 =="
+python3 "$SIDECARS" http-check --base-url "$HOST" --root game --version "$VERSION" --all --require-gzip --retries 2 --retry-delay 2
 
 echo "DEPLOY PASS version=$VERSION commit=$COMMIT sevenBr=$ACTUAL_BYTES host=$HOST"
