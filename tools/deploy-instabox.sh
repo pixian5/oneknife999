@@ -44,7 +44,7 @@ fi
 
 # 固定 7 个首屏请求；render-hud 与 panels 的 hash 每次构建都会变，按模式解析。
 RENDER_HUD="$(find game/chunks -maxdepth 1 -name 'render-hud-*.js' ! -name 'render-hud-panels-*' -print -quit)"
-PANEL="$(find game/chunks -maxdepth 1 -name 'render-hud-panels-*.js' -print -quit)"
+PANEL="$(find game/chunks -maxdepth 1 -name 'render-hud-panels*.js' -print -quit)"
 WARRIOR="$(find game/chunks -maxdepth 1 -name 'warrior-*.js' -print -quit)"
 MONSTER="$(find game/chunks -maxdepth 1 -name 'monster-data-*.js' -print -quit)"
 SEVEN=(

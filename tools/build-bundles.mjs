@@ -84,6 +84,8 @@ const { output } = await bundle.write({
     if (chunk.name === "maps") return "chunks/maps.js";
     // 0.10.39：绘制层按需 chunk，固定名便于 SW 预缓存和负例断言。
     if (chunk.name === "render") return "chunks/render.js";
+    // 0.10.50：面板 chunk 固定名，失败重试时可用 import.meta.url + query 指向同一文件。
+    if (chunk.name === "render-hud-panels") return "chunks/render-hud-panels.js";
     return "chunks/[name]-[hash].js";
   },
   manualChunks(id) {

@@ -41,28 +41,138 @@ function allMonsterNames() {
 }
 
 // 0.10.49：装备/背包/商店/图鉴四面板再拆一包，首帧只保留核心 HUD。
-// 面板 chunk 等首帧事件后的空闲回调再预取，避免挤进首图 7 请求。
+// 0.10.50：面板 chunk 首次失败自动隔 300ms 重试一次；仍失败时在对应面板显示可点击的
+// 「面板加载失败，点此重试」。失败过的 URL 会被浏览器模块映射缓存，重试必须带 query 才能重新发请求。
+const PANEL_RETRY_DELAY_MS = 300;
+const PANEL_RETRY_TEXT = "面板加载失败，点此重试";
+const PANEL_RETRYING_TEXT = "正在重试…";
+const PANEL_ERROR_TARGETS = {
+  renderEquipment: { target: "equipmentGrid" },
+  renderInventory: { target: "inventoryGrid" },
+  renderShopPanel: { target: "shopGoods", reveal: "shopCard" },
+  renderBestiary: { target: "bestiaryList", reveal: "bestiaryModal" },
+  renderSkillModal: { target: "skillModalList", reveal: "skillModal" },
+  renderKeybindPanel: { target: "keybindList", reveal: "settingsModal" },
+  renderTravelConfirm: { target: "travelConfirmText", reveal: "travelConfirm" }
+};
 let panelModule = null;
 let panelPromise = null;
 let panelArmed = false;
+let panelFailed = false;
+let panelRetryTimer = null;
+let panelRetrySeq = 0;
 const pendingPanels = new Map();
+const panelErrorNodes = new Map();
 
-function loadPanels() {
-  if (panelModule) return Promise.resolve(panelModule);
-  if (!panelPromise) {
-    panelPromise = import("./render-hud-panels.js")
-      .then((mod) => {
-        panelModule = mod;
-        for (const [name, args] of pendingPanels) mod[name](...args);
-        pendingPanels.clear();
-        return mod;
-      })
-      .catch((error) => {
-        panelPromise = null;
-        throw error;
-      });
+function clearPanelRetryTimer() {
+  if (!panelRetryTimer) return;
+  clearTimeout(panelRetryTimer);
+  panelRetryTimer = null;
+}
+
+// 首次走 Rollup 拆出的固定 chunk；重试加 query，绕开失败模块的缓存记录。
+function importPanelChunk() {
+  if (panelRetrySeq === 0) return import("./render-hud-panels.js");
+  const url = new URL("./render-hud-panels.js", import.meta.url);
+  url.searchParams.set("panelRetry", String(panelRetrySeq));
+  return import(url.href);
+}
+
+function panelErrorVisible(name) {
+  const config = PANEL_ERROR_TARGETS[name];
+  if (!config) return false;
+  // 商店卡片平时就是隐藏的，不能用 reveal 元素是否可见来判断“商店已打开”；
+  // 否则 requestPanel 会在 reveal 之前被拦下，永远等不到错误提示。0.10.50 复测修复。
+  if (name === "renderShopPanel") return Boolean(state?.shopOpen);
+  if (config.reveal) {
+    const modal = document.getElementById(config.reveal);
+    if (!modal || modal.classList.contains("hidden")) return false;
   }
+  return true;
+}
+
+function showPanelFailure(name) {
+  if (!panelErrorVisible(name)) return;
+  const config = PANEL_ERROR_TARGETS[name];
+  const target = document.getElementById(config.target);
+  if (!target) return;
+  if (config.reveal) document.getElementById(config.reveal)?.classList.remove("hidden");
+  let button = panelErrorNodes.get(name);
+  if (!button || !button.isConnected) {
+    button = document.createElement("button");
+    button.type = "button";
+    button.dataset.panelRetry = name;
+    button.textContent = PANEL_RETRY_TEXT;
+    // 面板容器既有 grid 也有普通 div；inline 样式避免为一次错误态改整份样式表。
+    button.style.cssText =
+      "grid-column:1/-1;width:100%;min-height:32px;margin:4px 0;padding:6px 8px;border:1px solid rgba(241,109,102,.45);background:rgba(241,109,102,.1);color:#f16d66;font:inherit;font-size:11px;line-height:1.5;text-align:center;cursor:pointer;";
+    button.addEventListener("click", retryPanelLoad);
+    panelErrorNodes.set(name, button);
+  }
+  if (button.parentElement !== target) target.appendChild(button);
+}
+
+function showPanelFailures() {
+  for (const name of pendingPanels.keys()) showPanelFailure(name);
+}
+
+function removePanelFailures() {
+  for (const button of panelErrorNodes.values()) button.remove();
+  panelErrorNodes.clear();
+}
+
+function panelLoaded(module) {
+  panelModule = module;
+  panelFailed = false;
+  panelRetrySeq = 0;
+  clearPanelRetryTimer();
+  removePanelFailures();
+  for (const [name, args] of pendingPanels) module[name](...args);
+  pendingPanels.clear();
+  return module;
+}
+
+function startPanelLoad(retry = false) {
+  if (panelModule) return Promise.resolve(panelModule);
+  if (panelPromise) return panelPromise;
+  if (retry) panelRetrySeq += 1;
+  panelPromise = importPanelChunk()
+    .then(panelLoaded)
+    .catch((error) => {
+      panelPromise = null;
+      if (!retry) {
+        // 第一次失败不打扰玩家；300ms 后自动再试一次。
+        clearPanelRetryTimer();
+        panelRetryTimer = setTimeout(() => {
+          panelRetryTimer = null;
+          startPanelLoad(true).catch(() => {});
+        }, PANEL_RETRY_DELAY_MS);
+      } else {
+        panelFailed = true;
+        showPanelFailures();
+      }
+      throw error;
+    });
   return panelPromise;
+}
+
+function retryPanelLoad() {
+  if (panelModule || panelPromise) return;
+  clearPanelRetryTimer();
+  panelFailed = false;
+  for (const button of panelErrorNodes.values()) {
+    button.disabled = true;
+    button.textContent = PANEL_RETRYING_TEXT;
+  }
+  startPanelLoad(true)
+    .catch(() => {})
+    .finally(() => {
+      for (const button of panelErrorNodes.values()) {
+        if (!button.isConnected) continue;
+        button.disabled = false;
+        button.textContent = PANEL_RETRY_TEXT;
+      }
+    });
 }
 
 function requestPanel(name, ...args) {
@@ -71,11 +181,15 @@ function requestPanel(name, ...args) {
     return;
   }
   pendingPanels.set(name, args);
-  if (panelPromise || panelArmed) return;
+  if (panelFailed) {
+    showPanelFailure(name);
+    return;
+  }
+  if (panelPromise || panelArmed || panelRetryTimer) return;
   panelArmed = true;
   const run = () => {
     panelArmed = false;
-    loadPanels().catch(() => {});
+    startPanelLoad(false).catch(() => {});
   };
   const defer = () => (typeof requestIdleCallback === "function" ? requestIdleCallback(run, { timeout: 1000 }) : setTimeout(run, 0));
   if (typeof performance !== "undefined" && performance.getEntriesByName("boot:first-frame").length) defer();
