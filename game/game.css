@@ -143,6 +143,33 @@ button:focus-visible {
   color: var(--ink);
   background: rgba(98, 213, 198, 0.07);
 }
+/* 0.10.51：面板懒加载失败提示；HTML 预置按钮，body 类统一显隐。 */
+.panel-retry {
+  grid-column: 1/-1;
+  width: 100%;
+  min-height: 32px;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(241, 109, 102, 0.45);
+  background: rgba(241, 109, 102, 0.1);
+  color: var(--red);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+  cursor: pointer;
+}
+body.panel-failed [data-panel-retry] {
+  display: inline-block;
+}
+body.panel-retrying [data-panel-retry] {
+  pointer-events: none;
+  color: transparent;
+}
+body.panel-retrying [data-panel-retry]::after {
+  content: "正在重试…";
+  color: var(--red);
+}
 .game-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 328px;

@@ -7,7 +7,7 @@ import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
 import { campaignGrowth } from "./maps-core.js";
 import { ATTACK_SHAPES, ELITE_AFFIXES } from "./combat-data.js";
 import { TACTICAL_PROP, LANDMARK_PROP } from "./assets.js";
-import { resolveMonsterSpriteName, resolveBossSprite, resolveBossUiPortrait, resolveMapBackgroundName } from "./assets.js";
+import { resolveMonsterSpriteName, resolveBossSprite, resolveMapBackgroundName } from "./assets.js";
 import { resolveDifficulty, bestiaryStats, setCounts, nextSetTier, abyssProgress, abyssGrowthText } from "./endgame.js";
 import { routePoint } from "./geometry.js";
 import { $, clamp, rand, formatNumber, distance } from "./util.js";
@@ -43,18 +43,7 @@ function allMonsterNames() {
 // 0.10.49：装备/背包/商店/图鉴四面板再拆一包，首帧只保留核心 HUD。
 // 0.10.50：面板 chunk 首次失败自动隔 300ms 重试一次；仍失败时在对应面板显示可点击的
 // 「面板加载失败，点此重试」。失败过的 URL 会被浏览器模块映射缓存，重试必须带 query 才能重新发请求。
-const PANEL_RETRY_DELAY_MS = 300;
-const PANEL_RETRY_TEXT = "面板加载失败，点此重试";
-const PANEL_RETRYING_TEXT = "正在重试…";
-const PANEL_ERROR_TARGETS = {
-  renderEquipment: { target: "equipmentGrid" },
-  renderInventory: { target: "inventoryGrid" },
-  renderShopPanel: { target: "shopGoods", reveal: "shopCard" },
-  renderBestiary: { target: "bestiaryList", reveal: "bestiaryModal" },
-  renderSkillModal: { target: "skillModalList", reveal: "skillModal" },
-  renderKeybindPanel: { target: "keybindList", reveal: "settingsModal" },
-  renderTravelConfirm: { target: "travelConfirmText", reveal: "travelConfirm" }
-};
+// 0.10.51：错误按钮改成 HTML 预置 + CSS 类；HUD 只负责显隐/计数/重试，缩小 7 请求账面。
 let panelModule = null;
 let panelPromise = null;
 let panelArmed = false;
@@ -62,71 +51,20 @@ let panelFailed = false;
 let panelRetryTimer = null;
 let panelRetrySeq = 0;
 const pendingPanels = new Map();
-const panelErrorNodes = new Map();
 
-function clearPanelRetryTimer() {
-  if (!panelRetryTimer) return;
-  clearTimeout(panelRetryTimer);
-  panelRetryTimer = null;
-}
-
-// 首次走 Rollup 拆出的固定 chunk；重试加 query，绕开失败模块的缓存记录。
+// 首次走固定 chunk；重试加 query，绕开失败模块的缓存记录。
 function importPanelChunk() {
-  if (panelRetrySeq === 0) return import("./render-hud-panels.js");
-  const url = new URL("./render-hud-panels.js", import.meta.url);
-  url.searchParams.set("panelRetry", String(panelRetrySeq));
-  return import(url.href);
-}
-
-function panelErrorVisible(name) {
-  const config = PANEL_ERROR_TARGETS[name];
-  if (!config) return false;
-  // 商店卡片平时就是隐藏的，不能用 reveal 元素是否可见来判断“商店已打开”；
-  // 否则 requestPanel 会在 reveal 之前被拦下，永远等不到错误提示。0.10.50 复测修复。
-  if (name === "renderShopPanel") return Boolean(state?.shopOpen);
-  if (config.reveal) {
-    const modal = document.getElementById(config.reveal);
-    if (!modal || modal.classList.contains("hidden")) return false;
-  }
-  return true;
-}
-
-function showPanelFailure(name) {
-  if (!panelErrorVisible(name)) return;
-  const config = PANEL_ERROR_TARGETS[name];
-  const target = document.getElementById(config.target);
-  if (!target) return;
-  if (config.reveal) document.getElementById(config.reveal)?.classList.remove("hidden");
-  let button = panelErrorNodes.get(name);
-  if (!button || !button.isConnected) {
-    button = document.createElement("button");
-    button.type = "button";
-    button.dataset.panelRetry = name;
-    button.textContent = PANEL_RETRY_TEXT;
-    // 面板容器既有 grid 也有普通 div；inline 样式避免为一次错误态改整份样式表。
-    button.style.cssText =
-      "grid-column:1/-1;width:100%;min-height:32px;margin:4px 0;padding:6px 8px;border:1px solid rgba(241,109,102,.45);background:rgba(241,109,102,.1);color:#f16d66;font:inherit;font-size:11px;line-height:1.5;text-align:center;cursor:pointer;";
-    button.addEventListener("click", retryPanelLoad);
-    panelErrorNodes.set(name, button);
-  }
-  if (button.parentElement !== target) target.appendChild(button);
-}
-
-function showPanelFailures() {
-  for (const name of pendingPanels.keys()) showPanelFailure(name);
-}
-
-function removePanelFailures() {
-  for (const button of panelErrorNodes.values()) button.remove();
-  panelErrorNodes.clear();
+  if (!panelRetrySeq) return import("./render-hud-panels.js");
+  return import(`./render-hud-panels.js?panelRetry=${panelRetrySeq}`);
 }
 
 function panelLoaded(module) {
   panelModule = module;
   panelFailed = false;
   panelRetrySeq = 0;
-  clearPanelRetryTimer();
-  removePanelFailures();
+  clearTimeout(panelRetryTimer);
+  panelRetryTimer = null;
+  document.body.classList.remove("panel-failed");
   for (const [name, args] of pendingPanels) module[name](...args);
   pendingPanels.clear();
   return module;
@@ -142,14 +80,15 @@ function startPanelLoad(retry = false) {
       panelPromise = null;
       if (!retry) {
         // 第一次失败不打扰玩家；300ms 后自动再试一次。
-        clearPanelRetryTimer();
+        clearTimeout(panelRetryTimer);
         panelRetryTimer = setTimeout(() => {
           panelRetryTimer = null;
           startPanelLoad(true).catch(() => {});
-        }, PANEL_RETRY_DELAY_MS);
+        }, 300);
       } else {
         panelFailed = true;
-        showPanelFailures();
+        // 7 个按钮都已在 HTML 中预置；body 类统一显隐，隐藏面板里的等打开后自然可见。
+        document.body.classList.add("panel-failed");
       }
       throw error;
     });
@@ -158,31 +97,20 @@ function startPanelLoad(retry = false) {
 
 function retryPanelLoad() {
   if (panelModule || panelPromise) return;
-  clearPanelRetryTimer();
+  clearTimeout(panelRetryTimer);
+  panelRetryTimer = null;
   panelFailed = false;
-  for (const button of panelErrorNodes.values()) {
-    button.disabled = true;
-    button.textContent = PANEL_RETRYING_TEXT;
-  }
+  document.body.classList.add("panel-retrying");
   startPanelLoad(true)
     .catch(() => {})
-    .finally(() => {
-      for (const button of panelErrorNodes.values()) {
-        if (!button.isConnected) continue;
-        button.disabled = false;
-        button.textContent = PANEL_RETRY_TEXT;
-      }
-    });
+    .finally(() => document.body.classList.remove("panel-retrying"));
 }
 
 function requestPanel(name, ...args) {
-  if (panelModule) {
-    panelModule[name](...args);
-    return;
-  }
+  if (panelModule) return panelModule[name](...args);
   pendingPanels.set(name, args);
   if (panelFailed) {
-    showPanelFailure(name);
+    if (name === "renderShopPanel" && state?.shopOpen) $("shopCard")?.classList.remove("hidden");
     return;
   }
   if (panelPromise || panelArmed || panelRetryTimer) return;
@@ -195,6 +123,11 @@ function requestPanel(name, ...args) {
   if (typeof performance !== "undefined" && performance.getEntriesByName("boot:first-frame").length) defer();
   else window.addEventListener("oneknife:first-frame", defer, { once: true });
 }
+
+// 事件委托：错误按钮随面板出现，不需要逐个绑定 click。
+document.addEventListener("click", (event) => {
+  if (event.target.closest?.("[data-panel-retry]")) retryPanelLoad();
+});
 
 // 保留旧导出：render.js / render-lazy 的面板调用点不需要改签名。
 export function renderEquipment() {
@@ -308,19 +241,6 @@ export function renderTarget() {
     setStyle($("targetHint"), "color", "var(--muted)");
   }
 }
-export function renderLog() {
-  const last = state.logs[state.logs.length - 1];
-  if (!panelChanged($("eventLog"), `${state.logs.length}|${last?.message}`)) return;
-  setHtml(
-    $("eventLog"),
-    state.logs
-      .slice()
-      .reverse()
-      .map((entry) => `<div class="event-entry ${entry.type}">${entry.message}</div>`)
-      .join("")
-  );
-}
-
 export function renderStatusIcons() {
   if (!state?.player) return;
   const player = state.player;
@@ -814,46 +734,9 @@ export function renderSkills() {
     });
 }
 
+// 0.10.51：首领情报卡随面板懒 chunk 加载；首帧后预取，失败不影响战斗。
 export function renderBoss() {
-  const boss = state.entities.find((entity) => entity.boss);
-  const map = activeMap();
-  // 0.8.66：深层刚清层时死亡首领实体仍留在场景里，但已不再重生；
-  // 必须同步收起首领情报卡，否则会显示“已击破 · 0 秒后刷新”，和“本层已通关、不再重生”矛盾。
-  const abyssCleared = Boolean(map?.abyssFloor) && mapProgress(map.id).completed;
-  // 0.8.60：已通关深层读档后没有首领实体，必须收起首领情报卡；
-  // 否则静态占位会留下“裂碑领主正在苏醒”，和“本层已通关”互相矛盾。
-  const alert = $("bossAlert");
-  if (!boss || abyssCleared) {
-    alert?.classList.add("hidden");
-    return;
-  }
-  alert?.classList.remove("hidden");
-  // 首领立绘按 Boss 名映射（assets/boss-{名字}.webp）；无对应美术时保留默认裂碑领主图
-  const portrait = $("bossPortrait");
-  if (portrait) {
-    const portraitName = resolveBossUiPortrait(activeMap());
-    if (portrait.dataset.boss !== portraitName) {
-      portrait.dataset.boss = portraitName;
-      portrait.src = `assets/${portraitName}`;
-      portrait.onerror = () => {
-        portrait.src = "assets/boss-liebei.webp";
-        portrait.onerror = null;
-      };
-    }
-  }
-  if (
-    !panelChanged(
-      $("bossAlertText"),
-      `${boss.alive ? 1 : 0}|${Math.ceil(boss.alive ? (boss.hp / boss.maxHp) * 100 : boss.respawn)}|${boss.phase}`
-    )
-  )
-    return;
-  setText(
-    $("bossAlertText"),
-    boss.alive
-      ? `${boss.name} · ${Math.ceil((boss.hp / boss.maxHp) * 100)}% 生命 · 阶段 ${boss.phase}/${activeMap().boss.phases}`
-      : `已击破 · ${Math.ceil(boss.respawn)} 秒后刷新`
-  );
+  requestPanel("renderBoss");
 }
 
 // 任务链（原型 v2，0.2.9）：两级状态机展示——当前任务卡（步骤/奖励/经验进度）
@@ -927,6 +810,19 @@ export function renderQuestChain() {
      </div>
      <div class="quest-chain-list">${nodes}</div>
      ${nextChapter ? `<div class="qc-chapter-done">${nextChapter}</div>` : ""}`
+  );
+}
+
+export function renderLog() {
+  const last = state.logs[state.logs.length - 1];
+  if (!panelChanged($("eventLog"), `${state.logs.length}|${last?.message}`)) return;
+  setHtml(
+    $("eventLog"),
+    state.logs
+      .slice()
+      .reverse()
+      .map((entry) => `<div class="event-entry ${entry.type}">${entry.message}</div>`)
+      .join("")
   );
 }
 

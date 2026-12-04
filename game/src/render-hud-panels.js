@@ -5,9 +5,10 @@ import { bestiaryChapterProgress, bestiaryStats, nextSetTier, setCounts } from "
 import { MAPS, MAP_ORDER } from "./maps-store.js";
 import { $, formatNumber } from "./util.js";
 import { SHOP_GOODS, reforgeQuote, MARKS_SET_ID } from "./shop.js";
+import { resolveBossUiPortrait } from "./assets.js";
 import { equipmentSlotCount } from "./drops.js";
 import { KEYBIND_ACTIONS, keyLabel } from "./keybinds.js";
-import { state, activeHero, equipmentItemStats, keybindCapture, previewEquipStats } from "./runtime.js";
+import { state, activeMap, activeHero, equipmentItemStats, keybindCapture, mapProgress, previewEquipStats } from "./runtime.js";
 import { panelChanged, setClass, setHtml, setText } from "./render-hud.js";
 
 // 0.8.42：装备图标统一入口。左右手镯共用 equip-bracelet.webp、左右戒指共用 equip-ring.webp；
@@ -310,4 +311,47 @@ export function renderKeybindPanel() {
     }).join("")
   );
   setText($("settingsHint"), capturing ? "等待新的按键（Esc 取消）" : "点击右侧按键后再按新键");
+}
+
+// 0.10.51：首领情报卡懒加载；内容与 0.10.50 一致。
+export function renderBoss() {
+  const boss = state.entities.find((entity) => entity.boss);
+  const map = activeMap();
+  // 0.8.66：深层刚清层时死亡首领实体仍留在场景里，但已不再重生；
+  // 必须同步收起首领情报卡，否则会显示“已击破 · 0 秒后刷新”，和“本层已通关、不再重生”矛盾。
+  const abyssCleared = Boolean(map?.abyssFloor) && mapProgress(map.id).completed;
+  // 0.8.60：已通关深层读档后没有首领实体，必须收起首领情报卡；
+  // 否则静态占位会留下“裂碑领主正在苏醒”，和“本层已通关”互相矛盾。
+  const alert = $("bossAlert");
+  if (!boss || abyssCleared) {
+    alert?.classList.add("hidden");
+    return;
+  }
+  alert?.classList.remove("hidden");
+  // 首领立绘按 Boss 名映射（assets/boss-{名字}.webp）；无对应美术时保留默认裂碑领主图
+  const portrait = $("bossPortrait");
+  if (portrait) {
+    const portraitName = resolveBossUiPortrait(activeMap());
+    if (portrait.dataset.boss !== portraitName) {
+      portrait.dataset.boss = portraitName;
+      portrait.src = `assets/${portraitName}`;
+      portrait.onerror = () => {
+        portrait.src = "assets/boss-liebei.webp";
+        portrait.onerror = null;
+      };
+    }
+  }
+  if (
+    !panelChanged(
+      $("bossAlertText"),
+      `${boss.alive ? 1 : 0}|${Math.ceil(boss.alive ? (boss.hp / boss.maxHp) * 100 : boss.respawn)}|${boss.phase}`
+    )
+  )
+    return;
+  setText(
+    $("bossAlertText"),
+    boss.alive
+      ? `${boss.name} · ${Math.ceil((boss.hp / boss.maxHp) * 100)}% 生命 · 阶段 ${boss.phase}/${activeMap().boss.phases}`
+      : `已击破 · ${Math.ceil(boss.respawn)} 秒后刷新`
+  );
 }
