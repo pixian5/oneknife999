@@ -18,7 +18,7 @@ export const BOOT_REQUEST_SPECS = Object.freeze([
   { key: "start-map", file: "chunks/start-map.js.br" },
   { key: "warrior", dir: "chunks", pattern: /^warrior-.*\.js\.br$/ },
   { key: "render", file: "chunks/render.js.br" },
-  { key: "monster-data", dir: "chunks", pattern: /^monster-data-.*\.js\.br$/ },
+  { key: "monster-data", dir: "chunks", pattern: /^monster-data-(?!bestiary).*\.js\.br$/ },
   { key: "render-hud", dir: "chunks", pattern: /^render-hud-(?!panels).+\.js\.br$/ }
 ]);
 

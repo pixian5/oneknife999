@@ -224,6 +224,25 @@ function collectChapterGroups() {
   return [...byChapter.entries()].map(([chapter, group]) => ({ chapter, ...group }));
 }
 
+// 0.10.57 实验：图鉴懒包只在打开图鉴时加载一次；加载完成后合并怪物档案并重绘。
+let bestiaryDataReady = false;
+let bestiaryDataPromise = null;
+function ensureBestiaryData() {
+  if (bestiaryDataReady || bestiaryDataPromise) return;
+  bestiaryDataPromise = import("./monster-data-bestiary.js")
+    .then(() => {
+      bestiaryDataReady = true;
+    })
+    .catch((error) => {
+      console.warn("[bestiary] 图鉴懒包加载失败", error);
+    });
+  bestiaryDataPromise.then(() => {
+    const modal = $("bestiaryModal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    renderBestiary();
+  });
+}
+
 export function renderBestiary() {
   // 0.8.27 图鉴称号徽章：零数值收集反馈，集齐章节授予。
   const badgeProgress = bestiaryChapterProgress(collectChapterGroups(), state.bestiary || {});
@@ -234,6 +253,7 @@ export function renderBestiary() {
   }
   const modal = $("bestiaryModal");
   if (!modal || modal.classList.contains("hidden")) return;
+  ensureBestiaryData();
   const bestiary = state.bestiary || {};
   const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
   const chapterGroups = collectChapterGroups();

@@ -242,7 +242,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.56";
+const CURRENT_APP_VERSION = "0.10.57";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -594,6 +594,13 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   });
   // 0.10.29：首图绘制约 100ms（390×844、实体全量），不能塞在「点职业 → 首怪出现」的同步路径里。
   // 主循环每帧都会 renderAll，这里交给下一帧；loadGame 路径也会在底部统一启动 RAF。
+  // 0.10.57 实验：首章只带核心怪物档案；进入第二章起再懒加载图鉴/后续章节档案。
+  // 首屏 7 请求不包含该懒包，且 loadMap 已过首帧可玩路径。
+  if (map.chapter > 1) {
+    import("./monster-data-bestiary.js").catch((error) => {
+      logWarn("map", "monsterProfilesLazyFailed", { mapId, message: error?.message || String(error) });
+    });
+  }
   // 0.10.36：进图 3 秒后空闲预取下一章底图，首屏带宽不被挤占。
   prefetchNextChapter(map.chapter);
 }

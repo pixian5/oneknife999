@@ -379,7 +379,7 @@
         // render → monster-data → render-hud → panels 串行瀑布。modulepreload 只取模块
         // 不执行，后续 import() 直接复用模块缓存；列表由 npm run build 从 bundle report
         // 注入（保留 hash），不改变 boot 7 请求集合。
-        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render.js","chunks/monster-data-CSGRIubk.js","chunks/render-hud-DS9eUZJ7.js","chunks/render-hud-panels.js"];
+        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render.js","chunks/monster-data-core-wmiHioje.js","chunks/render-hud-DS9eUZJ7.js","chunks/render-hud-panels.js"];
         var prefetchTestLink = document.createElement("link");
         var modulePreloadSupported = !!(prefetchTestLink.relList && prefetchTestLink.relList.supports && prefetchTestLink.relList.supports("modulepreload"));
         function prefetchDynamicChunks() {

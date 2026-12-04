@@ -1,5 +1,5 @@
 import { EQUIPMENT_SLOTS } from "./config.js";
-import { MONSTER_FLAVOR, MONSTER_BEHAVIORS } from "./monster-data.js";
+import { MONSTER_FLAVOR, MONSTER_BEHAVIORS, setMonsterProfileRefreshHook } from "./monster-data.js";
 import { seededRandom, distanceToPath, pathLength, pointOnPath, routePoint } from "./geometry.js";
 import {
   MAP_DIFFICULTY_OVERRIDES,
@@ -2444,18 +2444,24 @@ const pendingRules = Object.fromEntries(
 );
 
 await yieldToMain();
-Object.values(pendingMaps).forEach((map) => {
-  map.monsterTypes.forEach((type) => {
-    const base = Object.keys(MONSTER_BEHAVIORS).find((name) => type.name.endsWith(name));
-    if (!base) return;
-    const behavior = MONSTER_BEHAVIORS[base];
-    type.intro = behavior.intro || MONSTER_FLAVOR[base] || type.intro;
-    // 0.6.0：MONSTER_BEHAVIORS 已统一为对象 schema（见 config.js）。
-    type.skills = behavior.skills || [];
+function attachMonsterProfiles() {
+  Object.values(MAPS).forEach((map) => {
+    map.monsterTypes.forEach((type) => {
+      const base = Object.keys(MONSTER_BEHAVIORS).find((name) => type.name.endsWith(name));
+      if (!base) return;
+      const behavior = MONSTER_BEHAVIORS[base];
+      type.intro = behavior.intro || MONSTER_FLAVOR[base] || type.intro;
+      // 0.6.0：MONSTER_BEHAVIORS 已统一为对象 schema（见 config.js）。
+      type.skills = behavior.skills || [];
+    });
   });
-});
+}
+
+// 图鉴懒包合并后重新套用档案，后续章节的 tooltip 不用重载页面。
+setMonsterProfileRefreshHook(attachMonsterProfiles);
 
 // 全部准备完成后再一次性提交，避免其它模块在 await 间隙看到半成品。
 Object.assign(MAPS, pendingMaps);
 MAP_ORDER.splice(0, MAP_ORDER.length, ...pendingOrder);
 Object.assign(MAP_CLEAR_RULES, pendingRules);
+attachMonsterProfiles();

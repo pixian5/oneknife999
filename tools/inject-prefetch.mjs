@@ -26,7 +26,7 @@ function pick(label, pattern) {
 
 const wanted = [
   pick("render", /^chunks\/render\.js$/),
-  pick("monster-data", /^chunks\/monster-data-.+\.js$/),
+  pick("monster-data", /^chunks\/monster-data-(?!bestiary).+\.js$/),
   pick("render-hud", /^chunks\/render-hud-(?!panels).+\.js$/),
   pick("render-hud-panels", /^chunks\/render-hud-panels\.js$/)
 ];
