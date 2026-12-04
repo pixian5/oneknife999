@@ -56,10 +56,21 @@ SEVEN=(
   "$MONSTER"
   "$RENDER_HUD"
 )
+GZIP_THREE=(
+  "game/main.js"
+  "game/vendor.js"
+  "game/chunks/start-map.js"
+)
 
 for f in "${SEVEN[@]}" "$PANEL"; do
   if [[ -z "$f" || ! -f "$f" || ! -f "$f.br" ]]; then
     echo "错误：构建产物缺失：${f:-<空>} 或 ${f:-<空>}.br；先跑 npm run build" >&2
+    exit 1
+  fi
+done
+for f in "${GZIP_THREE[@]}"; do
+  if [[ ! -f "$f.gz" ]]; then
+    echo "错误：gzip 侧车缺失：$f.gz；先跑 npm run build" >&2
     exit 1
   fi
 done
@@ -105,11 +116,16 @@ remote() {
 echo "== 1/3 远端对齐 commit 与 VERSION =="
 remote "cd '$REMOTE_DIR' && git fetch origin main && git reset --hard '$COMMIT' && cp VERSION game/VERSION && test \"\$(cat game/VERSION)\" = '$VERSION' && printf 'remote HEAD=%s VERSION=%s\\n' \"\$(git rev-parse --short HEAD)\" \"\$(cat game/VERSION)\""
 
-echo "== 2/3 上传 8 个 .br 侧车 =="
+echo "== 2/3 上传 8 个 .br 侧车 + 3 个 .gz 侧车 =="
 for f in "${SEVEN[@]}" "$PANEL"; do
   rel="${f#game/}"
   b64="$(base64 "$f.br" | tr -d '\n')"
   remote "mkdir -p '$REMOTE_DIR/game/$(dirname "$rel")' && printf '%s' '$b64' | base64 -d > '$REMOTE_DIR/game/$rel.br' && test \"\$(stat -c%s '$REMOTE_DIR/game/$rel.br')\" = '$(stat -c%s "$f.br")' && printf 'uploaded %s %sB\\n' '$rel.br' \"\$(stat -c%s '$REMOTE_DIR/game/$rel.br')\""
+done
+for f in "${GZIP_THREE[@]}"; do
+  rel="${f#game/}"
+  b64="$(base64 "$f.gz" | tr -d '\n')"
+  remote "mkdir -p '$REMOTE_DIR/game/$(dirname "$rel")' && printf '%s' '$b64' | base64 -d > '$REMOTE_DIR/game/$rel.gz' && test \"\$(stat -c%s '$REMOTE_DIR/game/$rel.gz')\" = '$(stat -c%s "$f.gz")' && printf 'uploaded %s %sB\\n' '$rel.gz' \"\$(stat -c%s '$REMOTE_DIR/game/$rel.gz')\""
 done
 
 echo "== 3/3 公网回读 VERSION 与 7 请求字节 =="

@@ -8,6 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GAME_ROOT="${ONEKNIFE_GAME_ROOT:-/data/home/oneknife999/game}"
 PY_PORT="${ONEKNIFE_PY_PORT:-8082}"
 PUBLIC_PORT="${ONEKNIFE_PUBLIC_PORT:-8080}"
+RUN_USER="${ONEKNIFE_RUN_USER:-$(id -un)}"
 CONF="${ONEKNIFE_NGINX_CONF:-/data/home/oneknife-nginx.conf}"
 STATE_DIR="${ONEKNIFE_H2_STATE:-/data/home/oneknife-h2}"
 PUBLIC_URL="${ONEKNIFE_PUBLIC_URL:-https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech}"
@@ -67,8 +68,31 @@ start_python() {
   return 1
 }
 
+# 三包 .gz 侧车必须晚于当前 .js；缺失或过期就重建，避免 nginx 发旧内容。
+ensure_gzip_sidecars() {
+  local rel src gz
+  for rel in main.js vendor.js chunks/start-map.js; do
+    src="$GAME_ROOT/$rel"
+    gz="$src.gz"
+    [ -f "$src" ] || continue
+    if [ ! -f "$gz" ] || [ "$src" -nt "$gz" ]; then
+      gzip -9 -n -c "$src" >"$gz.tmp"
+      if ! gzip -dc "$gz.tmp" | cmp -s - "$src"; then
+        rm -f "$gz.tmp"
+        echo "[restore] gzip 校验失败：$rel" >&2
+        return 1
+      fi
+      mv "$gz.tmp" "$gz"
+      echo "[restore] gzip $rel $(stat -c%s "$gz")B"
+    fi
+  done
+}
+
 start_nginx() {
-  sed -e "s#__STATE_DIR__#$STATE_DIR#g" -e "s#__PY_PORT__#$PY_PORT#g" -e "s#__PUBLIC_PORT__#$PUBLIC_PORT#g" \
+  ensure_gzip_sidecars
+  sed -e "s#__STATE_DIR__#$STATE_DIR#g" -e "s#__PY_PORT__#$PY_PORT#g" \
+    -e "s#__PUBLIC_PORT__#$PUBLIC_PORT#g" -e "s#__RUN_USER__#$RUN_USER#g" \
+    -e "s#__GAME_ROOT__#$GAME_ROOT#g" \
     "$SCRIPT_DIR/nginx.conf.template" >"$CONF"
   $SUDO "$NGINX_BIN" -t -c "$CONF" >/dev/null
   $SUDO "$NGINX_BIN" -c "$CONF"

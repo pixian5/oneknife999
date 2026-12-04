@@ -1,13 +1,42 @@
 # 由 deploy/instabox-h2/restore.sh 生成；不要手工改线上副本。
 worker_processes 1;
+user __RUN_USER__;
 pid __STATE_DIR__/nginx.pid;
 error_log __STATE_DIR__/nginx-error.log warn;
 events { worker_connections 1024; }
 http {
   access_log off;
+  gzip_static on;
+  gzip_vary on;
   server {
     listen 0.0.0.0:__PUBLIC_PORT__;
     server_name _;
+
+    # 首屏三包：nginx 直接读 .gz 侧车，避免 Python 上游每次发明文。
+    location = /main.js {
+      root __GAME_ROOT__;
+      default_type application/javascript;
+      gzip_static on;
+      add_header Cache-Control "no-store" always;
+      try_files /main.js =404;
+    }
+
+    location = /vendor.js {
+      root __GAME_ROOT__;
+      default_type application/javascript;
+      gzip_static on;
+      add_header Cache-Control "no-store" always;
+      try_files /vendor.js =404;
+    }
+
+    location = /chunks/start-map.js {
+      root __GAME_ROOT__;
+      default_type application/javascript;
+      gzip_static on;
+      add_header Cache-Control "no-store" always;
+      try_files /chunks/start-map.js =404;
+    }
+
     location / {
       proxy_pass http://127.0.0.1:__PY_PORT__;
       proxy_http_version 1.1;
