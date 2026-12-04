@@ -1,35 +1,11 @@
-import {
-  EQUIPMENT_SLOTS,
-  EQUIPMENT_SLOT_KEYS,
-  effectiveItemPower,
-  SKILL_UPGRADE,
-  PK_RULES,
-  QUEST_REWARD,
-  MARKS_SET,
-  MARKS_SET_PRICE
-} from "./config.js";
 import { monsterProfile } from "./monster-data.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
-import { campaignGrowth } from "./maps-core.js";
 import { ATTACK_SHAPES, ELITE_AFFIXES } from "./combat-data.js";
-import { SKILL_FX, TACTICAL_PROP, LANDMARK_PROP } from "./assets.js";
-import { resolveMonsterSpriteName, resolveBossSprite, resolveBossUiPortrait, resolveMapBackgroundName } from "./assets.js";
-import {
-  resolveDifficulty,
-  bestiaryStats,
-  setBonusTotals,
-  setCounts,
-  nextSetTier,
-  abyssProgress,
-  abyssGrowthText,
-  bestiaryChapterProgress
-} from "./endgame.js";
+import { TACTICAL_PROP, LANDMARK_PROP } from "./assets.js";
+import { resolveMonsterSpriteName, resolveBossSprite, resolveMapBackgroundName } from "./assets.js";
+import { abyssProgress } from "./endgame.js";
 import { routePoint } from "./geometry.js";
-import { $, clamp, rand, formatNumber, distance } from "./util.js";
-import { KEYBIND_ACTIONS, keyLabel } from "./keybinds.js";
-import { SHOP_GOODS, reforgeQuote, MARKS_SET_ID } from "./shop.js";
-import { equipmentSlotCount } from "./drops.js";
-import { computeDamage } from "./combat.js";
+import { $, clamp, rand, distance } from "./util.js";
 import { logDebug } from "./logger.js";
 import {
   state,
@@ -39,13 +15,9 @@ import {
   mapProgress,
   playerMaxHp,
   playerDefense,
-  setBonuses,
-  equipmentItemStats,
-  previewEquipStats,
   isForwardExit,
   questStatus,
   chapterStats,
-  keybindCapture,
   fx
 } from "./runtime.js";
 import { COMBO_RULES, resolveGuideTarget } from "./feedback.js";
@@ -55,13 +27,6 @@ import { COMBO_RULES, resolveGuideTarget } from "./feedback.js";
 // 图鉴全集只算一次：renderEndgameLine 每帧都会读，避免每帧遍历 100 图 × 9 怪。
 // 0.10.27：maps 改为选职业后加载，图鉴名单不能在模块求值时冻结；
 // 首次真正渲染图鉴时再计算并缓存，避免首屏读取空 MAPS。
-let allMonsterNamesCache = null;
-function allMonsterNames() {
-  if (!allMonsterNamesCache) {
-    allMonsterNamesCache = [...new Set(Object.values(MAPS).flatMap((map) => map.monsterTypes.map((type) => type.name)))];
-  }
-  return allMonsterNamesCache;
-}
 
 export const canvas = document.querySelector("#gameCanvas");
 const ctx = canvas.getContext("2d");
@@ -372,18 +337,6 @@ let dpr = 1;
 export let canvasSized = false;
 
 let toastTimer = null;
-
-let skillSkeletonSignature = "";
-let normalAttackSignature = "";
-
-// HUD 计算层签名：每个面板缓存一个轻量签名，签名不变时跳过整段 DOM 构建，
-// 避免每帧为脏检查本身支付字符串/数组分配（写入层 set* 缓存仍作为第二道防线）。
-const panelSignatures = new WeakMap();
-function panelChanged(keyElement, signature) {
-  if (panelSignatures.get(keyElement) === signature) return false;
-  panelSignatures.set(keyElement, signature);
-  return true;
-}
 
 let resizeScheduled = false;
 let canvasCssWidth = 0;
@@ -2033,49 +1986,6 @@ export function drawText(text, view = null, viewWidth = 0) {
   ctx.restore();
 }
 
-// HUD 写入缓存：内容未变化时跳过 DOM 写入，避免每帧重建（WeakMap 随元素一起回收）。
-const textCache = new WeakMap();
-const htmlCache = new WeakMap();
-const styleCache = new WeakMap();
-const classCache = new WeakMap();
-
-function setText(element, text) {
-  const value = String(text);
-  if (textCache.get(element) === value) return;
-  textCache.set(element, value);
-  element.textContent = value;
-}
-
-function setHtml(element, html) {
-  if (htmlCache.get(element) === html) return;
-  htmlCache.set(element, html);
-  element.innerHTML = html;
-}
-
-function setStyle(element, property, value) {
-  const cache = styleCache.get(element) || {};
-  if (cache[property] === value) return;
-  cache[property] = value;
-  styleCache.set(element, cache);
-  element.style[property] = value;
-}
-
-function setClass(element, name, enabled) {
-  const cache = classCache.get(element) || {};
-  if (cache[name] === enabled) return;
-  cache[name] = enabled;
-  classCache.set(element, cache);
-  element.classList.toggle(name, enabled);
-}
-
-function setClassName(element, className) {
-  const cache = classCache.get(element) || {};
-  if (cache.__className === className) return;
-  cache.__className = className;
-  classCache.set(element, cache);
-  element.className = className;
-}
-
 // 0.10.42：HUD 已拆到 render-hud.js，首帧只加载世界绘制；HUD 由首帧后空闲回调动态加载。
 // 这样首屏 JS 不再为右侧面板/商店/图鉴付出约 29KB 的传输与编译成本。
 let hudModule = null;
@@ -2194,67 +2104,10 @@ export function renderAll(options = {}) {
   queueHud(options);
 }
 
-// 键位设置面板：只在打开弹窗 / 改键 / 重置时重建，静止帧不参与逐帧渲染。
+// 键位设置面板：迁到 HUD 懒面板；未就绪时排入 HUD 队列，加载后补渲染。
 export function renderKeybindPanel() {
-  const capturing = keybindCapture.action;
-  setHtml(
-    $("keybindList"),
-    KEYBIND_ACTIONS.map((action) => {
-      const isCapturing = capturing === action.id;
-      return (
-        `<div class="keybind-row"><div class="keybind-row-info"><strong>${action.label}</strong><span>${action.hint}</span></div>` +
-        `<button class="keybind-key${isCapturing ? " capturing" : ""}" data-keybind-action="${action.id}">${isCapturing ? "按任意键…" : keyLabel(action.id)}</button></div>`
-      );
-    }).join("")
-  );
-  setText($("settingsHint"), capturing ? "等待新的按键（Esc 取消）" : "点击右侧按键后再按新键");
-}
-
-// 0.6.0 P2 怪物图鉴面板：按章节分组列出全部怪物，未击败的置灰。
-// 只在弹窗打开时重建（同 renderSkillModal 的惰性策略），静止帧零成本。
-// 0.8.27：按章节分组全部怪物名（图鉴面板与称号共用）。
-function collectChapterGroups() {
-  const byChapter = new Map();
-  for (const id of MAP_ORDER) {
-    const map = MAPS[id];
-    if (!byChapter.has(map.chapter)) byChapter.set(map.chapter, { name: map.story.chapterTitle, names: [] });
-    for (const type of map.monsterTypes) {
-      if (byChapter.get(map.chapter).names.includes(type.name)) continue;
-      byChapter.get(map.chapter).names.push(type.name);
-    }
-  }
-  return [...byChapter.entries()].map(([chapter, group]) => ({ chapter, ...group }));
-}
-
-export function renderBestiary() {
-  const modal = $("bestiaryModal");
-  if (!modal || modal.classList.contains("hidden")) return;
-  const bestiary = state.bestiary || {};
-  const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
-  const chapterGroups = collectChapterGroups();
-  const allNames = chapterGroups.flatMap((g) => g.names);
-  const progress = bestiaryChapterProgress(chapterGroups, bestiary);
-  const stats = bestiaryStats(bestiary, allNames);
-  setText($("bestiaryStats"), `${stats.seen} / ${stats.total}（${Math.round(stats.ratio * 100)}%）`);
-  const signature = `${stats.seen}|${stats.total}|${progress.title}|${Object.values(bestiary).reduce((a, b) => a + b, 0)}`;
-  if (!panelChanged($("bestiaryList"), signature)) return;
-  setHtml(
-    $("bestiaryList"),
-    chapterGroups
-      .map((group) => {
-        const entries = group.names
-          .map((name) => {
-            const count = bestiary[name] || 0;
-            return count > 0
-              ? `<div class="bestiary-entry">${name}<span class="count">×${count}</span></div>`
-              : `<div class="bestiary-entry unknown">???（未收集）</div>`;
-          })
-          .join("");
-        const per = progress.perChapter.find((p) => p.name === group.name) || { seen: 0, total: group.names.length, done: false };
-        return `<div class="bestiary-chapter${per.done ? " done" : ""}"><strong>${group.name}<span class="chapter-count">${per.seen}/${per.total}${per.done ? " ✓" : ""}</span></strong><div class="bestiary-grid">${entries}</div></div>`;
-      })
-      .join("")
-  );
+  if (hudModule) hudModule.renderKeybindPanel();
+  else queueHud({ only: "keybind" });
 }
 
 // 0.6.0 P2 深层入口：百图通关 + 已在最终关时，出口提示改为「进入无尽深层」。

@@ -1,12 +1,13 @@
-// 0.10.49：HUD 四面板懒加载 chunk（装备 / 背包 / 商店 / 图鉴）。
+// 0.10.49：HUD 面板懒加载 chunk（装备 / 背包 / 商店 / 图鉴 / 技能 / 指南 / 键位 / 旅行确认）。
 // 由 render-hud.js 在首帧后空闲时预取；本模块只做 DOM 渲染，不改玩法与数值。
-import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, MARKS_SET, MARKS_SET_PRICE, effectiveItemPower } from "./config.js";
+import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, MARKS_SET, MARKS_SET_PRICE, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
 import { bestiaryChapterProgress, bestiaryStats, nextSetTier, setCounts } from "./endgame.js";
 import { MAPS, MAP_ORDER } from "./maps-store.js";
 import { $, formatNumber } from "./util.js";
 import { SHOP_GOODS, reforgeQuote, MARKS_SET_ID } from "./shop.js";
 import { equipmentSlotCount } from "./drops.js";
-import { state, equipmentItemStats, previewEquipStats } from "./runtime.js";
+import { KEYBIND_ACTIONS, keyLabel } from "./keybinds.js";
+import { state, activeHero, equipmentItemStats, keybindCapture, previewEquipStats } from "./runtime.js";
 import { panelChanged, setClass, setHtml, setText } from "./render-hud.js";
 
 // 0.8.42：装备图标统一入口。左右手镯共用 equip-bracelet.webp、左右戒指共用 equip-ring.webp；
@@ -228,4 +229,85 @@ export function renderBestiary() {
       })
       .join("")
   );
+}
+
+// 技能升级弹窗：每行展示旧值 → 新值与升级按钮（docs/02：面板展示旧/新值）。
+export function renderSkillModal() {
+  const modal = $("skillModal");
+  if (modal.classList.contains("hidden")) return;
+  const hero = activeHero();
+  const points = state.player.skillPoints || 0;
+  setText($("skillModalPoints"), `可用技能点：${points}`);
+  setHtml(
+    $("skillModalList"),
+    hero.skills
+      .map((skill, index) => {
+        const level = state.player.skillLevels?.[index] || 0;
+        const nextMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * (level + 1)) * 100);
+        const nowMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * level) * 100);
+        const maxed = level >= SKILL_UPGRADE.maxLevel;
+        return (
+          `<div class="skill-row">` +
+          `<div class="skill-row-info"><strong>${skill.name}</strong><small>Lv.${level} · 倍率 ${nowMultiplier}%${maxed ? "" : ` → ${nextMultiplier}%`}</small><span>${skill.desc}</span></div>` +
+          `<button class="link-button" data-upgrade-skill="${index}" ${maxed || points < 1 ? "disabled" : ""}>${maxed ? "已满级" : "升级（1 点）"}</button>` +
+          `</div>`
+        );
+      })
+      .join("")
+  );
+}
+
+// 低等级进图确认弹层（替代 window.confirm；传 null / 空对象隐藏）。
+export function renderTravelConfirm(pending = null) {
+  const overlay = $("travelConfirm");
+  const { exit, target } = pending || {};
+  if (!exit || !target) {
+    overlay.classList.add("hidden");
+    return;
+  }
+  overlay.classList.remove("hidden");
+  // 章节氛围图作弹层背景（chapter-0N.webp），增强跨章征途的视觉记忆
+  const chapterNo = target.chapter ? String(target.chapter).padStart(2, "0") : "";
+  if (chapterNo) {
+    overlay.style.setProperty("--travel-bg", `url(assets/chapter-${chapterNo}.webp)`);
+  }
+  setText(
+    $("travelConfirmText"),
+    `即将进入 ${target.name}（推荐 Lv.${target.levelMin}-${target.levelMax}），你当前 Lv.${state.player.level}。危险等级：${target.dangerLabel}`
+  );
+}
+
+// 0.4.3 新手引导横幅：三步状态 + 文案；完成或旧档隐藏。
+const GUIDE_TEXTS = {
+  1: "第一步：WASD / 方向键 / 摇杆 移动，走出营地一段距离",
+  2: "第二步：靠近怪物按 X 普攻（或点击怪物锁定），击败 1 只",
+  3: "第三步：靠近掉落光柱拾取（消耗品自动拾取，装备按 F）"
+};
+
+export function renderGuide() {
+  const banner = $("guideBanner");
+  if (!banner) return;
+  const step = state?.player?.guideStep;
+  if (!step || step >= 99 || !GUIDE_TEXTS[step]) {
+    banner.classList.add("hidden");
+    return;
+  }
+  banner.classList.remove("hidden");
+  setText($("guideStep"), `${step}/3`);
+  setText($("guideText"), GUIDE_TEXTS[step]);
+}
+
+export function renderKeybindPanel() {
+  const capturing = keybindCapture.action;
+  setHtml(
+    $("keybindList"),
+    KEYBIND_ACTIONS.map((action) => {
+      const isCapturing = capturing === action.id;
+      return (
+        `<div class="keybind-row"><div class="keybind-row-info"><strong>${action.label}</strong><span>${action.hint}</span></div>` +
+        `<button class="keybind-key${isCapturing ? " capturing" : ""}" data-keybind-action="${action.id}">${isCapturing ? "按任意键…" : keyLabel(action.id)}</button></div>`
+      );
+    }).join("")
+  );
+  setText($("settingsHint"), capturing ? "等待新的按键（Esc 取消）" : "点击右侧按键后再按新键");
 }

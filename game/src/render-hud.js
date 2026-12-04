@@ -1,17 +1,17 @@
 // 0.10.42：首屏世界绘制与 HUD 分离。
 // render.js 只保留 Canvas 世界绘制与首帧所需逻辑；本模块在首帧后按需加载，
 // 承担右侧面板、商店、图鉴、任务链等 DOM 渲染，避免 29KB HUD 代码挤进首帧关键路径。
-import { effectiveItemPower, SKILL_UPGRADE, PK_RULES, QUEST_REWARD } from "./config.js";
+import { effectiveItemPower, PK_RULES, QUEST_REWARD } from "./config.js";
 import { monsterProfile } from "./monster-data.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
 import { campaignGrowth } from "./maps-core.js";
 import { ATTACK_SHAPES, ELITE_AFFIXES } from "./combat-data.js";
-import { SKILL_FX, TACTICAL_PROP, LANDMARK_PROP } from "./assets.js";
+import { TACTICAL_PROP, LANDMARK_PROP } from "./assets.js";
 import { resolveMonsterSpriteName, resolveBossSprite, resolveBossUiPortrait, resolveMapBackgroundName } from "./assets.js";
-import { resolveDifficulty, bestiaryStats, setBonusTotals, setCounts, nextSetTier, abyssProgress, abyssGrowthText } from "./endgame.js";
+import { resolveDifficulty, bestiaryStats, setCounts, nextSetTier, abyssProgress, abyssGrowthText } from "./endgame.js";
 import { routePoint } from "./geometry.js";
 import { $, clamp, rand, formatNumber, distance } from "./util.js";
-import { KEYBIND_ACTIONS, keyLabel } from "./keybinds.js";
+import { keyLabel } from "./keybinds.js";
 import { computeDamage } from "./combat.js";
 import {
   state,
@@ -25,7 +25,6 @@ import {
   isForwardExit,
   questStatus,
   chapterStats,
-  keybindCapture,
   fx
 } from "./runtime.js";
 import { COMBO_RULES, resolveGuideTarget } from "./feedback.js";
@@ -36,11 +35,7 @@ let normalAttackSignature = "";
 let allMonsterNamesCache = null;
 function allMonsterNames() {
   if (!allMonsterNamesCache) {
-    const names = new Set();
-    for (const id of MAP_ORDER) {
-      for (const type of MAPS[id]?.monsterTypes || []) names.add(type.name);
-    }
-    allMonsterNamesCache = [...names];
+    allMonsterNamesCache = [...new Set(Object.values(MAPS).flatMap((map) => (map.monsterTypes || []).map((type) => type.name)))];
   }
   return allMonsterNamesCache;
 }
@@ -50,7 +45,7 @@ function allMonsterNames() {
 let panelModule = null;
 let panelPromise = null;
 let panelArmed = false;
-const pendingPanels = new Set();
+const pendingPanels = new Map();
 
 function loadPanels() {
   if (panelModule) return Promise.resolve(panelModule);
@@ -58,7 +53,7 @@ function loadPanels() {
     panelPromise = import("./render-hud-panels.js")
       .then((mod) => {
         panelModule = mod;
-        for (const name of pendingPanels) mod[name]();
+        for (const [name, args] of pendingPanels) mod[name](...args);
         pendingPanels.clear();
         return mod;
       })
@@ -70,12 +65,12 @@ function loadPanels() {
   return panelPromise;
 }
 
-function requestPanel(name) {
+function requestPanel(name, ...args) {
   if (panelModule) {
-    panelModule[name]();
+    panelModule[name](...args);
     return;
   }
-  pendingPanels.add(name);
+  pendingPanels.set(name, args);
   if (panelPromise || panelArmed) return;
   panelArmed = true;
   const run = () => {
@@ -99,6 +94,18 @@ export function renderShopPanel() {
 }
 export function renderBestiary() {
   requestPanel("renderBestiary");
+}
+export function renderSkillModal() {
+  requestPanel("renderSkillModal");
+}
+export function renderTravelConfirm(pending = null) {
+  requestPanel("renderTravelConfirm", pending);
+}
+export function renderGuide() {
+  requestPanel("renderGuide");
+}
+export function renderKeybindPanel() {
+  requestPanel("renderKeybindPanel");
 }
 
 const panelSignatures = new WeakMap();
@@ -734,31 +741,6 @@ export function renderBoss() {
       : `已击破 · ${Math.ceil(boss.respawn)} 秒后刷新`
   );
 }
-// 技能升级弹窗：每行展示旧值 → 新值与升级按钮（docs/02：面板展示旧/新值）。
-export function renderSkillModal() {
-  const modal = $("skillModal");
-  if (modal.classList.contains("hidden")) return;
-  const hero = activeHero();
-  const points = state.player.skillPoints || 0;
-  setText($("skillModalPoints"), `可用技能点：${points}`);
-  setHtml(
-    $("skillModalList"),
-    hero.skills
-      .map((skill, index) => {
-        const level = state.player.skillLevels?.[index] || 0;
-        const nextMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * (level + 1)) * 100);
-        const nowMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * level) * 100);
-        const maxed = level >= SKILL_UPGRADE.maxLevel;
-        return (
-          `<div class="skill-row">` +
-          `<div class="skill-row-info"><strong>${skill.name}</strong><small>Lv.${level} · 倍率 ${nowMultiplier}%${maxed ? "" : ` → ${nextMultiplier}%`}</small><span>${skill.desc}</span></div>` +
-          `<button class="link-button" data-upgrade-skill="${index}" ${maxed || points < 1 ? "disabled" : ""}>${maxed ? "已满级" : "升级（1 点）"}</button>` +
-          `</div>`
-        );
-      })
-      .join("")
-  );
-}
 
 // 任务链（原型 v2，0.2.9）：两级状态机展示——当前任务卡（步骤/奖励/经验进度）
 // + 当前章 10 个剧情节点三态（✓ 完成 / ◉ 当前 / ○ 未到）+ 章末承接提示。
@@ -834,61 +816,6 @@ export function renderQuestChain() {
   );
 }
 
-// 低等级进图确认弹层（替代 window.confirm；传 null / 空对象隐藏）。
-export function renderTravelConfirm(pending = null) {
-  const overlay = $("travelConfirm");
-  const { exit, target } = pending || {};
-  if (!exit || !target) {
-    overlay.classList.add("hidden");
-    return;
-  }
-  overlay.classList.remove("hidden");
-  // 章节氛围图作弹层背景（chapter-0N.webp），增强跨章征途的视觉记忆
-  const chapterNo = target.chapter ? String(target.chapter).padStart(2, "0") : "";
-  if (chapterNo) {
-    overlay.style.setProperty("--travel-bg", `url(assets/chapter-${chapterNo}.webp)`);
-  }
-  setText(
-    $("travelConfirmText"),
-    `即将进入 ${target.name}（推荐 Lv.${target.levelMin}-${target.levelMax}），你当前 Lv.${state.player.level}。危险等级：${target.dangerLabel}`
-  );
-}
-
-// 0.4.3 新手引导横幅：三步状态 + 文案；完成或旧档隐藏。
-const GUIDE_TEXTS = {
-  1: "第一步：WASD / 方向键 / 摇杆 移动，走出营地一段距离",
-  2: "第二步：靠近怪物按 X 普攻（或点击怪物锁定），击败 1 只",
-  3: "第三步：靠近掉落光柱拾取（消耗品自动拾取，装备按 F）"
-};
-
-export function renderGuide() {
-  const banner = $("guideBanner");
-  if (!banner) return;
-  const step = state?.player?.guideStep;
-  if (!step || step >= 99 || !GUIDE_TEXTS[step]) {
-    banner.classList.add("hidden");
-    return;
-  }
-  banner.classList.remove("hidden");
-  setText($("guideStep"), `${step}/3`);
-  setText($("guideText"), GUIDE_TEXTS[step]);
-}
-
-export function renderKeybindPanel() {
-  const capturing = keybindCapture.action;
-  setHtml(
-    $("keybindList"),
-    KEYBIND_ACTIONS.map((action) => {
-      const isCapturing = capturing === action.id;
-      return (
-        `<div class="keybind-row"><div class="keybind-row-info"><strong>${action.label}</strong><span>${action.hint}</span></div>` +
-        `<button class="keybind-key${isCapturing ? " capturing" : ""}" data-keybind-action="${action.id}">${isCapturing ? "按任意键…" : keyLabel(action.id)}</button></div>`
-      );
-    }).join("")
-  );
-  setText($("settingsHint"), capturing ? "等待新的按键（Esc 取消）" : "点击右侧按键后再按新键");
-}
-
 // 0.10.42：首帧后由 render.js 调度；hudPart 1 先战斗栏，hudPart 2 再背包/商店/日志/图鉴。
 export function renderHud(options = {}) {
   if (!state) return;
@@ -909,11 +836,11 @@ export function renderHud(options = {}) {
     return;
   }
   if (options.only === "travel") {
-    renderTravelConfirm(options.pending || null);
+    requestPanel("renderTravelConfirm", options.pending || null);
     return;
   }
   if (options.only === "keybind") {
-    renderKeybindPanel();
+    requestPanel("renderKeybindPanel");
     return;
   }
   const hudPart = Number(options.hudPart) || 0;
@@ -929,13 +856,13 @@ export function renderHud(options = {}) {
     renderSkills();
   }
   if (hudPart === 0 || hudPart === 2) {
-    renderSkillModal();
+    requestPanel("renderSkillModal");
     requestPanel("renderEquipment");
     requestPanel("renderInventory");
     requestPanel("renderShopPanel");
     renderLog();
     renderBoss();
-    renderGuide();
+    requestPanel("renderGuide");
     requestPanel("renderBestiary");
   }
   setText($("coords"), `坐标 ${Math.round(state.player.x)}, ${Math.round(state.player.y)}`);
