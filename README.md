@@ -54,7 +54,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 | 指标 | 结果 | 口径 |
 | --- | --- | --- |
-| 首屏 7 请求账 | **73,614B / 7 请求** | main 30,932 + vendor 15,934 + start 2,041 + warrior 510 + render 11,772 + monster-data 5,085 + render-hud 7,340 |
+| 首屏 7 请求账 | **73,614B / 7 请求** | main 30,932 + vendor 15,934 + start 2,041 + warrior 510 + render 11,784 + monster-data 5,085 + render-hud 7,328 |
 | 目标 73,633B | **-19B（达标）** | 0.10.50 为 74,230B，净减 616B |
 | 面板懒 chunk | 固定名，不计入 | `chunks/render-hud-panels.js`；含 `renderBoss` 后略增 |
 | 四面板阻断 | **4/4 提示** | 装备/背包/商店/图鉴；首次失败自动重试 `?panelRetry=1`，解除后点击 `?panelRetry=2` |
