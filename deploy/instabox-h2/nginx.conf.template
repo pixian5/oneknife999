@@ -12,29 +12,13 @@ http {
     listen 0.0.0.0:__PUBLIC_PORT__;
     server_name _;
 
-    # 首屏三包：nginx 直接读 .gz 侧车，避免 Python 上游每次发明文。
-    location = /main.js {
+    # 所有 .js（首屏 7 包及按需 chunks）走 nginx 静态文件；有 .gz 侧车时协商发压缩体。
+    location ~ \.js$ {
       root __GAME_ROOT__;
       default_type application/javascript;
       gzip_static on;
       add_header Cache-Control "no-store" always;
-      try_files /main.js =404;
-    }
-
-    location = /vendor.js {
-      root __GAME_ROOT__;
-      default_type application/javascript;
-      gzip_static on;
-      add_header Cache-Control "no-store" always;
-      try_files /vendor.js =404;
-    }
-
-    location = /chunks/start-map.js {
-      root __GAME_ROOT__;
-      default_type application/javascript;
-      gzip_static on;
-      add_header Cache-Control "no-store" always;
-      try_files /chunks/start-map.js =404;
+      try_files $uri =404;
     }
 
     location / {

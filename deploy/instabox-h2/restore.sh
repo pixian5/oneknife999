@@ -68,24 +68,21 @@ start_python() {
   return 1
 }
 
-# 三包 .gz 侧车必须晚于当前 .js；缺失或过期就重建，避免 nginx 发旧内容。
+# 所有 .js 的 .gz 侧车必须晚于源文件；缺失或过期就重建，避免 nginx 发旧内容。
 ensure_gzip_sidecars() {
-  local rel src gz
-  for rel in main.js vendor.js chunks/start-map.js; do
-    src="$GAME_ROOT/$rel"
+  local src gz
+  while IFS= read -r -d '' src; do
     gz="$src.gz"
-    [ -f "$src" ] || continue
-    if [ ! -f "$gz" ] || [ "$src" -nt "$gz" ]; then
-      gzip -9 -n -c "$src" >"$gz.tmp"
-      if ! gzip -dc "$gz.tmp" | cmp -s - "$src"; then
-        rm -f "$gz.tmp"
-        echo "[restore] gzip 校验失败：$rel" >&2
-        return 1
-      fi
-      mv "$gz.tmp" "$gz"
-      echo "[restore] gzip $rel $(stat -c%s "$gz")B"
+    [ -f "$gz" ] && [ "$gz" -nt "$src" ] && continue
+    gzip -9 -n -c "$src" >"$gz.tmp"
+    if ! gzip -dc "$gz.tmp" | cmp -s - "$src"; then
+      rm -f "$gz.tmp"
+      echo "[restore] gzip 校验失败：${src#"$GAME_ROOT"/}" >&2
+      return 1
     fi
-  done
+    mv "$gz.tmp" "$gz"
+    echo "[restore] gzip ${src#"$GAME_ROOT"/} $(stat -c%s "$gz")B"
+  done < <(find "$GAME_ROOT" -type f -name '*.js' -print0)
 }
 
 start_nginx() {
