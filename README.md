@@ -4,14 +4,14 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.53（首屏 7 请求账 **73,400B**，低于 74,000B 门限 600B；口径不含 `render-hud-panels`；**未部署**，线上仍为 0.10.52，见 [VERSION](VERSION)）
+- **当前版本**：0.10.53（首屏 7 请求账 **73,400B**，低于 74,000B 门限 600B；口径不含 `render-hud-panels`；**HF 已上线 0.10.53，Instabox 仍为 0.10.52**，见 [VERSION](VERSION)）
 
 ## 快速开始
 
 **在线游玩**：
 
 - **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech
-- Hugging Face Space（静态托管，线上仍为 **0.10.52**；0.10.53 未部署）：https://xbzsb-oneknife999.static.hf.space
+- Hugging Face Space（静态托管，已同步 **0.10.53**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
 
@@ -48,7 +48,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
-## 本版（0.10.53：标题 idle 并行 modulepreload 四个动态 chunk，未部署）
+## 本版（0.10.53：标题 idle 并行 modulepreload 四个动态 chunk，HF 已上线）
 
 只改启动预取时机，不改玩法、数值、关卡、存档格式、DOM id、显隐逻辑和文案。入口仍先预载 main/vendor/start-map；`oneknife:boot-ready` 后用 `requestIdleCallback(timeout 1200)` 并行 `modulepreload` `render` / `monster-data` / `render-hud` / `render-hud-panels`。`modulepreload` 只取模块不执行，点击职业后的 `import()` 直接复用模块缓存，不再串行等待 `render → monster-data → render-hud → panels`。
 
@@ -62,11 +62,13 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 | 标题停留 2s 15 次 | 可玩 **3,281 / 3,297.7 / 3,304ms** | 0.10.52 **3,324 / 3,363 / 3,363ms**；className 214→119ms，size 732→761ms |
 | 800ms/请求延迟 + 停留 2s | 可玩 P50 **5,796→4,066ms（-29.8%）** | 机制验证，不是 HF 实测；className+size 合计 2,636→875ms |
 | 验证 | 281/281 单测；UI smoke 3/3；lazy-race PASS | check、boot-budget、format、test:assets 全通过 |
-| 部署 | **未部署** | Instabox/HF 线上仍 0.10.52；本轮不切入口 |
+| HF 15 次绝对值 | **可玩 4,180 / 4,446.2 / 4,638ms** | 旧 0.10.52 HF 基线 5,134 / 11,285.5 / 13,494ms；15/15 成功、0 超时 |
+| 部署 | **HF 已上线 0.10.53；Instabox 未部署** | `/VERSION=0.10.53`、Space RUNNING、首页 200；本轮不切主入口 |
 
 - 关键取舍：用 `modulepreload` 而非只 `prefetch`；后者在本机 no-cache 下点击时会二次请求四个 chunk。老浏览器回退 `prefetch`。
 - `size` 单段在即时点击下 +27ms、停留下 +29ms；旧版 className 一直等到 HUD/面板链完成，新版提前返回后等待移到 size。className+size 合计与可玩 P95 均改善，不能只看 size 单段。
-- HF 历史基线 `5,134 / 11,285.5 / 13,494ms` 保留；0.10.53 未部署，暂无 HF 新值。
+- HF 旧基线 `5,134 / 11,285.5 / 13,494ms`；0.10.53 HF 实测 **4,180 / 4,446.2 / 4,638ms**。标准探针是 immediate-click，四条 chunk 与点击几乎同时启动；P95 大降主要来自旧版 `bound` 3.3s 长尾消失，不能全归因于预取。
+- 详细 HF 记录 → [docs/20261205-0309-0.10.53-HF部署与15次绝对值-豆包.md](docs/20261205-0309-0.10.53-HF部署与15次绝对值-豆包.md)
 - 详细记录 → [docs/20261205-0252-0.10.53-标题idle并行预取动态chunk-豆包.md](docs/20261205-0252-0.10.53-标题idle并行预取动态chunk-豆包.md)
 - 【当前开发进度】→ [docs/20261205-0252-当前开发进度-豆包.md](docs/20261205-0252-当前开发进度-豆包.md)
 - 【下一步待实现】→ [docs/20261205-0252-下一步待实现-豆包.md](docs/20261205-0252-下一步待实现-豆包.md)
