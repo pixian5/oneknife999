@@ -375,6 +375,38 @@
           }
           return mainLoading;
         }
+        // 0.10.53：标题界面 idle 时并行 modulepreload 四个动态 chunk，避免点击战士后
+        // render → monster-data → render-hud → panels 串行瀑布。modulepreload 只取模块
+        // 不执行，后续 import() 直接复用模块缓存；列表由 npm run build 从 bundle report
+        // 注入（保留 hash），不改变 boot 7 请求集合。
+        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render.js","chunks/monster-data-CSGRIubk.js","chunks/render-hud-DS9eUZJ7.js","chunks/render-hud-panels.js"];
+        var prefetchTestLink = document.createElement("link");
+        var modulePreloadSupported = !!(prefetchTestLink.relList && prefetchTestLink.relList.supports && prefetchTestLink.relList.supports("modulepreload"));
+        function prefetchDynamicChunks() {
+          // 已点职业/已进游戏就不再抢带宽；标题仍可见时才预取。
+          if (window.__oneknifePendingClass) return;
+          var modal = document.getElementById("classModal");
+          if (!modal || modal.classList.contains("hidden")) return;
+          for (var i = 0; i < prefetchChunks.length; i += 1) {
+            var path = prefetchChunks[i];
+            if (document.querySelector('link[data-dynamic-prefetch="' + path + '"]')) continue;
+            var link = document.createElement("link");
+            link.rel = modulePreloadSupported ? "modulepreload" : "prefetch";
+            if (!modulePreloadSupported) link.as = "script";
+            link.href = path;
+            link.setAttribute("fetchpriority", "low");
+            link.setAttribute("data-dynamic-prefetch", path);
+            document.head.appendChild(link);
+          }
+        }
+        function schedulePrefetch() {
+          if (window.__oneknifePendingClass) return;
+          var run = function () { setTimeout(prefetchDynamicChunks, 0); };
+          if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 1200 });
+          else setTimeout(run, 600);
+        }
+        // main.js 完成后才进入标题 idle；点击早于 boot-ready 时由 pendingClass 直接跳过。
+        window.addEventListener("oneknife:boot-ready", schedulePrefetch, { once: true });
         function pickClass(event) {
           if (window.__oneknifeGameBooted || window.__oneknifePendingClass) return;
           var card = event.target && event.target.closest ? event.target.closest("#classOptions .class-option") : null;
