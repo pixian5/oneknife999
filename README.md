@@ -46,6 +46,8 @@ npm run release:all -- 0.10.64 --skip-ui
 
 断点续跑：每步成功后写 `release/.all-state.json`（版本、已完成步骤、各步 commit/tag）；`npm run release:all -- --resume --skip-ui` 跳过已完成并打印 `SKIP (done)`；全部成功后自动删 state，`--abort` 清除。`--stop-after <step>` 可在指定步骤后停下，便于演练。预览用 `--dry-run`：不写版本文件、不写 state、不打 tag、不推送；发版后部署 HF/Instabox，再用 `npm run check:three-end -- --strict` 确认三端相等。
 
+发版前可生成变更清单：`npm run release:notes -- 0.10.64` → `release/notes-0.10.64.md`（分类、文件数、首屏/bundle 字节、三端影响面与回滚命令）。
+
 ## 当前可玩版本与实验层
 
 一句话：**现在能玩的到 F320 为止**；F321–F330 是封存的实验层，入口按 T 会被拦下；0.10.18 及更早的旧存档可以直接读，不用开新档。
