@@ -12,7 +12,7 @@ on:
 
 jobs:
   release-e2e:
-    name: release:all + rollback
+    name: release-all 与 rollback
     runs-on: [ubuntu-latest, x64, small]
     timeout-minutes: 10
     steps:
@@ -40,7 +40,6 @@ jobs:
           grep -q "E2E OK" release-e2e.log
 
       - name: 收集失败日志
-        if: ${{ failure() }}
         run: |
           mkdir -p release-e2e-artifacts
           cp release-e2e.log release-e2e-artifacts/ 2>/dev/null || true
@@ -51,8 +50,7 @@ jobs:
             cp "$dir"/*.log "$dest/" 2>/dev/null || true
           done
 
-      - name: 上传失败日志
-        if: ${{ failure() }}
+      - name: 上传运行日志
         uses: upload-artifact
         with:
           name: release-e2e-failure
