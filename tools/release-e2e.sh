@@ -211,4 +211,13 @@ DIRTY="$(git -C "$WORK" status --porcelain)"
 [ -z "$DIRTY" ] || fail rollback "回滚后工作区未清：$DIRTY"
 
 echo "E2E OK | $FROM -> $TARGET | tag $TAG_SHA -> $(git -C "$WORK" rev-parse "$TAG^{commit}" | cut -c1-7) | history OK+ROLLBACK | state cleared"
+# 给 release:preship 留本机 CI 凭据：记录真实仓库 HEAD，而不是临时快照 commit。
+GIT_DIR="$(git -C "$ROOT" rev-parse --absolute-git-dir)" || fail ci-attest "git dir"
+SOURCE_HEAD="$(git -C "$ROOT" rev-parse HEAD)" || fail ci-attest "source head"
+SOURCE_DIRTY="$(git -C "$ROOT" status --porcelain --untracked-files=no)"
+if [ -n "$SOURCE_DIRTY" ]; then DIRTY_JSON=true; else DIRTY_JSON=false; fi
+ATTEST="$GIT_DIR/release-preship-ci.json"
+printf '{"sourceHead":"%s","result":"E2E OK","from":"%s","target":"%s","at":"%s","dirty":%s}\n' \
+  "$SOURCE_HEAD" "$FROM" "$TARGET" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$DIRTY_JSON" >"$ATTEST" || fail ci-attest "write $ATTEST"
+echo "[e2e] CI 凭据：$ATTEST"
 echo "[e2e] 现场：$TMP"
