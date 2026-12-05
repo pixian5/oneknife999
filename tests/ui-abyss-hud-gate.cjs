@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -202,19 +203,24 @@ function abyssSave(completed = false) {
 
     // 0.8.58 深层 HUD 在窄屏同样不能把页面撑出纵向滚动条。
     const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    // 0.10.63：在页面脚本启动前写入存档，避免先载入再 reload 时旧页面自动存档覆盖测试档。
+    await mobile.addInitScript(
+      ({ key, save }) => {
+        try {
+          localStorage.setItem(key, JSON.stringify(save));
+        } catch {
+          // about:blank 等无存储权限的早期文档忽略；目标页会再次执行。
+        }
+      },
+      { key: SAVE_KEY, save: abyssSave(false) }
+    );
     const mobilePage = await mobile.newPage();
     const mobileErrors = [];
     mobilePage.on("pageerror", (error) => mobileErrors.push(error.message));
     await mobilePage.goto(BASE_URL, { waitUntil: "domcontentloaded" });
-    await mobilePage.evaluate(
-      ({ key, save }) => {
-        localStorage.setItem(key, JSON.stringify(save));
-        location.reload();
-      },
-      { key: SAVE_KEY, save: abyssSave(false) }
-    );
-    await mobilePage.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
-    await mobilePage.waitForTimeout(180);
+    await mobilePage.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2", null, { timeout: 30000 });
+    // 0.10.63：原 180ms 兼作等 deferred CSS；改等样式表、哨兵与两帧几何稳定。
+    await waitForDeferredCss(mobilePage);
     const mobileLayout = await mobilePage.evaluate(() => ({
       region: document.querySelector(".region-tip")?.textContent,
       scrollHeight: document.documentElement.scrollHeight,

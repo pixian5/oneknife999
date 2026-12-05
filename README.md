@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.62（UI 固定等待审计；已迁移 5/14，lazy-race + pause + travel-persist + memory-soak + levelup+hint 共 11 个原始点；**HF 仍 0.10.58、Instabox 仍 0.10.56**；首屏 7 请求 **73,123B / 74,000B，余量 877B**）
+- **当前版本**：0.10.63（UI 固定等待审计收口；6/14 全部完成，14 个原始点全部落地，剩余 0；**HF 仍 0.10.58、Instabox 仍 0.10.56**；首屏 7 请求 **73,059B / 74,000B，余量 941B**）
 
 ## 快速开始
 
@@ -47,6 +47,26 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 ```
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
+
+## 0.10.63（UI 固定等待审计收口，abyss-hud + touch-target 迁移）
+
+最后两个文件、三个原始点一次迁完：
+
+- `tests/ui-abyss-hud-gate.cjs:217` 的 180ms → 移动端 `390×844` 进入 `abyss-F2` 后走 `waitForDeferredCss(mobilePage)`；
+- `tests/ui-touch-target.cjs:51` 的 250ms → 职业点击后走 helper；
+- `tests/ui-touch-target.cjs:107` 的 120ms → 点击暂停后走 helper，再等 `paused === true` 且 `#pauseOverlay` 真正可见；`:51` 与 `:107` 不是同一元素，分别等待，不叠死等。
+
+顺带修掉 abyss 移动端偶发 30s 超时的根因：原做法是先载入页面再 `location.reload()`，旧页面自动存档可能覆盖测试档；改为 `context.addInitScript` 在页面脚本启动前写入 `abyss-F2` 存档，再一次性导航，不再 reload。`ui-touch-target` 的 `:38/:60/:74/:111` 等安全取样未动。
+
+### 【当前开发进度】
+
+0.10.63 构建后 `ui-abyss-hud-gate` 连跑 3 次 **3/3 PASS**；`ui-touch-target` 连跑 3 次 **3/3 PASS**（均为 `390x844` target lock + pause）。`check` PASS（158 文件、0.10.63、asset-packs 6-10-66、inline 13,616+37,590）；`test:unit` 281/281；`format:check` PASS；`check:boot-budget` 73,059B / 74,000B（余量 941B）。审计 **6/14 全部完成，14 个原始点全部落地，剩余 0**。未部署，HF 仍 0.10.58、Instabox 仍 0.10.56。
+
+### 【下一步待实现】
+
+- UI 固定等待审计已收口；后续新增用例按审计文档第五节的 helper 规范执行。
+- 部署前另做公网冒烟（本轮不部署）。
+- 审计表与迁移细节 → [20261205-1100-UI用例固定等待审计-豆包.md](docs/20261205-1100-UI用例固定等待审计-豆包.md)
 
 ## 0.10.62（UI 固定等待审计，levelup + target-hint 迁移 2 文件）
 

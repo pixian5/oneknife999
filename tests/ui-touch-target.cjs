@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const VIEWPORT = { width: 390, height: 844 };
@@ -48,7 +49,8 @@ async function tapEntity(page, entity, bodyFraction) {
   try {
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     await page.locator('[data-class="warrior"]').click();
-    await page.waitForTimeout(250);
+    // 0.10.63：原 250ms 兼作等 deferred CSS；改等样式表、哨兵与两帧几何稳定。
+    await waitForDeferredCss(page);
 
     const normal = await page.evaluate(async () => {
       const s = window.__ONEKNIFE_E2E__.modules.runtime.state;
@@ -104,7 +106,10 @@ async function tapEntity(page, entity, bodyFraction) {
 
     // 0.8.45：手机上也必须能暂停/恢复；暂停按钮和遮罩都要能被手指点中。
     await page.locator("#pauseBtn").tap();
-    await page.waitForTimeout(120);
+    // 0.10.63：原 120ms 改为等 deferred CSS 生效 + paused 状态/遮罩真正可见。
+    await waitForDeferredCss(page);
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__.meta().paused === true, null, { timeout: 5000 });
+    await page.locator("#pauseOverlay").waitFor({ state: "visible", timeout: 5000 });
     assert.equal((await page.evaluate(() => window.__ONEKNIFE_E2E__.meta())).paused, true, "触屏点暂停按钮未生效");
     assert.equal(await page.locator("#pauseOverlay").isVisible(), true, "触屏暂停未显示遮罩");
     await page.locator("#pauseOverlay").tap();
