@@ -1,0 +1,59 @@
+# GitCode Actions 专用发版门禁。
+# GitCode 只识别 .gitcode/workflows/，不会读取 .github/workflows/；
+# 本文件与 .github/workflows/release-e2e.yml 保持同一套 E2E 断言。
+name: Release E2E Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  release-e2e:
+    name: release-all 与 rollback
+    runs-on: [ubuntu-latest, x64, small]
+    timeout-minutes: 10
+    steps:
+      - name: 拉取代码与完整 tag
+        uses: checkout
+        with:
+          # E2E 需要 v<当前版本> tag 与完整历史；浅克隆会缺 tag。
+          fetch-depth: 0
+
+      - name: 补齐远端 tag
+        run: git fetch --tags --force
+
+      - name: 安装 Node.js 22
+        uses: setup-node
+        with:
+          node-version: "22"
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 运行发版链 E2E
+        run: |
+          set -o pipefail
+          bash tools/release-e2e.sh 2>&1 | tee release-e2e.log
+          grep -q "E2E OK" release-e2e.log
+
+      - name: 收集失败日志
+        run: |
+          mkdir -p release-e2e-artifacts
+          cp release-e2e.log release-e2e-artifacts/ 2>/dev/null || true
+          for dir in /tmp/oneknife999-e2e.*; do
+            [ -d "$dir" ] || continue
+            dest="release-e2e-artifacts/$(basename "$dir")"
+            mkdir -p "$dest"
+            cp "$dir"/*.log "$dest/" 2>/dev/null || true
+          done
+
+      - name: 上传运行日志
+        uses: upload-artifact
+        with:
+          name: release-e2e-failure
+          path: release-e2e-artifacts
+          retention-days: 7
+          if-no-files-found: warn
