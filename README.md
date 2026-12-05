@@ -40,7 +40,7 @@ npm run serve      # 打开 http://127.0.0.1:4174
 npm run release:all -- 0.10.64 --skip-ui
 ```
 
-链路：`bump`（同步 VERSION/package/lock/main/sw/asset-packs/CHANGELOG）→ `build`（重建首屏 bundle，避免 bump 后产物过期）→ `preflight`（syntax/lint、三端方向、首屏预算、可选 UI smoke）→ `commit`（把 bump/build 固化到 `chore: 发布 v<版本>` 提交）→ `ship`（打 tag 并推 origin + gitcode）→ `verify`（tag/双远端/三端不回退，写 release-history.tsv）→ `history`（提交发版记录）。任一步失败打印 `ALL ABORTED at <step>` 并 exit 1；成功末行 `ALL OK | <旧版本> -> <新版本> | total <s>s`。真实发版要求起始工作区干净。
+链路：`bump`（同步 VERSION/package/lock/main/sw/asset-packs/CHANGELOG）→ `build`（重建首屏 bundle，避免 bump 后产物过期）→ `preflight`（syntax/lint、三端方向、首屏预算、可选 UI smoke）→ `commit`（把 bump/build 固化到 `chore: 发布 v<版本>` 提交）→ `ship`（打 tag 并推 origin + gitcode）→ `verify`（tag/双远端/三端不回退，写 release-history.tsv）→ `history`（提交发版记录）→ `mirror`（当前 HEAD 剔除 `.github/workflows`，生成无父 orphan 提交并强推 GitHub main）。任一步失败打印 `ALL ABORTED at <step>` 并 exit 1；成功末行 `ALL OK | <旧版本> -> <新版本> | total <s>s`。真实发版要求起始工作区干净。
 
 三端口径：本地 < 线上为 FAIL（禁止回退）；本地 > 线上为 OK，打印 `THREE-END AHEAD: local <v> > online <v>（待部署）`；本地 == 线上为 OK。preflight 默认宽松，`--strict-three-end` 才要求严格相等。
 
@@ -57,6 +57,8 @@ npm run release:all -- 0.10.64 --skip-ui
 - GitCode：`.gitcode/workflows/release-e2e.yml`，push/PR 到 `main` 自动触发（已用空提交验证 PUSH run `COMPLETED`）。
 - 根因：仓库设置 `action_pipeline_enabled=false`；已置 `true`，YAML 触发条件无需改动。
 - GitHub 侧：PAT 缺 `workflow` scope，暂为只读镜像；门禁以 GitCode Actions + 本地 `pre-push` 为准。
+- GitHub 镜像由 `release:all` 末尾 `mirror` 步骤自动同步；手动补推：`npm run release:mirror`。该步骤不创建临时分支/ref，镜像树中 `.github/workflows` 文件数必须为 0。
+- 镜像推送使用 `--no-verify`，避免 pre-push 在 E2E 内再次触发 `release:all` 的 mirror 步骤造成递归；正常 main 的本地门禁仍由 `pre-push` 负责。
 - 本地安装一次：`npm run hooks:install`（设置 `core.hooksPath=.githooks`，只影响当前仓库）。
 - 之后 push 到 `main` 会先跑 `npm run release:e2e`；失败拒绝推送；有未提交的已跟踪改动也会拒绝。
 - **合并前必须本地跑一次 `npm run release:e2e`**；没跑或失败不得合并。紧急绕过用 `git push --no-verify`，之后必须补跑。

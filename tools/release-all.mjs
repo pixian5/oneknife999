@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// 一键发版：bump → build → preflight → commit → ship（tag push）→ verify → history。
+// 一键发版：bump → build → preflight → commit → ship（tag push）→ verify → history → mirror。
+// mirror：用当前 HEAD 的树生成无父 orphan 提交，剔除 .github/workflows，强推 GitHub main。
 // 断点续跑：每步成功后写 release/.all-state.json；--resume 跳过已完成步骤；全部成功后删除。
 // --dry-run 只预览：不写版本、不写 state、不打 tag、不推送。
 // --stop-after <step> 在指定步骤成功后停下，便于测试续跑。
@@ -18,7 +19,7 @@ const STATE_REL = "release/.all-state.json";
 const HISTORY_PATH = resolve(ROOT, "release-history.tsv");
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 // commit 把 bump/build 产物固化成可打 tag 的提交；history 把 verify 追加的记录落盘。
-const STEPS = ["bump", "build", "preflight", "commit", "ship", "verify", "history"];
+const STEPS = ["bump", "build", "preflight", "commit", "ship", "verify", "history", "mirror"];
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
 const skipUi = argv.includes("--skip-ui");
@@ -307,12 +308,14 @@ for (const name of STEPS) {
     continue;
   }
 
-  if (dryRun && (name === "build" || name === "commit" || name === "history")) {
+  if (dryRun && (name === "build" || name === "commit" || name === "history" || name === "mirror")) {
     console.log(`[release-all] SKIP (dry-run): ${name}`);
   } else if (name === "commit") {
     runCommitStep();
   } else if (name === "history") {
     runHistoryStep();
+  } else if (name === "mirror") {
+    runStep(name, process.execPath, ["tools/release-mirror.mjs"]);
   } else {
     runStep(name, name === "build" ? NPM : process.execPath, stepArgs(name));
   }

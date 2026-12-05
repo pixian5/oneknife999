@@ -19,6 +19,7 @@
     "release:ship": "node tools/release-ship.mjs",
     "release:verify": "node tools/release-verify.mjs",
     "release:all": "node tools/release-all.mjs",
+    "release:mirror": "node tools/release-mirror.mjs",
     "release:notes": "node tools/release-notes.mjs",
     "release:rollback": "node tools/release-rollback.mjs",
     "test:unit": "node --test tests/unit/*.test.mjs",
