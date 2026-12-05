@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
@@ -21,17 +22,26 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       try {
         await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
         await page.locator('[data-class="warrior"]').click();
-        await page.waitForTimeout(220);
-        const result = await page.evaluate(async () => {
+        // 0.10.62：原 220ms 兼作等 deferred CSS；改等样式表、哨兵与两帧几何稳定。
+        await waitForDeferredCss(page);
+        const hasTarget = await page.evaluate(() => {
           const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
           const s = runtime.state;
           const entity = s.entities.find((item) => item.alive && !item.friendly && !item.npc && !item.boss);
-          if (!entity) return null;
+          if (!entity) return false;
           s.player.x = entity.x + 150;
           s.player.y = entity.y;
           s.player.targetId = entity.id;
           s.player.autoAttackId = entity.id;
-          await new Promise((resolve) => setTimeout(resolve, 120));
+          return true;
+        });
+        assert.ok(hasTarget, `宽 ${viewport.width}：第 1 关没有普通怪`);
+        // 0.10.62：原 evaluate 内 120ms 改为等目标栏文案真正更新，再等一次布局稳定后取值。
+        await page.waitForFunction(() => document.querySelector("#targetHint")?.textContent?.includes("自动接近中"), null, {
+          timeout: 5000
+        });
+        await waitForDeferredCss(page);
+        const result = await page.evaluate(() => {
           const hint = document.querySelector("#targetHint");
           const bar = document.querySelector(".action-bar");
           return {

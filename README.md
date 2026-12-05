@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.61（UI 固定等待审计；已迁移 4/14，lazy-race + pause + travel-persist + memory-soak 共 8 个原始点；**HF 仍 0.10.58、Instabox 仍 0.10.56**；首屏 7 请求 **73,067B / 74,000B，余量 933B**）
+- **当前版本**：0.10.62（UI 固定等待审计；已迁移 5/14，lazy-race + pause + travel-persist + memory-soak + levelup+hint 共 11 个原始点；**HF 仍 0.10.58、Instabox 仍 0.10.56**；首屏 7 请求 **73,123B / 74,000B，余量 877B**）
 
 ## 快速开始
 
@@ -48,6 +48,26 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
+## 0.10.62（UI 固定等待审计，levelup + target-hint 迁移 2 文件）
+
+继续用 `waitForDeferredCss(page)` 清掉两个用例的固定等待：
+
+- `tests/ui-levelup.cjs:19` 的 250ms → 职业点击后走 helper，再取 snapshot/meta/canvas rect；
+- `tests/ui-target-hint.cjs:24` 的 220ms → 走 helper；
+- `tests/ui-target-hint.cjs:34` 的 120ms（`evaluate` 内）→ 拆成设置状态与读取两段：先等 `#targetHint` 文案出现「自动接近中」，再等一次 helper，最后只取一次宽高/动作条值，不叠加固定 sleep。
+
+`:64` 320ms 移动节拍、`:76` 180ms 攻击节拍等安全取样未动。
+
+### 【当前开发进度】
+
+0.10.62 两个用例构建后各连跑 3 次 PASS：`ui-levelup` 均为 `Lv.2 exp=4/100`（kills 7/6/8）；`ui-target-hint` 320/360 高 25、390 高 15，动作条均 150。`check` PASS（158 文件、0.10.62、asset-packs 6-10-66、inline 13,616+37,590）；`test:unit` 281/281；`format:check` PASS；`check:boot-budget` 73,123B / 74,000B（余量 877B）。未部署，HF 仍 0.10.58、Instabox 仍 0.10.56。
+
+### 【下一步待实现】
+
+- 剩余 2 个文件 / 3 个原始点：`ui-abyss-hud-gate:217`、`ui-touch-target:51/107`；继续一场一迁。
+- 部署前另做公网冒烟。
+- 审计表与迁移细节 → [20261205-1100-UI用例固定等待审计-豆包.md](docs/20261205-1100-UI用例固定等待审计-豆包.md)
+
 ## 0.10.61（UI 固定等待审计，travel-confirm 一族迁移 2 用例）
 
 沿用 `waitForDeferredCss(page)`，一次清掉 travel-confirm 两处风险点：
@@ -56,11 +76,11 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - `tests/ui-memory-soak.cjs:55` 的 500ms → 同一条件等待；每张图不再固定等 500ms；
 - 顺带修复 travel-persist 旧的 `doTravel|loadMap` stack 正则：terser `mangle: true` 后只剩 `Wr` / `Vr` 等短名，改为核对写入存档的 `currentMapId` 是目标地图。
 
-### 【当前开发进度】
+### 【0.10.61 开发进度】
 
 0.10.61 两个用例构建后各连跑 3 次 PASS（travel 两组各写入 1 / 2 次；memory 堆增长 0.0 / 2.4 / 0.5MB，预算 40MB）；`check` PASS（158 文件、0.10.61、asset-packs 6-10-66、inline 13,616+37,590）；`test:unit` 281/281；`format:check` PASS；`check:boot-budget` 73,067B / 74,000B（余量 933B）。未部署，HF 仍 0.10.58、Instabox 仍 0.10.56。
 
-### 【下一步待实现】
+### 【0.10.61 下一步待实现】
 
 - 剩余 4 个文件 / 6 个原始点：`ui-abyss-hud-gate:217`、`ui-levelup:19`、`ui-target-hint:24/34`、`ui-touch-target:51/107`；继续一场一迁。
 - 部署前另做公网冒烟。

@@ -4,6 +4,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1&fast=1";
 
@@ -16,7 +17,8 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1&fast=
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     await page.locator('[data-class="warrior"]').click();
-    await page.waitForTimeout(250);
+    // 0.10.62：原 250ms 兼作等 deferred CSS；改等样式表、哨兵与两帧几何稳定。
+    await waitForDeferredCss(page);
 
     const snap = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot());
     const meta = await page.evaluate(() => window.__ONEKNIFE_E2E__.meta());
