@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // 发版串行入口：release:preflight 全绿后，才执行 release:tag --push。
-//   --dry-run  只让 tag 步骤走 dry-run，preflight 仍完整执行。
+//   --dry-run  只让 tag 步骤走 dry-run；preflight 默认仍完整执行（--skip-preflight 时跳过）。
 //   --skip-ui  透传给 preflight，跳过 UI smoke。
 //   --allow-existing-tag  允许复用已指向 HEAD 的 tag；指向别处仍拒绝。
+//   --skip-preflight  跳过 preflight；仅供 release:all 复用。
+//   --no-history  不追加 release-history.tsv；仅供 release:all 在 verify 步骤统一追加。
 //   --verify  发版后核对本地 tag、双远端 tag sha 与三端版本；dry-run 只打印清单。
 //   --history [N]  只打印最近 N 条发版记录（默认 10），不跑发版流程。
 // 任一步失败立即停止，打印 SHIP ABORTED at <步骤>，exit 1；preflight 失败时不会触碰 tag。
@@ -34,7 +36,9 @@ for (let index = 0; index < rawArgs.length; index += 1) {
   }
   args.push(arg);
 }
-const unknown = args.filter((arg) => !["--dry-run", "--skip-ui", "--allow-existing-tag", "--verify"].includes(arg));
+const unknown = args.filter(
+  (arg) => !["--dry-run", "--skip-ui", "--allow-existing-tag", "--verify", "--skip-preflight", "--no-history"].includes(arg)
+);
 if (unknown.length > 0) {
   console.error(`SHIP ABORTED at args（未知参数：${unknown.join(" ")}）`);
   process.exit(1);
@@ -43,6 +47,8 @@ const dryRun = args.includes("--dry-run");
 const skipUi = args.includes("--skip-ui");
 const allowExistingTag = args.includes("--allow-existing-tag");
 const verify = args.includes("--verify");
+const skipPreflight = args.includes("--skip-preflight");
+const noHistory = args.includes("--no-history");
 const VERSION = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")).version;
 const TAG = `v${VERSION}`;
 const HISTORY_PATH = resolve(ROOT, "release-history.tsv");
@@ -162,7 +168,7 @@ function verifyShip() {
   });
   if (threeEnd.status !== 0) failVerify("three-end");
 
-  appendHistory();
+  if (!noHistory) appendHistory();
   console.log(`SHIP VERIFY OK | tag ${TAG} -> ${short(tagCommitSha)} | origin OK | gitcode OK | three-end OK`);
 }
 
@@ -180,15 +186,19 @@ function runStep(name, npmArgs) {
   return result.status === 0;
 }
 
-if (dryRun) console.log("[release-ship] DRY-RUN：preflight 全跑，tag 仅预览");
-
-const preflightArgs = ["run", "release:preflight"];
-if (skipUi) preflightArgs.push("--", "--skip-ui");
-if (!runStep(`preflight${skipUi ? "（--skip-ui）" : ""}`, preflightArgs)) {
-  console.error("SHIP ABORTED at preflight");
-  process.exit(1);
+if (dryRun) {
+  console.log(skipPreflight ? "[release-ship] DRY-RUN：tag 仅预览" : "[release-ship] DRY-RUN：preflight 全跑，tag 仅预览");
 }
-console.log("[release-ship] preflight OK");
+
+if (!skipPreflight) {
+  const preflightArgs = ["run", "release:preflight"];
+  if (skipUi) preflightArgs.push("--", "--skip-ui");
+  if (!runStep(`preflight${skipUi ? "（--skip-ui）" : ""}`, preflightArgs)) {
+    console.error("SHIP ABORTED at preflight");
+    process.exit(1);
+  }
+  console.log("[release-ship] preflight OK");
+}
 
 const tagArgs = ["run", "release:tag", "--"];
 if (dryRun) tagArgs.push("--dry-run");
@@ -202,11 +212,12 @@ if (!runStep(`tag${dryRun ? "（--dry-run --push）" : "（--push）"}`, tagArgs
 if (verify) {
   if (dryRun) {
     printVerifyPreview();
-    console.log("SHIP DRY-RUN OK | preflight + tag preview + verify preview");
+    console.log(`SHIP DRY-RUN OK | ${skipPreflight ? "tag" : "preflight + tag"} preview + verify preview`);
   } else {
     verifyShip();
   }
 } else {
-  if (!dryRun) appendHistory();
-  console.log(dryRun ? "SHIP DRY-RUN OK | preflight + tag preview" : "SHIP OK | preflight + tag pushed");
+  if (!dryRun && !noHistory) appendHistory();
+  const scope = skipPreflight ? "tag" : "preflight + tag";
+  console.log(dryRun ? `SHIP DRY-RUN OK | ${scope} preview` : `SHIP OK | ${scope} pushed`);
 }

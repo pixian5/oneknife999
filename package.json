@@ -17,6 +17,8 @@
     "release:bump": "node tools/release-bump.mjs",
     "release:tag": "node tools/release-tag.mjs",
     "release:ship": "node tools/release-ship.mjs",
+    "release:verify": "node tools/release-verify.mjs",
+    "release:all": "node tools/release-all.mjs",
     "release:rollback": "node tools/release-rollback.mjs",
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:assets": "node tools/asset-audit.mjs --json > /dev/null && node tools/asset-budget.mjs",
