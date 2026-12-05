@@ -4,13 +4,13 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.63（UI 固定等待审计收口；6/14 全部完成，14 个原始点全部落地，剩余 0；**HF 已 0.10.63、Instabox 仍 0.10.56**；首屏 7 请求 **73,059B / 74,000B，余量 941B**）
+- **当前版本**：0.10.63（UI 固定等待审计收口；6/14 全部完成，14 个原始点全部落地，剩余 0；**HF 与 Instabox 均已 0.10.63**；首屏 7 请求 **73,059B / 74,000B，余量 941B**）
 
 ## 快速开始
 
 **在线游玩**：
 
-- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech
+- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.63）
 - Hugging Face Space（静态托管，当前线上 **0.10.63**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
@@ -60,12 +60,12 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 ### 【当前开发进度】
 
-0.10.63 构建后 `ui-abyss-hud-gate` 连跑 3 次 **3/3 PASS**；`ui-touch-target` 连跑 3 次 **3/3 PASS**（均为 `390x844` target lock + pause）。`check` PASS（158 文件、0.10.63、asset-packs 6-10-66、inline 13,616+37,590）；`test:unit` 281/281；`format:check` PASS；`check:boot-budget` 73,059B / 74,000B（余量 941B）。审计 **6/14 全部完成，14 个原始点全部落地，剩余 0**。HF 已部署 **0.10.63**：`/VERSION=0.10.63`、Space `RUNNING`、7 个首屏 `.br` **73,059B**、HF 点击职业 **0px 3/3**、全量侧车 **53/53**；Instabox 仍 0.10.56。
+0.10.63 构建后 `ui-abyss-hud-gate` 连跑 3 次 **3/3 PASS**；`ui-touch-target` 连跑 3 次 **3/3 PASS**（均为 `390x844` target lock + pause）。`check` PASS（158 文件、0.10.63、asset-packs 6-10-66、inline 13,616+37,590）；`test:unit` 281/281；`format:check` PASS；`check:boot-budget` 73,059B / 74,000B（余量 941B）。审计 **6/14 全部完成，14 个原始点全部落地，剩余 0**。HF 与 Instabox 均已部署 **0.10.63**：两端 `/VERSION=0.10.63`；HF 7 个首屏 `.br` **73,059B**、点击职业 **0px 3/3**、侧车 **53/53**；Instabox `DEPLOY PASS`、箱内 `VERSION=0.10.63`、首页 **0 pageerror**、侧车 **53/53 gzip**。
 
 ### 【下一步待实现】
 
 - UI 固定等待审计已收口；后续新增用例按审计文档第五节的 helper 规范执行。
-- HF 已部署 0.10.63 并完成四项核对；下一步只剩 Instabox 追平（本轮未动）。
+- HF 与 Instabox 均已部署 0.10.63，双端追平完成；后续新增功能按正常版本递增与端到端验收推进。
 - 审计表与迁移细节 → [20261205-1100-UI用例固定等待审计-豆包.md](docs/20261205-1100-UI用例固定等待审计-豆包.md)
 
 ## 0.10.62（UI 固定等待审计，levelup + target-hint 迁移 2 文件）
