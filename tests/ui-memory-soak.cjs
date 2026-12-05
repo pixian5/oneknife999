@@ -4,6 +4,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const MAPS = Number(process.env.ONEKNIFE_SOAK_MAPS || 10);
@@ -24,6 +25,24 @@ async function clearMap(page) {
     if (done.cleared) return true;
   }
   return false;
+}
+
+async function waitForTravelOutcome(page, beforeMapId) {
+  // 0.10.61：先等 deferred CSS 生效，再等确认框出现或地图切换，不靠 500ms 猜。
+  await waitForDeferredCss(page);
+  return page
+    .waitForFunction(
+      (previousMapId) => {
+        const confirm = document.querySelector("[data-travel-ok]");
+        const confirmVisible = Boolean(confirm && confirm.getClientRects().length > 0);
+        const mapChanged = window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId !== previousMapId;
+        return confirmVisible || mapChanged ? { confirmVisible, mapChanged } : false;
+      },
+      beforeMapId,
+      { timeout: 5000, polling: 50 }
+    )
+    .then((handle) => handle.jsonValue())
+    .catch(() => null);
 }
 
 (async () => {
@@ -52,11 +71,19 @@ async function clearMap(page) {
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
       await page.keyboard.press("t");
-      await page.waitForTimeout(500);
-      const confirm = page.locator("[data-travel-ok]");
-      if ((await confirm.count()) > 0 && (await confirm.first().isVisible())) await confirm.first().click();
-      const now = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.currentMapId);
-      if (now !== before.currentMapId) break;
+      const outcome = await waitForTravelOutcome(page, before.currentMapId);
+      if (outcome?.mapChanged) break;
+      if (outcome?.confirmVisible) {
+        const confirm = page.locator("[data-travel-ok]");
+        await confirm.first().click();
+        await confirm.first().waitFor({ state: "hidden", timeout: 5000 });
+        await page.waitForFunction(
+          (previousMapId) => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId !== previousMapId,
+          before.currentMapId,
+          { timeout: 5000 }
+        );
+        break;
+      }
       assert.ok(attempt < 4, `第 ${index + 1} 张图通关后按 T 未能前进`);
     }
   }

@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.60（UI 固定等待审计；已迁移 2/14，lazy-race + pause 共 6 个点；**HF 仍 0.10.58、Instabox 仍 0.10.56**；首屏 7 请求 **73,070B / 74,000B，余量 930B**）
+- **当前版本**：0.10.61（UI 固定等待审计；已迁移 4/14，lazy-race + pause + travel-persist + memory-soak 共 8 个原始点；**HF 仍 0.10.58、Instabox 仍 0.10.56**；首屏 7 请求 **73,067B / 74,000B，余量 933B**）
 
 ## 快速开始
 
@@ -48,6 +48,24 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
+## 0.10.61（UI 固定等待审计，travel-confirm 一族迁移 2 用例）
+
+沿用 `waitForDeferredCss(page)`，一次清掉 travel-confirm 两处风险点：
+
+- `tests/ui-travel-persist.cjs:70` 的 500ms → helper 后等 `[data-travel-ok]` 真正可见或 `currentMapId` 变化；确认后的 900ms → 等确认层隐藏 + 地图变化；
+- `tests/ui-memory-soak.cjs:55` 的 500ms → 同一条件等待；每张图不再固定等 500ms；
+- 顺带修复 travel-persist 旧的 `doTravel|loadMap` stack 正则：terser `mangle: true` 后只剩 `Wr` / `Vr` 等短名，改为核对写入存档的 `currentMapId` 是目标地图。
+
+### 【当前开发进度】
+
+0.10.61 两个用例构建后各连跑 3 次 PASS（travel 两组各写入 1 / 2 次；memory 堆增长 0.0 / 2.4 / 0.5MB，预算 40MB）；`check` PASS（158 文件、0.10.61、asset-packs 6-10-66、inline 13,616+37,590）；`test:unit` 281/281；`format:check` PASS；`check:boot-budget` 73,067B / 74,000B（余量 933B）。未部署，HF 仍 0.10.58、Instabox 仍 0.10.56。
+
+### 【下一步待实现】
+
+- 剩余 4 个文件 / 6 个原始点：`ui-abyss-hud-gate:217`、`ui-levelup:19`、`ui-target-hint:24/34`、`ui-touch-target:51/107`；继续一场一迁。
+- 部署前另做公网冒烟。
+- 审计表与迁移细节 → [20261205-1100-UI用例固定等待审计-豆包.md](docs/20261205-1100-UI用例固定等待审计-豆包.md)
+
 ## 0.10.60（UI 固定等待审计，ui-pause 迁移 4 点）
 
 沿用 `waitForDeferredCss(page)`，只迁移 `tests/ui-pause.cjs` 的 4 个风险点：
@@ -59,11 +77,11 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 原 200ms / 1500ms / 250ms / 120ms 安全取样未动。
 
-### 【当前开发进度】
+### 【0.10.60 开发进度】
 
 0.10.60 测试改造完成：`test:ui:pause` 构建前、构建后均 PASS，构建后连跑 3 次 PASS；`check` PASS（语法 158 文件、版本 0.10.60）；`test:unit` 281/281 PASS；`format:check` PASS。未部署，HF 仍 0.10.58、Instabox 仍 0.10.56。
 
-### 【下一步待实现】
+### 【0.10.60 下一步待实现】
 
 - 剩余 8 个原始风险点 / 6 个文件：`ui-abyss-hud-gate:217`、`ui-levelup:19`、`ui-memory-soak:55`、`ui-target-hint:24/34`、`ui-touch-target:51/107`、`ui-travel-persist:70`；继续一场一迁。
 - 首屏 7 请求 73,070B / 74,000B，余量 930B；测试改动未部署，部署前另做公网冒烟。
@@ -75,11 +93,11 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 本轮只迁移 `tests/ui-lazy-render-race.cjs`：把原来的 500ms/1100ms 固定等待改成「扣住 release 回调 + 手动触发首帧 + helper + 条件等待画布恢复」，保留「过期 backing store → syncCanvasSize 清空 → 同步 renderAll」竞态。审计的其余 13 个风险点未动。
 
-### 【当前开发进度】
+### 【0.10.59 开发进度】
 
 0.10.59 测试改造完成：`test:ui:lazy-race` PASS（`canvas 372x437，有色采样 100.0%`）；`check` PASS（语法 158 文件、版本 0.10.59）；`test:unit` 281/281 PASS。未部署，HF 仍 0.10.58、Instabox 仍 0.10.56。
 
-### 【下一步待实现】
+### 【0.10.59 下一步待实现】
 
 - 按审计表迁移剩余 13 个风险点，优先 `ui-pause`、`ui-touch-target`、`ui-target-hint`、`ui-travel-persist`、`ui-memory-soak`；本轮不批量改。
 - 首屏 7 请求 73,064B / 74,000B，余量 936B；测试改动未部署，部署前另做公网冒烟。
@@ -89,7 +107,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 只改测试：`tests/ui-tooltip.cjs` 改用 `enterGame()` 等 `game-deferred.css` 真正生效，并把断言改成先 `display:none` 基线、hover `display:block`、点击 `display:none`；原第 22 行「悬浮时显示」的假阳性一并修掉。产品代码未变；HF 已部署 0.10.58，Instabox 本轮未动。
 
-### 【当前开发进度】
+### 【0.10.58 开发进度】
 
 0.10.58 已上 HF：`/VERSION=0.10.58`、Space `RUNNING`、7 个首屏 `.br` **73,113B**、本地点击职业 **0px 3/3**；`npm run test:ui:tooltip`（容器 Chromium，本地同源产物）PASS。Instabox 线上仍 0.10.56，未部署；门限 74,000B 未改。
 
@@ -106,11 +124,11 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 | 验证 | **PASS** | `check`、`check:boot-budget`、`prettier --check`；连续两次构建 `main.js.br` SHA 一致 |
 | 部署 | **HF + Instabox 均已部署 0.10.56** | 两端 `/VERSION=0.10.56`；7 个 `.br` 73,059B；未回滚、无第二入口 |
 
-### 【当前开发进度】
+### 【0.10.56 开发进度】
 
 0.10.56 已完成并双端上线：存档入口懒加载，首屏 **73,373→73,059B（-314B）**，余量 627→941B；Instabox/HF 各 **0px 3/3**，两端导出/导入真实跑通，`chunks/save-io.js` 均 200。净省只比 300B 止损线多 14B，941B 不是稳定安全垫。
 
-### 【下一步待实现】
+### 【0.10.56 下一步待实现】
 
 - 首屏字节不再主动压，余量 **941B** 保留；要再压须先证明全生命周期不增流量。
 - 0.10.56 已完成双端部署与验收；`monster-data` 子集实验已判定放弃（首屏 -2,727B，但全生命周期 +489B），不再重试。

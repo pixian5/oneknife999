@@ -8,6 +8,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -52,13 +53,39 @@ async function bootToFirstMap(browser, guideStep) {
   return { context, page, errors, current, next };
 }
 
+async function waitForTravelOutcome(page, beforeMapId) {
+  // 0.10.61：先等 deferred CSS 真正生效，再等确认框出现或地图切换，不靠 500ms 猜。
+  await waitForDeferredCss(page);
+  return page
+    .waitForFunction(
+      (previousMapId) => {
+        const confirm = document.querySelector("[data-travel-ok]");
+        const confirmVisible = Boolean(confirm && confirm.getClientRects().length > 0);
+        const mapChanged = window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId !== previousMapId;
+        return confirmVisible || mapChanged ? { confirmVisible, mapChanged } : false;
+      },
+      beforeMapId,
+      { timeout: 5000, polling: 50 }
+    )
+    .then((handle) => handle.jsonValue())
+    .catch(() => null);
+}
+
 async function travelOnce(page) {
-  // 记录换图期间所有存档写入：既证明"确实写了"，也避免被别处的落盘掩盖成假绿。
+  // 记录换图期间所有存档写入：既证明“确实写了”，也避免被别处的落盘掩盖成假绿。
   await page.evaluate((key) => {
     window.__travelWrites = [];
     const original = localStorage.setItem.bind(localStorage);
     localStorage.setItem = (name, value) => {
-      if (name === key) window.__travelWrites.push(String(new Error().stack || ""));
+      if (name === key) {
+        let map = null;
+        try {
+          map = JSON.parse(value)?.currentMapId || null;
+        } catch {
+          // 存档序列化异常时保留 null，断言会给出可读失败。
+        }
+        window.__travelWrites.push({ map, stack: String(new Error().stack || "") });
+      }
       return original(name, value);
     };
   }, SAVE_KEY);
@@ -67,14 +94,18 @@ async function travelOnce(page) {
   const before = (await snapshot(page)).currentMapId;
   for (let attempt = 0; attempt < 6; attempt += 1) {
     await page.keyboard.press("t");
-    await page.waitForTimeout(500);
-    const confirm = page.locator("[data-travel-ok]");
-    if ((await confirm.count()) > 0 && (await confirm.first().isVisible())) {
+    const outcome = await waitForTravelOutcome(page, before);
+    if (outcome?.mapChanged) return;
+    if (outcome?.confirmVisible) {
+      const confirm = page.locator("[data-travel-ok]");
       await confirm.first().click();
-      await page.waitForTimeout(900);
+      // 等确认层真正消失，再等换图完成，不再固定等 900ms。
+      await confirm.first().waitFor({ state: "hidden", timeout: 5000 });
+      await page.waitForFunction((previousMapId) => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId !== previousMapId, before, {
+        timeout: 5000
+      });
       return;
     }
-    if ((await snapshot(page)).currentMapId !== before) return;
   }
   assert.fail(`按 T 既未换图也未出现确认框（起点 ${before}）`);
 }
@@ -88,9 +119,11 @@ async function runScenario(browser, guideStep, label) {
 
     const writes = await page.evaluate(() => window.__travelWrites || []);
     assert.ok(writes.length > 0, `${label}：换图期间没有任何存档写入——doTravel() 仍未调用 persistGame()`);
+    // 0.10.61：bundle 会把 doTravel/loadMap 压成短名，旧 stack 正则必红；
+    // 改为核对写入内容确实是目标地图，既稳定又不放松“换图落盘”本身。
     assert.ok(
-      writes.some((stack) => /doTravel|loadMap/.test(stack)),
-      `${label}：换图期间的存档写入不是来自换图路径（可能被引导/拾取等事件掩盖）：\n${writes.join("\n---\n")}`
+      writes.some((write) => write.map === next.id),
+      `${label}：换图期间没有写入目标地图 ${next.id} 的存档（实际写入地图：${writes.map((write) => write.map).join(", ")}）`
     );
 
     const saved = await readSave(page);
