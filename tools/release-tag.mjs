@@ -13,13 +13,14 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const VERSION = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")).version;
 const TAG = `v${VERSION}`;
 const args = process.argv.slice(2);
-const unknown = args.filter((arg) => !["--dry-run", "--push"].includes(arg));
+const unknown = args.filter((arg) => !["--dry-run", "--push", "--allow-existing-tag"].includes(arg));
 if (unknown.length > 0) {
   console.error(`RELEASE TAG FAIL: args（未知参数：${unknown.join(" ")}）`);
   process.exit(1);
 }
 const dryRun = args.includes("--dry-run");
 const push = args.includes("--push");
+const allowExistingTag = args.includes("--allow-existing-tag");
 
 function fail(message) {
   console.error(`RELEASE TAG FAIL: ${message}`);
@@ -72,6 +73,30 @@ console.log(`[release-tag] three-end refs: ${refText}`);
 console.log(`[release-tag] tag ref: refs/tags/${TAG}`);
 console.log(`[release-tag] HEAD: ${short(head)} (${head})`);
 
+const sameAsHead = existingCommit === head;
+
+if (existingCommit && allowExistingTag) {
+  if (!sameAsHead) {
+    fail(`tag ${TAG} 已存在但未指向 HEAD（tag ${short(existingCommit)} != HEAD ${short(head)}）`);
+  }
+  console.log(`TAG REUSED ${TAG} -> ${short(existingCommit)}`);
+  if (dryRun) {
+    console.log("[release-tag] DRY-RUN：复用现有 tag，不创建、不推送");
+    console.log(`[release-tag] push: ${push ? "would push origin + gitcode" : "no（仅 --push 才推双远端）"}`);
+    process.exit(0);
+  }
+  if (push) {
+    for (const remote of ["origin", "gitcode"]) {
+      const pushed = git(["push", remote, `refs/tags/${TAG}`], { stdio: "inherit" });
+      if (pushed.status !== 0) fail(`push ${remote}`);
+    }
+    console.log("[release-tag] pushed: origin + gitcode");
+  } else {
+    console.log("[release-tag] not pushed（仅 --push 才推双远端）");
+  }
+  process.exit(0);
+}
+
 if (dryRun) {
   console.log("[release-tag] DRY-RUN：不创建、不推送");
   if (existingCommit) {
@@ -85,7 +110,7 @@ if (dryRun) {
   process.exit(0);
 }
 
-if (existingCommit) fail(`tag ${TAG} 已存在（${short(existingCommit)}）`);
+if (existingCommit) fail(`tag ${TAG} 已存在（tag ${short(existingCommit)} != HEAD ${short(head)}）`);
 for (const remote of ["origin", "gitcode"]) {
   if (remoteTagExists(remote, TAG)) fail(`tag ${TAG} 已存在于 ${remote}`);
 }
