@@ -1,0 +1,336 @@
+#!/usr/bin/env node
+// 一键发版：bump → build → preflight → commit → ship（tag push）→ verify → history → mirror。
+// mirror：用当前 HEAD 的树生成无父 orphan 提交，剔除 .github/workflows，强推 GitHub main。
+// 断点续跑：每步成功后写 release/.all-state.json；--resume 跳过已完成步骤；全部成功后删除。
+// --dry-run 只预览：不写版本、不写 state、不打 tag、不推送。
+// --stop-after <step> 在指定步骤成功后停下，便于测试续跑。
+// 任一步失败立即停止，打印 ALL ABORTED at <step>，exit 1；每步打印耗时。
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { performance } from "node:perf_hooks";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const VERSION_PATH = resolve(ROOT, "VERSION");
+const STATE_DIR = resolve(ROOT, "release");
+const STATE_PATH = resolve(STATE_DIR, ".all-state.json");
+const STATE_REL = "release/.all-state.json";
+const HISTORY_PATH = resolve(ROOT, "release-history.tsv");
+const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
+// commit 把 bump/build 产物固化成可打 tag 的提交；history 把 verify 追加的记录落盘。
+const STEPS = ["bump", "build", "preflight", "commit", "ship", "verify", "history", "mirror"];
+const argv = process.argv.slice(2);
+const dryRun = argv.includes("--dry-run");
+const skipUi = argv.includes("--skip-ui");
+const strictThreeEnd = argv.includes("--strict-three-end");
+const resume = argv.includes("--resume");
+const abort = argv.includes("--abort");
+let stopAfter = null;
+const positional = [];
+const knownFlags = new Set(["--dry-run", "--skip-ui", "--strict-three-end", "--resume", "--abort", "--stop-after"]);
+
+for (let index = 0; index < argv.length; index += 1) {
+  const arg = argv[index];
+  if (arg === "--stop-after") {
+    const next = argv[index + 1];
+    if (!next || next.startsWith("--")) failArgs("--stop-after 需要步骤名");
+    stopAfter = next;
+    index += 1;
+    continue;
+  }
+  if (arg.startsWith("--stop-after=")) {
+    stopAfter = arg.slice("--stop-after=".length);
+    continue;
+  }
+  if (arg.startsWith("--")) {
+    if (!knownFlags.has(arg)) failArgs(`未知参数 ${arg}`);
+    continue;
+  }
+  positional.push(arg);
+}
+
+if (abort && resume) failArgs("--abort 与 --resume 不能同时使用");
+if (abort) {
+  if (positional.length > 0) failArgs("--abort 不接受版本参数");
+  const cleared = clearState();
+  console.log(cleared ? `ALL ABORT OK: state cleared（${STATE_REL}）` : `ALL ABORT OK: no state（${STATE_REL}）`);
+  process.exit(0);
+}
+if (resume) {
+  if (positional.length > 0) failArgs("--resume 不接受版本参数");
+} else if (positional.length !== 1 || positional[0].startsWith("--")) {
+  failArgs("usage: release:all <version> [--dry-run] [--skip-ui] [--strict-three-end] [--stop-after <step>] | --resume | --abort");
+}
+if (stopAfter && !STEPS.includes(stopAfter)) failArgs(`--stop-after 只能是 ${STEPS.join(" / ")}`);
+
+let version = resume ? null : positional[0];
+let fromVersion = resume ? null : readFileSync(VERSION_PATH, "utf8").trim();
+const totalStart = performance.now();
+let state = resume ? loadState() : null;
+
+if (resume) {
+  const currentVersion = readFileSync(VERSION_PATH, "utf8").trim();
+  if (state.completed.bump && currentVersion !== state.version) {
+    failState(`VERSION ${currentVersion} != state.version ${state.version}`);
+  }
+  fromVersion = state.fromVersion;
+  version = state.version;
+  console.log(`[release-all] RESUME：${fromVersion} -> ${version}（${STATE_REL}）`);
+} else if (existsSync(STATE_PATH)) {
+  failState("存在未完成的 state，请使用 --resume 继续或 --abort 清除");
+}
+
+if (dryRun) console.log("[release-all] DRY-RUN：不写版本、不写 state、不打 tag、不推送");
+if (!resume && !dryRun) assertClean();
+
+function failArgs(message) {
+  console.error(`ALL ABORTED at args（${message}）`);
+  process.exit(1);
+}
+
+function failState(message) {
+  console.error(`ALL ABORTED at state（${message}）`);
+  process.exit(1);
+}
+
+function failStep(name, message, elapsed = null) {
+  if (elapsed !== null) console.error(`[release-all] ${name} FAIL ${(elapsed / 1000).toFixed(1)}s`);
+  else console.error(`[release-all] ${name} FAIL`);
+  if (message) console.error(`[release-all] ${message}`);
+  console.error(`ALL ABORTED at ${name}`);
+  process.exit(1);
+}
+
+function now() {
+  return new Date().toISOString();
+}
+
+function gitText(gitArgs) {
+  return spawnSync("git", gitArgs, { cwd: ROOT, encoding: "utf8" });
+}
+
+function gitHead() {
+  const result = gitText(["rev-parse", "HEAD"]);
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+function short(sha) {
+  return sha ? sha.slice(0, 7) : "?";
+}
+
+function assertClean() {
+  const result = gitText(["status", "--porcelain"]);
+  if (result.status !== 0) failState(`无法读取 git status：${result.stderr?.trim() || "unknown"}`);
+  if (result.stdout.trim()) {
+    console.error("[release-all] 工作区不干净，拒绝发版：");
+    console.error(result.stdout.trimEnd());
+    console.error("ALL ABORTED at clean（先提交或 stash，再发版）");
+    process.exit(1);
+  }
+}
+
+function clearState() {
+  if (!existsSync(STATE_PATH)) return false;
+  unlinkSync(STATE_PATH);
+  return true;
+}
+
+function writeState(nextState) {
+  if (dryRun) return;
+  nextState.updatedAt = now();
+  mkdirSync(STATE_DIR, { recursive: true });
+  const tempPath = `${STATE_PATH}.tmp`;
+  writeFileSync(tempPath, `${JSON.stringify(nextState, null, 2)}\n`, "utf8");
+  renameSync(tempPath, STATE_PATH);
+}
+
+function loadState() {
+  if (!existsSync(STATE_PATH)) failState(`未找到 ${STATE_REL}`);
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(STATE_PATH, "utf8"));
+  } catch (error) {
+    failState(`state 解析失败：${error.message}`);
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    typeof parsed.version !== "string" ||
+    typeof parsed.fromVersion !== "string" ||
+    !parsed.completed ||
+    typeof parsed.completed !== "object"
+  ) {
+    failState("state 字段不完整");
+  }
+  for (const name of Object.keys(parsed.completed)) {
+    if (!STEPS.includes(name)) failState(`state 含未知步骤 ${name}`);
+  }
+  return parsed;
+}
+
+function makeRecord(name, stepVersion) {
+  return {
+    at: now(),
+    commit: gitHead(),
+    tag: name === "ship" || name === "verify" ? `v${stepVersion}` : null
+  };
+}
+
+function runStep(name, command, scriptArgs) {
+  console.log(`[release-all] step: ${name}`);
+  const started = performance.now();
+  const result = spawnSync(command, scriptArgs, {
+    cwd: ROOT,
+    env: process.env,
+    stdio: "inherit"
+  });
+  const elapsed = performance.now() - started;
+  if (result.error || result.status !== 0) {
+    failStep(name, result.error?.message || null, elapsed);
+  }
+  console.log(`[release-all] ${name} OK ${(elapsed / 1000).toFixed(1)}s`);
+}
+
+function runCommitStep() {
+  console.log("[release-all] step: commit");
+  const started = performance.now();
+  const status = gitText(["status", "--porcelain"]);
+  if (status.status !== 0) failStep("commit", "无法读取工作区状态", performance.now() - started);
+  if (!status.stdout.trim()) {
+    const headVersion = gitText(["show", "HEAD:VERSION"]);
+    if (headVersion.status !== 0 || headVersion.stdout.trim() !== version) {
+      failStep("commit", `工作区干净但 HEAD VERSION 不是 ${version}`, performance.now() - started);
+    }
+    console.log("[release-all] COMMIT OK | 已是干净提交，跳过");
+    return;
+  }
+
+  const added = spawnSync("git", ["add", "-A"], { cwd: ROOT, stdio: "inherit" });
+  if (added.status !== 0) failStep("commit", "git add -A 失败", performance.now() - started);
+  const staged = gitText(["diff", "--cached", "--quiet"]);
+  if (staged.status === 0) failStep("commit", "没有可提交的变更", performance.now() - started);
+  if (staged.status !== 1) failStep("commit", "无法检查暂存区", performance.now() - started);
+
+  const committed = spawnSync("git", ["commit", "-m", `chore: 发布 v${version}`], {
+    cwd: ROOT,
+    stdio: "inherit"
+  });
+  if (committed.status !== 0) failStep("commit", "git commit 失败", performance.now() - started);
+
+  const headVersion = gitText(["show", "HEAD:VERSION"]);
+  if (headVersion.status !== 0 || headVersion.stdout.trim() !== version) {
+    failStep("commit", `提交后 HEAD VERSION 不是 ${version}`, performance.now() - started);
+  }
+  const remaining = gitText(["status", "--porcelain"]);
+  if (remaining.status !== 0 || remaining.stdout.trim()) {
+    failStep("commit", "提交后仍有未提交改动", performance.now() - started);
+  }
+  console.log(`[release-all] COMMIT OK | ${short(gitHead())} ${(performance.now() - started) / 1000}s`);
+}
+
+function runHistoryStep() {
+  console.log("[release-all] step: history");
+  const started = performance.now();
+  const status = gitText(["status", "--porcelain"]);
+  if (status.status !== 0) failStep("history", "无法读取工作区状态", performance.now() - started);
+  const lines = status.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) {
+    if (!existsSync(HISTORY_PATH)) failStep("history", "release-history.tsv 不存在", performance.now() - started);
+    console.log("[release-all] HISTORY OK | 记录已提交，跳过");
+    return;
+  }
+  const unexpected = lines.filter((line) => !line.endsWith("release-history.tsv"));
+  if (unexpected.length > 0) {
+    failStep("history", `存在非 history 改动：${unexpected.join("；")}`, performance.now() - started);
+  }
+
+  const added = spawnSync("git", ["add", "release-history.tsv"], { cwd: ROOT, stdio: "inherit" });
+  if (added.status !== 0) failStep("history", "git add release-history.tsv 失败", performance.now() - started);
+  const committed = spawnSync("git", ["commit", "-m", `chore: 记录发版 v${version}`], {
+    cwd: ROOT,
+    stdio: "inherit"
+  });
+  if (committed.status !== 0) failStep("history", "git commit 失败", performance.now() - started);
+  const remaining = gitText(["status", "--porcelain"]);
+  if (remaining.status !== 0 || remaining.stdout.trim()) {
+    failStep("history", "记录提交后仍有未提交改动", performance.now() - started);
+  }
+  console.log(`[release-all] HISTORY OK | ${short(gitHead())} ${(performance.now() - started) / 1000}s`);
+}
+
+function stepArgs(name) {
+  switch (name) {
+    case "bump":
+      return ["tools/release-bump.mjs", version, ...(dryRun ? ["--dry-run"] : [])];
+    case "build":
+      return ["run", "build"];
+    case "preflight":
+      return ["tools/release-preflight.mjs", ...(skipUi ? ["--skip-ui"] : []), ...(strictThreeEnd ? ["--strict-three-end"] : [])];
+    case "ship":
+      return [
+        "tools/release-ship.mjs",
+        "--skip-preflight",
+        "--no-history",
+        ...(resume ? ["--allow-existing-tag"] : []),
+        ...(dryRun ? ["--dry-run"] : [])
+      ];
+    case "verify":
+      return ["tools/release-verify.mjs", ...(dryRun ? ["--dry-run"] : [])];
+    default:
+      failState(`未知步骤 ${name}`);
+  }
+}
+
+function stopHere(name) {
+  if (!dryRun) console.log(`[release-all] state: ${STATE_REL}`);
+  console.log(`ALL ${dryRun ? "DRY-RUN " : ""}STOPPED after ${name} | ${fromVersion} -> ${version}`);
+  process.exit(0);
+}
+
+if (!state) {
+  state = {
+    version,
+    fromVersion,
+    startedAt: now(),
+    updatedAt: now(),
+    completed: {}
+  };
+}
+
+for (const name of STEPS) {
+  if (state.completed[name]) {
+    console.log(`[release-all] SKIP (done): ${name}`);
+    if (name === stopAfter) stopHere(name);
+    continue;
+  }
+
+  if (dryRun && (name === "build" || name === "commit" || name === "history" || name === "mirror")) {
+    console.log(`[release-all] SKIP (dry-run): ${name}`);
+  } else if (name === "commit") {
+    runCommitStep();
+  } else if (name === "history") {
+    runHistoryStep();
+  } else if (name === "mirror") {
+    runStep(name, process.execPath, ["tools/release-mirror.mjs"]);
+  } else {
+    runStep(name, name === "build" ? NPM : process.execPath, stepArgs(name));
+  }
+  if (!dryRun) {
+    state.completed[name] = makeRecord(name, version);
+    writeState(state);
+    console.log(`[release-all] state updated: ${name}`);
+  }
+  if (name === stopAfter) stopHere(name);
+}
+
+if (!dryRun) {
+  clearState();
+  console.log("[release-all] state cleared");
+}
+
+const totalSeconds = ((performance.now() - totalStart) / 1000).toFixed(1);
+console.log(`ALL ${dryRun ? "DRY-RUN " : ""}OK | ${fromVersion} -> ${version} | total ${totalSeconds}s`);
