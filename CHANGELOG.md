@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.10.64 — 待发布
+
 ## [0.10.63] - 2026-12-05
 
 - **三端部署完成**：本地 main、Hugging Face Space（`bfa4af3`）、Instabox（`5152df0`）均为 **0.10.63**；`/VERSION` 一致，HF 与 Instabox 均已完成部署后核对。

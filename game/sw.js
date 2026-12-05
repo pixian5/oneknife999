@@ -3,14 +3,15 @@
 // 策略（克制为上——素材 108MB 不能全量预缓存）：
 // - install：只预缓存「应用壳」（index.html / game-deferred.css / manifest / 三个首屏
 //   JS bundle / 两枚 manifest 图标），装完即可离线打开到职业选择界面并选职业；
-// - fetch：导航与代码（js/css/webmanifest）network-first，保证更新后模块图一致；
-//   图片素材 cache-first（体积大、变化少），离线可用；
+// - fetch：导航与代码（js/webmanifest）network-first，保证更新后模块图一致；
+//   CSS/图片/字体 cache-first（CSS URL 带 ?v=APP_VERSION，发版换缓存键），离线可用；
 // - activate：清理旧版本缓存（cache name 带构建版本，VERSION 变更即失效）。
 //
 // 更新语义：index.html 里 SW 地址带版本查询串（?v=0.8.78），版本变更触发浏览器重新安装
 // SW → activate 清旧缓存 → 壳与素材按需重取。e2e/探针（?e2e=1）由 main.js 侧不注册，互不影响。
 
-const CACHE_VERSION = "oneknife999-v0.10.63";
+const CACHE_VERSION = "oneknife999-v0.10.64";
+const APP_VERSION = CACHE_VERSION.replace("oneknife999-v", "");
 // 0.8.39：应用壳必须包含全部 ES 模块。此前只缓存 index.html/game.css/manifest，
 // 而 SW 注册发生在整张模块图加载完之后——首次会话的 src/*.js 全绕过缓存，
 // 离线再开时 main.js 取不到，启动画面（z-index 99）永久停留。
@@ -20,6 +21,7 @@ const SHELL = [
   "./",
   "./index.html",
   "./game-deferred.css",
+  `./game-deferred.css?v=${APP_VERSION}`,
   "./manifest.webmanifest",
   "./main.js",
   "./vendor.js",
@@ -95,10 +97,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 0.8.46：代码文件必须 network-first。此前 cache-first 会在 SW 升级未完成时
+  // 0.8.46：JS 代码必须 network-first。此前 cache-first 会在 SW 升级未完成时
   // 继续返回旧 render.js，而新 main.js 已经 import 新导出，整张模块图直接加载失败
   // （职业选择页只剩标题、三张职业卡为空）。网络失败才回退缓存，保证离线仍可玩。
-  const isCode = /\.(js|css|webmanifest)$/.test(url.pathname);
+  // 0.10.64：CSS 从 isCode 移出，归入下面的静态资源 cache-first；样式 URL 已带版本查询串。
+  const isCode = /\.(js|webmanifest)$/.test(url.pathname);
   if (isCode) {
     event.respondWith(
       fetch(request, { cache: "no-cache" })
@@ -114,7 +117,31 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 图片素材：缓存优先 + 后台回填——首次访问过的素材离线可用
+  // 0.10.64：静态资源（CSS/图片/字体）缓存优先。CSS 用 URL 里的 ?v= 做缓存键：
+  // 发版后 HTML 引用新版本号，旧 SW 不会拿旧 CSS；没有版本号的请求回退到 APP_VERSION。
+  const isStatic = /\.(css|webp|png|jpe?g|gif|svg|ico|woff2?|ttf|otf)$/.test(url.pathname);
+  if (isStatic) {
+    const cacheKeyUrl = new URL(request.url);
+    if (!cacheKeyUrl.searchParams.has("v")) cacheKeyUrl.searchParams.set("v", APP_VERSION);
+    const cacheKey = cacheKeyUrl.toString();
+    event.respondWith(
+      caches.match(cacheKey).then((cached) => {
+        if (cached) return cached;
+        return fetch(request)
+          .then((response) => {
+            if (response.ok) {
+              const copy = response.clone();
+              caches.open(CACHE_VERSION).then((cache) => cache.put(cacheKey, copy));
+            }
+            return response;
+          })
+          .catch(() => cached || new Response("", { status: 504, statusText: "offline-miss" }));
+      })
+    );
+    return;
+  }
+
+  // 其他静态资源（asset-packs.json）：缓存优先 + 回填——首次访问过的资源离线可用
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
