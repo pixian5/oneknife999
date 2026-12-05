@@ -50,6 +50,16 @@ npm run release:all -- 0.10.64 --skip-ui
 
 发版链端到端自测：`npm run release:e2e`（临时裸仓库模拟 origin/gitcode，真实执行 release:all + rollback，不碰真实线上）。
 
+### CI 门禁（GitHub 缺 workflow scope 时的兜底）
+
+当前 GitHub PAT 只有 `repo` scope，无法推送 `.github/workflows/*`，GitHub 侧不启用 workflow。门禁改由 GitCode Actions + 本地 `pre-push` 兜底：
+
+- GitCode：`.gitcode/workflows/release-e2e.yml`，push/PR 到 `main` 自动跑 `npm run release:e2e`。
+- 本地安装一次：`npm run hooks:install`（设置 `core.hooksPath=.githooks`，只影响当前仓库）。
+- 之后 push 到 `main` 会先跑 `npm run release:e2e`；失败拒绝推送；有未提交的已跟踪改动也会拒绝。
+- **合并前必须本地跑一次 `npm run release:e2e`**；没跑或失败不得合并。紧急绕过用 `git push --no-verify`，之后必须补跑。
+- GitHub 恢复条件：PAT 补 `workflow` scope 后，再推 `.github/workflows/release-e2e.yml` 才会生效。
+
 ## 当前可玩版本与实验层
 
 一句话：**现在能玩的到 F320 为止**；F321–F330 是封存的实验层，入口按 T 会被拦下；0.10.18 及更早的旧存档可以直接读，不用开新档。
