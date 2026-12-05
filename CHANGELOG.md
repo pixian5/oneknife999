@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.10.64 — 待发布
+## 0.10.64 - 2026-12-06
+
+- **缓存头**：Instabox 源站按路径配置：HTML/SW/VERSION `no-store`，CSS/图片/字体 `public, max-age=3600`，JS/manifest/asset-packs `no-cache`；补 `mime.types`，修复 CSS/WebP MIME。
+- **SW**：JS/webmanifest 继续 network-first，CSS/图片/字体改 cache-first；CSS 缓存键带 `?v=APP_VERSION`；`CACHE_VERSION=oneknife999-v0.10.64`。
+- **实测**：第二次访问全 no-store 3.052s/2,328,512B、HTTP 缓存 3.490s/48,975B、HTTP+SW 3.381s/0B；`saved=0.0s`。nginx access log 证实 CSS 回源 1→0、JS 10 保持。
+- **验证**：`check` PASS、`test:unit` 282/282、`check:boot-budget` 73,075B / 74,000B（余 925B）。Instabox 已部署 0.10.64；`sw.js` gzip 自检 52/53，遗留见文档。
 
 ## [0.10.63] - 2026-12-05
 

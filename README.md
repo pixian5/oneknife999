@@ -4,13 +4,13 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.63（UI 固定等待审计收口；6/14 全部完成，14 个原始点全部落地，剩余 0；**HF 与 Instabox 均已 0.10.63**；首屏 7 请求 **73,059B / 74,000B，余量 941B**）
+- **当前版本**：0.10.64（静态资源缓存头 + SW 静态 cache-first；**Instabox 已 0.10.64，HF 仍 0.10.63**；首屏 7 请求 **73,075B / 74,000B，余量 925B**）
 
 ## 快速开始
 
 **在线游玩**：
 
-- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.63）
+- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.64）
 - Hugging Face Space（静态托管，当前线上 **0.10.63**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
@@ -22,15 +22,15 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 操作方式、关卡结构与验收命令见 [game/README.md](game/README.md)。
 
-## 部署状态（2026-12-05 采集）
+## 部署状态（2026-12-06 采集）
 
 | 端 | VERSION | commit | 首屏 7 请求 |
 | --- | --- | --- | --- |
-| 本地 main | 0.10.63 | `820876a`（采集时，本次文档提交前） | 73,059B / 74,000B，余 941B |
+| 本地 main | 0.10.64 | `52732fa` | 73,075B / 74,000B，余 925B |
 | Hugging Face Space | 0.10.63 | `bfa4af3` | 73,059B |
-| Instabox | 0.10.63 | `5152df0` | 73,059B / 74,000B，余 941B |
+| Instabox | 0.10.64 | `52732fa` | 73,075B / 74,000B，余 925B |
 
-三端 VERSION 一致。首屏预算均按 7 个请求合计 **73,059B**，上限 **74,000B**，余量 **941B**；HF 为 7 个 `.br` 实测值，Instabox 为 `DEPLOY PASS` 的 `sevenBr=73059`。
+HF 仍 0.10.63，Instabox 已 0.10.64，两端暂未追平。首屏预算按 7 个请求合计：本地与 Instabox **73,075B / 74,000B，余量 925B**；HF 仍为 73,059B。Instabox 本轮 `http-check` 52/53，`sw.js` 因走 Python 代理返回 identity 未过 gzip 断言，详见缓存文档的遗留项。
 
 ## 发版链
 
@@ -105,6 +105,27 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 ```
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
+
+## 0.10.64（静态资源缓存头 + SW 静态 cache-first）
+
+- 源站 `deploy/instabox-h2/nginx.conf.template`：`/`、`/index.html`、`/sw.js`、`/VERSION` → `no-store`；CSS、图片、字体 → `public, max-age=3600`；`*.js`、`manifest.webmanifest`、`asset-packs.json` → `no-cache`；补 `include /etc/nginx/mime.types;`，避免 CSS/WebP 被 `nosniff` 拒绝。
+- `game/sw.js`：JS/webmanifest 继续 network-first；CSS/图片/字体改 cache-first；CSS 缓存键带 `?v=APP_VERSION`，`CACHE_VERSION=oneknife999-v0.10.64`。
+- 公网头已逐项回读；SW 回源用 nginx access log 证实：改前 CSS 1 次、JS 10 次，改后 CSS **0** 次、JS 10 次（JS 按设计保留）。
+- 三场景第二次访问（独立浏览器、桌面 1440×900）：全 no-store **3.052s / 2,328,512B**、HTTP 缓存 **3.490s / 48,975B**、HTTP + SW **3.381s / 0B**；`saved=0.0s`，本机代理下首屏是 CPU 瓶颈，字节收益未换成秒级收益。
+- `CACHE VERIFY | html no-store y | static 3600 y | sw-bypass n | 2nd-visit 3.4s | saved 0.0s`
+
+### 【当前开发进度】
+
+0.10.64 构建 `check` PASS、`test:unit` **282/282**、`check:boot-budget` **73,075B / 74,000B（余 925B）**；Instabox 已部署 `0.10.64`，`/VERSION=0.10.64`，缓存头回读通过，SW 离线重载通过。详细数据与遗留项见 [CACHE VERIFY 缓存头与 SW 策略](docs/20261206-0730-CACHE%20VERIFY缓存头与SW策略-豆包.md)。
+
+### 【下一步待实现】
+
+- 修 `/sw.js` 部署自检的 gzip 例外（静态 `gzip_static` 或检查器豁免），必须看到 53/53 与 `DEPLOY PASS`。
+- 弱网限速复测缓存收益；本机无限速的 0.0s 不能代表 3G/4G。
+- HF 追平 0.10.64。
+- JS 版本化后再考虑 1h 缓存，不能只改 nginx 头。
+
+详见 [当前开发进度](docs/20261206-0730-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-0730-下一步待实现-豆包.md)。
 
 ## 0.10.63（UI 固定等待审计收口，abyss-hud + touch-target 迁移）
 
