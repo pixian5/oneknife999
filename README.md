@@ -48,6 +48,8 @@ npm run release:all -- 0.10.64 --skip-ui
 
 全链路预演：`npm run release:all -- --dry-run`（可带目标版本，缺省自动取下一个 patch）依次打印 `preflight → bump → tag → ship → mirror` 五步的动作、预计产物与耗时；只做只读校验，不写文件、不打 tag、不推送。末行 `RELEASE DRYRUN | steps 5/5 | next <版本> | tag <tag> | actions <n> | blocked <n>`。
 
+发版回滚点：真实 `release:all` 在 bump 前创建本地 `backup/pre-<版本>` tag，并在 `release/rollback/pre-<版本>.json` 记录 7 个 bump 文件的 SHA-256；tag 不推远端，清单位于 gitignore。任一步失败会打印 `npm run release:rollback -- --to backup/pre-<版本>`，不会自动执行。该命令会 checkout 恢复 7 文件（以及本次 build 改写的被跟踪产物）、删除本地 `v<版本>` 与备份 tag；若 HEAD 是失败产生的 `chore: 发布 v<版本>` 提交，会退回回滚点。成功末行 `RELEASE ROLLBACK | point <tag> | files 7 | <failure> | restored y | tags-clean y`。
+
 发版前可生成变更清单：`npm run release:notes -- 0.10.64` → `release/notes-0.10.64.md`（分类、文件数、首屏/bundle 字节、三端影响面与回滚命令）。
 
 发版链端到端自测：`npm run release:e2e`（临时裸仓库模拟 origin/gitcode，真实执行 release:all + rollback，不碰真实线上）。

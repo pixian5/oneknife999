@@ -108,3 +108,6 @@ game/**/*.gz
 # release:all 断点状态（运行时生成，不入库）
 release/.all-state.json
 release/.all-state.json.tmp
+
+# release:all 回滚点清单（运行时生成，不入库）
+release/rollback/

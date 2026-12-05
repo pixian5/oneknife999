@@ -1,37 +1,51 @@
 #!/usr/bin/env node
-// 发版回滚：从 release-history.tsv 找到指定版本的 commit 与 tag sha。
-// 默认 dry-run 只打印计划；带 --yes 才把本地 tag 恢复到历史 tag sha，并 force push 双远端。
-// 成功回滚后追加一条 status=ROLLBACK 的 history 记录并本地提交，便于审计。
+// 发版回滚，两种模式：
+//   1) --to backup/pre-<ver>：回到 release:all 失败前的回滚点。恢复 7 个 bump 文件，
+//      删本地 v<ver> tag 与备份 tag；若 HEAD 是失败的发版提交，同时退回回滚点。
+//   2) --to <ver> --yes：旧版发布回滚，从 release-history.tsv 恢复指定版本的 tag 并 force push 双远端。
+// 回滚点清单在 release/rollback/（gitignore），不会进入提交。
 import { spawnSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, readFileSync, unlinkSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const HISTORY_PATH = resolve(ROOT, "release-history.tsv");
+const STATE_PATH = resolve(ROOT, "release", ".all-state.json");
+const ROLLBACK_DIR = resolve(ROOT, "release", "rollback");
 const REMOTES = ["origin", "gitcode"];
 const args = process.argv.slice(2);
 let to = null;
 let yes = false;
+let reason = null;
+let keepPoint = false;
+
 for (let index = 0; index < args.length; index += 1) {
   const arg = args[index];
   if (arg === "--to") {
     const next = args[index + 1];
-    if (!next || next.startsWith("--")) fail("--to <version> required");
+    if (!next || next.startsWith("--")) fail("--to <version|backup/pre-version> required");
     to = next;
     index += 1;
   } else if (arg.startsWith("--to=")) {
     to = arg.slice("--to=".length);
   } else if (arg === "--yes") {
     yes = true;
+  } else if (arg === "--reason") {
+    const next = args[index + 1];
+    if (!next || next.startsWith("--")) fail("--reason <text> required");
+    reason = next;
+    index += 1;
+  } else if (arg.startsWith("--reason=")) {
+    reason = arg.slice("--reason=".length);
+  } else if (arg === "--keep-point") {
+    keepPoint = true;
   } else {
     fail(`args（未知参数：${arg}）`);
   }
 }
-if (!to) fail("--to <version> required");
-
-const version = to.startsWith("v") ? to.slice(1) : to;
-const tag = `v${version}`;
+if (!to) fail("--to <version|backup/pre-version> required");
 
 function fail(message) {
   console.error(`ROLLBACK FAIL: ${message}`);
@@ -39,11 +53,30 @@ function fail(message) {
 }
 
 function short(sha) {
-  return sha.slice(0, 7);
+  return sha ? sha.slice(0, 7) : "?";
 }
 
 function git(gitArgs, options = {}) {
   return spawnSync("git", gitArgs, { cwd: ROOT, encoding: "utf8", ...options });
+}
+
+function sha256File(path) {
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+function tagExists(tag) {
+  return git(["rev-parse", "-q", "--verify", `refs/tags/${tag}`]).status === 0;
+}
+
+function tagCommit(tag) {
+  const result = git(["rev-parse", "-q", "--verify", `refs/tags/${tag}^{commit}`]);
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+function clearReleaseState() {
+  for (const path of [STATE_PATH, `${STATE_PATH}.tmp`]) {
+    if (existsSync(path)) unlinkSync(path);
+  }
 }
 
 function shanghaiTimestamp(date = new Date()) {
@@ -74,7 +107,7 @@ function historyRows() {
     .filter((row) => row.version && row.commit && row.tagSha && row.status === "OK");
 }
 
-function appendRollbackHistory(row) {
+function appendRollbackHistory(row, version) {
   const record = `${shanghaiTimestamp()}\t${version}\t${row.commit}\t${row.tagSha}\tROLLBACK`;
   const existing = readFileSync(HISTORY_PATH, "utf8");
   const prefix = existing && !existing.endsWith("\n") ? "\n" : "";
@@ -86,46 +119,161 @@ function appendRollbackHistory(row) {
   console.log(`[rollback] history: ${record}`);
 }
 
-const row = historyRows()
-  .filter((item) => item.version === version)
-  .at(-1);
-if (!row) fail(`${version} not in history`);
+// release:all 失败点回滚：清单 + 本地备份 tag，不碰远端。
+function rollbackToPoint(version) {
+  const point = `backup/pre-${version}`;
+  const vTag = `v${version}`;
+  const manifestPath = resolve(ROLLBACK_DIR, `pre-${version}.json`);
+  if (!existsSync(manifestPath)) fail(`缺少回滚清单 release/rollback/pre-${version}.json`);
 
-const commitCheck = git(["cat-file", "-e", `${row.commit}^{commit}`]);
-if (commitCheck.status !== 0) fail(`commit ${short(row.commit)} not found`);
-const tagType = git(["cat-file", "-t", row.tagSha]);
-if (tagType.status !== 0) fail(`tag ${short(row.tagSha)} not found`);
-const tagCommit = git(["rev-parse", `${row.tagSha}^{commit}`]);
-if (tagCommit.status !== 0 || tagCommit.stdout.trim() !== row.commit) {
-  fail(`tag/commit mismatch（tag ${short(row.tagSha)} / commit ${short(row.commit)}）`);
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  } catch (error) {
+    fail(`回滚清单解析失败：${error.message}`);
+  }
+  if (manifest.point !== point || !Array.isArray(manifest.files) || manifest.files.length === 0) {
+    fail(`回滚清单不完整：${manifestPath}`);
+  }
+
+  const pointHead = tagCommit(point);
+  if (!pointHead) fail(`回滚点 tag ${point} 不存在`);
+  if (manifest.head && manifest.head !== pointHead) {
+    fail(`回滚点 tag/清单不一致（tag ${short(pointHead)} / manifest ${short(manifest.head)}）`);
+  }
+
+  const files = manifest.files;
+  for (const file of files) {
+    if (
+      typeof file.path !== "string" ||
+      file.path.startsWith("/") ||
+      file.path.split("/").includes("..") ||
+      typeof file.sha256 !== "string"
+    ) {
+      fail(`回滚清单含非法条目：${JSON.stringify(file)}`);
+    }
+  }
+
+  console.log(`[rollback] point: ${point} -> ${short(pointHead)}（${files.length} files）`);
+  const checkout = git(["checkout", point, "--", ...files.map((file) => file.path)]);
+  if (checkout.status !== 0) {
+    fail(`checkout 失败：${(checkout.stderr || checkout.stdout || "").trim()}`);
+  }
+
+  // build 还会改 game/main.js 等被跟踪产物；7 个 bump 文件之外也一并恢复到回滚点，避免回滚后工作区仍脏。
+  const changed = git(["diff", "--name-only", pointHead, "--"])
+    .stdout.split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const manifestPaths = new Set(files.map((file) => file.path));
+  const extras = changed.filter((path) => !manifestPaths.has(path));
+  if (extras.length > 0) {
+    const extraCheckout = git(["checkout", point, "--", ...extras]);
+    if (extraCheckout.status !== 0) {
+      fail(`构建产物恢复失败：${(extraCheckout.stderr || extraCheckout.stdout || "").trim()}`);
+    }
+    console.log(`[rollback] 额外恢复 ${extras.length} 个构建产物：${extras.join("、")}`);
+  }
+
+  // ship 失败时 release:all 已经生成过发版 commit；若当前 HEAD 就是这类提交，退回回滚点。
+  const currentHead = git(["rev-parse", "HEAD"]).stdout.trim();
+  if (currentHead !== pointHead) {
+    const subject = git(["log", "-1", "--format=%s", currentHead]).stdout.trim();
+    if (/^chore: (发布|记录发版|记录回滚) v/.test(subject)) {
+      const reset = git(["reset", "--mixed", pointHead]);
+      if (reset.status !== 0) fail(`HEAD 退回回滚点失败：${(reset.stderr || "").trim()}`);
+      console.log(`[rollback] HEAD: ${short(currentHead)} -> ${short(pointHead)}（${subject}）`);
+    } else {
+      console.log(`[rollback] HEAD 保持 ${short(currentHead)}（非发版提交，不 reset）`);
+    }
+  }
+
+  let restoredCount = 0;
+  for (const file of files) {
+    const full = resolve(ROOT, file.path);
+    if (existsSync(full) && sha256File(full) === file.sha256) restoredCount += 1;
+    else console.error(`[rollback] 未恢复：${file.path}`);
+  }
+  const restored = restoredCount === files.length;
+  console.log(`[rollback] files: ${restoredCount}/${files.length} SHA-256 匹配`);
+
+  if (tagExists(vTag)) {
+    const removed = git(["tag", "-d", vTag]);
+    if (removed.status !== 0) fail(`删除本地 tag ${vTag} 失败`);
+    console.log(`[rollback] deleted tag: ${vTag}`);
+  } else {
+    console.log(`[rollback] tag ${vTag} 不存在（无需删除）`);
+  }
+
+  clearReleaseState();
+  console.log("[rollback] state cleared");
+
+  if (!keepPoint) {
+    if (tagExists(point)) {
+      const removed = git(["tag", "-d", point]);
+      if (removed.status !== 0) fail(`删除回滚点 tag ${point} 失败`);
+      console.log(`[rollback] deleted point: ${point}`);
+    }
+  }
+
+  const tagsClean = !tagExists(vTag) && (keepPoint || !tagExists(point));
+  const failure = reason || manifest.failure || "manual";
+  console.log(
+    `RELEASE ROLLBACK | point ${point} | files ${files.length} | ${failure} | restored ${restored ? "y" : "n"} | tags-clean ${tagsClean ? "y" : "n"}`
+  );
+  process.exit(restored && tagsClean ? 0 : 1);
 }
 
-const current = git(["rev-parse", "-q", "--verify", `refs/tags/${tag}`]);
-const currentSha = current.status === 0 ? current.stdout.trim() : null;
+// 旧版发布回滚：按 release-history.tsv 恢复 tag，force push origin + gitcode。
+function rollbackReleasedVersion() {
+  const version = to.startsWith("v") ? to.slice(1) : to;
+  const tag = `v${version}`;
 
-console.log(`[rollback] history: ${row.time} ${version} commit ${short(row.commit)} tag ${short(row.tagSha)}`);
-if (currentSha) {
-  console.log(`[rollback] current tag: ${tag} -> ${short(currentSha)}`);
-} else {
-  console.log(`[rollback] current tag: ${tag} 不存在`);
+  const row = historyRows()
+    .filter((item) => item.version === version)
+    .at(-1);
+  if (!row) fail(`${version} not in history`);
+
+  const commitCheck = git(["cat-file", "-e", `${row.commit}^{commit}`]);
+  if (commitCheck.status !== 0) fail(`commit ${short(row.commit)} not found`);
+  const tagType = git(["cat-file", "-t", row.tagSha]);
+  if (tagType.status !== 0) fail(`tag ${short(row.tagSha)} not found`);
+  const tagCommitSha = git(["rev-parse", `${row.tagSha}^{commit}`]);
+  if (tagCommitSha.status !== 0 || tagCommitSha.stdout.trim() !== row.commit) {
+    fail(`tag/commit mismatch（tag ${short(row.tagSha)} / commit ${short(row.commit)}）`);
+  }
+
+  const current = git(["rev-parse", "-q", "--verify", `refs/tags/${tag}`]);
+  const currentSha = current.status === 0 ? current.stdout.trim() : null;
+
+  console.log(`[rollback] history: ${row.time} ${version} commit ${short(row.commit)} tag ${short(row.tagSha)}`);
+  if (currentSha) {
+    console.log(`[rollback] current tag: ${tag} -> ${short(currentSha)}`);
+  } else {
+    console.log(`[rollback] current tag: ${tag} 不存在`);
+  }
+  console.log(`[rollback] plan: tag ${tag} -> ${short(row.tagSha)}（tag sha，commit ${short(row.commit)}）`);
+  console.log(`[rollback] plan: force push ${REMOTES.join(" + ")}`);
+
+  if (!yes) {
+    console.log("[rollback] dry-run：未修改 tag、未推送（加 --yes 才执行）");
+    console.log(`ROLLBACK DRY-RUN | tag ${tag} -> ${short(row.tagSha)} | commit ${short(row.commit)} | force push ${REMOTES.join(" + ")}`);
+    process.exit(0);
+  }
+
+  const updated = git(["update-ref", `refs/tags/${tag}`, row.tagSha]);
+  if (updated.status !== 0) fail("tag");
+  console.log(`[rollback] tag updated: ${tag} -> ${short(row.tagSha)}`);
+
+  for (const remote of REMOTES) {
+    const pushed = git(["push", "--force", remote, `refs/tags/${tag}`], { stdio: "inherit" });
+    if (pushed.status !== 0) fail(`push ${remote}`);
+  }
+  console.log(`[rollback] pushed: ${REMOTES.join(" + ")}`);
+  appendRollbackHistory(row, version);
+  console.log(`ROLLBACK OK | tag ${tag} -> ${short(row.tagSha)} | commit ${short(row.commit)} | history ROLLBACK`);
 }
-console.log(`[rollback] plan: tag ${tag} -> ${short(row.tagSha)}（tag sha，commit ${short(row.commit)}）`);
-console.log(`[rollback] plan: force push ${REMOTES.join(" + ")}`);
 
-if (!yes) {
-  console.log("[rollback] dry-run：未修改 tag、未推送（加 --yes 才执行）");
-  console.log(`ROLLBACK DRY-RUN | tag ${tag} -> ${short(row.tagSha)} | commit ${short(row.commit)} | force push ${REMOTES.join(" + ")}`);
-  process.exit(0);
-}
-
-const updated = git(["update-ref", `refs/tags/${tag}`, row.tagSha]);
-if (updated.status !== 0) fail("tag");
-console.log(`[rollback] tag updated: ${tag} -> ${short(row.tagSha)}`);
-
-for (const remote of REMOTES) {
-  const pushed = git(["push", "--force", remote, `refs/tags/${tag}`], { stdio: "inherit" });
-  if (pushed.status !== 0) fail(`push ${remote}`);
-}
-console.log(`[rollback] pushed: ${REMOTES.join(" + ")}`);
-appendRollbackHistory(row);
-console.log(`ROLLBACK OK | tag ${tag} -> ${short(row.tagSha)} | commit ${short(row.commit)} | history ROLLBACK`);
+const prePoint = /^backup\/pre-(\d+\.\d+\.\d+)$/.exec(to);
+if (prePoint) rollbackToPoint(prePoint[1]);
+else rollbackReleasedVersion();

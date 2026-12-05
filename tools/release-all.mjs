@@ -6,6 +6,7 @@
 // --stop-after <step> 在指定步骤成功后停下，便于测试续跑。
 // 任一步失败立即停止，打印 ALL ABORTED at <step>，exit 1；每步打印耗时。
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -17,6 +18,17 @@ const STATE_DIR = resolve(ROOT, "release");
 const STATE_PATH = resolve(STATE_DIR, ".all-state.json");
 const STATE_REL = "release/.all-state.json";
 const HISTORY_PATH = resolve(ROOT, "release-history.tsv");
+const ROLLBACK_DIR = resolve(ROOT, "release", "rollback");
+// bump 会改这 7 个文件；回滚点必须记录它们在 bump 前的 SHA-256。
+const ROLLBACK_FILES = [
+  "VERSION",
+  "package.json",
+  "package-lock.json",
+  "game/src/main.js",
+  "game/sw.js",
+  "game/asset-packs.json",
+  "CHANGELOG.md"
+];
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 // commit 把 bump/build 产物固化成可打 tag 的提交；history 把 verify 追加的记录落盘。
 const STEPS = ["bump", "build", "preflight", "commit", "ship", "verify", "history", "mirror"];
@@ -70,6 +82,7 @@ if (stopAfter && !STEPS.includes(stopAfter)) failArgs(`--stop-after 只能是 ${
 
 let version = resume ? null : (positional[0] ?? null);
 let fromVersion = resume ? null : readFileSync(VERSION_PATH, "utf8").trim();
+let rollbackPoint = null;
 
 // 全链路 dry-run：五步只做计划与只读校验，不写文件、不打 tag、不推送。
 // 放在 state / assertClean 之前，避免 dry-run 被历史 state 或工作区状态阻断。
@@ -94,7 +107,12 @@ if (resume) {
 }
 
 if (dryRun) console.log("[release-all] DRY-RUN：不写版本、不写 state、不打 tag、不推送");
-if (!resume && !dryRun) assertClean();
+if (!resume && !dryRun) {
+  assertClean();
+  rollbackPoint = createRollbackPoint(version);
+} else if (resume && !dryRun) {
+  rollbackPoint = loadRollbackPoint(version);
+}
 
 function failArgs(message) {
   console.error(`ALL ABORTED at args（${message}）`);
@@ -103,6 +121,7 @@ function failArgs(message) {
 
 function failState(message) {
   console.error(`ALL ABORTED at state（${message}）`);
+  printRollbackHint();
   process.exit(1);
 }
 
@@ -110,8 +129,19 @@ function failStep(name, message, elapsed = null) {
   if (elapsed !== null) console.error(`[release-all] ${name} FAIL ${(elapsed / 1000).toFixed(1)}s`);
   else console.error(`[release-all] ${name} FAIL`);
   if (message) console.error(`[release-all] ${message}`);
+  // 失败时把原因写进回滚清单，release:rollback 可直接打印；只写本地忽略文件。
+  markRollbackFailure(name);
   console.error(`ALL ABORTED at ${name}`);
+  printRollbackHint();
   process.exit(1);
+}
+
+function printRollbackHint() {
+  if (!rollbackPoint) return;
+  console.error(`[release-all] 回滚点：${rollbackPoint.tag} -> ${short(rollbackPoint.head)}（仅本地，7 files）`);
+  console.error(`[release-all] 回滚指令（不自动执行）：`);
+  console.error(`  npm run release:rollback -- --to ${rollbackPoint.tag}`);
+  console.error(`[release-all] 动作：删 ${rollbackPoint.tag}、checkout 恢复 7 文件、删 v${rollbackPoint.target}`);
 }
 
 function now() {
@@ -129,6 +159,82 @@ function gitHead() {
 
 function short(sha) {
   return sha ? sha.slice(0, 7) : "?";
+}
+
+function sha256File(path) {
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+// 在 bump 前固定一份可回滚现场：本地 tag + 7 个文件的 SHA-256 清单。
+// 不推远端；清单放在 release/rollback/（已 gitignore），不污染工作区。
+function createRollbackPoint(target) {
+  const tag = `backup/pre-${target}`;
+  const head = gitHead();
+  if (!head) failState("无法解析 HEAD，不能创建回滚点");
+
+  const existing = gitText(["rev-parse", "-q", "--verify", `refs/tags/${tag}^{commit}`]);
+  if (existing.status === 0) {
+    if (existing.stdout.trim() !== head) {
+      failState(`回滚点 ${tag} 已存在且不指向 HEAD（${short(existing.stdout.trim())} != ${short(head)}），请先执行 release:rollback`);
+    }
+    console.log(`[release-all] 回滚点复用：${tag} -> ${short(head)}（仅本地）`);
+  } else {
+    const tagged = gitText(["tag", "-a", tag, "-m", `release:all 回滚点 pre-${target}`, "HEAD"]);
+    if (tagged.status !== 0) failState(`创建回滚点 tag ${tag} 失败：${(tagged.stderr || "").trim()}`);
+    console.log(`[release-all] 回滚点：${tag} -> ${short(head)}（仅本地）`);
+  }
+
+  mkdirSync(ROLLBACK_DIR, { recursive: true });
+  const manifest = {
+    point: tag,
+    target,
+    fromVersion: readFileSync(VERSION_PATH, "utf8").trim(),
+    head,
+    createdAt: now(),
+    failure: null,
+    files: ROLLBACK_FILES.map((file) => {
+      const full = resolve(ROOT, file);
+      if (!existsSync(full)) failState(`回滚清单缺文件 ${file}`);
+      return { path: file, sha256: sha256File(full) };
+    })
+  };
+  const manifestPath = resolve(ROLLBACK_DIR, `pre-${target}.json`);
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  console.log(`[release-all] 回滚清单：release/rollback/pre-${target}.json（${manifest.files.length} files）`);
+  return { tag, target, head, manifestPath, files: manifest.files, failure: null };
+}
+
+function loadRollbackPoint(target) {
+  const tag = `backup/pre-${target}`;
+  const manifestPath = resolve(ROLLBACK_DIR, `pre-${target}.json`);
+  if (!existsSync(manifestPath)) failState(`缺少回滚清单 release/rollback/pre-${target}.json，不能 resume`);
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  } catch (error) {
+    failState(`回滚清单解析失败：${error.message}`);
+  }
+  if (manifest.point !== tag || !Array.isArray(manifest.files) || manifest.files.length === 0) {
+    failState(`回滚清单不完整：${manifestPath}`);
+  }
+  const head = gitText(["rev-parse", "-q", "--verify", `refs/tags/${tag}^{commit}`]);
+  if (head.status !== 0) failState(`回滚点 tag ${tag} 不存在，不能 resume`);
+  return { tag, target, head: head.stdout.trim(), manifestPath, files: manifest.files, failure: manifest.failure || null };
+}
+
+function markRollbackFailure(step) {
+  if (!rollbackPoint) return;
+  const injected = process.env.RELEASE_INJECT_FAIL;
+  const failure = injected ? `injected ${injected}` : `${step}-fail`;
+  try {
+    const manifest = JSON.parse(readFileSync(rollbackPoint.manifestPath, "utf8"));
+    manifest.failure = failure;
+    manifest.failedAt = now();
+    writeFileSync(rollbackPoint.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+    rollbackPoint.failure = failure;
+  } catch (error) {
+    console.error(`[release-all] 回滚清单失败原因写入失败：${error.message}`);
+  }
 }
 
 function nextPatch(current) {

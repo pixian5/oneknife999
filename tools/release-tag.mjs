@@ -121,6 +121,12 @@ const target = localTagCommit(TAG);
 if (!target) fail("tag 创建后无法解析");
 console.log(`[release-tag] tag created: refs/tags/${TAG} -> ${short(target)} (${target})`);
 
+// 仅测试用：在本地 tag 已建、尚未推送时注入失败，验证 release:all 回滚点。
+if (process.env.RELEASE_INJECT_FAIL === "ship-fail") {
+  console.error("[release-tag] INJECTED FAIL: ship-fail（本地 tag 已建，未推送）");
+  process.exit(1);
+}
+
 if (push) {
   for (const remote of ["origin", "gitcode"]) {
     const pushed = git(["push", remote, `refs/tags/${TAG}`], { stdio: "inherit" });
