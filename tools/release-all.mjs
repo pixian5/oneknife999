@@ -13,9 +13,10 @@ const VERSION_PATH = resolve(ROOT, "VERSION");
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
 const skipUi = argv.includes("--skip-ui");
-const positional = argv.filter((arg) => !["--dry-run", "--skip-ui"].includes(arg));
+const strictThreeEnd = argv.includes("--strict-three-end");
+const positional = argv.filter((arg) => !["--dry-run", "--skip-ui", "--strict-three-end"].includes(arg));
 if (positional.length !== 1 || positional[0].startsWith("--")) {
-  console.error("ALL ABORTED at args（usage: release:all <version> [--dry-run] [--skip-ui]）");
+  console.error("ALL ABORTED at args（usage: release:all <version> [--dry-run] [--skip-ui] [--strict-three-end]）");
   process.exit(1);
 }
 const version = positional[0];
@@ -42,7 +43,7 @@ function runStep(name, scriptArgs) {
 if (dryRun) console.log("[release-all] DRY-RUN：不写版本、不打 tag、不推送");
 
 runStep("bump", ["tools/release-bump.mjs", version, ...(dryRun ? ["--dry-run"] : [])]);
-runStep("preflight", ["tools/release-preflight.mjs", ...(skipUi ? ["--skip-ui"] : [])]);
+runStep("preflight", ["tools/release-preflight.mjs", ...(skipUi ? ["--skip-ui"] : []), ...(strictThreeEnd ? ["--strict-three-end"] : [])]);
 runStep("ship", ["tools/release-ship.mjs", "--skip-preflight", "--no-history", ...(dryRun ? ["--dry-run"] : [])]);
 runStep("verify", ["tools/release-verify.mjs", ...(dryRun ? ["--dry-run"] : [])]);
 

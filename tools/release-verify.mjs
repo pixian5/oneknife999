@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 发版后独立校验：本地 tag 指向 HEAD、origin/gitcode tag sha 一致、三端版本一致。
+// 发版后独立校验：本地 tag 指向 HEAD、origin/gitcode tag sha 一致、三端不回退。
 // 全过追加 release-history.tsv 并打印 SHIP VERIFY OK；--dry-run 只打印 would-verify 清单。
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
@@ -76,7 +76,7 @@ function printVerifyPreview() {
   console.log(`  - 本地 tag ${TAG} -> HEAD`);
   console.log(`  - origin refs/tags/${TAG} == 本地 tag sha`);
   console.log(`  - gitcode refs/tags/${TAG} == 本地 tag sha`);
-  console.log("  - three-end 三端版本一致");
+  console.log("  - three-end 三端版本不回退");
 }
 
 function verifyShip() {

@@ -5,7 +5,7 @@
 //   --allow-existing-tag  允许复用已指向 HEAD 的 tag；指向别处仍拒绝。
 //   --skip-preflight  跳过 preflight；仅供 release:all 复用。
 //   --no-history  不追加 release-history.tsv；仅供 release:all 在 verify 步骤统一追加。
-//   --verify  发版后核对本地 tag、双远端 tag sha 与三端版本；dry-run 只打印清单。
+//   --verify  发版后核对本地 tag、双远端 tag sha 与三端不回退；dry-run 只打印清单。
 //   --history [N]  只打印最近 N 条发版记录（默认 10），不跑发版流程。
 // 任一步失败立即停止，打印 SHIP ABORTED at <步骤>，exit 1；preflight 失败时不会触碰 tag。
 import { spawnSync } from "node:child_process";
@@ -136,7 +136,7 @@ function printVerifyPreview() {
   console.log(`  - 本地 tag ${TAG} -> HEAD`);
   console.log(`  - origin refs/tags/${TAG} == 本地 tag sha`);
   console.log(`  - gitcode refs/tags/${TAG} == 本地 tag sha`);
-  console.log("  - three-end 三端版本一致");
+  console.log("  - three-end 三端版本不回退");
 }
 
 function verifyShip() {

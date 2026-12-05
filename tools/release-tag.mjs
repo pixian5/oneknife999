@@ -115,7 +115,7 @@ for (const remote of ["origin", "gitcode"]) {
   if (remoteTagExists(remote, TAG)) fail(`tag ${TAG} 已存在于 ${remote}`);
 }
 
-const created = git(["tag", "-a", TAG, "-m", `${VERSION} 发布：三端 ${VERSION}`, "HEAD"], { stdio: "inherit" });
+const created = git(["tag", "-a", TAG, "-m", `${VERSION} 发布（本地）`, "HEAD"], { stdio: "inherit" });
 if (created.status !== 0) fail("tag");
 const target = localTagCommit(TAG);
 if (!target) fail("tag 创建后无法解析");

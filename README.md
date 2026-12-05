@@ -32,6 +32,20 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 三端 VERSION 一致。首屏预算均按 7 个请求合计 **73,059B**，上限 **74,000B**，余量 **941B**；HF 为 7 个 `.br` 实测值，Instabox 为 `DEPLOY PASS` 的 `sevenBr=73059`。
 
+## 发版链
+
+`release:all` 已把 bump 收进链路，正常发版只跑这一条，不再单独执行 `release:bump`：
+
+```bash
+npm run release:all -- 0.10.64 --skip-ui
+```
+
+链路：`bump`（同步 VERSION/package/lock/main/sw/CHANGELOG）→ `preflight`（syntax/lint、三端方向、首屏预算、可选 UI smoke）→ `ship`（打 tag 并推 origin + gitcode）→ `verify`（tag/双远端/三端不回退，写 release-history.tsv）。任一步失败打印 `ALL ABORTED at <step>` 并 exit 1；成功末行 `ALL OK | <旧版本> -> <新版本> | total <s>s`。
+
+三端口径：本地 < 线上为 FAIL（禁止回退）；本地 > 线上为 OK，打印 `THREE-END AHEAD: local <v> > online <v>（待部署）`；本地 == 线上为 OK。preflight 默认宽松，`--strict-three-end` 才要求严格相等。
+
+预览用 `--dry-run`：不写版本文件、不打 tag、不推送；发版后部署 HF/Instabox，再用 `npm run check:three-end -- --strict` 确认三端相等。
+
 ## 当前可玩版本与实验层
 
 一句话：**现在能玩的到 F320 为止**；F321–F330 是封存的实验层，入口按 T 会被拦下；0.10.18 及更早的旧存档可以直接读，不用开新档。

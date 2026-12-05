@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// 三端版本一致性检查：本地 package.json、HF 首页、Instabox 首页。
-// 首页没有可见版本号时，沿首页加载的 main.js 读取打包时的应用版本常量。
+// 三端版本方向性检查：本地 package.json、HF 首页、Instabox 首页。
+// 默认：本地 < 线上 FAIL（禁止回退）；本地 > 线上 OK（待部署）；本地 == 线上 OK。
+// --strict：要求三端严格相等；首页没有可见版本号时，沿首页加载的 main.js 读取打包时的应用版本常量。
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,13 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE_PATH = resolve(ROOT, "package.json");
 const SEMVER_RE = /\b\d+\.\d+\.\d+\b/g;
 const FETCH_TIMEOUT_MS = 25_000;
+const args = process.argv.slice(2);
+const unknown = args.filter((arg) => arg !== "--strict");
+if (unknown.length > 0) {
+  console.error(`[three-end] ERROR：未知参数 ${unknown.join(" ")}`);
+  process.exit(1);
+}
+const strict = args.includes("--strict");
 
 const TARGETS = [
   {
@@ -91,6 +99,22 @@ async function readHomepageVersion(label, base) {
   };
 }
 
+function parseVersion(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  if (!match) throw new Error(`无法比较版本：${version}`);
+  return match.slice(1).map(Number);
+}
+
+function compareVersions(left, right) {
+  // 只比较 x.y.z 数字段；三端发布版本不使用 prerelease。
+  const a = parseVersion(left);
+  const b = parseVersion(right);
+  for (let index = 0; index < 3; index += 1) {
+    if (a[index] !== b[index]) return a[index] - b[index];
+  }
+  return 0;
+}
+
 async function run() {
   const localVersion = JSON.parse(readFileSync(PACKAGE_PATH, "utf8")).version;
   const rows = [{ label: "本地", version: localVersion, source: "package.json" }];
@@ -104,23 +128,45 @@ async function run() {
     console.log(`[three-end] ${row.label.padEnd(8)} ${row.version} (${row.source})`);
   }
 
-  const unique = [...new Set(rows.map((row) => row.version))];
-  if (unique.length === 1) {
+  const onlineRows = rows.filter((row) => row.label !== "本地");
+
+  if (strict) {
+    const mismatched = onlineRows.filter((row) => row.version !== localVersion);
+    if (mismatched.length > 0) {
+      console.error(`[three-end] FAIL：--strict 要求三端严格相等（local ${localVersion}）`);
+      for (const row of onlineRows) {
+        const diff = row.version === localVersion ? "" : `（≠ 本地 ${localVersion}）`;
+        console.error(`  - ${row.label}: ${row.version}${diff}`);
+      }
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`[three-end] PASS：--strict 三端版本严格相等，均为 ${localVersion}`);
+    return;
+  }
+
+  const behind = onlineRows.filter((row) => compareVersions(localVersion, row.version) < 0);
+  if (behind.length > 0) {
+    const online = behind.map((row) => `${row.label} ${row.version}`).join(" / ");
+    console.error(`[three-end] FAIL：本地 ${localVersion} 低于线上 ${online}（禁止回退）`);
+    for (const row of rows) {
+      const diff = row.version === localVersion ? "" : `（≠ 本地 ${localVersion}）`;
+      console.error(`  - ${row.label}: ${row.version}${diff}`);
+    }
+    process.exitCode = 1;
+    return;
+  }
+
+  const ahead = onlineRows.filter((row) => compareVersions(localVersion, row.version) > 0);
+  if (ahead.length === 0) {
     console.log(`[three-end] PASS：三端版本一致，均为 ${localVersion}`);
     return;
   }
 
-  console.error("[three-end] FAIL：三端版本不一致");
-  for (const row of rows) {
-    const diff = row.version === localVersion ? "" : `（≠ 本地 ${localVersion}）`;
-    console.error(`  - ${row.label}: ${row.version}${diff}`);
-  }
-  const hf = rows.find((row) => row.label === "HF");
-  const instabox = rows.find((row) => row.label === "Instabox");
-  if (hf && instabox && hf.version !== instabox.version) {
-    console.error(`  - HF ${hf.version} ≠ Instabox ${instabox.version}`);
-  }
-  process.exitCode = 1;
+  const onlineVersions = [...new Set(ahead.map((row) => row.version))];
+  const onlineText = onlineVersions.length === 1 ? onlineVersions[0] : ahead.map((row) => `${row.label} ${row.version}`).join(" / ");
+  console.log(`THREE-END AHEAD: local ${localVersion} > online ${onlineText}（待部署）`);
+  console.log(`[three-end] AHEAD：待部署 ${ahead.map((row) => row.label).join(" / ")}`);
 }
 
 run().catch((error) => {

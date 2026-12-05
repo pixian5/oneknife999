@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 发版前一键验收：syntax/lint → 三端版本 → 首屏字节预算 → UI smoke（可用 --skip-ui 跳过）。
+// 三端默认方向性检查（本地可领先线上，待部署）；--strict-three-end 要求三端严格相等。
 // 设计约束：
 //   1) 子步骤串行，任一失败立即停止；子进程输出原样继承，便于看现场。
 //   2) 成功只打印一行汇总；失败只打印 RELEASE PREFLIGHT FAIL: <步骤> 并 exit 1。
@@ -13,12 +14,13 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 const args = process.argv.slice(2);
-const unknown = args.filter((arg) => arg !== "--skip-ui");
+const unknown = args.filter((arg) => !["--skip-ui", "--strict-three-end"].includes(arg));
 if (unknown.length > 0) {
   console.error(`RELEASE PREFLIGHT FAIL: args（未知参数：${unknown.join(" ")}）`);
   process.exit(1);
 }
 const skipUi = args.includes("--skip-ui");
+const strictThreeEnd = args.includes("--strict-three-end");
 
 function seconds(value) {
   return `${(value / 1000).toFixed(1)}s`;
@@ -108,7 +110,9 @@ if (!syntax.ok) {
   process.exit(1);
 }
 
-const threeEnd = await runStep("three-end", [{ command: NPM, args: ["run", "check:three-end"] }]);
+const threeEndArgs = ["run", "check:three-end"];
+if (strictThreeEnd) threeEndArgs.push("--", "--strict");
+const threeEnd = await runStep("three-end", [{ command: NPM, args: threeEndArgs }]);
 if (!threeEnd.ok) {
   console.error("RELEASE PREFLIGHT FAIL: three-end");
   process.exit(1);
@@ -143,7 +147,7 @@ if (!skipUi) {
 
 const parts = [
   `syntax/lint ${seconds(syntax.elapsed)}`,
-  `three-end ${seconds(threeEnd.elapsed)}`,
+  `three-end${strictThreeEnd ? "(strict)" : ""} ${seconds(threeEnd.elapsed)}`,
   `budget ${seconds(budget.elapsed)}`,
   skipUi ? "ui skipped" : `ui ${seconds(ui.elapsed)}`
 ];
