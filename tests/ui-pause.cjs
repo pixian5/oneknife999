@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
@@ -14,16 +15,18 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   try {
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     await page.locator('[data-class="warrior"]').click();
-    await page.waitForTimeout(250);
+    // 0.10.60：原 250ms 兼作等 deferred CSS；改等样式表规则、哨兵与两帧几何稳定。
+    await waitForDeferredCss(page);
 
     // 锁定一只普通怪，记录它和玩家的状态，用于判断暂停期间是否真的冻结。
-    const target = await page.evaluate(async () => {
+    const target = await page.evaluate(() => {
       const s = window.__ONEKNIFE_E2E__.modules.runtime.state;
       const entity = s.entities.find((item) => item.alive && !item.friendly && !item.npc && !item.boss);
       if (!entity) return null;
       s.player.x = entity.x - 120;
       s.player.y = entity.y;
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      // 0.10.60：原 150ms 只为等画布布局与相机 meta；helper 已保证布局，
+      // getCamera() 同步读 state.player，无需再固定等待。
       const canvas = document.querySelector("#gameCanvas").getBoundingClientRect();
       const meta = window.__ONEKNIFE_E2E__.meta();
       return {
@@ -40,6 +43,8 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.equal(await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player.targetId), target.id, "暂停前未能锁定目标");
 
     await page.locator("#pauseBtn").click();
+    // 0.10.60：原 0ms 直接读 isVisible() 会抢在样式/状态切换前；改为等遮罩真正可见。
+    await page.locator("#pauseOverlay").waitFor({ state: "visible", timeout: 5000 });
     const pausedMeta = await page.evaluate(() => window.__ONEKNIFE_E2E__.meta());
     assert.equal(pausedMeta.paused, true, "点暂停按钮后 meta.paused 应为 true");
     assert.equal(await page.locator("#pauseOverlay").isVisible(), true, "手动暂停应显示遮罩");
@@ -71,7 +76,9 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
     // 设置面板打开即暂停，关闭恢复；缩放档位写入 meta。
     await page.locator("#settingsBtn").click();
-    await page.waitForTimeout(120);
+    // 0.10.60：原 120ms 后直接读 paused/overlay；改为等状态切换与遮罩隐藏真正生效。
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === true, { timeout: 5000 });
+    await page.locator("#pauseOverlay").waitFor({ state: "hidden", timeout: 5000 });
     assert.equal((await page.evaluate(() => window.__ONEKNIFE_E2E__.meta())).paused, true, "打开设置未暂停");
     assert.equal(await page.locator("#pauseOverlay").isVisible(), false, "设置触发的暂停不应显示遮罩");
     const baseScale = (await page.evaluate(() => window.__ONEKNIFE_E2E__.meta())).viewScale;

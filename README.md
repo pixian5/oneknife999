@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.59（UI 固定等待审计；lazy-race 迁移 1/14；**HF 仍 0.10.58、Instabox 仍 0.10.56**；首屏 7 请求 **73,064B / 74,000B，余量 936B**）
+- **当前版本**：0.10.60（UI 固定等待审计；已迁移 2/14，lazy-race + pause 共 6 个点；**HF 仍 0.10.58、Instabox 仍 0.10.56**；首屏 7 请求 **73,070B / 74,000B，余量 930B**）
 
 ## 快速开始
 
@@ -47,6 +47,27 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 ```
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
+
+## 0.10.60（UI 固定等待审计，ui-pause 迁移 4 点）
+
+沿用 `waitForDeferredCss(page)`，只迁移 `tests/ui-pause.cjs` 的 4 个风险点：
+
+- 职业点击后的 250ms → `await waitForDeferredCss(page)`；
+- 目标坐标 `evaluate` 内的 150ms → 删除，helper 已保证布局，`getCamera()` 同步读 `state.player`；
+- `#pauseBtn` 点击后的 0ms 直接读数 → 等 `#pauseOverlay` 真正可见；
+- 设置打开后的 120ms → 等 `paused === true` 且遮罩已隐藏。
+
+原 200ms / 1500ms / 250ms / 120ms 安全取样未动。
+
+### 【当前开发进度】
+
+0.10.60 测试改造完成：`test:ui:pause` 构建前、构建后均 PASS，构建后连跑 3 次 PASS；`check` PASS（语法 158 文件、版本 0.10.60）；`test:unit` 281/281 PASS；`format:check` PASS。未部署，HF 仍 0.10.58、Instabox 仍 0.10.56。
+
+### 【下一步待实现】
+
+- 剩余 8 个原始风险点 / 6 个文件：`ui-abyss-hud-gate:217`、`ui-levelup:19`、`ui-memory-soak:55`、`ui-target-hint:24/34`、`ui-touch-target:51/107`、`ui-travel-persist:70`；继续一场一迁。
+- 首屏 7 请求 73,070B / 74,000B，余量 930B；测试改动未部署，部署前另做公网冒烟。
+- 审计表与迁移细节 → [20261205-1100-UI用例固定等待审计-豆包.md](docs/20261205-1100-UI用例固定等待审计-豆包.md)
 
 ## 0.10.59（UI 固定等待审计，lazy-render-race 迁移 1/14）
 
