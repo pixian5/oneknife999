@@ -4,14 +4,14 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.58（本地测试修复；HF 与 Instabox 线上仍 **0.10.56**；本地 0.10.58 首屏 7 请求 **73,113B / 74,000B，余量 887B**；口径不含 `render-hud-panels`，见 [VERSION](VERSION)）
+- **当前版本**：0.10.58（tooltip 用例修复；**HF 已部署 0.10.58**，Instabox 线上仍 **0.10.56**；首屏 7 请求 **73,113B / 74,000B，余量 887B**；口径不含 `render-hud-panels`，见 [VERSION](VERSION)）
 
 ## 快速开始
 
 **在线游玩**：
 
 - **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech
-- Hugging Face Space（静态托管，当前线上 **0.10.56**）：https://xbzsb-oneknife999.static.hf.space
+- Hugging Face Space（静态托管，当前线上 **0.10.58**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
 
@@ -50,11 +50,11 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 ## 0.10.58（tooltip 用例取样点修复）
 
-只改测试：`tests/ui-tooltip.cjs` 改用 `enterGame()` 等 `game-deferred.css` 真正生效，并把断言改成先 `display:none` 基线、hover `display:block`、点击 `display:none`；原第 22 行「悬浮时显示」的假阳性一并修掉。产品代码未变，未部署。
+只改测试：`tests/ui-tooltip.cjs` 改用 `enterGame()` 等 `game-deferred.css` 真正生效，并把断言改成先 `display:none` 基线、hover `display:block`、点击 `display:none`；原第 22 行「悬浮时显示」的假阳性一并修掉。产品代码未变；HF 已部署 0.10.58，Instabox 本轮未动。
 
 ### 【当前开发进度】
 
-0.10.58 本地：tooltip 用例取样点已修，`npm run test:ui:tooltip`（容器 Chromium）与 `npm run check` 均 PASS；首屏构建 **73,113B / 74,000B，余量 887B**；HF/Instabox 线上仍 0.10.56，未部署。
+0.10.58 已上 HF：`/VERSION=0.10.58`、Space `RUNNING`、7 个首屏 `.br` **73,113B**、本地点击职业 **0px 3/3**；`npm run test:ui:tooltip`（容器 Chromium，本地同源产物）PASS。Instabox 线上仍 0.10.56，未部署；门限 74,000B 未改。
 
 ## 0.10.56（存档导入导出懒加载，首屏 73,059B）
 
