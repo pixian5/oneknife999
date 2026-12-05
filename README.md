@@ -56,6 +56,7 @@ npm run release:all -- 0.10.64 --skip-ui
 
 - GitCode：`.gitcode/workflows/release-e2e.yml`，push/PR 到 `main` 自动触发（已用空提交验证 PUSH run `COMPLETED`）。
 - 根因：仓库设置 `action_pipeline_enabled=false`；已置 `true`，YAML 触发条件无需改动。
+- GitHub 侧：PAT 缺 `workflow` scope，暂为只读镜像；门禁以 GitCode Actions + 本地 `pre-push` 为准。
 - 本地安装一次：`npm run hooks:install`（设置 `core.hooksPath=.githooks`，只影响当前仓库）。
 - 之后 push 到 `main` 会先跑 `npm run release:e2e`；失败拒绝推送；有未提交的已跟踪改动也会拒绝。
 - **合并前必须本地跑一次 `npm run release:e2e`**；没跑或失败不得合并。紧急绕过用 `git push --no-verify`，之后必须补跑。
