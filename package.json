@@ -14,6 +14,7 @@
     "format:check": "prettier --check \"game/src/**/*.js\" \"tests/**/*.{cjs,mjs}\" \"tools/**/*.mjs\"",
     "verify": "node tools/check-maps-seed.mjs && npm run build && npm run check && npm run check:boot-budget && npm run format:check && npm run test:unit && npm run test:assets && npm run test:ui:lazy-race",
     "release:preflight": "node tools/release-preflight.mjs",
+    "release:tag": "node tools/release-tag.mjs",
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:assets": "node tools/asset-audit.mjs --json > /dev/null && node tools/asset-budget.mjs",
     "test:ui": "node tests/ui-smoke.cjs",
