@@ -16,6 +16,7 @@
     "release:preflight": "node tools/release-preflight.mjs",
     "release:tag": "node tools/release-tag.mjs",
     "release:ship": "node tools/release-ship.mjs",
+    "release:rollback": "node tools/release-rollback.mjs",
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:assets": "node tools/asset-audit.mjs --json > /dev/null && node tools/asset-budget.mjs",
     "test:ui": "node tests/ui-smoke.cjs",
