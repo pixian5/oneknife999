@@ -1,0 +1,54 @@
+# 发版链端到端门禁：在 CI 里用两个裸仓库模拟 origin/gitcode，真实跑 release:all 与 rollback。
+# 不接触真实远端与线上 HF/Instabox；失败上传 release-e2e.log 与临时目录内的关键日志。
+name: Release E2E
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-e2e:
+    name: release:all + rollback
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # E2E 需要 v<当前版本> tag 与完整历史；默认浅克隆会缺 tag。
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: 安装依赖
+        run: npm ci
+      - name: 运行发版链 E2E
+        run: |
+          set -o pipefail
+          bash tools/release-e2e.sh 2>&1 | tee release-e2e.log
+          grep -q "E2E OK" release-e2e.log
+      - name: 收集失败日志
+        if: failure()
+        run: |
+          mkdir -p release-e2e-artifacts
+          cp release-e2e.log release-e2e-artifacts/ 2>/dev/null || true
+          for dir in /tmp/oneknife999-e2e.*; do
+            [ -d "$dir" ] || continue
+            dest="release-e2e-artifacts/$(basename "$dir")"
+            mkdir -p "$dest"
+            cp "$dir"/*.log "$dest/" 2>/dev/null || true
+          done
+      - name: 上传失败日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-e2e-failure
+          path: release-e2e-artifacts
+          retention-days: 7
+          if-no-files-found: warn

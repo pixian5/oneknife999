@@ -6,8 +6,14 @@ set -u
 set -o pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TARGET="${1:-0.10.64}"
-FROM="${2:-0.10.63}"
+CURRENT_VERSION="$(tr -d '[:space:]' <"$ROOT/VERSION")"
+FROM="${2:-$CURRENT_VERSION}"
+IFS=. read -r MAJOR MINOR PATCH <<<"$CURRENT_VERSION"
+TARGET="${1:-$MAJOR.$MINOR.$((PATCH + 1))}"
+if [ "$TARGET" = "$FROM" ]; then
+  echo "E2E FAIL at setup target equals from"
+  exit 1
+fi
 TMP="$(mktemp -d /tmp/oneknife999-e2e.XXXXXX)" || {
   echo "E2E FAIL at setup mktemp"
   exit 1
@@ -42,6 +48,10 @@ PATCH="$TMP/worktree.patch"
 git -C "$ROOT" diff --binary HEAD >"$PATCH" || fail setup "diff"
 if [ -s "$PATCH" ]; then
   git -C "$WORK" apply --whitespace=nowarn "$PATCH" || fail setup "apply worktree diff"
+fi
+# 目标 tag 可能已由真实发版创建；临时副本里删掉，确保 release:tag 能重新打。
+if git -C "$WORK" rev-parse -q --verify "refs/tags/v$TARGET" >/dev/null; then
+  git -C "$WORK" tag -d "v$TARGET" >/dev/null 2>&1 || fail setup "delete existing target tag"
 fi
 git -C "$WORK" config user.name "oneknife999-e2e"
 git -C "$WORK" config user.email "e2e@example.invalid"
