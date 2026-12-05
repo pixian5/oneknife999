@@ -73,6 +73,20 @@ function tagCommit(tag) {
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
+function remoteRef(remote, ref) {
+  const result = git(["ls-remote", remote, ref]);
+  if (result.status !== 0) return { ok: false, sha: null, error: (result.stderr || "").trim() };
+  const line = result.stdout
+    .split(/\r?\n/)
+    .map((item) => item.trim().split(/\s+/))
+    .find((parts) => parts[1] === ref);
+  return { ok: true, sha: line ? line[0] : null };
+}
+
+function deleteRemoteTag(remote, tag) {
+  return git(["push", "--no-verify", remote, `:refs/tags/${tag}`], { stdio: "inherit" });
+}
+
 function clearReleaseState() {
   for (const path of [STATE_PATH, `${STATE_PATH}.tmp`]) {
     if (existsSync(path)) unlinkSync(path);
@@ -168,11 +182,20 @@ function rollbackToPoint(version) {
   const manifestPaths = new Set(files.map((file) => file.path));
   const extras = changed.filter((path) => !manifestPaths.has(path));
   if (extras.length > 0) {
-    const extraCheckout = git(["checkout", point, "--", ...extras]);
-    if (extraCheckout.status !== 0) {
-      fail(`构建产物恢复失败：${(extraCheckout.stderr || extraCheckout.stdout || "").trim()}`);
+    for (const path of extras) {
+      const inPoint = git(["cat-file", "-e", `${pointHead}:${path}`]);
+      if (inPoint.status === 0) {
+        const extraCheckout = git(["checkout", point, "--", path]);
+        if (extraCheckout.status !== 0) {
+          fail(`构建产物恢复失败：${(extraCheckout.stderr || extraCheckout.stdout || "").trim()}`);
+        }
+      } else {
+        // 发版过程中新建的 release-history.tsv 等文件，回滚点里没有，直接删掉。
+        const full = resolve(ROOT, path);
+        if (existsSync(full)) unlinkSync(full);
+      }
     }
-    console.log(`[rollback] 额外恢复 ${extras.length} 个构建产物：${extras.join("、")}`);
+    console.log(`[rollback] 额外恢复/清理 ${extras.length} 个发版产物：${extras.join("、")}`);
   }
 
   // ship 失败时 release:all 已经生成过发版 commit；若当前 HEAD 就是这类提交，退回回滚点。
@@ -197,6 +220,13 @@ function rollbackToPoint(version) {
   const restored = restoredCount === files.length;
   console.log(`[rollback] files: ${restoredCount}/${files.length} SHA-256 匹配`);
 
+  const remoteTagRef = `refs/tags/${vTag}`;
+  const remoteBefore = {
+    origin: remoteRef("origin", remoteTagRef),
+    gitcode: remoteRef("gitcode", remoteTagRef)
+  };
+  const afterShip = Boolean(remoteBefore.origin.sha || remoteBefore.gitcode.sha);
+
   if (tagExists(vTag)) {
     const removed = git(["tag", "-d", vTag]);
     if (removed.status !== 0) fail(`删除本地 tag ${vTag} 失败`);
@@ -208,6 +238,90 @@ function rollbackToPoint(version) {
   clearReleaseState();
   console.log("[rollback] state cleared");
 
+  // 晚回滚：双远端 tag 按回滚点基线恢复（基线不存在则删除）。
+  let remoteTagDel = true;
+  for (const remote of ["origin", "gitcode"]) {
+    const baseline = manifest.remotes?.tags?.[remote];
+    const current = remoteRef(remote, remoteTagRef);
+    if (!current.ok) {
+      console.error(`[rollback] ${remote} tag 状态未知，远端需手动处理：${remote} ${remoteTagRef}`);
+      remoteTagDel = false;
+      continue;
+    }
+    if (baseline && !baseline.ok) {
+      console.error(`[rollback] ${remote} tag 基线未知，远端需手动处理：git push ${remote} :${remoteTagRef}`);
+      remoteTagDel = false;
+      continue;
+    }
+    if (baseline?.sha) {
+      const pushed = git(["push", "--no-verify", "--force", remote, `${baseline.sha}:${remoteTagRef}`], { stdio: "inherit" });
+      if (pushed.status !== 0) {
+        console.error(`[rollback] ${remote} tag 恢复失败，需手动：git push --force ${remote} ${baseline.sha}:${remoteTagRef}`);
+        remoteTagDel = false;
+      } else {
+        console.log(`[rollback] ${remote} tag 恢复：${vTag} -> ${short(baseline.sha)}`);
+      }
+    } else if (current.sha) {
+      const removed = deleteRemoteTag(remote, vTag);
+      if (removed.status !== 0) {
+        console.error(`[rollback] ${remote} tag 删除失败，需手动：git push ${remote} :${remoteTagRef}`);
+        remoteTagDel = false;
+      } else {
+        console.log(`[rollback] ${remote} tag 删除：${vTag}`);
+      }
+    }
+    const check = remoteRef(remote, remoteTagRef);
+    const expected = baseline?.sha || null;
+    if (!check.ok || check.sha !== expected) remoteTagDel = false;
+  }
+
+  // 晚回滚：GitHub main 恢复回滚点记录的 orphan sha。
+  let mirrorRestored = true;
+  const originMain = manifest.remotes?.originMain;
+  if (!originMain || !originMain.ok || !originMain.sha) {
+    console.error("[rollback] GitHub mirror 基线未知，远端需手动恢复 origin/main");
+    mirrorRestored = false;
+  } else {
+    const current = remoteRef("origin", "refs/heads/main");
+    if (!current.ok) {
+      console.error("[rollback] GitHub mirror 状态读取失败，远端需手动恢复 origin/main");
+      mirrorRestored = false;
+    } else if (current.sha !== originMain.sha) {
+      const object = git(["cat-file", "-e", `${originMain.sha}^{commit}`]);
+      if (object.status !== 0) {
+        const fetched = git(["fetch", "--no-tags", "origin", originMain.sha]);
+        if (fetched.status !== 0) {
+          console.error(
+            `[rollback] 缺少 mirror 原提交 ${short(originMain.sha)}，需手动：git push --force origin ${originMain.sha}:refs/heads/main`
+          );
+          mirrorRestored = false;
+        }
+      }
+      if (mirrorRestored) {
+        const pushed = git(["push", "--no-verify", "--force", "origin", `${originMain.sha}:refs/heads/main`], { stdio: "inherit" });
+        if (pushed.status !== 0) {
+          console.error(`[rollback] GitHub mirror 恢复失败，需手动：git push --force origin ${originMain.sha}:refs/heads/main`);
+          mirrorRestored = false;
+        } else {
+          console.log(`[rollback] GitHub mirror 恢复：origin/main -> ${short(originMain.sha)}`);
+        }
+      }
+    } else {
+      console.log(`[rollback] GitHub mirror 未变化：origin/main -> ${short(originMain.sha)}`);
+    }
+    const check = remoteRef("origin", "refs/heads/main");
+    if (!check.ok || check.sha !== originMain.sha) mirrorRestored = false;
+  }
+
+  // release-history.tsv 若是本次才新建的未跟踪文件，reset 后会残留；删掉它才干净。
+  if (existsSync(HISTORY_PATH)) {
+    const tracked = git(["ls-files", "--error-unmatch", "release-history.tsv"]);
+    if (tracked.status !== 0) {
+      unlinkSync(HISTORY_PATH);
+      console.log("[rollback] removed untracked release-history.tsv");
+    }
+  }
+
   if (!keepPoint) {
     if (tagExists(point)) {
       const removed = git(["tag", "-d", point]);
@@ -216,12 +330,17 @@ function rollbackToPoint(version) {
     }
   }
 
-  const tagsClean = !tagExists(vTag) && (keepPoint || !tagExists(point));
+  const tagDel = !tagExists(vTag);
+  const tagsClean = tagDel && (keepPoint || !tagExists(point));
+  const clean = git(["status", "--porcelain"]).stdout.trim() === "";
   const failure = reason || manifest.failure || "manual";
   console.log(
     `RELEASE ROLLBACK | point ${point} | files ${files.length} | ${failure} | restored ${restored ? "y" : "n"} | tags-clean ${tagsClean ? "y" : "n"}`
   );
-  process.exit(restored && tagsClean ? 0 : 1);
+  console.log(
+    `ROLLBACK LATE | after-ship ${afterShip ? "y" : "n"} | tag-del ${tagDel ? "y" : "n"} | remote-tag-del ${remoteTagDel ? "y" : "n"} | files-restored ${restored ? "y" : "n"} | mirror-restored ${mirrorRestored ? "y" : "n"} | clean ${clean ? "y" : "n"}`
+  );
+  process.exit(tagDel && remoteTagDel && restored && mirrorRestored && clean ? 0 : 1);
 }
 
 // 旧版发布回滚：按 release-history.tsv 恢复 tag，force push origin + gitcode。

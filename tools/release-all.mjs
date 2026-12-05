@@ -165,6 +165,20 @@ function sha256File(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
+// 记录远端基线：GitHub main 和双远端目标 tag。失败注入/晚回滚时据此恢复。
+function remoteRef(remote, ref) {
+  const result = gitText(["ls-remote", remote, ref]);
+  if (result.status !== 0) {
+    console.warn(`[release-all] 远端基线读取失败：${remote} ${ref}（${(result.stderr || "").trim()}）`);
+    return { ok: false, sha: null };
+  }
+  const line = result.stdout
+    .split(/\r?\n/)
+    .map((item) => item.trim().split(/\s+/))
+    .find((parts) => parts[1] === ref);
+  return { ok: true, sha: line ? line[0] : null };
+}
+
 // 在 bump 前固定一份可回滚现场：本地 tag + 7 个文件的 SHA-256 清单。
 // 不推远端；清单放在 release/rollback/（已 gitignore），不污染工作区。
 function createRollbackPoint(target) {
@@ -185,6 +199,14 @@ function createRollbackPoint(target) {
   }
 
   mkdirSync(ROLLBACK_DIR, { recursive: true });
+  const remoteTagRef = `refs/tags/v${target}`;
+  const remotes = {
+    originMain: remoteRef("origin", "refs/heads/main"),
+    tags: {
+      origin: remoteRef("origin", remoteTagRef),
+      gitcode: remoteRef("gitcode", remoteTagRef)
+    }
+  };
   const manifest = {
     point: tag,
     target,
@@ -192,6 +214,7 @@ function createRollbackPoint(target) {
     head,
     createdAt: now(),
     failure: null,
+    remotes,
     files: ROLLBACK_FILES.map((file) => {
       const full = resolve(ROOT, file);
       if (!existsSync(full)) failState(`回滚清单缺文件 ${file}`);
@@ -201,7 +224,10 @@ function createRollbackPoint(target) {
   const manifestPath = resolve(ROLLBACK_DIR, `pre-${target}.json`);
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   console.log(`[release-all] 回滚清单：release/rollback/pre-${target}.json（${manifest.files.length} files）`);
-  return { tag, target, head, manifestPath, files: manifest.files, failure: null };
+  console.log(
+    `[release-all] 远端基线：GitHub main ${short(remotes.originMain.sha)} | v${target} origin ${short(remotes.tags.origin.sha)} / gitcode ${short(remotes.tags.gitcode.sha)}`
+  );
+  return { tag, target, head, manifestPath, files: manifest.files, remotes, failure: null };
 }
 
 function loadRollbackPoint(target) {
@@ -219,7 +245,15 @@ function loadRollbackPoint(target) {
   }
   const head = gitText(["rev-parse", "-q", "--verify", `refs/tags/${tag}^{commit}`]);
   if (head.status !== 0) failState(`回滚点 tag ${tag} 不存在，不能 resume`);
-  return { tag, target, head: head.stdout.trim(), manifestPath, files: manifest.files, failure: manifest.failure || null };
+  return {
+    tag,
+    target,
+    head: head.stdout.trim(),
+    manifestPath,
+    files: manifest.files,
+    remotes: manifest.remotes || null,
+    failure: manifest.failure || null
+  };
 }
 
 function markRollbackFailure(step) {
