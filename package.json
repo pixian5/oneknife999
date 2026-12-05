@@ -63,7 +63,8 @@
     "test:ui:lazy-race": "node tests/ui-lazy-render-race.cjs",
     "check:boot-budget": "node tools/check-boot-budget.mjs",
     "check:three-end": "node tools/check-three-end-version.mjs",
-    "audit:boot-delta": "node tools/audit-boot-delta.mjs"
+    "audit:boot-delta": "node tools/audit-boot-delta.mjs",
+    "release:e2e": "bash tools/release-e2e.sh"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",

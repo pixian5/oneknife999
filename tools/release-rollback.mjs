@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // 发版回滚：从 release-history.tsv 找到指定版本的 commit 与 tag sha。
 // 默认 dry-run 只打印计划；带 --yes 才把本地 tag 恢复到历史 tag sha，并 force push 双远端。
+// 成功回滚后追加一条 status=ROLLBACK 的 history 记录并本地提交，便于审计。
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -45,6 +46,11 @@ function git(gitArgs, options = {}) {
   return spawnSync("git", gitArgs, { cwd: ROOT, encoding: "utf8", ...options });
 }
 
+function shanghaiTimestamp(date = new Date()) {
+  const local = new Date(date.getTime() + 8 * 60 * 60 * 1000);
+  return `${local.toISOString().slice(0, 19)}+08:00`;
+}
+
 function historyRows() {
   let content = "";
   try {
@@ -66,6 +72,18 @@ function historyRows() {
       };
     })
     .filter((row) => row.version && row.commit && row.tagSha && row.status === "OK");
+}
+
+function appendRollbackHistory(row) {
+  const record = `${shanghaiTimestamp()}\t${version}\t${row.commit}\t${row.tagSha}\tROLLBACK`;
+  const existing = readFileSync(HISTORY_PATH, "utf8");
+  const prefix = existing && !existing.endsWith("\n") ? "\n" : "";
+  appendFileSync(HISTORY_PATH, `${prefix}${record}\n`, "utf8");
+  const added = git(["add", "release-history.tsv"]);
+  if (added.status !== 0) fail("history add");
+  const committed = git(["commit", "-m", `chore: 记录回滚 v${version}`], { stdio: "inherit" });
+  if (committed.status !== 0) fail("history commit");
+  console.log(`[rollback] history: ${record}`);
 }
 
 const row = historyRows()
@@ -109,4 +127,5 @@ for (const remote of REMOTES) {
   if (pushed.status !== 0) fail(`push ${remote}`);
 }
 console.log(`[rollback] pushed: ${REMOTES.join(" + ")}`);
-console.log(`ROLLBACK OK | tag ${tag} -> ${short(row.tagSha)} | commit ${short(row.commit)}`);
+appendRollbackHistory(row);
+console.log(`ROLLBACK OK | tag ${tag} -> ${short(row.tagSha)} | commit ${short(row.commit)} | history ROLLBACK`);
