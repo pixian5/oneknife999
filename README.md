@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.58（tooltip 用例修复；**HF 已部署 0.10.58**，Instabox 线上仍 **0.10.56**；首屏 7 请求 **73,113B / 74,000B，余量 887B**；口径不含 `render-hud-panels`，见 [VERSION](VERSION)）
+- **当前版本**：0.10.59（UI 固定等待审计；lazy-race 迁移 1/14；**HF 仍 0.10.58、Instabox 仍 0.10.56**；首屏 7 请求 **73,064B / 74,000B，余量 936B**）
 
 ## 快速开始
 
@@ -47,6 +47,22 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 ```
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
+
+## 0.10.59（UI 固定等待审计，lazy-render-race 迁移 1/14）
+
+新增测试公共 helper `waitForDeferredCss(page)`（`tests/game-entry.cjs`）：等 `game-deferred.css` 的 `sheet.cssRules` 可读、哨兵元素生效，并等画布/动作条/目标提示连续两帧几何一致。
+
+本轮只迁移 `tests/ui-lazy-render-race.cjs`：把原来的 500ms/1100ms 固定等待改成「扣住 release 回调 + 手动触发首帧 + helper + 条件等待画布恢复」，保留「过期 backing store → syncCanvasSize 清空 → 同步 renderAll」竞态。审计的其余 13 个风险点未动。
+
+### 【当前开发进度】
+
+0.10.59 测试改造完成：`test:ui:lazy-race` PASS（`canvas 372x437，有色采样 100.0%`）；`check` PASS（语法 158 文件、版本 0.10.59）；`test:unit` 281/281 PASS。未部署，HF 仍 0.10.58、Instabox 仍 0.10.56。
+
+### 【下一步待实现】
+
+- 按审计表迁移剩余 13 个风险点，优先 `ui-pause`、`ui-touch-target`、`ui-target-hint`、`ui-travel-persist`、`ui-memory-soak`；本轮不批量改。
+- 首屏 7 请求 73,064B / 74,000B，余量 936B；测试改动未部署，部署前另做公网冒烟。
+- 审计表与迁移细节 → [20261205-1100-UI用例固定等待审计-豆包.md](docs/20261205-1100-UI用例固定等待审计-豆包.md)
 
 ## 0.10.58（tooltip 用例取样点修复）
 

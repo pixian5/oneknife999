@@ -100,4 +100,83 @@ async function enterGame(page, baseUrl) {
   throw lastError;
 }
 
-module.exports = { enterGame };
+// 0.10.59：需要单独确认 deferred CSS 的用例统一走这里，避免再用 220/500/1100ms 猜样式是否生效。
+// 判定分三层：样式表规则可读、哨兵元素已参与计算、画布/动作条/目标提示连续两帧几何一致。
+async function waitForDeferredCss(page, { timeout = 30000 } = {}) {
+  await page.waitForFunction(
+    () => {
+      const link = document.querySelector('link[data-deferred-css="1"]');
+      if (!link || !link.sheet) return false;
+      let rules = null;
+      try {
+        rules = link.sheet.cssRules;
+      } catch {
+        // 跨域样式表读 rules 会抛 SecurityError；本项目同源，抛错时继续等下一轮。
+        return false;
+      }
+      if (!rules || rules.length === 0) return false;
+      const tooltip = document.querySelector(".skill-tooltip");
+      const hint = document.querySelector("#targetHint");
+      const tooltipReady = Boolean(tooltip && getComputedStyle(tooltip).display === "none");
+      // targetHint 在 deferred CSS 里才从默认 inline 变成 block；clientHeight>0 可作为第二哨兵。
+      const hintReady = Boolean(hint && hint.clientHeight > 0 && getComputedStyle(hint).display !== "inline");
+      return tooltipReady || hintReady;
+    },
+    { timeout, polling: 50 }
+  );
+
+  await page.evaluate(
+    ({ timeout }) =>
+      new Promise((resolve, reject) => {
+        const started = performance.now();
+        let previous = null;
+        let stableFrames = 0;
+        const readGeometry = () => {
+          const canvas = document.querySelector("#gameCanvas");
+          const actionBar = document.querySelector(".action-bar");
+          const hint = document.querySelector("#targetHint");
+          if (!canvas || !actionBar) return null;
+          const canvasRect = canvas.getBoundingClientRect();
+          const actionRect = actionBar.getBoundingClientRect();
+          const hintRect = hint?.getBoundingClientRect();
+          return [
+            canvasRect.left,
+            canvasRect.top,
+            canvasRect.width,
+            canvasRect.height,
+            actionRect.left,
+            actionRect.top,
+            actionRect.width,
+            actionRect.height,
+            hintRect?.left ?? 0,
+            hintRect?.top ?? 0,
+            hintRect?.width ?? 0,
+            hintRect?.height ?? 0
+          ].map((value) => Math.round(value * 100) / 100);
+        };
+        const tick = () => {
+          const current = readGeometry();
+          if (current && previous && current.every((value, index) => value === previous[index])) {
+            stableFrames += 1;
+            // 第一帧建立基线，第二帧与第一帧完全一致即视为连续两帧稳定。
+            if (stableFrames >= 1) {
+              resolve(current);
+              return;
+            }
+          } else {
+            stableFrames = 0;
+          }
+          previous = current;
+          if (performance.now() - started > timeout) {
+            reject(new Error(`deferred CSS 后布局连续两帧不一致（>${timeout}ms）`));
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    { timeout }
+  );
+}
+
+module.exports = { enterGame, waitForDeferredCss };
