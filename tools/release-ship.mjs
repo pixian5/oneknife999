@@ -4,15 +4,36 @@
 //   --skip-ui  透传给 preflight，跳过 UI smoke。
 //   --allow-existing-tag  允许复用已指向 HEAD 的 tag；指向别处仍拒绝。
 //   --verify  发版后核对本地 tag、双远端 tag sha 与三端版本；dry-run 只打印清单。
+//   --history [N]  只打印最近 N 条发版记录（默认 10），不跑发版流程。
 // 任一步失败立即停止，打印 SHIP ABORTED at <步骤>，exit 1；preflight 失败时不会触碰 tag。
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
-const args = process.argv.slice(2);
+const rawArgs = process.argv.slice(2);
+let historyCount = null;
+const args = [];
+for (let index = 0; index < rawArgs.length; index += 1) {
+  const arg = rawArgs[index];
+  if (arg === "--history") {
+    const next = rawArgs[index + 1];
+    if (next && /^-?\d+$/.test(next)) {
+      historyCount = Number(next);
+      index += 1;
+    } else {
+      historyCount = 10;
+    }
+    continue;
+  }
+  if (arg.startsWith("--history=")) {
+    historyCount = Number(arg.slice("--history=".length));
+    continue;
+  }
+  args.push(arg);
+}
 const unknown = args.filter((arg) => !["--dry-run", "--skip-ui", "--allow-existing-tag", "--verify"].includes(arg));
 if (unknown.length > 0) {
   console.error(`SHIP ABORTED at args（未知参数：${unknown.join(" ")}）`);
@@ -24,6 +45,72 @@ const allowExistingTag = args.includes("--allow-existing-tag");
 const verify = args.includes("--verify");
 const VERSION = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")).version;
 const TAG = `v${VERSION}`;
+const HISTORY_PATH = resolve(ROOT, "release-history.tsv");
+
+function shanghaiTimestamp(date = new Date()) {
+  const local = new Date(date.getTime() + 8 * 60 * 60 * 1000);
+  return `${local.toISOString().slice(0, 19)}+08:00`;
+}
+
+function printHistory(limit) {
+  let content = "";
+  try {
+    content = readFileSync(HISTORY_PATH, "utf8");
+  } catch {
+    console.log("[release-history] empty");
+    return;
+  }
+  const lines = content.split(/\r?\n/).filter(Boolean);
+  const recent = lines.slice(-limit);
+  if (recent.length === 0) {
+    console.log("[release-history] empty");
+    return;
+  }
+  for (const line of recent) console.log(line);
+}
+
+function appendHistory() {
+  const head = gitText(["rev-parse", "HEAD"]);
+  const tagObject = gitText(["rev-parse", `refs/tags/${TAG}`]);
+  if (head.status !== 0 || tagObject.status !== 0) {
+    console.error("SHIP HISTORY FAIL: 无法解析 commit/tag sha");
+    process.exit(1);
+  }
+  const commit = head.stdout.trim();
+  const tagSha = tagObject.stdout.trim();
+  let existing = "";
+  try {
+    existing = readFileSync(HISTORY_PATH, "utf8");
+  } catch {
+    // 首次发版，文件尚不存在。
+  }
+  const duplicated = existing.split(/\r?\n/).some((line) => {
+    const columns = line.split("\t");
+    return columns[1] === VERSION && columns[2] === commit;
+  });
+  if (duplicated) {
+    console.log(`[release-history] 已存在 ${VERSION} @ ${short(commit)}，跳过追加`);
+    return;
+  }
+  const row = `${shanghaiTimestamp()}\t${VERSION}\t${commit}\t${tagSha}\tOK`;
+  const prefix = existing && !existing.endsWith("\n") ? "\n" : "";
+  try {
+    appendFileSync(HISTORY_PATH, `${prefix}${row}\n`, "utf8");
+  } catch (error) {
+    console.error(`SHIP HISTORY FAIL: ${error.message}`);
+    process.exit(1);
+  }
+  console.log(`[release-history] appended: ${row}`);
+}
+
+if (historyCount !== null) {
+  if (!Number.isInteger(historyCount) || historyCount < 1) {
+    console.error("SHIP ABORTED at args（--history 需要正整数）");
+    process.exit(1);
+  }
+  printHistory(historyCount);
+  process.exit(0);
+}
 
 function short(sha) {
   return sha.slice(0, 7);
@@ -75,6 +162,7 @@ function verifyShip() {
   });
   if (threeEnd.status !== 0) failVerify("three-end");
 
+  appendHistory();
   console.log(`SHIP VERIFY OK | tag ${TAG} -> ${short(tagCommitSha)} | origin OK | gitcode OK | three-end OK`);
 }
 
@@ -119,5 +207,6 @@ if (verify) {
     verifyShip();
   }
 } else {
+  if (!dryRun) appendHistory();
   console.log(dryRun ? "SHIP DRY-RUN OK | preflight + tag preview" : "SHIP OK | preflight + tag pushed");
 }
