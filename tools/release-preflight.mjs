@@ -110,7 +110,7 @@ if (!syntax.ok) {
   process.exit(1);
 }
 
-const threeEndArgs = ["run", "check:three-end"];
+const threeEndArgs = ["run", "check:deploy-version"];
 if (strictThreeEnd) threeEndArgs.push("--", "--strict");
 const threeEnd = await runStep("three-end", [{ command: NPM, args: threeEndArgs }]);
 if (!threeEnd.ok) {

@@ -101,7 +101,7 @@ function verifyShip() {
     if (!line || line[0] !== localTagSha) failVerify(remote);
   }
 
-  const threeEnd = spawnSync(NPM, ["run", "check:three-end"], {
+  const threeEnd = spawnSync(NPM, ["run", "check:deploy-version"], {
     cwd: ROOT,
     env: process.env,
     stdio: "inherit"

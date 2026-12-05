@@ -42,9 +42,9 @@ npm run release:all -- 0.10.64 --skip-ui
 
 链路：`bump`（同步 VERSION/package/lock/main/sw/asset-packs/CHANGELOG）→ `build`（重建首屏 bundle，避免 bump 后产物过期）→ `preflight`（syntax/lint、三端方向、首屏预算、可选 UI smoke）→ `commit`（把 bump/build 固化到 `chore: 发布 v<版本>` 提交）→ `ship`（打 tag 并推 origin + gitcode）→ `verify`（tag/双远端/三端不回退，写 release-history.tsv）→ `history`（提交发版记录）→ `mirror`（当前 HEAD 剔除 `.github/workflows`，生成无父 orphan 提交并强推 GitHub main）。任一步失败打印 `ALL ABORTED at <step>` 并 exit 1；成功末行 `ALL OK | <旧版本> -> <新版本> | total <s>s`。真实发版要求起始工作区干净。
 
-三端口径：本地 < 线上为 FAIL（禁止回退）；本地 > 线上为 OK，打印 `THREE-END AHEAD: local <v> > online <v>（待部署）`；本地 == 线上为 OK。preflight 默认宽松，`--strict-three-end` 才要求严格相等。
+三端口径：本地 < 线上为 FAIL（禁止回退）；本地 > 线上为 OK，打印 `THREE-END AHEAD: local <v> > online <v>（待部署）`；本地 == 线上为 OK。preflight 默认宽松，`--strict-three-end` 才要求严格相等。部署版本检查命令为 `npm run check:deploy-version`。
 
-断点续跑：每步成功后写 `release/.all-state.json`（版本、已完成步骤、各步 commit/tag）；`npm run release:all -- --resume --skip-ui` 跳过已完成并打印 `SKIP (done)`；全部成功后自动删 state，`--abort` 清除。`--stop-after <step>` 可在指定步骤后停下，便于演练。预览用 `--dry-run`：不写版本文件、不写 state、不打 tag、不推送；发版后部署 HF/Instabox，再用 `npm run check:three-end -- --strict` 确认三端相等。
+断点续跑：每步成功后写 `release/.all-state.json`（版本、已完成步骤、各步 commit/tag）；`npm run release:all -- --resume --skip-ui` 跳过已完成并打印 `SKIP (done)`；全部成功后自动删 state，`--abort` 清除。`--stop-after <step>` 可在指定步骤后停下，便于演练。预览用 `--dry-run`：不写版本文件、不写 state、不打 tag、不推送；发版后部署 HF/Instabox，再用 `npm run check:deploy-version -- --strict` 确认三端相等。
 
 发版前可生成变更清单：`npm run release:notes -- 0.10.64` → `release/notes-0.10.64.md`（分类、文件数、首屏/bundle 字节、三端影响面与回滚命令）。
 
@@ -63,6 +63,16 @@ npm run release:all -- 0.10.64 --skip-ui
 - 之后 push 到 `main` 会先跑 `npm run release:e2e`；失败拒绝推送；有未提交的已跟踪改动也会拒绝。
 - **合并前必须本地跑一次 `npm run release:e2e`**；没跑或失败不得合并。紧急绕过用 `git push --no-verify`，之后必须补跑。
 - GitHub 恢复条件：PAT 补 `workflow` scope 后，再推 `.github/workflows/release-e2e.yml` 才会生效。
+
+### 三端 Git 一致性
+
+`npm run check:three-end` 比对本地、GitCode、GitHub 只读镜像的 HEAD、VERSION 与 tag 列表。GitHub 是 orphan 镜像，不要求 HEAD sha 相同，只要求 VERSION 一致且树内 `.github/workflows` 文件数为 0。末行输出：
+
+```text
+THREE-END | gitcode <sha> | github <sha> | local <sha> | version ok/diff | tags ok/miss<n> | drift <n>
+```
+
+差异明细会列出 gitcode/local 谁落后几个提交、两端缺失/多出的 tag、VERSION 差异与 GitHub workflow 文件数；`drift > 0` 时命令 exit 1。部署侧“本地 / HF / Instabox”版本检查仍用 `npm run check:deploy-version`。
 
 ## 当前可玩版本与实验层
 

@@ -27,7 +27,7 @@ jobs:
       # 0.10.63：push main 后校验本地 / HF / Instabox 三端版本；不一致直接阻断 verify 及后续 ui/perf。
       - name: 三端版本一致性（main push）
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        run: npm run check:three-end
+        run: npm run check:deploy-version
       # 0.10.40：verify 里新增了「懒绘制首帧尺寸竞态」真实浏览器用例，必须装 chromium。
       - name: 安装 Chromium（防备用例）
         run: npx playwright install --with-deps chromium
