@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.64（静态资源缓存头 + SW 静态 cache-first；**Instabox 已 0.10.64，HF 仍 0.10.63**；首屏 7 请求 **73,075B / 74,000B，余量 925B**）
+- **当前版本**：0.10.64（静态资源缓存头 + SW 静态 cache-first；**Instabox 已 0.10.64，HF 仍 0.10.63**；首屏 7 请求 **73,075B / 74,000B，余量 925B**；真实键盘可玩 **3.94s**，瓶颈为资源加载 **2.00s**，不是 JS 执行）
 
 ## 快速开始
 
@@ -118,12 +118,15 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 0.10.64 构建 `check` PASS、`test:unit` **282/282**、`check:boot-budget` **73,075B / 74,000B（余 925B）**；Instabox 已部署 `0.10.64`，`/VERSION=0.10.64`，缓存头回读通过，SW 离线重载通过。详细数据与遗留项见 [CACHE VERIFY 缓存头与 SW 策略](docs/20261206-0730-CACHE%20VERIFY缓存头与SW策略-豆包.md)。
 
+0.10.64 首屏拆解（只读）：`npm run audit:boot-breakdown` 六轮中位 **`BOOT BREAKDOWN | tcp 854 | html 1860 | js-exec 28 | render 125 | playable 3936 | bottleneck resource-load 1998ms`**。真实键盘可玩 **3.94s**；上一轮 3.4s 是画布可玩口径。JS 执行仅 0.7%、布局/样式 3.2%，网络/资源约 96%；主包 873ms、职业 chunk 355ms、`render.js → monster-data` 串行链 778ms。详见 [BOOT BREAKDOWN 首屏拆解](docs/20261206-0753-BOOT%20BREAKDOWN首屏拆解-豆包.md)。
+
 ### 【下一步待实现】
 
 - 修 `/sw.js` 部署自检的 gzip 例外（静态 `gzip_static` 或检查器豁免），必须看到 53/53 与 `DEPLOY PASS`。
 - 弱网限速复测缓存收益；本机无限速的 0.0s 不能代表 3G/4G。
 - HF 追平 0.10.64。
 - JS 版本化后再考虑 1h 缓存，不能只改 nginx 头。
+- 按 `BOOT BREAKDOWN` 优化 resource-load：先查每请求 330–400ms 固定延迟与串行波次，不要再裁 JS 字节；复测仍用键盘可玩口径。
 
 详见 [当前开发进度](docs/20261206-0730-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-0730-下一步待实现-豆包.md)。
 
