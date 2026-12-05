@@ -120,10 +120,15 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 0.10.63 构建后 `ui-abyss-hud-gate` 连跑 3 次 **3/3 PASS**；`ui-touch-target` 连跑 3 次 **3/3 PASS**（均为 `390x844` target lock + pause）。`check` PASS（158 文件、0.10.63、asset-packs 6-10-66、inline 13,616+37,590）；`test:unit` 281/281；`format:check` PASS；`check:boot-budget` 73,059B / 74,000B（余量 941B）。审计 **6/14 全部完成，14 个原始点全部落地，剩余 0**。HF 与 Instabox 均已部署 **0.10.63**：两端 `/VERSION=0.10.63`；HF 7 个首屏 `.br` **73,059B**、点击职业 **0px 3/3**、侧车 **53/53**；Instabox `DEPLOY PASS`、箱内 `VERSION=0.10.63`、首页 **0 pageerror**、侧车 **53/53 gzip**。
 
+### 【缓存代价（只读）】
+
+`npm run audit:cache-cost` 用真实浏览器测 Instabox 首屏：**77 请求 / 1,696,498B，可缓存 76 / 1,649,964B**；含下一章预取为 84 / 2,294,391B。Instabox 不是只能全站 `no-store`：源站按路径加 `Cache-Control` 后公网原样透传；当前只有 `.js` 显式 no-store，其余无头响应由平台补 no-store。详见 [20261206-0649-Instabox-no-store缓存代价-豆包.md](docs/20261206-0649-Instabox-no-store缓存代价-豆包.md)。
+
 ### 【下一步待实现】
 
 - UI 固定等待审计已收口；后续新增用例按审计文档第五节的 helper 规范执行。
 - HF 与 Instabox 均已部署 0.10.63，双端追平完成；后续新增功能按正常版本递增与端到端验收推进。
+- 缓存代价已量化；是否按路径开缓存、是否改 SW 代码请求策略，待拍板。
 - 审计表与迁移细节 → [20261205-1100-UI用例固定等待审计-豆包.md](docs/20261205-1100-UI用例固定等待审计-豆包.md)
 
 ## 0.10.62（UI 固定等待审计，levelup + target-hint 迁移 2 文件）

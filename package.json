@@ -68,6 +68,7 @@
     "check:three-end": "node tools/check-three-end.mjs",
     "check:deploy-version": "node tools/check-three-end-version.mjs",
     "audit:boot-delta": "node tools/audit-boot-delta.mjs",
+    "audit:cache-cost": "node tools/cache-cost.mjs --first-screen-only --configurable y",
     "release:e2e": "bash tools/release-e2e.sh",
     "hooks:install": "git config core.hooksPath .githooks && chmod +x .githooks/pre-push"
   },
