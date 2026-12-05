@@ -1,9 +1,20 @@
 // 0.8.49 回归：鼠标点过普攻/技能后，悬浮说明必须收起；移出按钮后恢复。
+// 0.10.58：先等 deferred CSS 真正生效再取样；否则 `.skill-tooltip` 会保持默认 inline，
+// 把“样式表未加载”误判成 hover 可见或点击未抑制。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { enterGame } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+
+async function tooltipDisplay(page, buttonSelector) {
+  return page.locator(`${buttonSelector} .skill-tooltip`).evaluate((element) => getComputedStyle(element).display);
+}
+
+async function assertTooltipDisplay(page, buttonSelector, expected, message) {
+  assert.equal(await tooltipDisplay(page, buttonSelector), expected, message);
+}
 
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
@@ -12,39 +23,40 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   try {
-    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
-    await page.locator('[data-class="warrior"]').click();
-    await page.waitForTimeout(220);
+    // 0.10.58：enterGame 会等 deferred CSS 的 sheet 与布局真正生效，再做 200ms 稳定等待。
+    await enterGame(page, BASE_URL);
 
     const attack = page.locator("#normalAttackBtn");
+    await assertTooltipDisplay(page, "#normalAttackBtn", "none", "普攻未悬浮时 tooltip 应隐藏（deferred CSS 未生效？）");
     await attack.hover();
     await page.waitForTimeout(120);
-    assert.ok(await page.locator("#normalAttackBtn .skill-tooltip").isVisible(), "悬浮普攻时说明应显示");
+    await assertTooltipDisplay(page, "#normalAttackBtn", "block", "普攻 hover 后 tooltip 应显示为 block");
     await page.mouse.down();
     await page.mouse.up();
     await page.waitForTimeout(120);
-    assert.equal(await page.locator("#normalAttackBtn .skill-tooltip").isVisible(), false, "点过普攻后说明仍在挡视线");
+    await assertTooltipDisplay(page, "#normalAttackBtn", "none", "普攻点击后 tooltip 应被抑制为 none");
     // 鼠标仍停在按钮上，工具提示必须保持收起。
     await page.waitForTimeout(300);
-    assert.equal(await page.locator("#normalAttackBtn .skill-tooltip").isVisible(), false, "点完等待后说明又自动弹出");
+    await assertTooltipDisplay(page, "#normalAttackBtn", "none", "普攻点击后等待 300ms，tooltip 不应自动弹出");
     // 移出再移回，恢复悬浮说明。
     await page.mouse.move(300, 300);
     await page.waitForTimeout(100);
     await attack.hover();
     await page.waitForTimeout(120);
-    assert.ok(await page.locator("#normalAttackBtn .skill-tooltip").isVisible(), "移回普攻后说明未恢复");
+    await assertTooltipDisplay(page, "#normalAttackBtn", "block", "移回普攻后 tooltip 应恢复为 block");
 
     const skill = page.locator('[data-skill="0"]');
+    await assertTooltipDisplay(page, '[data-skill="0"]', "none", "技能未悬浮时 tooltip 应隐藏");
     await skill.hover();
     await page.waitForTimeout(120);
-    assert.ok(await page.locator('[data-skill="0"] .skill-tooltip').isVisible(), "悬浮技能时说明应显示");
+    await assertTooltipDisplay(page, '[data-skill="0"]', "block", "技能 hover 后 tooltip 应显示为 block");
     await page.mouse.down();
     await page.mouse.up();
     await page.waitForTimeout(120);
-    assert.equal(await page.locator('[data-skill="0"] .skill-tooltip').isVisible(), false, "点过技能后说明仍在");
+    await assertTooltipDisplay(page, '[data-skill="0"]', "none", "技能点击后 tooltip 应被抑制为 none");
 
     assert.deepEqual(errors, [], "tooltip 测试期间页面异常");
-    process.stdout.write("UI tooltip suppression: PASS\n");
+    process.stdout.write("UI tooltip suppression: PASS (deferred CSS ready)\n");
   } finally {
     await context.close();
     await browser.close();

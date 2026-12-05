@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.56（**HF 与 Instabox 均已部署**；首屏 7 请求账 **73,059B**，低于 74,000B 门限 941B；口径不含 `render-hud-panels`，见 [VERSION](VERSION)）
+- **当前版本**：0.10.58（本地测试修复；HF 与 Instabox 线上仍 **0.10.56**；本地 0.10.58 首屏 7 请求 **73,113B / 74,000B，余量 887B**；口径不含 `render-hud-panels`，见 [VERSION](VERSION)）
 
 ## 快速开始
 
@@ -48,7 +48,15 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
-## 本版（0.10.56：存档导入导出懒加载，首屏 73,059B）
+## 0.10.58（tooltip 用例取样点修复）
+
+只改测试：`tests/ui-tooltip.cjs` 改用 `enterGame()` 等 `game-deferred.css` 真正生效，并把断言改成先 `display:none` 基线、hover `display:block`、点击 `display:none`；原第 22 行「悬浮时显示」的假阳性一并修掉。产品代码未变，未部署。
+
+### 【当前开发进度】
+
+0.10.58 本地：tooltip 用例取样点已修，`npm run test:ui:tooltip`（容器 Chromium）与 `npm run check` 均 PASS；首屏构建 **73,113B / 74,000B，余量 887B**；HF/Instabox 线上仍 0.10.56，未部署。
+
+## 0.10.56（存档导入导出懒加载，首屏 73,059B）
 
 把 `exportSave` / `importSave` 从 `main.js` 移到 `game/src/save-io.js`，主入口只留转发；首次点击导出或选择存档文件时才 `import("./save-io.js")`。按钮绑定、存档格式、导入校验/迁移/净化、导入后刷新都不变。懒包固定为 `chunks/save-io.js`，避免 hash 变化让 `main.js.br` 体积漂移。
 
