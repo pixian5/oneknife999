@@ -99,7 +99,23 @@ jobs:
       - name: 运行 test:${{ matrix.test }}
         env:
           ONEKNIFE_CHANNEL: chromium
+          ONEKNIFE_CAPTURE_ARTIFACTS: "1"
+          ONEKNIFE_ARTIFACT_DIR: .test-artifacts/ui/${{ github.run_id }}-${{ strategy.job-index }}
+          ONEKNIFE_TEST_NAME: ${{ matrix.test }}
         run: npm run test:${{ matrix.test }}
+      # 失败现场：截图 / console / pageerror 由 tests/failure-artifacts.cjs 在 browser.close 前落盘。
+      - name: 生成失败现场名
+        if: failure()
+        id: failure-artifact
+        run: echo "name=ui-failure-${GITHUB_RUN_ID}-$(printf '%s' '${{ matrix.test }}' | tr ':' '-')" >> "$GITHUB_OUTPUT"
+      - name: 上传 UI 失败现场
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.failure-artifact.outputs.name }}
+          path: .test-artifacts/ui/${{ github.run_id }}-${{ strategy.job-index }}
+          retention-days: 7
+          if-no-files-found: warn
 
   perf:
     name: 性能门禁（软件渲染基线）

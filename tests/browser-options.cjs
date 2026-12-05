@@ -4,6 +4,9 @@
 //   ONEKNIFE_CHANNEL=chromium   使用 Playwright 自带 chromium（CI 需先执行 npx playwright install chromium）
 //   ONEKNIFE_CHANNEL=msedge     使用系统 Edge 等其他已安装浏览器
 //   ONEKNIFE_CHROMIUM_PATH=/usr/bin/chromium  直接指定浏览器可执行文件（容器/CI 无 Google Chrome 时用）
+//   ONEKNIFE_CAPTURE_ARTIFACTS=1               CI 失败现场采集开关（关闭时无额外开销）
+const { installFailureCapture } = require("./failure-artifacts.cjs");
+
 function browserLaunchOptions() {
   const channel = process.env.ONEKNIFE_CHANNEL ?? "chrome";
   const executablePath = process.env.ONEKNIFE_CHROMIUM_PATH;
@@ -17,5 +20,7 @@ function browserLaunchOptions() {
   }
   return options;
 }
+
+installFailureCapture();
 
 module.exports = { browserLaunchOptions };
