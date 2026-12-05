@@ -52,6 +52,8 @@ npm run release:all -- 0.10.64 --skip-ui
 
 发版前可生成变更清单：`npm run release:notes -- 0.10.64` → `release/notes-0.10.64.md`（分类、文件数、首屏/bundle 字节、三端影响面与回滚命令）。
 
+发布后自检：`npm run release:postship`（只查真实通道 HF 与 Instabox；核对 `/VERSION` 与 `age`/`x-cache`/`last-modified` 缓存头，并用 999 个可部署资源、21,675,389B 清单防漏传）。GitHub Pages 与 GitCode Pages 均未启用，已从自检中移除，记录见 [docs/20261206-0629-GitHubPages未启用记录-豆包.md](docs/20261206-0629-GitHubPages未启用记录-豆包.md)。
+
 发版链端到端自测：`npm run release:e2e`（临时裸仓库模拟 origin/gitcode，真实执行 release:all + rollback，不碰真实线上）。
 
 ### CI 门禁（GitHub 缺 workflow scope 时的兜底）
