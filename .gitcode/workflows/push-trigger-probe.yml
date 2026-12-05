@@ -1,0 +1,14 @@
+# 临时探针：验证 GitCode push 自动触发是否被 workflow_dispatch 干扰。
+name: Push Trigger Probe
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  ping:
+    name: push probe
+    runs-on: [ubuntu-latest, x64, small]
+    steps:
+      - name: Echo trigger
+        run: echo "GITCODE PUSH TRIGGER OK"
