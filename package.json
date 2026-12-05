@@ -15,6 +15,7 @@
     "verify": "node tools/check-maps-seed.mjs && npm run build && npm run check && npm run check:boot-budget && npm run format:check && npm run test:unit && npm run test:assets && npm run test:ui:lazy-race",
     "release:preflight": "node tools/release-preflight.mjs",
     "release:preship": "node tools/release-preship.mjs",
+    "release:postship": "node tools/release-postship.mjs",
     "release:bump": "node tools/release-bump.mjs",
     "release:tag": "node tools/release-tag.mjs",
     "release:ship": "node tools/release-ship.mjs",
