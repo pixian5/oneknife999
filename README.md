@@ -40,11 +40,11 @@ npm run serve      # 打开 http://127.0.0.1:4174
 npm run release:all -- 0.10.64 --skip-ui
 ```
 
-链路：`bump`（同步 VERSION/package/lock/main/sw/CHANGELOG）→ `preflight`（syntax/lint、三端方向、首屏预算、可选 UI smoke）→ `ship`（打 tag 并推 origin + gitcode）→ `verify`（tag/双远端/三端不回退，写 release-history.tsv）。任一步失败打印 `ALL ABORTED at <step>` 并 exit 1；成功末行 `ALL OK | <旧版本> -> <新版本> | total <s>s`。
+链路：`bump`（同步 VERSION/package/lock/main/sw/asset-packs/CHANGELOG）→ `build`（重建首屏 bundle，避免 bump 后产物过期）→ `preflight`（syntax/lint、三端方向、首屏预算、可选 UI smoke）→ `ship`（打 tag 并推 origin + gitcode）→ `verify`（tag/双远端/三端不回退，写 release-history.tsv）。任一步失败打印 `ALL ABORTED at <step>` 并 exit 1；成功末行 `ALL OK | <旧版本> -> <新版本> | total <s>s`。
 
 三端口径：本地 < 线上为 FAIL（禁止回退）；本地 > 线上为 OK，打印 `THREE-END AHEAD: local <v> > online <v>（待部署）`；本地 == 线上为 OK。preflight 默认宽松，`--strict-three-end` 才要求严格相等。
 
-预览用 `--dry-run`：不写版本文件、不打 tag、不推送；发版后部署 HF/Instabox，再用 `npm run check:three-end -- --strict` 确认三端相等。
+断点续跑：每步成功后写 `release/.all-state.json`（版本、已完成步骤、各步 commit/tag）；`npm run release:all -- --resume --skip-ui` 跳过已完成并打印 `SKIP (done)`；全部成功后自动删 state，`--abort` 清除。`--stop-after <step>` 可在指定步骤后停下，便于演练。预览用 `--dry-run`：不写版本文件、不写 state、不打 tag、不推送；发版后部署 HF/Instabox，再用 `npm run check:three-end -- --strict` 确认三端相等。
 
 ## 当前可玩版本与实验层
 

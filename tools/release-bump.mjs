@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 发版前 bump 版本：同步 VERSION / package / package-lock / 应用版本 / PWA 缓存版本，
+// 发版前 bump 版本：同步 VERSION / package / package-lock / 应用版本 / PWA 缓存版本 / 素材包版本，
 // 并在 CHANGELOG 顶部插入待发布占位。默认直接写；--dry-run 只打印计划。
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -11,6 +11,7 @@ const PACKAGE_PATH = resolve(ROOT, "package.json");
 const LOCK_PATH = resolve(ROOT, "package-lock.json");
 const MAIN_PATH = resolve(ROOT, "game/src/main.js");
 const SW_PATH = resolve(ROOT, "game/sw.js");
+const ASSET_PACKS_PATH = resolve(ROOT, "game/asset-packs.json");
 const CHANGELOG_PATH = resolve(ROOT, "CHANGELOG.md");
 const SEMVER_RE =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
@@ -96,6 +97,10 @@ const swText = readFileSync(SW_PATH, "utf8");
 const swMatch = swText.match(/CACHE_VERSION\s*=\s*"oneknife999-v([^"]+)"/);
 if (!swMatch || swMatch[1] !== currentText) fail(`game/sw.js CACHE_VERSION != VERSION ${currentText}`);
 
+const assetPacksText = readFileSync(ASSET_PACKS_PATH, "utf8");
+const assetPacks = JSON.parse(assetPacksText);
+if (assetPacks.version !== currentText) fail(`game/asset-packs.json version ${assetPacks.version} != VERSION ${currentText}`);
+
 const changelogText = readFileSync(CHANGELOG_PATH, "utf8");
 const changelogMarker = /^# Changelog\r?\n\r?\n/;
 if (!changelogMarker.test(changelogText)) fail("CHANGELOG.md missing '# Changelog' header");
@@ -106,6 +111,7 @@ const nextChangelog = changelogText.replace(changelogMarker, (match) => `${match
 packageJson.version = target;
 packageLock.version = target;
 packageLock.packages[""].version = target;
+assetPacks.version = target;
 const nextMain = mainText.replace(/(CURRENT_APP_VERSION\s*=\s*")[^"]+(")/, `$1${target}$2`);
 const nextSw = swText.replace(/(CACHE_VERSION\s*=\s*"oneknife999-v)[^"]+(")/, `$1${target}$2`);
 
@@ -115,6 +121,7 @@ const writes = [
   { path: LOCK_PATH, content: `${JSON.stringify(packageLock, null, 2)}\n`, label: "package-lock.json（2 处）" },
   { path: MAIN_PATH, content: nextMain, label: "game/src/main.js" },
   { path: SW_PATH, content: nextSw, label: "game/sw.js" },
+  { path: ASSET_PACKS_PATH, content: `${JSON.stringify(assetPacks, null, 2)}\n`, label: "game/asset-packs.json" },
   { path: CHANGELOG_PATH, content: nextChangelog, label: `CHANGELOG（${target} — 待发布）` }
 ];
 
@@ -145,6 +152,7 @@ const okay =
   writtenLock.packages?.[""]?.version === target &&
   writtenMainVersion === target &&
   writtenSwVersion === target &&
+  JSON.parse(readFileSync(ASSET_PACKS_PATH, "utf8")).version === target &&
   writtenChangelog.includes(`## ${target} — 待发布`);
 if (!okay) fail("post-write verification failed");
 
