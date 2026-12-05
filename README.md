@@ -46,6 +46,8 @@ npm run release:all -- 0.10.64 --skip-ui
 
 断点续跑：每步成功后写 `release/.all-state.json`（版本、已完成步骤、各步 commit/tag）；`npm run release:all -- --resume --skip-ui` 跳过已完成并打印 `SKIP (done)`；全部成功后自动删 state，`--abort` 清除。`--stop-after <step>` 可在指定步骤后停下，便于演练。预览用 `--dry-run`：不写版本文件、不写 state、不打 tag、不推送；发版后部署 HF/Instabox，再用 `npm run check:deploy-version -- --strict` 确认三端相等。
 
+全链路预演：`npm run release:all -- --dry-run`（可带目标版本，缺省自动取下一个 patch）依次打印 `preflight → bump → tag → ship → mirror` 五步的动作、预计产物与耗时；只做只读校验，不写文件、不打 tag、不推送。末行 `RELEASE DRYRUN | steps 5/5 | next <版本> | tag <tag> | actions <n> | blocked <n>`。
+
 发版前可生成变更清单：`npm run release:notes -- 0.10.64` → `release/notes-0.10.64.md`（分类、文件数、首屏/bundle 字节、三端影响面与回滚命令）。
 
 发版链端到端自测：`npm run release:e2e`（临时裸仓库模拟 origin/gitcode，真实执行 release:all + rollback，不碰真实线上）。

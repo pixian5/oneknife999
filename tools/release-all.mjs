@@ -59,13 +59,25 @@ if (abort) {
 }
 if (resume) {
   if (positional.length > 0) failArgs("--resume 不接受版本参数");
+} else if (dryRun) {
+  if (positional.length > 1) failArgs("--dry-run 最多接受一个目标版本");
 } else if (positional.length !== 1 || positional[0].startsWith("--")) {
-  failArgs("usage: release:all <version> [--dry-run] [--skip-ui] [--strict-three-end] [--stop-after <step>] | --resume | --abort");
+  failArgs(
+    "usage: release:all <version> [--dry-run] [--skip-ui] [--strict-three-end] [--stop-after <step>] | --dry-run [version] | --resume | --abort"
+  );
 }
 if (stopAfter && !STEPS.includes(stopAfter)) failArgs(`--stop-after 只能是 ${STEPS.join(" / ")}`);
 
-let version = resume ? null : positional[0];
+let version = resume ? null : (positional[0] ?? null);
 let fromVersion = resume ? null : readFileSync(VERSION_PATH, "utf8").trim();
+
+// 全链路 dry-run：五步只做计划与只读校验，不写文件、不打 tag、不推送。
+// 放在 state / assertClean 之前，避免 dry-run 被历史 state 或工作区状态阻断。
+if (dryRun && !resume) {
+  const target = positional[0] ?? nextPatch(fromVersion);
+  process.exit(runDryRunPlan(fromVersion, target));
+}
+
 const totalStart = performance.now();
 let state = resume ? loadState() : null;
 
@@ -117,6 +129,73 @@ function gitHead() {
 
 function short(sha) {
   return sha ? sha.slice(0, 7) : "?";
+}
+
+function nextPatch(current) {
+  const match = current.match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if (!match) failState(`无法从 VERSION=${current} 推导下一个补丁版本`);
+  return `${match[1]}.${match[2]}.${Number(match[3]) + 1}`;
+}
+
+function runDryRunPlan(fromVersion, target) {
+  let blocked = 0;
+  if (!/^\d+\.\d+\.\d+$/.test(target)) {
+    console.error(`[dry-run] blocker：目标版本 ${target} 不是 x.y.z`);
+    blocked += 1;
+  }
+
+  // 只调用 bump 的 dry-run：会读取并校验所有版本文件，但不写入。
+  const bump = spawnSync(process.execPath, ["tools/release-bump.mjs", target, "--dry-run"], {
+    cwd: ROOT,
+    encoding: "utf8"
+  });
+  if (bump.status !== 0) {
+    blocked += 1;
+    console.error(`[dry-run] blocker：release-bump 预检失败（${(bump.stderr || bump.stdout || "").trim()}）`);
+  }
+
+  const status = gitText(["status", "--porcelain"]);
+  if (status.status !== 0 || status.stdout.trim()) {
+    blocked += 1;
+    console.error("[dry-run] blocker：工作区不干净，真实发版会被拒绝");
+  }
+
+  const head = gitHead();
+  if (!head) {
+    blocked += 1;
+    console.error("[dry-run] blocker：无法解析 HEAD");
+  }
+
+  const tagName = `v${target}`;
+  const localTag = gitText(["tag", "-l", tagName]);
+  if (localTag.status !== 0 || localTag.stdout.trim()) {
+    blocked += 1;
+    console.error(`[dry-run] blocker：本地已存在 tag ${tagName}`);
+  }
+
+  const preflightFlags = [skipUi ? "--skip-ui" : "", strictThreeEnd ? "--strict-three-end" : ""].filter(Boolean).join(" ");
+  const preflightArgs = `npm run release:preflight${preflightFlags ? ` -- ${preflightFlags}` : ""}`;
+  const actions = [1, 7, 1, 3, 1];
+  const totalActions = actions.reduce((sum, value) => sum + value, 0);
+
+  console.log("[release-all] DRY-RUN 全链路：preflight → bump → tag → ship → mirror");
+  console.log(
+    `[dry-run] 1/5 preflight | would run ${preflightArgs} | artifacts RELEASE PREFLIGHT OK（syntax/lint、deploy-version、budget） | eta 12s | actions ${actions[0]}`
+  );
+  console.log(
+    `[dry-run] 2/5 bump | would run node tools/release-bump.mjs ${target} --dry-run | artifacts VERSION、package.json、package-lock.json、game/src/main.js、game/sw.js、game/asset-packs.json、CHANGELOG.md | eta 0.2s | actions ${actions[1]}`
+  );
+  console.log(
+    `[dry-run] 3/5 tag | would create annotated tag ${tagName} -> ${short(head)} | artifacts refs/tags/${tagName} | eta 0.1s | actions ${actions[2]}`
+  );
+  console.log(
+    `[dry-run] 4/5 ship | would run node tools/release-ship.mjs --skip-preflight --no-history --dry-run | artifacts origin refs/tags/${tagName}、gitcode refs/tags/${tagName}、SHIP DRY-RUN OK | eta 0.8s | actions ${actions[3]}`
+  );
+  console.log(
+    `[dry-run] 5/5 mirror | would run node tools/release-mirror.mjs --dry-run | artifacts GitHub main orphan commit（workflow files 0） | eta 0.3s | actions ${actions[4]}`
+  );
+  console.log(`RELEASE DRYRUN | steps 5/5 | next ${target} | tag ${tagName} | actions ${totalActions} | blocked ${blocked}`);
+  return blocked > 0 ? 1 : 0;
 }
 
 function assertClean() {
