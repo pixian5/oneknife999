@@ -54,8 +54,8 @@ npm run release:all -- 0.10.64 --skip-ui
 
 当前 GitHub PAT 只有 `repo` scope，无法推送 `.github/workflows/*`，GitHub 侧不启用 workflow。门禁改由 GitCode Actions + 本地 `pre-push` 兜底：
 
-- GitCode：`.gitcode/workflows/release-e2e.yml`；`workflow_dispatch` 已实跑 `COMPLETED`（job 与 E2E step 均 `COMPLETED`）。
-- 自动触发现状：push 未稳定生成新 run（仅首次加入 workflow 时生成 run #1 PUSH，且当时 YAML 校验失败）；当前 GitCode 侧需手动 dispatch，自动触发待排查。
+- GitCode：`.gitcode/workflows/release-e2e.yml`，push/PR 到 `main` 自动触发（已用空提交验证 PUSH run `COMPLETED`）。
+- 根因：仓库设置 `action_pipeline_enabled=false`；已置 `true`，YAML 触发条件无需改动。
 - 本地安装一次：`npm run hooks:install`（设置 `core.hooksPath=.githooks`，只影响当前仓库）。
 - 之后 push 到 `main` 会先跑 `npm run release:e2e`；失败拒绝推送；有未提交的已跟踪改动也会拒绝。
 - **合并前必须本地跑一次 `npm run release:e2e`**；没跑或失败不得合并。紧急绕过用 `git push --no-verify`，之后必须补跑。
