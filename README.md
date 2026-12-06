@@ -40,7 +40,7 @@ npm run serve      # 打开 http://127.0.0.1:4174
 npm run release:all -- 0.10.64 --skip-ui
 ```
 
-一键胶水（推荐）：`npm run release:ship:full -- 0.10.73` 默认只 dry，加 `--go` 才串起 `release:all`（到 history）→ `mirror` → Instabox → HF → `postship`；自动临时处理 mirror 后的 `origin/main` 祖先检查，不删 ref。`release:all` 本身仍只到 mirror，不含部署和 postship。
+一键胶水（推荐）：`npm run release:ship:full -- 0.10.73` 默认只 dry，加 `--go` 才串起 `release:all`（到 history）→ `mirror` → Instabox → HF → `postship`；自动临时处理 mirror 后的 `origin/main` 祖先检查，不删 ref。只走 Instabox、不碰 HF 时加 `--channel instabox`（不需要 `HF_TOKEN`，preflight/verify 的三端检查也只读 Instabox）。`release:all` 本身仍只到 mirror，不含部署和 postship。
 
 凭证体检：`npm run release:preflight:creds`（HF_TOKEN/HF 仓库/Instabox/双远端 push，四项一次列全；只显示 token 长度或前 4 位）。
 

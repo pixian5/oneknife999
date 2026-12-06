@@ -15,9 +15,28 @@ const INSTABOX_RUN = process.env.INSTABOX_RUN || "/home/user/instabox-run.js";
 const PROBE_REF = `refs/heads/__creds_check_${Date.now()}_${process.pid}__`;
 
 const results = [];
+const args = process.argv.slice(2);
+let channel = "all";
+for (let i = 0; i < args.length; i += 1) {
+  if (args[i] === "--channel") {
+    channel = args[i + 1];
+    i += 1;
+    if (!["all", "instabox"].includes(channel)) {
+      console.error("--channel 只能是 all 或 instabox");
+      process.exit(2);
+    }
+  } else if (args[i] === "--help" || args[i] === "-h") {
+    console.log("用法：npm run release:preflight:creds -- [--channel all|instabox]");
+    process.exit(0);
+  } else {
+    console.error(`未知参数：${args[i]}`);
+    process.exit(2);
+  }
+}
+const instaboxOnly = channel === "instabox";
 
-function record(name, ok, detail, configure, missingName = null) {
-  results.push({ name, ok, detail, configure, missingName: ok ? null : missingName || name });
+function record(name, ok, detail, configure, missingName = null, skip = false) {
+  results.push({ name, ok, detail, configure, missingName: ok || skip ? null : missingName || name, skip });
 }
 
 function tokenLabel(value) {
@@ -114,29 +133,36 @@ async function checkPush() {
 
 async function main() {
   const hfToken = process.env.HF_TOKEN || "";
-  record(
-    "HF_TOKEN",
-    Boolean(hfToken),
-    hfToken ? `已设置（${tokenLabel(hfToken)}）` : "未设置",
-    "export HF_TOKEN=hf_xxx（Hugging Face Space 写权限）",
-    "HF_TOKEN"
-  );
+  if (instaboxOnly) {
+    record("HF_TOKEN", true, "跳过（Instabox 通道不需要）", "无需", null, true);
+    record("HF_REPO", true, "跳过（Instabox 通道不需要）", "无需", null, true);
+  } else {
+    record(
+      "HF_TOKEN",
+      Boolean(hfToken),
+      hfToken ? `已设置（${tokenLabel(hfToken)}）` : "未设置",
+      "export HF_TOKEN=hf_xxx（Hugging Face Space 写权限）",
+      "HF_TOKEN"
+    );
+  }
 
-  await Promise.all([checkHfRepo(), checkInstabox(), checkPush()]);
+  const checks = [checkInstabox(), checkPush()];
+  if (!instaboxOnly) checks.push(checkHfRepo());
+  await Promise.all(checks);
 
-  // 固定 1~4 顺序输出，每项一行：有/缺 + 缺口名 + 一句话配置。
+  // 固定 1~4 顺序输出，每项一行：有/缺/跳过 + 缺口名 + 一句话配置。
   const order = ["HF_TOKEN", "HF_REPO", "INSTABOX", "PUSH"];
   const ordered = order.map((name) => results.find((item) => item.name === name));
   for (let i = 0; i < ordered.length; i += 1) {
     const item = ordered[i];
-    const status = item.ok ? "有" : "缺";
-    const missingName = item.ok ? "-" : item.missingName;
+    const status = item.skip ? "跳过" : item.ok ? "有" : "缺";
+    const missingName = item.ok || item.skip ? "-" : item.missingName;
     console.log(
-      `[creds] ${i + 1}/4 ${item.name}: ${status} | 缺口 ${missingName} | ${item.detail} | 配：${item.ok ? "无需" : item.configure}`
+      `[creds] ${i + 1}/4 ${item.name}: ${status} | 缺口 ${missingName} | ${item.detail} | 配：${item.ok || item.skip ? "无需" : item.configure}`
     );
   }
 
-  const missing = ordered.filter((item) => !item.ok);
+  const missing = ordered.filter((item) => !item.ok && !item.skip);
   const names = [...new Set(missing.flatMap((item) => String(item.missingName).split(",")))].join(",");
   console.log(`SHIP CREDS | checks 4 | missing ${missing.length} | names ${names || "-"}`);
   process.exit(missing.length === 0 ? 0 : 1);

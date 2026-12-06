@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// 一键发版胶水：release:all（到 history）→ mirror → 部署 Instabox → 部署 HF → postship。
+// 一键发版胶水：release:all（到 history）→ mirror → 部署 Instabox →（可选部署 HF）→ postship。
 // 默认 --dry：只打印六步计划，不执行任何发布/部署命令；真跑必须显式 --go。
+// --channel instabox：只走 Instabox 腿，完全跳过 HF_TOKEN / HF 部署 / HF 版本检查。
 // 不修改版本号、不打 tag；版本由 release:all 自己 bump。
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -19,16 +20,34 @@ let target = null;
 let dry = true;
 let seenDry = false;
 let seenGo = false;
+let channel = "all";
 
-for (const arg of argv) {
+for (let i = 0; i < argv.length; i += 1) {
+  const arg = argv[i];
   if (arg === "--go") {
     seenGo = true;
   } else if (arg === "--dry") {
     seenDry = true;
+  } else if (arg === "--channel") {
+    channel = argv[i + 1];
+    i += 1;
+    if (!["all", "instabox"].includes(channel)) {
+      console.error("[ship-full] --channel 只能是 all 或 instabox");
+      process.exit(2);
+    }
+  } else if (arg.startsWith("--channel=")) {
+    channel = arg.slice("--channel=".length);
+    if (!["all", "instabox"].includes(channel)) {
+      console.error("[ship-full] --channel 只能是 all 或 instabox");
+      process.exit(2);
+    }
+  } else if (arg === "--instabox-only") {
+    channel = "instabox";
   } else if (arg === "--help" || arg === "-h") {
-    console.log("用法：npm run release:ship:full -- <x.y.z> [--dry|--go]");
+    console.log("用法：npm run release:ship:full -- <x.y.z> [--dry|--go] [--channel all|instabox]");
     console.log("  默认 --dry：只打印六步计划，不执行任何命令。");
-    console.log("  --go：真正执行 all → mirror → deploy Instabox → deploy HF → postship。");
+    console.log("  --go：真正执行；默认全链路 all → mirror → Instabox → HF → postship。");
+    console.log("  --channel instabox：只走 Instabox 六步，不读取、不要求 HF_TOKEN。");
     process.exit(0);
   } else if (arg.startsWith("--")) {
     console.error(`[ship-full] 未知参数：${arg}`);
@@ -46,6 +65,7 @@ if (seenDry && seenGo) {
   process.exit(2);
 }
 dry = !seenGo;
+const instaboxOnly = channel === "instabox";
 
 const version = readFileSync(VERSION_PATH, "utf8").trim();
 const pkg = JSON.parse(readFileSync(PACKAGE_PATH, "utf8"));
@@ -113,14 +133,15 @@ function resolveChromiumEnv() {
 }
 
 function requiredFiles() {
-  return [
+  const files = [
     "tools/release-all.mjs",
     "tools/release-mirror.mjs",
     "tools/deploy-instabox.sh",
-    "scripts/deploy-hf.py",
     "tools/release-postship.mjs",
     "tools/check-three-end-version.mjs"
   ];
+  if (!instaboxOnly) files.push("scripts/deploy-hf.py");
+  return files;
 }
 
 function staticGuard() {
@@ -176,8 +197,8 @@ function guardReal() {
     issues.push(error.message);
   }
 
-  if (!process.env.HF_TOKEN) {
-    issues.push("缺少 HF_TOKEN，部署 HF 会失败；先设置写权限 token");
+  if (!instaboxOnly && !process.env.HF_TOKEN) {
+    issues.push("缺少 HF_TOKEN，部署 HF 会失败；先设置写权限 token；只走 Instabox 可加 --channel instabox");
   }
   const instaboxRun = process.env.INSTABOX_RUN || INSTABOX_RUN_DEFAULT;
   if (!existsSync(instaboxRun)) {
@@ -237,7 +258,7 @@ process.on("SIGTERM", () => {
   process.exit(143);
 });
 
-function deployInstabox(instaboxRun) {
+function deployInstabox(instaboxRun, stepNumber = 4) {
   originMainBackup = gitText(["rev-parse", "--verify", "refs/remotes/origin/main"]);
   console.log(`[ship-full] origin/main 临时：${short(originMainBackup)} -> HEAD（只改本地 ref）`);
   const update = git(["update-ref", "refs/remotes/origin/main", "HEAD"], { stdio: "inherit" });
@@ -246,7 +267,7 @@ function deployInstabox(instaboxRun) {
     throw new Error("无法临时更新 refs/remotes/origin/main");
   }
   try {
-    runStep(4, "deploy-instabox", "bash", ["tools/deploy-instabox.sh"], {
+    runStep(stepNumber, "deploy-instabox", "bash", ["tools/deploy-instabox.sh"], {
       INSTABOX_RUN: instaboxRun
     });
   } finally {
@@ -255,18 +276,20 @@ function deployInstabox(instaboxRun) {
 }
 
 function runCredsStep() {
-  console.log("[ship-full] 0/6 creds | npm run release:preflight:creds");
-  const result = spawnSync("npm", ["run", "release:preflight:creds"], {
+  const prefix = instaboxOnly ? "1/6" : "0/6";
+  const extra = instaboxOnly ? ["--channel", "instabox"] : [];
+  console.log(`[ship-full] ${prefix} creds | npm run release:preflight:creds${instaboxOnly ? " -- --channel instabox" : ""}`);
+  const result = spawnSync("npm", ["run", "release:preflight:creds", ...(extra.length ? ["--", ...extra] : [])], {
     cwd: ROOT,
     stdio: "inherit",
     env: process.env
   });
   if (result.status !== 0) {
-    console.error("[ship-full] 0/6 creds FAIL | 缺项见上；拒绝进入发版");
-    console.error("[ship-full] HF_TOKEN 配置步骤：docs/hf-token-runbook.md");
+    console.error(`[ship-full] ${prefix} creds FAIL | 缺项见上；拒绝进入发版`);
+    if (!instaboxOnly) console.error("[ship-full] HF_TOKEN 配置步骤：docs/hf-token-runbook.md");
     process.exit(1);
   }
-  console.log("[ship-full] 0/6 creds OK");
+  console.log(`[ship-full] ${prefix} creds OK`);
 }
 
 if (dry) {
@@ -276,18 +299,31 @@ if (dry) {
     for (const issue of issues) console.error(`[ship-full]   - ${issue}`);
     process.exit(1);
   }
-  console.log(`[ship-full] MODE dry | current ${version} | target ${target} | guard ${GUARD_COUNT} planned`);
-  console.log("[ship-full] 0/6 creds | would run npm run release:preflight:creds（仅 --go 执行）");
-  console.log("[ship-full] 1/6 guard | 静态检查：VERSION/package、state、脚本与环境；工作区/tag/远端探针留到 --go");
-  console.log(`[ship-full] 2/6 release:all | would run npm run release:all -- ${target} --stop-after history`);
-  console.log("[ship-full] 3/6 mirror | would run npm run release:mirror");
-  console.log("[ship-full] 4/6 deploy-instabox | would run bash tools/deploy-instabox.sh（临时 origin/main=HEAD，finally 恢复）");
-  console.log("[ship-full] 5/6 deploy-hf | would run python3 scripts/deploy-hf.py（需要 HF_TOKEN）");
-  console.log(
-    `[ship-full] 6/6 postship | would run npm run release:postship -- --expect ${target}；npm run check:deploy-version -- --strict；npm run release:all -- --abort`
-  );
-  console.log(`[ship-full] chromium=${chromium || "系统默认"} | instabox=${process.env.INSTABOX_RUN || INSTABOX_RUN_DEFAULT}`);
-  console.log(`[ship-full] DRY PASS | steps 6 | guard ${GUARD_COUNT} planned | push-count 0`);
+  console.log(`[ship-full] MODE dry | channel ${channel} | current ${version} | target ${target} | guard ${GUARD_COUNT} planned`);
+  if (instaboxOnly) {
+    console.log("[ship-full] 1/6 creds | would run npm run release:preflight:creds -- --channel instabox（仅查 Instabox/PUSH）");
+    console.log("[ship-full] 2/6 guard | 静态检查：VERSION/package、state、脚本与环境；不检查 HF_TOKEN");
+    console.log(`[ship-full] 3/6 release:all | would run npm run release:all -- ${target} --stop-after history`);
+    console.log("[ship-full] 4/6 mirror | would run npm run release:mirror");
+    console.log("[ship-full] 5/6 deploy-instabox | would run bash tools/deploy-instabox.sh（临时 origin/main=HEAD，finally 恢复）");
+    console.log(
+      `[ship-full] 6/6 postship-instabox | would run npm run release:postship -- --expect ${target} --channel instabox；npm run release:all -- --abort`
+    );
+    console.log(`[ship-full] chromium=${chromium || "系统默认"} | instabox=${process.env.INSTABOX_RUN || INSTABOX_RUN_DEFAULT}`);
+    console.log("[ship-full] DRY PASS | steps 6 | channel instabox | needs-hf n | push-count 0");
+  } else {
+    console.log("[ship-full] 0/6 creds | would run npm run release:preflight:creds（仅 --go 执行）");
+    console.log("[ship-full] 1/6 guard | 静态检查：VERSION/package、state、脚本与环境；工作区/tag/远端探针留到 --go");
+    console.log(`[ship-full] 2/6 release:all | would run npm run release:all -- ${target} --stop-after history`);
+    console.log("[ship-full] 3/6 mirror | would run npm run release:mirror");
+    console.log("[ship-full] 4/6 deploy-instabox | would run bash tools/deploy-instabox.sh（临时 origin/main=HEAD，finally 恢复）");
+    console.log("[ship-full] 5/6 deploy-hf | would run python3 scripts/deploy-hf.py（需要 HF_TOKEN）");
+    console.log(
+      `[ship-full] 6/6 postship | would run npm run release:postship -- --expect ${target}；npm run check:deploy-version -- --strict；npm run release:all -- --abort`
+    );
+    console.log(`[ship-full] chromium=${chromium || "系统默认"} | instabox=${process.env.INSTABOX_RUN || INSTABOX_RUN_DEFAULT}`);
+    console.log(`[ship-full] DRY PASS | steps 6 | guard ${GUARD_COUNT} planned | push-count 0`);
+  }
   process.exit(0);
 }
 
@@ -298,17 +334,28 @@ if (pre.issues.length > 0) {
   process.exit(1);
 }
 runCredsStep();
+if (instaboxOnly) console.log("[ship-full] 2/6 guard | 工作区/tag/远端探针；不检查 HF_TOKEN");
 const { chromium, instaboxRun } = guardReal();
-const runEnv = chromium ? { ONEKNIFE_CHROMIUM_PATH: chromium } : {};
+const runEnv = {
+  ...(chromium ? { ONEKNIFE_CHROMIUM_PATH: chromium } : {}),
+  ...(instaboxOnly ? { ONEKNIFE_CHANNEL: "instabox" } : {})
+};
 
 try {
-  console.log(`[ship-full] MODE go | current ${version} | target ${target} | guard ${GUARD_COUNT}/7`);
-  runStep(2, "release:all", "npm", ["run", "release:all", "--", target, "--stop-after", "history"], runEnv);
-  runStep(3, "mirror", "npm", ["run", "release:mirror"]);
-  deployInstabox(instaboxRun);
-  runStep(5, "deploy-hf", "python3", ["scripts/deploy-hf.py"]);
-  runStep(6, "postship", "npm", ["run", "release:postship", "--", "--expect", target]);
-  runStep(6, "three-end", "npm", ["run", "check:deploy-version", "--", "--strict"]);
+  console.log(`[ship-full] MODE go | channel ${channel} | current ${version} | target ${target} | guard ${GUARD_COUNT}/7`);
+  if (instaboxOnly) {
+    runStep(3, "release:all", "npm", ["run", "release:all", "--", target, "--stop-after", "history"], runEnv);
+    runStep(4, "mirror", "npm", ["run", "release:mirror"]);
+    deployInstabox(instaboxRun, 5);
+    runStep(6, "postship-instabox", "npm", ["run", "release:postship", "--", "--expect", target, "--channel", "instabox"]);
+  } else {
+    runStep(2, "release:all", "npm", ["run", "release:all", "--", target, "--stop-after", "history"], runEnv);
+    runStep(3, "mirror", "npm", ["run", "release:mirror"]);
+    deployInstabox(instaboxRun);
+    runStep(5, "deploy-hf", "python3", ["scripts/deploy-hf.py"]);
+    runStep(6, "postship", "npm", ["run", "release:postship", "--", "--expect", target]);
+    runStep(6, "three-end", "npm", ["run", "check:deploy-version", "--", "--strict"]);
+  }
 
   // release:all 用 --stop-after history 会留下 state；整条链成功后才清理，失败时保留便于诊断。
   const cleanup = spawnSync("npm", ["run", "release:all", "--", "--abort"], {
@@ -320,8 +367,11 @@ try {
     throw new Error("release:all --abort 失败，state 未清理");
   }
 
+  const next = instaboxOnly
+    ? `npm run release:postship -- --expect ${target} --channel instabox`
+    : `npm run release:postship -- --expect ${target}`;
   console.log(
-    `[ship-full] ALL OK | ${version} -> ${target} | steps 6 | guard ${GUARD_COUNT}/7 | next npm run release:postship -- --expect ${target}`
+    `[ship-full] ALL OK | ${version} -> ${target} | steps 6 | channel ${channel} | guard ${GUARD_COUNT}/7 | needs-hf ${instaboxOnly ? "n" : "y"} | next ${next}`
   );
 } catch (error) {
   restoreOriginMain();

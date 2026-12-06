@@ -10,21 +10,42 @@ npm run release:ship:full -- 0.10.73 --dry
 
 # 真发：显式 --go
 npm run release:ship:full -- 0.10.73 --go
+
+# 只走 Instabox：不读取、不要求 HF_TOKEN，也不部署/检查 HF
+npm run release:ship:full -- 0.10.73 --dry --channel instabox
+npm run release:ship:full -- 0.10.73 --go --channel instabox
 ```
 
-真发前置：工作区干净、`VERSION` 与 `package.json` 一致、当前版本 tag 是 HEAD 祖先、目标 tag 本地与双远端都不存在、没有未完成 state、`HF_TOKEN` 已设置、Instabox 辅助脚本存在。
+全链路真发前置：工作区干净、`VERSION` 与 `package.json` 一致、当前版本 tag 是 HEAD 祖先、目标 tag 本地与双远端都不存在、没有未完成 state、`HF_TOKEN` 已设置、Instabox 辅助脚本存在。Instabox 单通道不需要 `HF_TOKEN`，但仍需要 Instabox helper 与 GitHub/GitCode push 凭证。
+
+## Instabox 单通道（6 步）
+
+`--channel instabox` 把 `HF_TOKEN`、HF 静态仓库、`deploy-hf.py`、`check:deploy-version --strict` 全部移出链路；`release:postship` 只查 Instabox 的 `/VERSION` 与资源清单。
+
+| #   | 步骤              | 真跑命令                                                                                                   |
+| --- | ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| 1   | creds             | `npm run release:preflight:creds -- --channel instabox`（HF 两项显示“跳过”；只查 Instabox/PUSH）           |
+| 2   | guard             | 工作区/tag/双远端探针；不检查 `HF_TOKEN`                                                                   |
+| 3   | release:all       | `npm run release:all -- 0.10.73 --stop-after history`                                                      |
+| 4   | mirror            | `npm run release:mirror`                                                                                   |
+| 5   | deploy Instabox   | `bash tools/deploy-instabox.sh`（临时 `origin/main=HEAD`，finally 恢复）                                   |
+| 6   | postship Instabox | `npm run release:postship -- --expect 0.10.73 --channel instabox`；成功后 `npm run release:all -- --abort` |
+
+真跑会动到的远端/路径：GitCode `main` 与 `v0.10.73` tag、GitHub orphan `main`（mirror 强推）与 `v0.10.73` tag、Instabox 远端 `/data/home/oneknife999/game` 与 `/VERSION`、本地 `origin/main` 临时 ref、`release/.all-state.json`。**不碰** HF 仓库、HF 静态站与 `scripts/deploy-hf.py`。
+
+`release:ship:full` 在单通道下会向子进程注入 `ONEKNIFE_CHANNEL=instabox`；`release:all` 的 preflight 与 verify 调用的 `check:deploy-version` 因此只读 Instabox，不再读 HF 首页。直接手工跑 `release:all` 不会自动跳过 HF。
 
 ## 第 0 步 + 六步
 
-| # | 步骤 | 真跑命令 | 关键点 |
-|---|---|---|---|
-| 0 | creds | `npm run release:preflight:creds` | 4 项外部凭证一次查全；缺项直接拒跑，不进入发版 |
-| 1 | guard | 读 git/文件 | 7 项闸；不合格直接 `GUARD FAIL`，不碰任何产物 |
-| 2 | release:all | `npm run release:all -- 0.10.73 --stop-after history` | bump/build/preflight/commit/ship/verify/history；**停在 mirror 前** |
-| 3 | mirror | `npm run release:mirror` | 生成 orphan 并强推 GitHub main；workflow 文件必须 0 |
-| 4 | deploy Instabox | `bash tools/deploy-instabox.sh` | 脚本临时把本地 `origin/main` 指向 HEAD，`finally` 与信号处理恢复旧 sha；不删 ref、不 push ref |
-| 5 | deploy HF | `python3 scripts/deploy-hf.py` | 需要 `HF_TOKEN`；删旧文件、上传、线上自查 |
-| 6 | postship | `npm run release:postship -- --expect 0.10.73`；`npm run check:deploy-version -- --strict` | 线上版本/清单/三端严格相等；成功后 `release:all -- --abort` 清 state |
+| #   | 步骤            | 真跑命令                                                                                   | 关键点                                                                                        |
+| --- | --------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| 0   | creds           | `npm run release:preflight:creds`                                                          | 4 项外部凭证一次查全；缺项直接拒跑，不进入发版                                                |
+| 1   | guard           | 读 git/文件                                                                                | 7 项闸；不合格直接 `GUARD FAIL`，不碰任何产物                                                 |
+| 2   | release:all     | `npm run release:all -- 0.10.73 --stop-after history`                                      | bump/build/preflight/commit/ship/verify/history；**停在 mirror 前**                           |
+| 3   | mirror          | `npm run release:mirror`                                                                   | 生成 orphan 并强推 GitHub main；workflow 文件必须 0                                           |
+| 4   | deploy Instabox | `bash tools/deploy-instabox.sh`                                                            | 脚本临时把本地 `origin/main` 指向 HEAD，`finally` 与信号处理恢复旧 sha；不删 ref、不 push ref |
+| 5   | deploy HF       | `python3 scripts/deploy-hf.py`                                                             | 需要 `HF_TOKEN`；删旧文件、上传、线上自查                                                     |
+| 6   | postship        | `npm run release:postship -- --expect 0.10.73`；`npm run check:deploy-version -- --strict` | 线上版本/清单/三端严格相等；成功后 `release:all -- --abort` 清 state                          |
 
 `--go` 会先跑第 0 步 `release:preflight:creds`，4 项缺项一次列全；通过后才进入 guard。`release:all` 用 `--stop-after history` 会在 `release/.all-state.json` 留下断点；整条链成功后由第 6 步清理，失败则保留，便于 `release:all --resume` 或人工诊断。
 
@@ -44,6 +65,12 @@ npm run release:ship:full -- 0.10.73 --go
 ```
 
 dry 不 spawn 任何子进程；只读 VERSION/package、脚本存在性与 state 文件。工作区、tag、远端 tag、HF_TOKEN 等动态闸只在 `--go` 执行。
+
+Instabox 单通道 dry 的末行是：
+
+```text
+[ship-full] DRY PASS | steps 6 | channel instabox | needs-hf n | push-count 0
+```
 
 已用空 PATH 复核：`env -i PATH=/nonexistent /opt/nodejs/22/bin/node tools/release-ship-full.mjs 0.10.73 --dry` 仍 `DRY PASS`，证明 dry 没有调用任何外部命令。
 
@@ -70,13 +97,13 @@ dry 不 spawn 任何子进程；只读 VERSION/package、脚本存在性与 stat
 
 ## 失败退路
 
-| 失败点 | 处理 |
-|---|---|
-| guard | 按列出的原因修；不产生任何发版动作 |
-| release:all | 用它打印的 `release:rollback -- --to backup/pre-0.10.73`；state 保留 |
-| mirror | 可重跑 `release:mirror`；若树推错，用 rollback 恢复 GitHub main |
-| Instabox | `origin/main` 已自动恢复；修环境后重跑部署，不要手工删 ref |
-| HF | 修 token/网络后重跑 `deploy-hf.py`；已上传文件按清单续传 |
-| postship | 看 `STALE/UNVERIFIED` 或 manifest missing；重新部署/等 TTL，不走 git rollback |
+| 失败点      | 处理                                                                          |
+| ----------- | ----------------------------------------------------------------------------- |
+| guard       | 按列出的原因修；不产生任何发版动作                                            |
+| release:all | 用它打印的 `release:rollback -- --to backup/pre-0.10.73`；state 保留          |
+| mirror      | 可重跑 `release:mirror`；若树推错，用 rollback 恢复 GitHub main               |
+| Instabox    | `origin/main` 已自动恢复；修环境后重跑部署，不要手工删 ref                    |
+| HF          | 修 token/网络后重跑 `deploy-hf.py`；已上传文件按清单续传                      |
+| postship    | 看 `STALE/UNVERIFIED` 或 manifest missing；重新部署/等 TTL，不走 git rollback |
 
 本轮验证只到 dry：`push-count 0`，没有执行 `release:all`、`release:mirror`、部署或 postship，也没有创建 `v0.10.73`。

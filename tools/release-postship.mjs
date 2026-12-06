@@ -31,16 +31,28 @@ const INSTABOX_DIR = process.env.POSTSHIP_INSTABOX_DIR || "/data/home/oneknife99
 function parseArgs(argv) {
   let expect = null;
   let bust = false;
+  let channel = "all";
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") {
-      console.log("用法：npm run release:postship -- [--expect 0.10.63] [--bust]");
+      console.log("用法：npm run release:postship -- [--expect 0.10.63] [--bust] [--channel all|instabox]");
       console.log("地址：POSTSHIP_HF_URL=... POSTSHIP_INSTABOX_URL=...");
       console.log("Instabox 清单：POSTSHIP_INSTABOX_RUN=... POSTSHIP_INSTABOX_DIR=...");
       process.exit(0);
     }
     if (arg === "--bust") {
       bust = true;
+      continue;
+    }
+    if (arg === "--channel") {
+      channel = argv[i + 1];
+      i += 1;
+      if (!["all", "instabox"].includes(channel)) throw new Error("--channel 只能是 all 或 instabox");
+      continue;
+    }
+    if (arg.startsWith("--channel=")) {
+      channel = arg.slice("--channel=".length);
+      if (!["all", "instabox"].includes(channel)) throw new Error("--channel 只能是 all 或 instabox");
       continue;
     }
     if (arg === "--expect") {
@@ -57,7 +69,7 @@ function parseArgs(argv) {
   }
   if (!expect) expect = CURRENT_VERSION;
   if (!SEMVER.test(expect)) throw new Error(`期望版本格式不合法：${expect}`);
-  return { expect, bust };
+  return { expect, bust, channel };
 }
 
 function versionUrl(base) {
@@ -342,10 +354,12 @@ function compareManifest(label, expected, remoteMap, error) {
 }
 
 async function main() {
-  const { expect, bust } = parseArgs(process.argv.slice(2));
-  const results = await Promise.all(DEFAULT_TARGETS.map((target) => probe(target, bust)));
+  const { expect, bust, channel } = parseArgs(process.argv.slice(2));
+  const instaboxOnly = channel === "instabox";
+  const targets = instaboxOnly ? DEFAULT_TARGETS.filter((target) => target.key === "instabox") : DEFAULT_TARGETS;
+  const results = await Promise.all(targets.map((target) => probe(target, bust)));
 
-  console.log(`[postship] expect ${expect}`);
+  console.log(`[postship] expect ${expect} | channel ${channel}`);
   for (const result of results) {
     console.log(
       `[postship] ${result.key}: HTTP ${result.status} | version ${result.version} | cache ${result.state} | age ${result.age} | cf-cache-status ${result.cf} | x-cache ${result.xCache} | last-modified ${result.lastModified} | ${result.ttl} | ${result.reason}`
@@ -359,10 +373,12 @@ async function main() {
 
   const manifestErrors = { hf: "", instabox: "" };
   const [hfMap, instaboxMap] = await Promise.all([
-    fetchHfManifest(local, DEFAULT_TARGETS[0].url).catch((error) => {
-      manifestErrors.hf = error.message;
-      return null;
-    }),
+    instaboxOnly
+      ? Promise.resolve(null)
+      : fetchHfManifest(local, DEFAULT_TARGETS[0].url).catch((error) => {
+          manifestErrors.hf = error.message;
+          return null;
+        }),
     Promise.resolve()
       .then(fetchInstaboxManifest)
       .catch((error) => {
@@ -371,7 +387,7 @@ async function main() {
       })
   ]);
   const manifests = [
-    compareManifest("hf", local, hfMap, manifestErrors.hf),
+    ...(instaboxOnly ? [] : [compareManifest("hf", local, hfMap, manifestErrors.hf)]),
     compareManifest("instabox", local, instaboxMap, manifestErrors.instabox)
   ];
 
@@ -391,8 +407,10 @@ async function main() {
     console.log("[postship] 版本一致但命中 CDN 缓存；若刚发版，建议 purge 或等 TTL 归零后再抽样。");
   }
 
+  const hfVersion = instaboxOnly ? "skipped" : results[0].version;
+  const instaboxVersion = instaboxOnly ? results[0].version : results[1].version;
   console.log(
-    `POSTSHIP REAL | hf ${results[0].version} | instabox ${results[1].version} | match ${match ? "y" : "n"} | files ${local.count} | bytes ${local.bytes} | dead-channel removed y`
+    `POSTSHIP REAL | hf ${hfVersion} | instabox ${instaboxVersion} | match ${match ? "y" : "n"} | files ${local.count} | bytes ${local.bytes} | dead-channel removed y`
   );
   process.exit(match ? 0 : 1);
 }

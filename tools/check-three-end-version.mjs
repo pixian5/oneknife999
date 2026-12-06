@@ -18,7 +18,7 @@ if (unknown.length > 0) {
 }
 const strict = args.includes("--strict");
 
-const TARGETS = [
+const ALL_TARGETS = [
   {
     label: "HF",
     base: process.env.ONEKNIFE_HF_URL || "https://xbzsb-oneknife999.static.hf.space"
@@ -28,6 +28,13 @@ const TARGETS = [
     base: process.env.ONEKNIFE_INSTABOX_URL || "https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech"
   }
 ];
+// release:ship:full --channel instabox 通过环境变量下传，preflight/verify 的三端检查只读 Instabox。
+const CHANNEL = process.env.ONEKNIFE_CHANNEL || "all";
+if (!["all", "instabox"].includes(CHANNEL)) {
+  console.error(`[three-end] ERROR：ONEKNIFE_CHANNEL 只能是 all 或 instabox（当前 ${CHANNEL}）`);
+  process.exit(1);
+}
+const TARGETS = CHANNEL === "instabox" ? ALL_TARGETS.filter((target) => target.label === "Instabox") : ALL_TARGETS;
 
 function pickUniqueVersion(text, source) {
   // 优先识别打包后仍保留的显式版本常量；再退回“全文件唯一 semver”。
