@@ -1,6 +1,6 @@
 # SHIP CARD 0.10.73：只走 Instabox 的真发卡
 
-> 目标：把 0.10.72 发到 0.10.73，只走 Instabox，不使用、不读取 `HF_TOKEN`。本文只是执行卡，本轮未执行 `--go`、未创建 `v0.10.73`。
+> 目标：把 0.10.72 发到 0.10.73，只走 Instabox，不使用、不读取 `HF_TOKEN`。**执行状态：2026-12-07 01:15–01:28 已执行 `--go --channel instabox`，`v0.10.73` 已创建并部署，公网 `/VERSION=0.10.73`，`release:watch` 第 1 次 PASS。** 异常见 [0.10.73 真发与值守](20261207-0128-0.10.73真发与值守-豆包.md)。
 
 ## 一、一口气命令
 
@@ -53,7 +53,7 @@ ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium \
 
 ## 三、发完 60 秒内验收
 
-Instabox 返回 `no-store`，`DEPLOY PASS` 后不需要等 CDN TTL。先做 6 次、每次间隔 10 秒的版本轮询：
+Instabox 返回 `no-store`，`DEPLOY PASS` 后不需要等 CDN TTL。**优先用一条命令值守：`npm run release:watch`（每 10s 一次、最多 30 次，命中 `0.10.73` 即 PASS 退出；连续 3 次失败只打印回滚命令与人工检查点，不自动回滚）。** 下面是等价的 6 次手工轮询，作为备用：
 
 ```bash
 BASE='https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech'
