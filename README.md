@@ -142,7 +142,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 下一次真发时验证 GitHub tag 经 SSH 推送成功（本地 `origin` 已切 SSH，未额外造测试 tag）。
 - 三端 tag 门禁已只盯当前及未来 tag；历史 tag 保持原样，不再为补旧 tag 做远端写入。
 - 门禁 tag 纯规则已有 10 条单测；新增/修改 `parseReleaseTag`、`filterHistoricalTags`、`evaluateTags` 时必须同步补测。
-- CI 门禁已接 GitCode Actions；下一次 push `main` 后确认 `Three End Gate` 首次运行成功，若失败先看 tag/镜像是否还没追平。
+- CI 门禁已接 GitCode Actions 并实际跑通：`Three End Gate` 运行 #2/#3 均 COMPLETED；后续发版观察 75 秒竞态重试是否按预期等到 tag/镜像。
 - 首屏余量 645B，新增首屏 JS 前先跑 `check:boot-budget`；版本号变化仍可能带来 brotli 抖动，按 645B 缓冲评估。
 - 三端已一致；后续真发默认走 `release:ship:full` 全链路，避免再出现 HF 落后。
 
