@@ -120,21 +120,22 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - PRELOAD ORDER（10:32，4G，5 轮）：`main.js` 请求 **642ms**、菜单 **667ms**，主包早 **25ms**；交换 `prefetchCriticalChunks()`/`preloadGame()` 后 `click-load 2713→2696ms`（-17ms，噪声）、菜单 -6ms、FCP 0ms。**顺序不是瓶颈，未改源码**；主包下载 2.6s 才是第二道门主体。
 - CRIT CONTENTION（10:48，4G，5 轮，identity）：主包 643ms 发出、646ms 首字节、3282ms 下载完、3292ms 执行完；**下载 2635ms、执行 10ms**。5 个 critical 与主包重叠 **1977ms**，critical 字节占 **34.4%**，`render.js` 占 critical 的 **69.4%**。critical 全低优先级 2711ms、减到 3 个 2692ms，均为 ±10ms 噪声；**降优先级/减并发不是杠杆**。本地服务未发 br：main 102KB / br 30.6KB，2.64s 不能当公网预算。
 - BR TEST（11:27，4G，5 轮）：`second-gate` 本地服务加 `--encoding auto|br|gzip|identity`，默认 br 优先、gzip 兜底；冒烟确认 `content-encoding: br`。同一构建 `click-load 2727→1798ms`（**-929ms**），main 102,125→30,954B；br 下主包下载 1,734ms、占 click-load 96.4%，render 12,057B 约 1.2s，仍是下载瓶颈。首屏菜单 754→716ms（-38ms），**FCP 596→640ms（+44ms，变慢）**。
+- DOWNLOAD FLOOR（11:37，br，5 轮）：无假网 `click-load 310ms`、main 下载 30ms、render 38ms；假网 1798/1734/1216ms。main 1,704ms（98.3%）来自 4G 假网，render 1,178ms（96.9%）来自假网；假网有效 17.4KB/s vs 无假网 0.98MB/s。**下限 310ms <800ms，拆分条件不成立，不拆 main/render**；先做公网真实网络复测。
 
 ### 【当前开发进度】
 
-0.10.65 `build` PASS、`check` PASS、`test:unit` **282/282**、`format:check` PASS、`check:boot-budget` **73,090B / 74,000B（余 910B）**；4G 判据预验证 **old 3 / new 1 / threshold 150 PASS**；第二道门 **total 2709ms / load-play 16ms**；PRELOAD ORDER 反证顺序不是瓶颈；CRIT CONTENTION 主包下载 2635ms、执行 10ms；BR TEST identity 2727→br 1798ms、main 30,954B，仍下载瓶颈，FCP +44ms。代码 `8fb3779` 已推 GitCode + tag `v0.10.65`；Instabox 仍 0.10.64，公网未复测；HF 仍 0.10.63。详见 [WATERFALL FIX](docs/20261206-0832-WATERFALL%20FIX三波压一波-豆包.md)、[SECOND GATE](docs/20261206-0942-SECOND%20GATE第二道门-豆包.md)、[PRELOAD ORDER](docs/20261206-1032-PRELOAD%20ORDER预取顺序-豆包.md)、[CRIT CONTENTION](docs/20261206-1048-CRIT%20CONTENTION资源争抢-豆包.md)、[BR TEST](docs/20261206-1127-BR%20TEST压缩复测-豆包.md)。
+0.10.65 `build` PASS、`check` PASS、`test:unit` **282/282**、`format:check` PASS、`check:boot-budget` **73,090B / 74,000B（余 910B）**；4G 判据预验证 **old 3 / new 1 / threshold 150 PASS**；第二道门 **total 2709ms / load-play 16ms**；PRELOAD ORDER 反证顺序不是瓶颈；CRIT CONTENTION 主包下载 2635ms、执行 10ms；BR TEST identity 2727→br 1798ms、main 30,954B；DOWNLOAD FLOOR br 无假网 310ms、main 30ms/render 38ms，假网 98%+ 来自限速，**不拆 main/render**。代码 `8fb3779` 已推 GitCode + tag `v0.10.65`；Instabox 仍 0.10.64，公网未复测；HF 仍 0.10.63。详见 [WATERFALL FIX](docs/20261206-0832-WATERFALL%20FIX三波压一波-豆包.md)、[SECOND GATE](docs/20261206-0942-SECOND%20GATE第二道门-豆包.md)、[PRELOAD ORDER](docs/20261206-1032-PRELOAD%20ORDER预取顺序-豆包.md)、[CRIT CONTENTION](docs/20261206-1048-CRIT%20CONTENTION资源争抢-豆包.md)、[BR TEST](docs/20261206-1127-BR%20TEST压缩复测-豆包.md)、[DOWNLOAD FLOOR](docs/20261206-1137-DOWNLOAD%20FLOOR下载下限-豆包.md)。
 
 ### 【下一步待实现】
 
 - 冷却结束后直接跑 `npm run audit:public-verify`：自动唤醒、丢弃 warmup、测 0.10.64 3 轮、部署 0.10.65、再测 3 轮；输出 `PUBLIC VERIFY` 行。
-- br 已接：`--encoding auto`（br 优先、gzip 兜底）已实测 2727→1798ms，但主包下载仍占 96.4%；先跑 `--no-throttle --encoding br` 5 轮看 4G 下限，再决定砍 main 还是 render。
-- 按 br 字节拆懒，不删功能：main 31KB 仍是最大包，候选 `monster-abilities` 16.6KB、`persist` 9.5KB、`render-lazy` 7.1KB、`elite+threat` 6.8KB；`render.js` br 12KB、约 1.2s，先拆特效/面板，不拆核心。
-- 任何拆分同时验收 click-load、菜单、FCP；FCP 已 +44ms，不能继续恶化。公网部署 0.10.65 后再跑 `audit:public-verify` 与 `second-gate --no-throttle`，确认宿主真的回 br。
+- 下限已测：br 无假网 click-load 310ms、main 下载 30ms、render 38ms，**<800ms，不拆 main/render**；先部署 0.10.65，用公网 `second-gate --no-throttle` 5 轮确认真实网络是否仍 >800ms。
+- 若公网仍慢，优先 main（br 31KB > render 12KB）：候选 `monster-abilities` 16.6KB、`persist` 9.5KB、`render-lazy` 7.1KB、`elite+threat` 6.8KB；render 先拆特效/面板，不拆核心。所有拆分 5 轮 A/B，同时看 click-load、菜单、FCP。
+- 4G 假网需校准：30,954B 实测 17.4KB/s，远低于名义 200KB/s；不要按字节线性估算收益。公网确认宿主真的回 br。
 - `render-hud` 若进入可玩判据，再加入 critical；否则保持首帧后加载。
 - 补推 GitHub 镜像、HF 追平 0.10.65。
 
-详见 [当前开发进度](docs/20261206-1127-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1127-下一步待实现-豆包.md)。
+详见 [当前开发进度](docs/20261206-1137-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1137-下一步待实现-豆包.md)。
 
 ## 0.10.64（静态资源缓存头 + SW 静态 cache-first）
 
