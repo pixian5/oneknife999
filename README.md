@@ -79,7 +79,7 @@ npm run release:all -- 0.10.64 --skip-ui
 `npm run check:three-end` 比对本地、GitCode、GitHub 只读镜像的 HEAD、VERSION 与 tag。GitHub 是 orphan 镜像，不要求 HEAD sha 相同，只要求 VERSION 一致且树内 `.github/workflows` 文件数为 0。tag 门禁只校验 **当前 VERSION 对应的 tag 及更新版本**；`backup/*`、无法解析的 tag 和旧版本 tag 作为历史 tag 忽略。末行输出：
 
 ```text
-THREE-END | gitcode <sha> | github <sha> | local <sha> | version ok/diff | tags ok/miss<n>/extra<n> | drift <n>
+THREE-END | gitcode <sha> | github <sha> | local <sha> | version ok/diff | tags ok/local-miss<n>/miss<n>/extra<n> | drift <n>
 ```
 
 差异明细会列出 gitcode/local 谁落后几个提交、两端在当前版本及之后的 tag 缺失/多出、VERSION 差异与 GitHub workflow 文件数；`drift > 0` 时命令 exit 1。部署侧“本地 / HF / Instabox”版本检查仍用 `npm run check:deploy-version`。
@@ -126,7 +126,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 已修 2（03:28）：首屏预算按 0.10.73 重校为 `73939B / 74584B`（余 645B），E2E 的 0.10.74 `74058B` 已 PASS，恢复常态推送。详见 [预算重校](docs/20261207-0328-首屏预算基线重校-豆包.md)。
 - 已修 3（03:56）：GitHub `origin` 已切 SSH，绕开 PAT 缺 `workflow` scope 的 tag 推送失败；GitCode 仍走 HTTPS。详见 [SSH 切换](docs/20261207-0356-GitHub%20origin切换SSH-豆包.md)。
 - 已追平（04:01）：HF 从 0.10.63 部署到 **0.10.73**，`/VERSION` 与首屏 7 请求 `73939B` 均 PASS。详见 [HF 追平](docs/20261207-0401-HF追平0.10.73-豆包.md)。
-- 已修 4（04:25）：`check:three-end` 只校验当前及未来 tag，历史 tag（`backup/*`、旧版本）不再打红门禁；当前 `tags ok / drift 0`。详见 [门禁修复](docs/20261207-0425-三端门禁忽略历史tag-豆包.md)。
+- 已修 4（04:25）：`check:three-end` 只校验当前及未来 tag，历史 tag（`backup/*`、旧版本）不再打红门禁；本地缺当前 tag 仍会报 `local-miss1`，当前 `tags ok / drift 0`。详见 [门禁修复](docs/20261207-0425-三端门禁忽略历史tag-豆包.md)。
 - 一键盘点：`docs/ship-card-0.10.73.md` 已执行；本地、Instabox、HF 三端均为 0.10.73。
 
 ### 【下一步待实现】
