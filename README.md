@@ -115,19 +115,27 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 修复后本地 4G：click→playable 2900ms，相邻截图均有 0.035%–0.036% 变化，2500ms 仍有状态线，max-still≈800ms，`white-gap 0 | has-feedback y`。
 - `tests/ui-load-feedback.cjs` 通过（延迟 `render.js` 1200ms 复现空画布窗口）；单测 289/289，首屏 73990B/74000B（余 10B）。
 
+## 0.10.70（公网复检哨兵：dry、5 轮采样、ALERT 负例）
+
+- `tools/public-recheck.mjs` 首次真公网：3 轮暖机 + 5 轮采样，total p50 **2175ms**、max **2405ms**；baseline 2948ms，p50 偏离 **-26.2%**，`alert n | exit 0`。
+- 5 轮 `main.js` 全 **200**，CSS 全内联（`css=inline`），文档 TTFB 660–1163ms（中位 776ms）。
+- dry 计划 8 个 URL、零请求：本地计数服务 `GET 0`，退出 0。
+- 负例 `--baseline 1 --reuse-json` 复用报告，不发公网请求；输出 ANSI 红字 `ALERT`，退出 **2**。
+- `second-gate` 补文档 TTFB/main.js/CSS 状态；`public-recheck` 补 `--baseline`、`--reuse-json`、每轮状态行与红色 ALERT。
+
 ### 【当前开发进度】
 
-0.10.69 已补最小可见加载反馈：点击职业后状态行动画覆盖选择等待与空画布窗口，`LOAD FEEDBACK | white-gap 0 | max-still 800 | has-feedback y | fix 1`。详见 [加载反馈](docs/20261206-1256-LOAD%20FEEDBACK加载反馈-豆包.md)。
+0.10.70 已把公网复检哨兵真跑通：dry 零请求、5 轮无 ALERT、ALERT 负例 exit 2；公网仍是 0.10.64，新版本未部署。详见 [公网验哨兵](docs/20261206-1327-PUBLIC%20RECHECK公网验哨兵-豆包.md)。
 
 ### 【下一步待实现】
 
-- 部署 0.10.69 后按 0/300/800/1500/2500ms 复采公网截图，确认空画布窗口有状态线。
-- 公网复测 click→playable，确认反馈不改变可玩时刻。
-- 若首帧仍 >3s，评估章节底图预取/低清占位，不用假进度条。
+- 部署 0.10.70 到 Instabox 后复跑 `public-recheck`，连续 2–3 个时段确认 p50/max 稳定，再决定是否重设 baseline 2948ms。
+- 若 ALERT，先区分 `click-load`（资源/首屏）与 `load-play`（初始化/渲染），不用本地假网数字直接排期。
+- 外链 CSS 上线后检查报告 `css` 列由 `inline` 变为 200；非 200 按失败处理。
 - 备份槽环形快照、金币装备冲突阈值仍待做。
-- 首屏余量仅 10B，新增首屏 JS 前先跑 `check:boot-budget`。
+- 首屏余量仅 41B，新增首屏 JS 前先跑 `check:boot-budget`。
 
-详见 [当前开发进度](docs/20261206-1256-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1256-下一步待实现-豆包.md)。
+详见 [当前开发进度](docs/20261206-1327-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1327-下一步待实现-豆包.md)。
 
 ## 0.10.67（多标签存档仲裁：storage 监听 + 写前守卫）
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.70 — 待发布
+
+- **公网复检哨兵验证**：`tools/public-recheck.mjs` 首次真公网，3 暖机 + 5 采样，p50 2175ms / max 2405ms；baseline 2948ms，p50 偏离 -26.2%，无 ALERT、exit 0。
+- **状态与 TTFB**：`second-gate` 每轮补文档 TTFB、main.js HTTP 状态/TTFB、外链 CSS 状态；本次 5 轮 main.js 全 200、CSS inline、文档 TTFB 660–1163ms。
+- **门禁自测**：dry 计划 8 个 URL、本地计数服务 0 次 GET；`--baseline 1 --reuse-json` 复用报告触发红字 ALERT 并 exit 2。
+- **工具参数**：`public-recheck` 新增 `--baseline`、`--reuse-json`，保留默认 2948ms / 10% / 5 采样行为。
+
 ## 0.10.69 — 待发布
 
 - **加载反馈**：点击职业后职业弹窗内显示“正在进入烬阳……”，遮罩收起后固定状态线继续呼吸/省略号动画；状态线留到首帧后 800ms，覆盖 HUD 已出现但底图未解码的空画布窗口。

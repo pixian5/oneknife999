@@ -172,6 +172,19 @@ async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
     serviceWorkers: "block"
   });
   const page = await context.newPage();
+  // 记录主包与 CSS 的真实 HTTP 状态和 TTFB；CSS 内联时列表为空，由上层显示 inline。
+  const httpStatuses = [];
+  page.on("response", (response) => {
+    try {
+      const pathname = new URL(response.url()).pathname;
+      if (!pathname.endsWith("/main.js") && !pathname.endsWith(".css")) return;
+      const timing = response.request().timing();
+      const ttfb = timing && Number.isFinite(timing.responseStart) ? Math.max(0, round(timing.responseStart - timing.requestStart)) : null;
+      httpStatuses.push({ name: pathname.split("/").pop(), status: response.status(), ttfb });
+    } catch {
+      // 失败请求/已销毁页面不阻断测量。
+    }
+  });
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
   if (throttle) {
@@ -234,6 +247,12 @@ async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
     const sceneAt = await page.evaluate(() => performance.now());
     const marks = await page.evaluate(() => Object.fromEntries(performance.getEntriesByType("mark").map((e) => [e.name, e.startTime])));
     const net = await page.evaluate(() => ({
+      navigation: performance.getEntriesByType("navigation")[0]
+        ? {
+            requestStart: performance.getEntriesByType("navigation")[0].requestStart,
+            responseStart: performance.getEntriesByType("navigation")[0].responseStart
+          }
+        : null,
       resources: performance.getEntriesByType("resource").map((e) => ({
         name: e.name.split("/").pop(),
         start: e.startTime,
@@ -246,6 +265,9 @@ async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
     }));
     const mainEntry = net.resources.find((r) => r.name === "main.js");
     const vendorEntry = net.resources.find((r) => r.name === "vendor.js");
+    const docTtfbMs = net.navigation ? round(Math.max(0, net.navigation.responseStart - net.navigation.requestStart)) : null;
+    const mainHttp = httpStatuses.find((item) => item.name === "main.js") || null;
+    const cssStatuses = httpStatuses.filter((item) => item.name.endsWith(".css"));
     const menuAt = round(menuVisibleAt);
     const fcp = net.paints.find((p) => p.name === "first-contentful-paint") || net.paints[0];
     // 0.10.66 观测：主包从请求到首字节/下载完/执行完，以及 5 个 critical 与主包的重叠。
@@ -331,6 +353,10 @@ async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
       mainExecDoneAt: mainExecDoneAt === null ? null : round(mainExecDoneAt),
       vendorRequestAt: vendorEntry ? round(vendorEntry.start) : null,
       fcpMs: fcp ? round(fcp.start) : null,
+      docTtfbMs,
+      mainStatus: mainHttp ? mainHttp.status : null,
+      mainHttpTtfbMs: mainHttp ? mainHttp.ttfb : null,
+      cssStatuses,
       mainBeforeMenuMs: mainEntry ? round(menuAt - mainEntry.start) : null,
       criticalOverlapMs,
       criticalBytes,
