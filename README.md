@@ -127,6 +127,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 已修 3（03:56）：GitHub `origin` 已切 SSH，绕开 PAT 缺 `workflow` scope 的 tag 推送失败；GitCode 仍走 HTTPS。详见 [SSH 切换](docs/20261207-0356-GitHub%20origin切换SSH-豆包.md)。
 - 已追平（04:01）：HF 从 0.10.63 部署到 **0.10.73**，`/VERSION` 与首屏 7 请求 `73939B` 均 PASS。详见 [HF 追平](docs/20261207-0401-HF追平0.10.73-豆包.md)。
 - 已修 4（04:25）：`check:three-end` 只校验当前及未来 tag，历史 tag（`backup/*`、旧版本）不再打红门禁；本地缺当前 tag 仍会报 `local-miss1`，当前 `tags ok / drift 0`。详见 [门禁修复](docs/20261207-0425-三端门禁忽略历史tag-豆包.md)。
+- 已修 5（05:25）：门禁 tag 规则拆成纯函数并补 **10 条单测**（`tests/unit/three-end-tags.test.mjs`），全量单测 **299/299**；门禁行为不变，当前 `tags ok / drift 0`。详见 [门禁单测](docs/20261207-0525-三端门禁单测-豆包.md)。
 - 一键盘点：`docs/ship-card-0.10.73.md` 已执行；本地、Instabox、HF 三端均为 0.10.73。
 
 ### 【下一步待实现】
@@ -134,6 +135,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 下一次真发时验证 `deploy-instabox.sh` 末行 `DEPLOY PASS`（`sw.js` 例外已修，线上 0.10.73 未重发）。
 - 下一次真发时验证 GitHub tag 经 SSH 推送成功（本地 `origin` 已切 SSH，未额外造测试 tag）。
 - 三端 tag 门禁已只盯当前及未来 tag；历史 tag 保持原样，不再为补旧 tag 做远端写入。
+- 门禁 tag 纯规则已有 10 条单测；新增/修改 `parseReleaseTag`、`filterHistoricalTags`、`evaluateTags` 时必须同步补测。
 - 首屏余量 645B，新增首屏 JS 前先跑 `check:boot-budget`；版本号变化仍可能带来 brotli 抖动，按 645B 缓冲评估。
 - 三端已一致；后续真发默认走 `release:ship:full` 全链路，避免再出现 HF 落后。
 
