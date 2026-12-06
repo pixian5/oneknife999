@@ -125,16 +125,17 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 已修 1：`sw.js` 的 `identity` 假阴性已在 `scripts/deploy-sidecars.py` 收口（只对 `sw.js` 放行，仍强制 200/哈希/版本）；真公网 `--require-gzip` 已 55/55、`gzip=exempt`，未重发版。详见 [修复记录](docs/20261207-0137-sw.js%20gzip例外修复-豆包.md)。
 - 已修 2（03:28）：首屏预算按 0.10.73 重校为 `73939B / 74584B`（余 645B），E2E 的 0.10.74 `74058B` 已 PASS，恢复常态推送。详见 [预算重校](docs/20261207-0328-首屏预算基线重校-豆包.md)。
 - 已修 3（03:56）：GitHub `origin` 已切 SSH，绕开 PAT 缺 `workflow` scope 的 tag 推送失败；GitCode 仍走 HTTPS。详见 [SSH 切换](docs/20261207-0356-GitHub%20origin切换SSH-豆包.md)。
-- 一键盘点：`docs/ship-card-0.10.73.md` 已执行；HF 仍 0.10.63，本轮明确跳过。
+- 已追平（04:01）：HF 从 0.10.63 部署到 **0.10.73**，`/VERSION` 与首屏 7 请求 `73939B` 均 PASS。详见 [HF 追平](docs/20261207-0401-HF追平0.10.73-豆包.md)。
+- 一键盘点：`docs/ship-card-0.10.73.md` 已执行；本地、Instabox、HF 三端均为 0.10.73。
 
 ### 【下一步待实现】
 
 - 下一次真发时验证 `deploy-instabox.sh` 末行 `DEPLOY PASS`（`sw.js` 例外已修，线上 0.10.73 未重发）。
 - 下一次真发时验证 GitHub tag 经 SSH 推送成功（本地 `origin` 已切 SSH，未额外造测试 tag）。
 - 首屏余量 645B，新增首屏 JS 前先跑 `check:boot-budget`；版本号变化仍可能带来 brotli 抖动，按 645B 缓冲评估。
-- HF 仍 0.10.63，若要追平另跑带 `HF_TOKEN` 的部署流程。
+- 三端已一致；后续真发默认走 `release:ship:full` 全链路，避免再出现 HF 落后。
 
-详见 [当前开发进度](docs/20261207-0128-当前开发进度-豆包.md)、[下一步待实现](docs/20261207-0128-下一步待实现-豆包.md)、[预算重校](docs/20261207-0328-首屏预算基线重校-豆包.md)、[SSH 切换](docs/20261207-0356-GitHub%20origin切换SSH-豆包.md)。
+详见 [当前开发进度](docs/20261207-0128-当前开发进度-豆包.md)、[下一步待实现](docs/20261207-0128-下一步待实现-豆包.md)、[预算重校](docs/20261207-0328-首屏预算基线重校-豆包.md)、[SSH 切换](docs/20261207-0356-GitHub%20origin切换SSH-豆包.md)、[HF 追平](docs/20261207-0401-HF追平0.10.73-豆包.md)。
 
 ## 0.10.69（加载反馈：点击职业后不再静止等待）
 
