@@ -106,6 +106,29 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
+## 0.10.67（多标签存档仲裁：storage 监听 + 写前守卫）
+
+- 保存前读最新主档比较进度分；远端等级/通关数/深层更靠前时拒绝写入并提示“其他标签领先，已暂停保存”。
+- 监听 `storage` 事件，合并地图完成标记/击杀数、图鉴计数、深层进度；只合并不自动回写，避免两标签 ping-pong。
+- 写入注入单调 `saveRevision`/`savedAt`，旧标签修订号不会压过新档。
+- 懒模块 `chunks/save-sync.js`，首屏不加载；`ui-multi-tab` 两标签交替写 20 次 PASS，旧标签 level5 回写被拒，最终保持 level21。
+- `SAVE SAFETY | cases 6 | fail 0 | loss-risk low | fix 3`；单测 289/289、`format:check`/`check`/`check:boot-budget` PASS。
+- 已知边界：金币/装备不参与进度分；“等级/地图相同、仅金币不同”的并发仍后写覆盖；同 context Playwright 不派发原生 storage 事件，测试用合成事件覆盖监听器。
+
+### 【当前开发进度】
+
+0.10.67 多标签丢档已收口：写前守卫、storage 合并、revision 仲裁落地；`MULTI TAB | listen y | merge 1 | test pass | risk after low`。详见 [多标签存档仲裁](docs/20261206-1239-多标签存档仲裁-豆包.md)。
+
+### 【下一步待实现】
+
+- 真实双 profile 验证原生 `storage` 链路，补非合成事件 E2E。
+- 评估金币/装备冲突提示阈值，避免正常消费误判。
+- 备份槽升级 2–3 代环形快照。
+- Instabox 部署 0.10.67 并跑公网验证；HF 追平。
+- 首屏余量紧，新增首屏代码前先跑 `check:boot-budget`。
+
+详见 [当前开发进度](docs/20261206-1239-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1239-下一步待实现-豆包.md)。
+
 ## 0.10.66（存档健壮性：备份槽 + 导出兜底）
 
 - 存档排查 6 场景：版本字段缺失、主档损坏+备份、quota 超限、存储禁用、多标签并发、未来版本；5 PASS / 1 RISK，结论 `SAVE SAFETY | cases 6 | fail 1 | loss-risk mid | fix 2`。
@@ -113,19 +136,6 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - `save-io.js` 写失败仍可导出内存进度；`main.js` 保存失败/备份恢复均 toast + 事件日志；`audio.js` 禁用存储不崩。
 - 多标签仍 last-write-wins，未修，标记为已知 RISK；`check:boot-budget` 73,817B / 74,000B（余 183B）。
 - 验证：`persist-safety` 7/7、`test:unit` 289/289、`format:check`/`check`/`boot-budget` PASS、`ui-death-save` PASS、`ui-save-safety` 5 PASS / 1 RISK。
-
-### 【当前开发进度】
-
-0.10.66 存档修复完成：备份槽、坏档副本、未来版本只读、quota/禁用存储可见提示、导出兜底；单测 289/289，首屏 73,817B / 74,000B（余 183B）。多标签仍为 last-write-wins，记为 `fail 1`。详见 [SAVE SAFETY](docs/20261206-1215-SAVE%20SAFETY存档健壮性-豆包.md)。
-
-### 【下一步待实现】
-
-- 多标签写入版本号/`storage` 事件仲裁，需产品拍板是否接受 last-write-wins。
-- 备份槽升级为 2–3 代环形快照，并控制备份体积。
-- Instabox 部署 0.10.66 后跑 `npm run audit:public-verify`，HF 追平。
-- 首屏余量仅 183B，新增首屏代码前先跑 `check:boot-budget`。
-
-详见 [当前开发进度](docs/20261206-1215-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1215-下一步待实现-豆包.md)。
 
 ## 0.10.65（菜单期并行预取：三波→一波）
 

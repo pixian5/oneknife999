@@ -84,6 +84,7 @@ import {
 import {
   persistGame,
   serializeGame,
+  setBeforeSaveWrite,
   setSaveFailureHandler,
   readSavedGame,
   takeSaveReadIssue,
@@ -244,7 +245,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.66";
+const CURRENT_APP_VERSION = "0.10.67";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -2742,7 +2743,9 @@ setSaveFailureHandler((issue) => {
       ? "保存失败：浏览器存储已满；请点“导出”备份当前进度"
       : issue === "futureVersion"
         ? "存档来自更新版本，已禁止覆盖；请刷新页面或点“重置”开新档"
-        : "保存失败：浏览器存储不可用；请点“导出”备份当前进度";
+        : issue === "externalNewer"
+          ? "其他标签进度更靠前，已暂停保存"
+          : "保存失败：浏览器存储不可用；请点“导出”备份当前进度";
   // 启动阶段绘制层未接管时，fallback toast 会被下一条引导 toast 覆盖；同时写事件日志保底。
   showToast(message);
   log(message, "warn");
@@ -3617,6 +3620,8 @@ document.getElementById("bootSplash")?.classList.add("hidden");
 // 0.10.37：通知 index.html 的启动兜底收起；若之前因慢网显示过错误卡片，这里会撤回。
 window.__oneknifeGameBooted = true;
 window.dispatchEvent(new Event("oneknife:boot-ready"));
+// 0.10.67：多标签存档守卫放到 boot 后懒加载，不占首屏预算。
+void import("./save-sync.js").then(({ installSaveSync }) => installSaveSync(setBeforeSaveWrite, showToast)).catch(() => {});
 if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:splash-hidden");
 // 0.8.36 PWA：注册 Service Worker（正式环境才注册；e2e/探针跳过，避免缓存干扰测试断言）。
 // 0.10.29：离线续档回归需在 TEST_MODE 下也注册 SW；只接受显式 ?sw=1，普通 ?e2e=1 仍跳过缓存。

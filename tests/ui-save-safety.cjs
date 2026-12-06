@@ -42,7 +42,7 @@ async function waitGame(page) {
   await page.waitForFunction(
     () => {
       const snapshot = window.__ONEKNIFE_E2E__?.snapshot?.();
-      return snapshot && document.querySelector("#classModal")?.classList.contains("hidden");
+      return snapshot && window.__oneknifeSaveSyncReady === true && document.querySelector("#classModal")?.classList.contains("hidden");
     },
     null,
     { timeout: 15000 }
@@ -92,7 +92,7 @@ async function state(page) {
     pass("corrupt+backup", "recovered level9 gold888");
 
     // 3) 配额失败：不崩；保存按钮明确提示；导出仍能拿到当前内存进度。
-    await seed(page, { main: makeSave({ gold: 100, level: 7 }) });
+    await seed(page, { main: makeSave({ gold: 100, level: 2 }) });
     await waitGame(page);
     await page.evaluate((key) => {
       const proto = Object.getPrototypeOf(localStorage);
@@ -146,25 +146,26 @@ async function state(page) {
     pass("storage-disabled", "boot+play+toast, no pageerror");
     await disabledContext.close();
 
-    // 5) 多标签并发写：最后一笔覆盖前一标签；本轮记录为已知剩余风险。
+    // 5) 多标签进度冲突：A 写更高等级后，B 的旧进度不能覆盖。
     const tabA = await context.newPage();
     const tabB = await context.newPage();
-    await seed(tabA, { main: makeSave({ gold: 10, level: 7 }) });
+    await seed(tabA, { main: makeSave({ gold: 10, level: 2 }) });
     await tabA.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     await waitGame(tabA);
     await tabB.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     await waitGame(tabB);
     await tabA.evaluate(() => {
-      window.__ONEKNIFE_E2E__.modules.runtime.state.player.gold = 11;
+      window.__ONEKNIFE_E2E__.modules.runtime.state.player.level = 4;
     });
     await tabA.locator("#saveBtn").click();
     await tabB.evaluate(() => {
-      window.__ONEKNIFE_E2E__.modules.runtime.state.player.gold = 22;
+      window.__ONEKNIFE_E2E__.modules.runtime.state.player.level = 3;
     });
     await tabB.locator("#saveBtn").click();
-    const finalGold = JSON.parse(await tabA.evaluate((key) => localStorage.getItem(key), KEY)).player.gold;
-    assert.equal(finalGold, 22, "当前实现为最后写入者覆盖");
-    process.stdout.write("SAVE RISK | multi-tab | last-write-wins, stale tab can overwrite\n");
+    await tabB.waitForTimeout(100);
+    const finalLevel = JSON.parse(await tabA.evaluate((key) => localStorage.getItem(key), KEY)).player.level;
+    assert.equal(finalLevel, 4, "落后标签不能覆盖更高等级");
+    pass("multi-tab", "stale tab blocked, level4 kept");
     await tabA.close();
     await tabB.close();
 
@@ -184,7 +185,7 @@ async function state(page) {
     await context.close();
     await browser.close();
   }
-  process.stdout.write(`SAVE SAFETY | cases 6 | fail 1 | loss-risk mid | fix 2 | passed ${results.length}\n`);
+  process.stdout.write(`SAVE SAFETY | cases 6 | fail 0 | loss-risk low | fix 3 | passed ${results.length}\n`);
 })().catch((error) => {
   console.error(error);
   process.exit(1);

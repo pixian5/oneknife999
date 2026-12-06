@@ -88,6 +88,8 @@ const { output } = await bundle.write({
     if (chunk.name === "render-hud-panels") return "chunks/render-hud-panels.js";
     // 0.10.56：存档懒模块固定名，避免 hash 变化影响 main 的 br 体积与 SW 预缓存核对。
     if (chunk.name === "save-io") return "chunks/save-io.js";
+    // 0.10.67：多标签存档守卫在 boot 后加载，固定名便于 SW 缓存与回归定位。
+    if (chunk.name === "save-sync") return "chunks/save-sync.js";
     return "chunks/[name]-[hash].js";
   },
   manualChunks(id) {

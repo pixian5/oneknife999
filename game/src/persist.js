@@ -20,6 +20,8 @@ let lastReadIssue = null;
 let lastGoodRaw = null;
 // 更高版本存档被旧页面读到：在用户明确重置/导入前禁止写入，避免把新档降级覆盖。
 let futureSaveDetected = false;
+// 0.10.67：写入前守卫。多标签冲突检测放在 save-sync 懒模块，主包只留一个钩子。
+let beforeSaveWrite = null;
 // 0.10.66：写入失败不能静默；由 main.js 注册 toast，所有存档调用点共用。
 let saveFailureHandler = null;
 let lastFailureNoticeAt = 0;
@@ -27,6 +29,11 @@ const FAILURE_NOTICE_INTERVAL_MS = 5000;
 
 export function setSaveFailureHandler(handler) {
   saveFailureHandler = typeof handler === "function" ? handler : null;
+}
+
+// 0.10.67：save-sync 懒模块注册写入前守卫；返回 false 表示本轮不写，返回字符串则写替换后的 JSON。
+export function setBeforeSaveWrite(handler) {
+  beforeSaveWrite = typeof handler === "function" ? handler : null;
 }
 
 function isQuotaError(error) {
@@ -169,10 +176,26 @@ export function persistGame() {
     notifySaveFailure("futureVersion", null);
     return false;
   }
-  const payload = serializeGame();
+  let payload = serializeGame();
   if (!payload) {
     notifySaveFailure("serializeFailed", null);
     return false;
+  }
+  if (beforeSaveWrite) {
+    try {
+      const guarded = beforeSaveWrite(payload);
+      if (guarded === false) {
+        // 其他标签的存档更靠前：本轮拒绝写入，避免旧标签覆盖新进度。
+        notifySaveFailure("externalNewer", null);
+        return false;
+      }
+      if (typeof guarded === "string" && guarded) payload = guarded;
+    } catch (error) {
+      // 守卫自身失败时宁可不写，也不能盲目覆盖其他标签的进度。
+      logWarn("save", "guardError", { message: String(error) });
+      notifySaveFailure("writeFailed", error);
+      return false;
+    }
   }
   try {
     // 先取上一份“读档时验证过”的原始 JSON；写入成功后再落备份，主档优先。
