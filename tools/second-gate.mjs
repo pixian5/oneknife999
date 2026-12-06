@@ -56,6 +56,7 @@ function parseArgs(argv) {
     firstGateMs: 2948,
     clickDelayMs: 0,
     throttle: true,
+    encoding: "auto",
     json: "dist/measure/second-gate.json"
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -74,6 +75,7 @@ function parseArgs(argv) {
   --timeout-ms N     单轮超时，默认 90000
   --first-gate-ms N  首屏基线，默认 2948
   --click-delay-ms N 菜单出现后延迟 N ms 再点，默认 0（最早点击）
+  --encoding MODE    本地静态服务编码：auto（br 优先，gzip 兜底）/ br / gzip / identity，默认 auto
   --no-throttle      不在 CDP 里加 4G 假网；测公网时必须加
   --json PATH        报告路径，默认 dist/measure/second-gate.json`);
       process.exit(0);
@@ -84,11 +86,13 @@ function parseArgs(argv) {
     else if (a === "--timeout-ms") args.timeoutMs = Number(take());
     else if (a === "--first-gate-ms") args.firstGateMs = Number(take());
     else if (a === "--click-delay-ms") args.clickDelayMs = Number(take());
+    else if (a === "--encoding") args.encoding = take();
     else if (a === "--no-throttle") args.throttle = false;
     else if (a === "--json") args.json = take();
     else throw new Error(`未知参数：${a}`);
   }
   if (!Number.isInteger(args.rounds) || args.rounds < 1) throw new Error("--rounds 必须是正整数");
+  if (!["auto", "br", "gzip", "identity"].includes(args.encoding)) throw new Error("--encoding 只支持 auto/br/gzip/identity");
   return args;
 }
 
@@ -101,9 +105,10 @@ function ensureCert() {
   );
 }
 
-function startServer(root) {
+function startServer(root, encodingMode) {
   if (!existsSync(resolve(root, "index.html"))) throw new Error(`缺少 ${root}/index.html`);
   const server = createSecureServer({ key: readFileSync(KEY), cert: readFileSync(CERT), allowHTTP1: false });
+  const encodingLog = [];
   server.on("stream", (stream, headers) => {
     const pathname = decodeURIComponent(new URL(headers[":path"], "https://localhost").pathname);
     const rel = pathname === "/" ? "/index.html" : pathname;
@@ -114,12 +119,33 @@ function startServer(root) {
       return;
     }
     try {
-      const body = readFileSync(file);
-      stream.respond({
+      // 默认 auto：浏览器要 br 且侧车存在就回 br，否则 gzip，再否则 identity。
+      // 这是为了贴近线上宿主；显式 --encoding identity 可复现旧的未压缩口径。
+      const accept = String(headers["accept-encoding"] || "");
+      let bodyFile = file;
+      let encoding = "identity";
+      if (encodingMode !== "identity") {
+        const wantBr = encodingMode === "br" || (encodingMode === "auto" && /\bbr\b/i.test(accept));
+        const wantGzip = encodingMode === "gzip" || (encodingMode === "auto" && /\bgzip\b/i.test(accept));
+        if (wantBr && existsSync(`${file}.br`)) {
+          bodyFile = `${file}.br`;
+          encoding = "br";
+        } else if (wantGzip && existsSync(`${file}.gz`)) {
+          bodyFile = `${file}.gz`;
+          encoding = "gzip";
+        }
+      }
+      const body = readFileSync(bodyFile);
+      const responseHeaders = {
         ":status": 200,
         "content-type": MIME[extname(file)] || "application/octet-stream",
-        "cache-control": "no-store"
-      });
+        "cache-control": "no-store",
+        "content-length": body.length,
+        vary: "Accept-Encoding"
+      };
+      if (encoding !== "identity") responseHeaders["content-encoding"] = encoding;
+      encodingLog.push({ path: rel, encoding, bytes: body.length });
+      stream.respond(responseHeaders);
       stream.end(body);
     } catch {
       stream.respond({ ":status": 404 });
@@ -127,7 +153,7 @@ function startServer(root) {
     }
   });
   return new Promise((resolvePromise) => {
-    server.listen(0, "127.0.0.1", () => resolvePromise({ server, port: server.address().port }));
+    server.listen(0, "127.0.0.1", () => resolvePromise({ server, port: server.address().port, encodingLog }));
   });
 }
 
@@ -323,7 +349,7 @@ async function main() {
   let url = args.url;
   if (!url) {
     ensureCert();
-    server = await startServer(args.root);
+    server = await startServer(args.root, args.encoding);
     url = `https://127.0.0.1:${server.port}/`;
   }
   const browser = await chromium.launch({
@@ -337,6 +363,8 @@ async function main() {
     network: args.throttle ? { latencyMs: 400, downloadMbps: 1.6, uploadMbps: 0.75 } : "real",
     firstGateMs: args.firstGateMs,
     clickDelayMs: args.clickDelayMs,
+    encodingMode: args.encoding,
+    encodingLog: [],
     rounds: []
   };
   try {
@@ -349,7 +377,10 @@ async function main() {
     }
   } finally {
     await browser.close();
-    server?.server.close();
+    if (server) {
+      report.encodingLog = server.encodingLog;
+      server.server.close();
+    }
   }
 
   const ok = report.rounds.filter((r) => r.moved && r.totalMs !== null);
@@ -359,8 +390,10 @@ async function main() {
   const total = round(median(ok.map((r) => r.totalMs)));
   const worstTotal = Math.max(...ok.map((r) => r.totalMs));
   const worst = worstTotal / args.firstGateMs;
+  const encodings = [...new Set(report.encodingLog.filter((x) => x.path.endsWith("/main.js")).map((x) => x.encoding))];
   report.result = {
     clickLoadMs: clickLoad,
+    encoding: encodings.join("/") || (args.url ? "external" : "identity"),
     loadPlayMs: loadPlay,
     totalMs: total,
     worstRatio: worst,
