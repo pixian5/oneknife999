@@ -24,11 +24,11 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 ## 部署状态（2026-12-06 采集）
 
-| 端 | VERSION | commit | 首屏 7 请求 |
-| --- | --- | --- | --- |
-| 本地 main | 0.10.65 | `8fb3779` | 73,090B / 74,000B，余 910B |
-| Hugging Face Space | 0.10.63 | `bfa4af3` | 73,059B |
-| Instabox | 0.10.64 | `52732fa` | 73,075B / 74,000B，余 925B |
+| 端                 | VERSION | commit    | 首屏 7 请求                |
+| ------------------ | ------- | --------- | -------------------------- |
+| 本地 main          | 0.10.65 | `8fb3779` | 73,090B / 74,000B，余 910B |
+| Hugging Face Space | 0.10.63 | `bfa4af3` | 73,059B                    |
+| Instabox           | 0.10.64 | `52732fa` | 73,075B / 74,000B，余 925B |
 
 本地/GitCode 已到 0.10.65；Instabox 因免费箱冷却（至北京时间 2026-12-06 10:13:48）尚未部署，HF 仍 0.10.63。0.10.65 首屏预算 7 个请求合计 **73,090B / 74,000B，余量 910B**。0.10.64 部署时 `http-check` 52/53，`sw.js` 因走 Python 代理返回 identity 未过 gzip 断言，详见缓存文档的遗留项。
 
@@ -117,20 +117,22 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 公网 A/B 一键命令：`npm run audit:public-verify`；先唤醒边缘并跑一轮丢弃 warmup，再各测 3 轮，输出 `PUBLIC VERIFY | before <ms> | after <ms> | save <ms> | waves <n> | source <measured|estimated>`；任一侧没测到就标 `estimated`。
 - 4G 判据预验证（09:29）：`WAVE VALIDATION | old 3 | new 1 | expect 3/1 | pass y | threshold 150`；旧阶段间隔 2263–2622/411–419ms，新 2–6ms，150ms 在安全区。公网 A/B 已改为阶段模型，JSON 保留 `phases` 与 `rawStarts`；raw 请求轮次旧版仍是 4，不混称三波。
 - 第二道门（09:42，4G 假网）：菜单一出现就点，`SECOND GATE | click-load 2691 | load-play 16 | total 2709 | worst 0.93x`；点击后约 2.5s 在等主包，初始化/场景显示只占 0.16s。菜单实际约 0.8s 可见，**2709ms 基本就是 2948ms 估算的主体，不能与 2948 相加**；若硬等到 2948ms 再点，第二道门 709ms，但从导航算约 3.6s，不是额外门。
+- PRELOAD ORDER（10:32，4G，5 轮）：`main.js` 请求 **642ms**、菜单 **667ms**，主包早 **25ms**；交换 `prefetchCriticalChunks()`/`preloadGame()` 后 `click-load 2713→2696ms`（-17ms，噪声）、菜单 -6ms、FCP 0ms。**顺序不是瓶颈，未改源码**；主包下载 2.6s 才是第二道门主体。
 
 ### 【当前开发进度】
 
-0.10.65 `build` PASS、`check` PASS、`test:unit` **282/282**、`format:check` PASS、`check:boot-budget` **73,090B / 74,000B（余 910B）**；4G 判据预验证 **old 3 / new 1 / threshold 150 PASS**；第二道门 **total 2709ms / load-play 16ms**；代码 `8fb3779` 已推 GitCode + tag `v0.10.65`。Instabox 仍 0.10.64，公网复测未完成；HF 仍 0.10.63。详见 [WATERFALL FIX 三波压一波](docs/20261206-0832-WATERFALL%20FIX三波压一波-豆包.md)、[WAVE VALIDATION 波次判据](docs/20261206-0929-WAVE%20VALIDATION波次判据-豆包.md)、[SECOND GATE 第二道门](docs/20261206-0942-SECOND%20GATE第二道门-豆包.md)。
+0.10.65 `build` PASS、`check` PASS、`test:unit` **282/282**、`format:check` PASS、`check:boot-budget` **73,090B / 74,000B（余 910B）**；4G 判据预验证 **old 3 / new 1 / threshold 150 PASS**；第二道门 **total 2709ms / load-play 16ms**；PRELOAD ORDER 反证：主包请求 642ms 早于菜单 667ms，交换顺序 click-load 2713→2696ms（噪声），**顺序不是瓶颈**；代码 `8fb3779` 已推 GitCode + tag `v0.10.65`。Instabox 仍 0.10.64（冷却已过），公网复测未完成；HF 仍 0.10.63。详见 [WATERFALL FIX 三波压一波](docs/20261206-0832-WATERFALL%20FIX三波压一波-豆包.md)、[WAVE VALIDATION 波次判据](docs/20261206-0929-WAVE%20VALIDATION波次判据-豆包.md)、[SECOND GATE 第二道门](docs/20261206-0942-SECOND%20GATE第二道门-豆包.md)、[PRELOAD ORDER 预取顺序](docs/20261206-1032-PRELOAD%20ORDER预取顺序-豆包.md)。
 
 ### 【下一步待实现】
 
 - 冷却结束后直接跑 `npm run audit:public-verify`：自动唤醒、丢弃 warmup、测 0.10.64 3 轮、部署 0.10.65、再测 3 轮；输出 `PUBLIC VERIFY` 行。
-- 若主包被 5 个 critical 推迟：把 `prefetchCriticalChunks()` 移到 `preloadGame()` 之后；若 8 并发流排队：critical 只留 `render + monster-data`，职业 chunk 回点击后。第二道门实测 `load-play` 只有 16ms，优先改预取顺序，不要先动初始化。
-- 10:13 公网补测第二道门：`node tools/second-gate.mjs --url <host> --rounds 3 --no-throttle`；不要在公网再叠 4G 假网。
+- 预取顺序已反证（主包 642ms 早于菜单 667ms，换序 -17ms 噪声）；下一手改为**请求优先级/并发**：`main.js`/`vendor.js` 预取加 `fetchPriority="high"`，critical 降为 `"low"` 或只留 `render + monster-data`，三个职业 chunk 按所选职业加载；同一 `second-gate` 5 轮同时验收 click-load 与菜单/FCP，目标 click-load <2400ms 且首屏退化 ≤100ms。
+- 第二优先级是减主包字节：`main.js` 101,825B + `vendor.js` 46,809B 是 4G 下 2.6s 的主体；不要先动初始化（`load-play` 仅 6–12ms）。
+- 10:13 冷却已过：部署 0.10.65 后跑 `npm run audit:public-verify`，再用 `node tools/second-gate.mjs --url <host> --rounds 3 --no-throttle` 补第二道门；公网不要再叠 4G 假网。
 - `render-hud` 若进入可玩判据，再加入 critical；否则保持首帧后加载。
 - 补推 GitHub 镜像、HF 追平 0.10.65。
 
-详见 [当前开发进度](docs/20261206-0832-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-0832-下一步待实现-豆包.md)。
+详见 [当前开发进度](docs/20261206-1032-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1032-下一步待实现-豆包.md)。
 
 ## 0.10.64（静态资源缓存头 + SW 静态 cache-first）
 
@@ -268,14 +270,14 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 把 `exportSave` / `importSave` 从 `main.js` 移到 `game/src/save-io.js`，主入口只留转发；首次点击导出或选择存档文件时才 `import("./save-io.js")`。按钮绑定、存档格式、导入校验/迁移/净化、导入后刷新都不变。懒包固定为 `chunks/save-io.js`，避免 hash 变化让 `main.js.br` 体积漂移。
 
-| 指标 | 结果 | 口径 |
-| --- | --- | --- |
-| 首屏 7 请求 | **73,059B / 74,000B，余量 941B** | main 30,623（-314）+ vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109 |
-| 懒包成本 | **598B br** | 首次点导出/导入才拉；首屏省 314B，但用一次存档功能总流量多 284B |
-| 点击职业 | **442→442、0px（3/3）** | 1280×720；886×442 全程不变，0 pageerror |
-| 存档功能 | **导出/导入均可用** | 导出 1,472B、`warrior/1/40`；清空 localStorage 后导入恢复同值 |
-| 验证 | **PASS** | `check`、`check:boot-budget`、`prettier --check`；连续两次构建 `main.js.br` SHA 一致 |
-| 部署 | **HF + Instabox 均已部署 0.10.56** | 两端 `/VERSION=0.10.56`；7 个 `.br` 73,059B；未回滚、无第二入口 |
+| 指标        | 结果                               | 口径                                                                                                                   |
+| ----------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 首屏 7 请求 | **73,059B / 74,000B，余量 941B**   | main 30,623（-314）+ vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109 |
+| 懒包成本    | **598B br**                        | 首次点导出/导入才拉；首屏省 314B，但用一次存档功能总流量多 284B                                                        |
+| 点击职业    | **442→442、0px（3/3）**            | 1280×720；886×442 全程不变，0 pageerror                                                                                |
+| 存档功能    | **导出/导入均可用**                | 导出 1,472B、`warrior/1/40`；清空 localStorage 后导入恢复同值                                                          |
+| 验证        | **PASS**                           | `check`、`check:boot-budget`、`prettier --check`；连续两次构建 `main.js.br` SHA 一致                                   |
+| 部署        | **HF + Instabox 均已部署 0.10.56** | 两端 `/VERSION=0.10.56`；7 个 `.br` 73,059B；未回滚、无第二入口                                                        |
 
 ### 【0.10.56 开发进度】
 
@@ -302,28 +304,28 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 首屏余量 **627B** 的取舍已在 0.10.56 实装：存档导出/导入移入懒模块，7 请求 **73,059B**（-314B）；懒包 598B，详见 [0.10.56 存档懒模块净省 314B](docs/20261205-0640-0.10.56-存档懒模块净省314B-豆包.md)。
 - HF 可玩 P95 已收窄到 **3.5s 内**，下一步看剩余压缩空间（`size`、`bound`、三包到达）。
 
-| 指标 | 结果 | 口径 |
-| --- | --- | --- |
-| 点击后画布跳动 | **0px（3/3 轮）** | 1280×720 真实 deferred 加载；点击前 886×442，点击后 0–5s 全为 442px |
-| 贡献拆分 | **地图头 63.5px + 地图尾 24px = 87.5px** | 头 125.5→62px、尾 46→22px；side/layout/action-bar 对 canvas 高度贡献 0 |
-| 最大单条 | **h1 字号/上下 margin 38.5px** | 其余：header flex/padding 14、720 高 padding 6、eyebrow 5、footer flex/padding 19、720 高 padding 5 |
-| 候选 A/B | **395B 版 6px；503B 版 0px** | 最终采用 503B，补 `.eyebrow` 与 `.mini-objectives` |
-| 首屏 7 请求账 | **73,373B / 7 请求** | main 30,937 + vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109 |
-| 门限 74,000B | **-627B（达标）** | 0.10.54 为 73,384B，净减 11B |
-| 内联 critical CSS | **13,628B** | 实际 UTF-8；旧口径 13,616B 为 JS 字符串长度扣尾换行，差 12B（4 个中文 + 省略号 + 前导换行）；0.10.54 为 13,067B，+561B |
-| `index.html.br` | **11,342B** | 0.10.54 为 11,238B，+104B |
-| `game-deferred.css` | **37,590B** | 不变，仍 first-frame 后延迟加载 |
-| 本地 15 次 `size` | **P50/最差 36 / 41ms** | 同窗口 0.10.54 为 36 / 43ms，基本持平；15/15 成功，0 pageerror |
-| 本地 15 次可玩 | **P50/最差 695 / 733ms** | 同窗口 0.10.54 为 676 / 726ms，+19ms 属噪声级，未见回归 |
-| HF 15 次 `size` | **P50/最差 30 / 53ms** | 0.10.54 上一窗口 96 / 113ms；15/15 成功，0 pageerror |
-| HF 15 次可玩 | **P50/P95/最差 2,889 / 3,557 / 3,557ms** | 0.10.54 上一窗口 3,578 / 6,128 / 6,128ms；不同窗口，不能全归因 CSS |
-| HF 15 次 firstFrame | **P50/最差 2,908 / 3,594ms** | 0.10.54 上一窗口 3,608 / 6,161ms；总时长 P50 3,516ms |
-| HF 点击跳动 | **886×442 → 886×442，0px（3/3）** | deferred `link.sheet` 2,625–4,094ms 才可读，画布全程 442px |
-| Instabox 3 轮跳动 | **886×442 → 886×442，0px（3/3）** | 1280×720；deferred 1,608–2,025ms 可读，画布全程 442px |
-| Instabox 3 轮 `size` | **P50/最差 27 / 30ms** | 3 轮 30 / 27 / 24ms；3/3 成功，0 pageerror |
-| Instabox 3 轮可玩 | **P50/最差 2,562 / 2,714ms** | 3 轮 2,714 / 2,339 / 2,562ms；firstFrame 2,738 / 2,367 / 2,583ms |
-| 验证 | **五套全过** | `check`、`check:boot-budget` 73,373/74,000、`test:unit` 281/281、`format:check`、`test:ui:layout` 9/9 |
-| 部署 | **HF + Instabox 均已部署 0.10.55** | HF `/VERSION=0.10.55`、stale 0；Instabox `/VERSION=0.10.55`、7 `.br` 73,373B；两端未回滚、无第二入口 |
+| 指标                 | 结果                                     | 口径                                                                                                                   |
+| -------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 点击后画布跳动       | **0px（3/3 轮）**                        | 1280×720 真实 deferred 加载；点击前 886×442，点击后 0–5s 全为 442px                                                    |
+| 贡献拆分             | **地图头 63.5px + 地图尾 24px = 87.5px** | 头 125.5→62px、尾 46→22px；side/layout/action-bar 对 canvas 高度贡献 0                                                 |
+| 最大单条             | **h1 字号/上下 margin 38.5px**           | 其余：header flex/padding 14、720 高 padding 6、eyebrow 5、footer flex/padding 19、720 高 padding 5                    |
+| 候选 A/B             | **395B 版 6px；503B 版 0px**             | 最终采用 503B，补 `.eyebrow` 与 `.mini-objectives`                                                                     |
+| 首屏 7 请求账        | **73,373B / 7 请求**                     | main 30,937 + vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109        |
+| 门限 74,000B         | **-627B（达标）**                        | 0.10.54 为 73,384B，净减 11B                                                                                           |
+| 内联 critical CSS    | **13,628B**                              | 实际 UTF-8；旧口径 13,616B 为 JS 字符串长度扣尾换行，差 12B（4 个中文 + 省略号 + 前导换行）；0.10.54 为 13,067B，+561B |
+| `index.html.br`      | **11,342B**                              | 0.10.54 为 11,238B，+104B                                                                                              |
+| `game-deferred.css`  | **37,590B**                              | 不变，仍 first-frame 后延迟加载                                                                                        |
+| 本地 15 次 `size`    | **P50/最差 36 / 41ms**                   | 同窗口 0.10.54 为 36 / 43ms，基本持平；15/15 成功，0 pageerror                                                         |
+| 本地 15 次可玩       | **P50/最差 695 / 733ms**                 | 同窗口 0.10.54 为 676 / 726ms，+19ms 属噪声级，未见回归                                                                |
+| HF 15 次 `size`      | **P50/最差 30 / 53ms**                   | 0.10.54 上一窗口 96 / 113ms；15/15 成功，0 pageerror                                                                   |
+| HF 15 次可玩         | **P50/P95/最差 2,889 / 3,557 / 3,557ms** | 0.10.54 上一窗口 3,578 / 6,128 / 6,128ms；不同窗口，不能全归因 CSS                                                     |
+| HF 15 次 firstFrame  | **P50/最差 2,908 / 3,594ms**             | 0.10.54 上一窗口 3,608 / 6,161ms；总时长 P50 3,516ms                                                                   |
+| HF 点击跳动          | **886×442 → 886×442，0px（3/3）**        | deferred `link.sheet` 2,625–4,094ms 才可读，画布全程 442px                                                             |
+| Instabox 3 轮跳动    | **886×442 → 886×442，0px（3/3）**        | 1280×720；deferred 1,608–2,025ms 可读，画布全程 442px                                                                  |
+| Instabox 3 轮 `size` | **P50/最差 27 / 30ms**                   | 3 轮 30 / 27 / 24ms；3/3 成功，0 pageerror                                                                             |
+| Instabox 3 轮可玩    | **P50/最差 2,562 / 2,714ms**             | 3 轮 2,714 / 2,339 / 2,562ms；firstFrame 2,738 / 2,367 / 2,583ms                                                       |
+| 验证                 | **五套全过**                             | `check`、`check:boot-budget` 73,373/74,000、`test:unit` 281/281、`format:check`、`test:ui:layout` 9/9                  |
+| 部署                 | **HF + Instabox 均已部署 0.10.55**       | HF `/VERSION=0.10.55`、stale 0；Instabox `/VERSION=0.10.55`、7 `.br` 73,373B；两端未回滚、无第二入口                   |
 
 - 关键归因：87px 不来自 `side-panel` 或 `game-layout` 的 grid/flex，而是地图头 flex + h1 字号/margin，以及地图尾 flex + padding/字号；逐条贡献用“挂起 deferred → 累积注入最终规则”测得。
 - 关键取舍：只内联最终几何，不整段拉回 37,590B deferred；395B 版已到 6px，但补 108B 后完全归零，最终选 503B。
@@ -341,24 +343,24 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 只改首屏 CSS 分层，不改玩法、数值、关卡、存档格式、DOM id、显隐逻辑和文案。把 `.game-layout`、`.world-panel`、`.canvas-wrap`、`#gameCanvas` 四条 canvas 首帧尺寸规则（含 760px 移动端对应规则）移入首屏内联 CSS；其余 37,590B `game-deferred.css` 继续延迟加载。
 
-| 指标 | 结果 | 口径 |
-| --- | --- | --- |
-| 首屏 7 请求账 | **73,384B / 7 请求** | main 30,948 + vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109 |
-| 门限 74,000B | **-616B（达标）** | 比 0.10.53 的 73,400B 少 16B，来自版本字符串 brotli 差异 |
-| 内联 critical CSS | **13,067B** | 0.10.53 为 12,142B，+925B |
-| `index.html.br` | **11,238B** | 0.10.53 为 11,123B，+115B |
-| `game-deferred.css` | **37,590B** | 不变，仍 first-frame 后延迟加载 |
-| 本地 15 次 `size` | **中位 114 / 最差 134ms** | 0.10.53 本地基线 **846 / 896ms**；15/15 成功，-86.5% |
-| 本地 15 次可玩 | **中位 1,024 / 最差 1,085ms** | 0.10.53 本地基线 **1,728 / 1,820ms**；尺寸门提前，不能全归因绘制变快 |
-| 本地 15 次页面首帧 mark | **中位 851.9 / 最差 897.7ms** | 0.10.53 **836.3 / 924.8ms**，+15.6ms，分布重叠，未见视觉回归 |
-| 视口 | **1280 / 390 / 760 均通过** | 最终画布 886×442 / 372×437 / 742×493；选职业后无页面溢出 |
-| 验证 | **四套全过** | `check:boot-budget` 73,384/74,000；`check`；`test:unit` 281/281；`format:check` |
-| HF 部署 | **已上线 0.10.54** | `/VERSION=0.10.54`、Space RUNNING、stale 0；HF 7 请求 7/7 200、合计 **73,384B** |
-| HF 15 次 size | **P50/最差 96 / 113ms** | 0.10.53 HF **1,223 / 1,278ms**；15/15 成功；P95 按最近秩法=113ms |
-| HF 15 次可玩 | **P50/P95/最差 3,578 / 6,128 / 6,128ms** | 0.10.53 上轮口径 **4,180 / 4,446.2 / 4,638ms**；P95 与最差同为第 3 轮 6,128ms，`bound=2,930ms`；剔除后 3,540/4,566/4,566ms |
-| HF 首帧/总时长 | **firstFrame P50 3,608ms / 最差 6,161ms；total P50 4,220ms / 最差 6,774ms** | 均随第 3 轮长尾 |
-| HF 点击跳动 | **886×355 → 886×442，+87px** | 3/3 轮均复现；deferred 生效前 355px，生效后 442px |
-| 部署边界 | **HF 已部署；Instabox 未部署** | 未回滚、未创建第二套入口 |
+| 指标                    | 结果                                                                        | 口径                                                                                                                       |
+| ----------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 首屏 7 请求账           | **73,384B / 7 请求**                                                        | main 30,948 + vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109            |
+| 门限 74,000B            | **-616B（达标）**                                                           | 比 0.10.53 的 73,400B 少 16B，来自版本字符串 brotli 差异                                                                   |
+| 内联 critical CSS       | **13,067B**                                                                 | 0.10.53 为 12,142B，+925B                                                                                                  |
+| `index.html.br`         | **11,238B**                                                                 | 0.10.53 为 11,123B，+115B                                                                                                  |
+| `game-deferred.css`     | **37,590B**                                                                 | 不变，仍 first-frame 后延迟加载                                                                                            |
+| 本地 15 次 `size`       | **中位 114 / 最差 134ms**                                                   | 0.10.53 本地基线 **846 / 896ms**；15/15 成功，-86.5%                                                                       |
+| 本地 15 次可玩          | **中位 1,024 / 最差 1,085ms**                                               | 0.10.53 本地基线 **1,728 / 1,820ms**；尺寸门提前，不能全归因绘制变快                                                       |
+| 本地 15 次页面首帧 mark | **中位 851.9 / 最差 897.7ms**                                               | 0.10.53 **836.3 / 924.8ms**，+15.6ms，分布重叠，未见视觉回归                                                               |
+| 视口                    | **1280 / 390 / 760 均通过**                                                 | 最终画布 886×442 / 372×437 / 742×493；选职业后无页面溢出                                                                   |
+| 验证                    | **四套全过**                                                                | `check:boot-budget` 73,384/74,000；`check`；`test:unit` 281/281；`format:check`                                            |
+| HF 部署                 | **已上线 0.10.54**                                                          | `/VERSION=0.10.54`、Space RUNNING、stale 0；HF 7 请求 7/7 200、合计 **73,384B**                                            |
+| HF 15 次 size           | **P50/最差 96 / 113ms**                                                     | 0.10.53 HF **1,223 / 1,278ms**；15/15 成功；P95 按最近秩法=113ms                                                           |
+| HF 15 次可玩            | **P50/P95/最差 3,578 / 6,128 / 6,128ms**                                    | 0.10.53 上轮口径 **4,180 / 4,446.2 / 4,638ms**；P95 与最差同为第 3 轮 6,128ms，`bound=2,930ms`；剔除后 3,540/4,566/4,566ms |
+| HF 首帧/总时长          | **firstFrame P50 3,608ms / 最差 6,161ms；total P50 4,220ms / 最差 6,774ms** | 均随第 3 轮长尾                                                                                                            |
+| HF 点击跳动             | **886×355 → 886×442，+87px**                                                | 3/3 轮均复现；deferred 生效前 355px，生效后 442px                                                                          |
+| 部署边界                | **HF 已部署；Instabox 未部署**                                              | 未回滚、未创建第二套入口                                                                                                   |
 
 - 关键归因：0.10.53 的 `size` 1,200ms 级不是 `main.js` 传输，而是 first-frame 后固定 700ms 才请求 deferred CSS，再加 CSS TTFB；四条规则内联后本地 `size` 从 846ms 降到 114ms。
 - 取舍：第一版原样内联 `min-height:680/575px` 可到 45ms，但点击职业后画布从 573px 缩到 442px（131px 跳动）；最终版改用最终生效高度/内边距，size 多等一次真实布局，换来画布不再从超高处回落。
@@ -376,18 +378,18 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 只改启动预取时机，不改玩法、数值、关卡、存档格式、DOM id、显隐逻辑和文案。入口仍先预载 main/vendor/start-map；`oneknife:boot-ready` 后用 `requestIdleCallback(timeout 1200)` 并行 `modulepreload` `render` / `monster-data` / `render-hud` / `render-hud-panels`。`modulepreload` 只取模块不执行，点击职业后的 `import()` 直接复用模块缓存，不再串行等待 `render → monster-data → render-hud → panels`。
 
-| 指标 | 结果 | 口径 |
-| --- | --- | --- |
-| 首屏 7 请求账 | **73,400B / 7 请求** | main 30,964 + vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109 |
-| 门限 74,000B | **-600B（达标）** | 比 0.10.52 的 73,355B +45B；来自版本字符串 brotli 差异，不是新请求 |
-| 面板懒 chunk | 固定名，不计入 | `chunks/render-hud-panels.js`，4,280B br |
-| 预取注入 | build 读取 bundle report | `tools/inject-prefetch.mjs` 注入带 hash 文件名；不新增 manifest 请求 |
-| 即时点击 15 次 | 可玩 P50/P95/最差 **1,476 / 1,500.5 / 1,504ms** | 0.10.52 同机 **1,480 / 1,543 / 1,550ms**；className 178→101ms，size 800→827ms |
-| 标题停留 2s 15 次 | 可玩 **3,281 / 3,297.7 / 3,304ms** | 0.10.52 **3,324 / 3,363 / 3,363ms**；className 214→119ms，size 732→761ms |
-| 800ms/请求延迟 + 停留 2s | 可玩 P50 **5,796→4,066ms（-29.8%）** | 机制验证，不是 HF 实测；className+size 合计 2,636→875ms |
-| 验证 | 281/281 单测；UI smoke 3/3；lazy-race PASS | check、boot-budget、format、test:assets 全通过 |
-| HF 15 次绝对值 | **可玩 4,180 / 4,446.2 / 4,638ms** | 旧 0.10.52 HF 基线 5,134 / 11,285.5 / 13,494ms；15/15 成功、0 超时 |
-| 部署 | **HF 已上线 0.10.53；Instabox 未部署** | `/VERSION=0.10.53`、Space RUNNING、首页 200；本轮不切主入口 |
+| 指标                     | 结果                                            | 口径                                                                                                            |
+| ------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 首屏 7 请求账            | **73,400B / 7 请求**                            | main 30,964 + vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109 |
+| 门限 74,000B             | **-600B（达标）**                               | 比 0.10.52 的 73,355B +45B；来自版本字符串 brotli 差异，不是新请求                                              |
+| 面板懒 chunk             | 固定名，不计入                                  | `chunks/render-hud-panels.js`，4,280B br                                                                        |
+| 预取注入                 | build 读取 bundle report                        | `tools/inject-prefetch.mjs` 注入带 hash 文件名；不新增 manifest 请求                                            |
+| 即时点击 15 次           | 可玩 P50/P95/最差 **1,476 / 1,500.5 / 1,504ms** | 0.10.52 同机 **1,480 / 1,543 / 1,550ms**；className 178→101ms，size 800→827ms                                   |
+| 标题停留 2s 15 次        | 可玩 **3,281 / 3,297.7 / 3,304ms**              | 0.10.52 **3,324 / 3,363 / 3,363ms**；className 214→119ms，size 732→761ms                                        |
+| 800ms/请求延迟 + 停留 2s | 可玩 P50 **5,796→4,066ms（-29.8%）**            | 机制验证，不是 HF 实测；className+size 合计 2,636→875ms                                                         |
+| 验证                     | 281/281 单测；UI smoke 3/3；lazy-race PASS      | check、boot-budget、format、test:assets 全通过                                                                  |
+| HF 15 次绝对值           | **可玩 4,180 / 4,446.2 / 4,638ms**              | 旧 0.10.52 HF 基线 5,134 / 11,285.5 / 13,494ms；15/15 成功、0 超时                                              |
+| 部署                     | **HF 已上线 0.10.53；Instabox 未部署**          | `/VERSION=0.10.53`、Space RUNNING、首页 200；本轮不切主入口                                                     |
 
 - 关键取舍：用 `modulepreload` 而非只 `prefetch`；后者在本机 no-cache 下点击时会二次请求四个 chunk。老浏览器回退 `prefetch`。
 - `size` 单段在即时点击下 +27ms、停留下 +29ms；旧版 className 一直等到 HUD/面板链完成，新版提前返回后等待移到 size。className+size 合计与可玩 P95 均改善，不能只看 size 单段。
@@ -401,17 +403,17 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 只做体积腾挪，不改玩法、数值、关卡、存档格式、DOM id、显隐逻辑和文案。0.10.51 只剩 19B，塞不进新功能；本轮把新档首帧不可见的状态图标渲染移入面板懒 chunk，HUD 只留代理。
 
-| 指标 | 结果 | 口径 |
-| --- | --- | --- |
-| 首屏 7 请求账 | **73,355B / 7 请求** | main 30,919 + vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109 |
-| 门限 74,000B | **-645B（达标）** | 0.10.51 为 73,614B，净减 259B |
-| 面板懒 chunk | 固定名，不计入 | `chunks/render-hud-panels.js`，4,280B br（+294B） |
-| 预算口径 | **7 请求 .br 合计** | 不含 `render-hud-panels`；检查见 `tools/check-boot-budget.mjs` |
-| 状态图标 | **4 档 + 真实战斗 PASS** | 桌面 / 390 / 360 / 320 均 4 chips、32px；真实中毒/眩晕/减速/致盲/破甲均通过 |
-| 四面板阻断 | **4/4 提示** | 装备/背包/商店/图鉴；首次失败自动重试 `?panelRetry=1`，解除后 `?panelRetry=2` 恢复 |
-| 恢复值 | 装备 12、背包 12、商店 11、图鉴 0/106 + 10 章 | 1440×900 与 390×844 各一次；`pageerror=0` |
-| 验证 | 278/278 单测；三档 smoke 3/3；lazy-race PASS | 另跑格式、素材体积与状态图标回归 |
-| 部署 | **两处已上线** | Instabox 与 HF 均 `/VERSION=0.10.52`；7 个 `.br` 合计 73,355B；四面板 4/4 |
+| 指标          | 结果                                          | 口径                                                                                                            |
+| ------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 首屏 7 请求账 | **73,355B / 7 请求**                          | main 30,919 + vendor 15,934 + start 2,041 + warrior 510 + render 11,757 + monster-data 5,085 + render-hud 7,109 |
+| 门限 74,000B  | **-645B（达标）**                             | 0.10.51 为 73,614B，净减 259B                                                                                   |
+| 面板懒 chunk  | 固定名，不计入                                | `chunks/render-hud-panels.js`，4,280B br（+294B）                                                               |
+| 预算口径      | **7 请求 .br 合计**                           | 不含 `render-hud-panels`；检查见 `tools/check-boot-budget.mjs`                                                  |
+| 状态图标      | **4 档 + 真实战斗 PASS**                      | 桌面 / 390 / 360 / 320 均 4 chips、32px；真实中毒/眩晕/减速/致盲/破甲均通过                                     |
+| 四面板阻断    | **4/4 提示**                                  | 装备/背包/商店/图鉴；首次失败自动重试 `?panelRetry=1`，解除后 `?panelRetry=2` 恢复                              |
+| 恢复值        | 装备 12、背包 12、商店 11、图鉴 0/106 + 10 章 | 1440×900 与 390×844 各一次；`pageerror=0`                                                                       |
+| 验证          | 278/278 单测；三档 smoke 3/3；lazy-race PASS  | 另跑格式、素材体积与状态图标回归                                                                                |
+| 部署          | **两处已上线**                                | Instabox 与 HF 均 `/VERSION=0.10.52`；7 个 `.br` 合计 73,355B；四面板 4/4                                       |
 
 - 关键取舍：`renderStatusIcons()` 的真实实现移入 `render-hud-panels.js`，HUD 只保留 `requestPanel("renderStatusIcons")`；新档首帧无状态，状态条不可见，面板 chunk 首帧后空闲预取。
 - 边界：面板 chunk 二次失败时状态图标不会刷新，直到重试恢复；战斗、数值、掉落不受影响。
@@ -440,17 +442,17 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 只做体积优化与代码拆分，不改玩法、数值、关卡、存档格式、面板内容。0.10.50 的 74,230B 超出 73,633B 门 597B；本轮把错误提示按钮预置到 HTML、样式进关键 CSS，HUD 只负责 body 类与重试；首领情报卡移入面板懒 chunk。面板懒 chunk 不计入 7 请求账。
 
-| 指标 | 结果 | 口径 |
-| --- | --- | --- |
-| 首屏 7 请求账 | **73,614B / 7 请求** | main 30,932 + vendor 15,934 + start 2,041 + warrior 510 + render 11,784 + monster-data 5,085 + render-hud 7,328 |
-| 目标 73,633B | **-19B（达标）** | 0.10.50 为 74,230B，净减 616B |
-| 面板懒 chunk | 固定名，不计入 | `chunks/render-hud-panels.js`；含 `renderBoss` 后略增 |
-| 四面板阻断 | **4/4 提示** | 装备/背包/商店/图鉴；首次失败自动重试 `?panelRetry=1`，解除后点击 `?panelRetry=2` |
-| 恢复值 | 装备 12、背包 12、商店 11、图鉴 0/106 + 10 章 | 1440×900 与 390×844 各一次；`pageerror=0` |
-| 验证 | 278/278 单测；三档 smoke 3/3；lazy-race PASS | 改键回归也通过 |
-| 部署 | **HF 已部署；Instabox 未更新** | HF `/VERSION=0.10.51`；7 个 `.br` 73,614B |
-| HF 三次冷载 | **7,583 / 5,630 / 5,139ms** | 到可玩中位 5,630ms；3/3 均 7 请求 73,614B、画布 1046×603、0 pageerror |
-| HF 四面板 | **4/4** | 装备 12、背包 12、商店 11、图鉴 0/106 + 10 章；0 pageerror |
+| 指标          | 结果                                          | 口径                                                                                                            |
+| ------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 首屏 7 请求账 | **73,614B / 7 请求**                          | main 30,932 + vendor 15,934 + start 2,041 + warrior 510 + render 11,784 + monster-data 5,085 + render-hud 7,328 |
+| 目标 73,633B  | **-19B（达标）**                              | 0.10.50 为 74,230B，净减 616B                                                                                   |
+| 面板懒 chunk  | 固定名，不计入                                | `chunks/render-hud-panels.js`；含 `renderBoss` 后略增                                                           |
+| 四面板阻断    | **4/4 提示**                                  | 装备/背包/商店/图鉴；首次失败自动重试 `?panelRetry=1`，解除后点击 `?panelRetry=2`                               |
+| 恢复值        | 装备 12、背包 12、商店 11、图鉴 0/106 + 10 章 | 1440×900 与 390×844 各一次；`pageerror=0`                                                                       |
+| 验证          | 278/278 单测；三档 smoke 3/3；lazy-race PASS  | 改键回归也通过                                                                                                  |
+| 部署          | **HF 已部署；Instabox 未更新**                | HF `/VERSION=0.10.51`；7 个 `.br` 73,614B                                                                       |
+| HF 三次冷载   | **7,583 / 5,630 / 5,139ms**                   | 到可玩中位 5,630ms；3/3 均 7 请求 73,614B、画布 1046×603、0 pageerror                                           |
+| HF 四面板     | **4/4**                                       | 装备 12、背包 12、商店 11、图鉴 0/106 + 10 章；0 pageerror                                                      |
 
 - 关键取舍：纯模板动态 import 会让 Rollup 丢失面板 chunk，必须保留字面量分支；战斗日志和区域导航试过迁出，因首帧可见性回退，最终只迁首领卡。
 - 关键修复：面板回放缺 `renderBoss` 导出会报 `B[e] is not a function`，构建与 smoke 不会捕获；已补导出并复测。
@@ -464,14 +466,14 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 只改面板懒加载：首次失败后静默隔 300ms 自动重试一次，第二次仍失败才在对应面板显示「面板加载失败，点此重试」；点击后用 `?panelRetry=N` 再请求，成功后一次性回放已打开面板。玩法、数值、关卡、存档格式不变。
 
-| 指标 | 结果 | 口径 |
-| --- | --- | --- |
-| 首屏 7 请求账 | **74,230B / 7 请求** | main 30,916 + vendor 15,930 + start 2,041 + warrior 510 + render 11,748 + monster-data 5,085 + render-hud 8,000 |
-| 0.10.49 对比 | **+638B / 0 请求** | 0.10.49 为 73,592B；面板 chunk 不计入 7 请求账 |
-| 面板懒 chunk | **3,724B br / 10,446B raw** | 固定名 `chunks/render-hud-panels.js`，重试加 query |
-| 阻断复测 | 装备/背包/商店/图鉴 **4/4** | 提示出现；解除阻断后点重试恢复；`pageerror=0` |
-| 验证 | 278/278 单测；三档 smoke 3/3；lazy-race PASS | 1440×900 与 390×844 阻断态均验证 |
-| 部署 | **未部署** | HF/Instabox 线上仍 0.10.49；Instabox 冷却到 15:32:46 |
+| 指标          | 结果                                         | 口径                                                                                                            |
+| ------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 首屏 7 请求账 | **74,230B / 7 请求**                         | main 30,916 + vendor 15,930 + start 2,041 + warrior 510 + render 11,748 + monster-data 5,085 + render-hud 8,000 |
+| 0.10.49 对比  | **+638B / 0 请求**                           | 0.10.49 为 73,592B；面板 chunk 不计入 7 请求账                                                                  |
+| 面板懒 chunk  | **3,724B br / 10,446B raw**                  | 固定名 `chunks/render-hud-panels.js`，重试加 query                                                              |
+| 阻断复测      | 装备/背包/商店/图鉴 **4/4**                  | 提示出现；解除阻断后点重试恢复；`pageerror=0`                                                                   |
+| 验证          | 278/278 单测；三档 smoke 3/3；lazy-race PASS | 1440×900 与 390×844 阻断态均验证                                                                                |
+| 部署          | **未部署**                                   | HF/Instabox 线上仍 0.10.49；Instabox 冷却到 15:32:46                                                            |
 
 - 关键修复（复测抓到）：商店错误提示原先把 `shopCard` 可见当作“商店已打开”，而该卡片平时隐藏，导致按 F 后永远不显示提示；改为只判断 `state.shopOpen` 后再 reveal。
 - 自动重试只发一次：阻断请求序列为 `render-hud-panels.js` → `?panelRetry=1`；解除后点击才发 `?panelRetry=2`。

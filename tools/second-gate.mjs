@@ -176,6 +176,8 @@ async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
       null,
       { timeout, polling: 16 }
     );
+    // 菜单真正可见的时刻；与 clickAt 分开，避免把“玩家点击时刻”误当菜单时刻。
+    const menuVisibleAt = await page.evaluate(() => performance.now());
     if (clickDelayMs > 0) {
       // 模拟“首屏 2948ms 已过，玩家此刻才点开始”：等页面时间到点再点。
       await page.waitForFunction((target) => performance.now() >= target, clickDelayMs, { timeout, polling: 16 });
@@ -205,6 +207,18 @@ async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
     );
     const sceneAt = await page.evaluate(() => performance.now());
     const marks = await page.evaluate(() => Object.fromEntries(performance.getEntriesByType("mark").map((e) => [e.name, e.startTime])));
+    const net = await page.evaluate(() => ({
+      resources: performance.getEntriesByType("resource").map((e) => ({
+        name: e.name.split("/").pop(),
+        start: e.startTime,
+        end: e.responseEnd
+      })),
+      paints: performance.getEntriesByType("paint").map((e) => ({ name: e.name, start: e.startTime }))
+    }));
+    const mainEntry = net.resources.find((r) => r.name === "main.js");
+    const vendorEntry = net.resources.find((r) => r.name === "vendor.js");
+    const menuAt = round(menuVisibleAt);
+    const fcp = net.paints.find((p) => p.name === "first-contentful-paint") || net.paints[0];
 
     let playableAt = null;
     let moved = false;
@@ -237,6 +251,7 @@ async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
     const totalMs = playableAt === null ? null : Math.max(0, round(playableAt - clickAt));
     return {
       clickAt: round(clickAt),
+      menuAt,
       sceneAt: round(sceneAt),
       playableAt: playableAt === null ? null : round(playableAt),
       clickLoadMs,
@@ -244,7 +259,12 @@ async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
       totalMs,
       moved,
       attempts,
-      marks: Object.fromEntries(Object.entries(marks).map(([k, v]) => [k, round(v)]))
+      marks: Object.fromEntries(Object.entries(marks).map(([k, v]) => [k, round(v)])),
+      mainRequestAt: mainEntry ? round(mainEntry.start) : null,
+      mainResponseEndAt: mainEntry ? round(mainEntry.end) : null,
+      vendorRequestAt: vendorEntry ? round(vendorEntry.start) : null,
+      fcpMs: fcp ? round(fcp.start) : null,
+      mainBeforeMenuMs: mainEntry ? round(menuAt - mainEntry.start) : null
     };
   } finally {
     await context.close();
@@ -278,7 +298,7 @@ async function main() {
       const data = await measureRound(browser, `${url}?secondgate=${Date.now()}-${i}`, args.timeoutMs, args.clickDelayMs, args.throttle);
       report.rounds.push(data);
       console.log(
-        `[round ${i}] click-load=${data.clickLoadMs} load-play=${data.loadPlayMs} total=${data.totalMs} moved=${data.moved ? "y" : "n"} attempts=${data.attempts}`
+        `[round ${i}] menu=${data.menuAt} main-req=${data.mainRequestAt} click-load=${data.clickLoadMs} load-play=${data.loadPlayMs} total=${data.totalMs} moved=${data.moved ? "y" : "n"} attempts=${data.attempts}`
       );
     }
   } finally {
@@ -293,7 +313,16 @@ async function main() {
   const total = round(median(ok.map((r) => r.totalMs)));
   const worstTotal = Math.max(...ok.map((r) => r.totalMs));
   const worst = worstTotal / args.firstGateMs;
-  report.result = { clickLoadMs: clickLoad, loadPlayMs: loadPlay, totalMs: total, worstRatio: worst, roundsUsed: ok.length };
+  report.result = {
+    clickLoadMs: clickLoad,
+    loadPlayMs: loadPlay,
+    totalMs: total,
+    worstRatio: worst,
+    roundsUsed: ok.length,
+    menuAt: round(median(ok.map((r) => r.menuAt))),
+    mainRequestAt: round(median(ok.map((r) => r.mainRequestAt).filter((n) => n !== null))),
+    fcpMs: round(median(ok.map((r) => r.fcpMs).filter((n) => n !== null)))
+  };
   const out = resolve(ROOT, args.json);
   mkdirSync(resolve(out, ".."), { recursive: true });
   writeFileSync(out, JSON.stringify(report, null, 2));
