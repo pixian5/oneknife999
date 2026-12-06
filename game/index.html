@@ -348,8 +348,12 @@
         <button class="class-option" data-class="taoist" style="--class-color:#a88ce3"><img class="class-portrait" decoding="async" data-boot-src="assets/hero-taoist.webp" width="384" height="512" alt="道士立绘"><span class="class-glyph">符</span><span><h3>道士</h3><p>持续输出 · 治疗 · 召唤</p><span class="class-stat">生命 280 · 符力 160</span></span></button>
       </div>
       <div class="modal-footnote">本原型使用服务器权威规则的前端模拟：掉落、升级和装备结果可在右侧实时查看。</div>
+      <!-- 0.10.68：点击职业后只给一行真实状态，不伪造进度条或按钮；动画持续到场景可玩。 -->
+      <div class="class-loading" id="classLoading" role="status" aria-live="polite">正在进入烬阳</div>
     </div>
-    <style>.class-option.is-pending{opacity:.72;cursor:progress}.modal.is-pending{opacity:.94}</style>
+    <!-- 0.10.68：职业遮罩收起后、首帧地图出现前仍有短暂空画布；这条固定状态线覆盖该窗口。 -->
+    <div class="scene-loading" id="sceneLoading" role="status" aria-live="polite">正在进入烬阳</div>
+    <style>.class-option.is-pending{opacity:.72;cursor:progress}.class-loading{display:none;margin-top:16px;color:#e7b36b;font:12px/1.6 Georgia,serif;letter-spacing:.14em}.class-modal.is-pending .class-options,.class-modal.is-pending .modal-footnote{opacity:.28;pointer-events:none}.class-modal.is-pending .class-loading{display:block;animation:load-breathe .8s ease-in-out infinite}.class-loading::after{content:"……";animation:load-dots .8s steps(2,end) infinite}.scene-loading{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;pointer-events:none;color:#e7b36b;font:12px/1.6 Georgia,serif;letter-spacing:.14em}body.class-revealing .scene-loading{display:block;animation:load-breathe .8s ease-in-out infinite}.scene-loading::after{content:"……";animation:load-dots .8s steps(2,end) infinite}@keyframes load-breathe{50%{opacity:.45}}@keyframes load-dots{0%{opacity:.25}50%{opacity:1}}</style>
     <script>
       // 0.10.39：静态职业卡的早点击队列。main.js 到达前先记录选择并打点，
       // 启动逻辑读取 __oneknifePendingClass 后直接选职业，避免等待绘制层/地图包。

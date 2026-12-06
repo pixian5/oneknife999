@@ -106,6 +106,29 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
+## 0.10.68（加载反馈：点击职业后不再静止等待）
+
+- 基线本地 4G：点击→可玩 3036ms，0/300/800/1500ms 四张截图逐像素相同（差异 0%），max-still≈2500ms；不是白屏，是冻结的选择菜单。
+- 公网 0.10.64 另暴露空画布窗口：1500ms 时遮罩已收起、HUD 已出现，画布仍只有绿底，地图/角色未出。
+- 新增 `#classLoading`（职业弹窗内）与 `#sceneLoading`（遮罩收起后固定画布中央）：一行“正在进入烬阳……”，0.8s 呼吸/省略号动画，`pointer-events:none`，无百分比、无按钮。
+- 早点击与主包到达后点击两条路径统一 `.is-pending`；`#sceneLoading` 跟随 `body.class-revealing` 覆盖到 `oneknife:first-frame` 后两帧。
+- 修复后本地 4G：click→playable 2908ms，相邻截图均有 0.02%–0.03% 变化，max-still≈800ms，`white-gap 0 | has-feedback y`。
+- `tests/ui-load-feedback.cjs` 通过（延迟 `render.js` 1200ms 复现空画布窗口）；单测 289/289，首屏 73998B/74000B（余 2B）。
+
+### 【当前开发进度】
+
+0.10.68 已补最小可见加载反馈：点击职业后状态行动画覆盖选择等待与空画布窗口，`LOAD FEEDBACK | white-gap 0 | max-still 800 | has-feedback y | fix 1`。详见 [加载反馈](docs/20261206-1256-LOAD%20FEEDBACK加载反馈-豆包.md)。
+
+### 【下一步待实现】
+
+- 部署 0.10.68 后按 0/300/800/1500/2500ms 复采公网截图，确认空画布窗口有状态线。
+- 公网复测 click→playable，确认反馈不改变可玩时刻。
+- 若首帧仍 >3s，评估章节底图预取/低清占位，不用假进度条。
+- 备份槽环形快照、金币装备冲突阈值仍待做。
+- 首屏余量仅 2B，新增首屏 JS 前先跑 `check:boot-budget`。
+
+详见 [当前开发进度](docs/20261206-1256-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1256-下一步待实现-豆包.md)。
+
 ## 0.10.67（多标签存档仲裁：storage 监听 + 写前守卫）
 
 - 保存前读最新主档比较进度分；远端等级/通关数/深层更靠前时拒绝写入并提示“其他标签领先，已暂停保存”。
