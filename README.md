@@ -4,13 +4,13 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.64（静态资源缓存头 + SW 静态 cache-first；**Instabox 已 0.10.64，HF 仍 0.10.63**；首屏 7 请求 **73,075B / 74,000B，余量 925B**；真实键盘可玩 **3.94s**，瓶颈为资源加载 **2.00s**，不是 JS 执行）
+- **当前版本**：0.10.65（菜单期并行预取：三波→一波；**本地/GitCode 已 0.10.65，Instabox 仍 0.10.64 待部署，HF 仍 0.10.63**；首屏 7 请求 **73,090B / 74,000B，余量 910B**；0.10.64 真实键盘可玩 **3.94s**，0.10.65 公网预计 **~2.95s**，待冷却结束复测）
 
 ## 快速开始
 
 **在线游玩**：
 
-- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.64）
+- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.64，0.10.65 待冷却结束部署）
 - Hugging Face Space（静态托管，当前线上 **0.10.63**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
@@ -26,11 +26,11 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 | 端 | VERSION | commit | 首屏 7 请求 |
 | --- | --- | --- | --- |
-| 本地 main | 0.10.64 | `52732fa` | 73,075B / 74,000B，余 925B |
+| 本地 main | 0.10.65 | `8fb3779` | 73,090B / 74,000B，余 910B |
 | Hugging Face Space | 0.10.63 | `bfa4af3` | 73,059B |
 | Instabox | 0.10.64 | `52732fa` | 73,075B / 74,000B，余 925B |
 
-HF 仍 0.10.63，Instabox 已 0.10.64，两端暂未追平。首屏预算按 7 个请求合计：本地与 Instabox **73,075B / 74,000B，余量 925B**；HF 仍为 73,059B。Instabox 本轮 `http-check` 52/53，`sw.js` 因走 Python 代理返回 identity 未过 gzip 断言，详见缓存文档的遗留项。
+本地/GitCode 已到 0.10.65；Instabox 因免费箱冷却（至北京时间 2026-12-06 10:13:48）尚未部署，HF 仍 0.10.63。0.10.65 首屏预算 7 个请求合计 **73,090B / 74,000B，余量 910B**。0.10.64 部署时 `http-check` 52/53，`sw.js` 因走 Python 代理返回 identity 未过 gzip 断言，详见缓存文档的遗留项。
 
 ## 发版链
 
@@ -105,6 +105,28 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 ```
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
+
+## 0.10.65（菜单期并行预取：三波→一波）
+
+- `game/index.html` 在菜单出现时并行 `modulepreload` 5 个 critical chunk：`warrior/mage/taoist` 三个职业、`chunks/render.js`、`chunks/monster-data-*.js`；点击后不再付“职业 chunk → render → monster-data”的串行等待。
+- `game/src/main.js` 的 `chooseClass()` 先启动 `loadRender()`，再 `await ensureClassConfig(classId)`，绘制层与职业配置并行。
+- `tools/inject-prefetch.mjs` 双清单注入：critical 5 个、标题 idle 2 个（`render-hud`、`render-hud-panels`）。
+- 内联 bootstrap 压到 **7268B**（第一版 8457B 触发 8192B 门禁）。
+- 本地探针：`BOOT BREAKDOWN | tcp 0 | html 11 | js-exec 107 | render 171 | playable 548 | bottleneck resource-load 259ms`；5 个 critical 在 188–192ms 发起，`main.js` 206ms 发起，同波并行成立。
+- 公网估算：`WATERFALL FIX | waves 3→1 | preload 5 | save ~988ms | playable ~2948ms`；**未公测**，Instabox 冷却到北京时间 10:13:48，部署脚本 `/VERSION` 超时。
+
+### 【当前开发进度】
+
+0.10.65 `build` PASS、`check` PASS、`test:unit` **282/282**、`format:check` PASS、`check:boot-budget` **73,090B / 74,000B（余 910B）**；代码 `8fb3779` 已推 GitCode + tag `v0.10.65`。Instabox 仍 0.10.64，公网复测未完成；HF 仍 0.10.63。详见 [WATERFALL FIX 三波压一波](docs/20261206-0832-WATERFALL%20FIX三波压一波-豆包.md)。
+
+### 【下一步待实现】
+
+- 冷却结束后 `bash tools/deploy-instabox.sh`，再跑 `npm run audit:boot-breakdown` 至少 3 轮，用真实键盘可玩口径回填 `WATERFALL FIX`。
+- 若主包被 5 个 critical 推迟：把 `prefetchCriticalChunks()` 移到 `preloadGame()` 之后；若 8 并发流排队：critical 只留 `render + monster-data`，职业 chunk 回点击后。
+- `render-hud` 若进入可玩判据，再加入 critical；否则保持首帧后加载。
+- 补推 GitHub 镜像、HF 追平 0.10.65。
+
+详见 [当前开发进度](docs/20261206-0832-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-0832-下一步待实现-豆包.md)。
 
 ## 0.10.64（静态资源缓存头 + SW 静态 cache-first）
 
@@ -1447,16 +1469,15 @@ docs/           设计文档事实源（00–20 分卷 + 历史备份 + 开发�
 
 ## 【下一步待实现】
 
-> 详细清单：[docs/20261204-1538-下一步待实现-豆包.md](docs/20261204-1538-下一步待实现-豆包.md)
+> 详细清单：[docs/20261206-0832-下一步待实现-豆包.md](docs/20261206-0832-下一步待实现-豆包.md)
 
-0.10.3 十层已跑完，下一步不是直接改数值：
+当前（0.10.65）只差公网复测，不再按 0.10.3 的数值清单推进：
 
-1. **先复测 F315/F319**：F315 533.2s/+25、F319 496.2s/+24，各重复 2–3 次，确认是稳定墙还是单次方差。
-2. **`sting` 仍占 25.8% 死亡**：先试 1.8→2.2s 预警，不动 50% cap；仍高再查危险区生成密度/同屏上限，最后才继续压 cap。
-3. **F320 回响普攻 10 死**：先复核 `potionStart=5` 的口径，再查三阶段攻击节奏/贴身距离，不急着降攻击。
-4. **归因旧账**：`normalMob` 恒 0、F310 `bossMarksAwarded=false`、F287 `sting`、F283/F290 中毒、F263/F267 `logs`、F264 过短、F270 资源、F223 巨像。
-5. **F321–F330**：F321/F324/F327/F330 为深渊化层，F323/F327 为 `sting`；F321 默认回响约 77,501 HP / 1,713 攻，仍需逐层反算。
-6. **发布**：0.10.3 尚未部署 Instabox；先等双平台 CI 24/24，再决定是否发布并做公网冷缓存三职业冒烟。
+1. **Instabox 冷却结束（北京时间 10:13:48）后部署 0.10.65**：`bash tools/deploy-instabox.sh`，确认 `/VERSION=0.10.65`、7 个 `.br` 字节一致。
+2. **至少 3 轮 `npm run audit:boot-breakdown`**：确认 critical 5 个与主包同波，真实键盘 `playable` 目标 ≤3.0s，最低可接受 ≤3.4s。
+3. **回退预案**：主包被推迟则调整预取顺序；8 并发流排队则 critical 只留 `render + monster-data`；收益 <500ms 就停止加预取。
+4. **补推 GitHub 镜像、HF 追平 0.10.65**，再跑 `check:deploy-version -- --strict`。
+5. **旧数值线（F315/F319/F320、`sting` 等）保持不变**，等首屏收口后再排期，不在本轮混做。
 
 ## 【长期待办】
 
