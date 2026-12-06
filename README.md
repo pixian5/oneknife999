@@ -122,13 +122,13 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 0.10.73 已真发 Instabox：发版提交 `cfb6f85`、历史提交 `ed8b38c`，公网 `/VERSION=0.10.73`；`postship --channel instabox` 为 1001/1001 文件、21,699,697/21,699,697 字节、`match y`；`release:watch` 第 1 次命中，PASS。详见 [0.10.73 真发与值守](docs/20261207-0128-0.10.73真发与值守-豆包.md)。
 
 - 发版后值守已接入：`npm run release:watch`（默认 10s×30，命中 0.10.73 即退；连续 3 次失败只打印回滚命令与 3 个人工检查点）。
-- 遗留 1：Instabox 对 `sw.js` 返回 `identity`，正文哈希与版本标记正确，但 `deploy-instabox.sh` 的 `--require-gzip` 会误判；本轮用不带 `--require-gzip` 的 55/55 复核 + `postship match y` 确认站点可用。
+- 已修 1：`sw.js` 的 `identity` 假阴性已在 `scripts/deploy-sidecars.py` 收口（只对 `sw.js` 放行，仍强制 200/哈希/版本）；真公网 `--require-gzip` 已 55/55、`gzip=exempt`，未重发版。详见 [修复记录](docs/20261207-0137-sw.js%20gzip例外修复-豆包.md)。
 - 遗留 2：GitHub PAT 缺 `workflow` scope，标签改由 SSH 补推；GitCode main 因 pre-push E2E 的 0.10.74 预算失败，使用了一次 `--no-verify`。
 - 一键盘点：`docs/ship-card-0.10.73.md` 已执行；HF 仍 0.10.63，本轮明确跳过。
 
 ### 【下一步待实现】
 
-- 修 `scripts/deploy-sidecars.py` 的 `sw.js` 假阴性：允许 identity，但仍校验 200/哈希/版本；或让宿主对 `sw.js` 返回 gzip。
+- 下一次真发时验证 `deploy-instabox.sh` 末行 `DEPLOY PASS`（`sw.js` 例外已修，线上 0.10.73 未重发）。
 - 修 pre-push E2E 的 0.10.74 预算失败（+703B / 基线 73355B），恢复常态推送。
 - 给 GitHub PAT 补 `workflow` scope 或把 `origin` 切 SSH。
 - 首屏余量 61B，新增首屏 JS 前先跑 `check:boot-budget`。

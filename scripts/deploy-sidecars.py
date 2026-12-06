@@ -11,6 +11,7 @@
 #   python3 scripts/deploy-sidecars.py sync --root game
 #   python3 scripts/deploy-sidecars.py check --root game
 #   python3 scripts/deploy-sidecars.py http-check --base-url https://... --root game --version 0.10.55 --require-gzip
+#   注：--require-gzip 下 sw.js 允许 identity（宿主 location = 代理），但仍校验 200/哈希/版本。
 #
 # 退出码：0 全部通过；1 有缺失/哈希不符/孤儿/HTTP 断言失败。
 
@@ -157,6 +158,11 @@ def decode_http_body(body: bytes, encoding: str):
     raise ValueError(f"不支持的 Content-Encoding: {encoding}")
 
 
+# `/sw.js` 由 nginx 的 location = 代理返回 text/javascript + identity，不走静态 .gz 侧车。
+# 它允许免 gzip，但仍必须通过 200、正文 SHA-256 与版本标记三项断言；不能把例外扩大成不校验。
+GZIP_EXEMPT_FILES = {"sw.js"}
+
+
 def http_one(opener, base: str, root: Path, rel: str, version: str, require_gzip: bool):
     local = root / rel
     if not local.is_file():
@@ -196,11 +202,14 @@ def http_one(opener, base: str, root: Path, rel: str, version: str, require_gzip
             text = ""
         version_ok = marker in text
 
+    # 只有明确列出的文件允许 identity；其他 JS 仍逐个强制 gzip。
+    gzip_exempt = require_gzip and rel in GZIP_EXEMPT_FILES and not is_gzip
+    gzip_required = require_gzip and not gzip_exempt
     ok = (
         status == 200
         and local_hash == remote_hash
         and version_ok
-        and (is_gzip or not require_gzip)
+        and (is_gzip or not gzip_required)
     )
     return {
         "rel": rel,
@@ -208,6 +217,7 @@ def http_one(opener, base: str, root: Path, rel: str, version: str, require_gzip
         "status": status,
         "encoding": encoding or "identity",
         "is_gzip": is_gzip,
+        "gzip_exempt": gzip_exempt,
         "local_hash": local_hash[:12],
         "remote_hash": remote_hash[:12],
         "version_ok": version_ok,
@@ -233,9 +243,10 @@ def http_check(base_url: str, root: Path, version: str, require_gzip: bool, retr
     for item in results:
         if item["ok"]:
             passed += 1
+            exempt = " gzip=exempt" if item.get("gzip_exempt") else ""
             print(
                 f"[http] OK  {item['rel']} status={item['status']} enc={item['encoding']} "
-                f"sha={item['remote_hash']} version={version if item['marker'] else '-'}"
+                f"sha={item['remote_hash']} version={version if item['marker'] else '-'}{exempt}"
             )
         else:
             print(
