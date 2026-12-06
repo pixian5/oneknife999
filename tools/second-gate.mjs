@@ -211,7 +211,10 @@ async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
       resources: performance.getEntriesByType("resource").map((e) => ({
         name: e.name.split("/").pop(),
         start: e.startTime,
-        end: e.responseEnd
+        responseStart: e.responseStart,
+        end: e.responseEnd,
+        transferSize: e.transferSize,
+        encodedBodySize: e.encodedBodySize
       })),
       paints: performance.getEntriesByType("paint").map((e) => ({ name: e.name, start: e.startTime }))
     }));
@@ -219,6 +222,39 @@ async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
     const vendorEntry = net.resources.find((r) => r.name === "vendor.js");
     const menuAt = round(menuVisibleAt);
     const fcp = net.paints.find((p) => p.name === "first-contentful-paint") || net.paints[0];
+    // 0.10.66 观测：主包从请求到首字节/下载完/执行完，以及 5 个 critical 与主包的重叠。
+    const criticalEntries = net.resources.filter(
+      (r) => /^(warrior|mage|taoist)-/.test(r.name) || r.name === "render.js" || /^monster-data-/.test(r.name)
+    );
+    const mainStart = mainEntry ? mainEntry.start : 0;
+    const mainEnd = mainEntry ? mainEntry.end : 0;
+    const overlapIntervals = criticalEntries
+      .map((r) => [Math.max(mainStart, r.start), Math.min(mainEnd, r.end)])
+      .filter(([a, b]) => b > a)
+      .sort((a, b) => a[0] - b[0]);
+    let criticalOverlapMs = 0;
+    let cursor = null;
+    for (const [a, b] of overlapIntervals) {
+      if (cursor === null) cursor = [a, b];
+      else if (a <= cursor[1]) cursor[1] = Math.max(cursor[1], b);
+      else {
+        criticalOverlapMs += cursor[1] - cursor[0];
+        cursor = [a, b];
+      }
+    }
+    if (cursor) criticalOverlapMs += cursor[1] - cursor[0];
+    const criticalBytes = criticalEntries.reduce((sum, r) => sum + (r.transferSize || r.encodedBodySize || 0), 0);
+    const mainBytes = mainEntry ? mainEntry.transferSize || mainEntry.encodedBodySize || 0 : 0;
+    const criticalByteSharePct = mainBytes + criticalBytes > 0 ? (criticalBytes / (mainBytes + criticalBytes)) * 100 : 0;
+    const mainExecStartAt = marks["boot:main-body"] ?? marks["boot:first-js"] ?? null;
+    const mainExecDoneAt = marks["boot:state-ready"] ?? marks["boot:save-ready"] ?? null;
+    const criticalTimeline = criticalEntries.map((r) => ({
+      name: r.name,
+      start: round(r.start),
+      responseStart: round(r.responseStart),
+      end: round(r.end),
+      bytes: r.transferSize || r.encodedBodySize || 0
+    }));
 
     let playableAt = null;
     let moved = false;
@@ -261,10 +297,20 @@ async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
       attempts,
       marks: Object.fromEntries(Object.entries(marks).map(([k, v]) => [k, round(v)])),
       mainRequestAt: mainEntry ? round(mainEntry.start) : null,
+      mainResponseStartAt: mainEntry ? round(mainEntry.responseStart) : null,
       mainResponseEndAt: mainEntry ? round(mainEntry.end) : null,
+      mainTtfbMs: mainEntry ? round(mainEntry.responseStart - mainEntry.start) : null,
+      mainDownloadMs: mainEntry ? round(mainEntry.end - mainEntry.start) : null,
+      mainExecStartAt: mainExecStartAt === null ? null : round(mainExecStartAt),
+      mainExecDoneAt: mainExecDoneAt === null ? null : round(mainExecDoneAt),
       vendorRequestAt: vendorEntry ? round(vendorEntry.start) : null,
       fcpMs: fcp ? round(fcp.start) : null,
-      mainBeforeMenuMs: mainEntry ? round(menuAt - mainEntry.start) : null
+      mainBeforeMenuMs: mainEntry ? round(menuAt - mainEntry.start) : null,
+      criticalOverlapMs,
+      criticalBytes,
+      mainBytes,
+      criticalByteSharePct: Math.round(criticalByteSharePct * 10) / 10,
+      criticalTimeline
     };
   } finally {
     await context.close();
@@ -321,6 +367,16 @@ async function main() {
     roundsUsed: ok.length,
     menuAt: round(median(ok.map((r) => r.menuAt))),
     mainRequestAt: round(median(ok.map((r) => r.mainRequestAt).filter((n) => n !== null))),
+    mainResponseStartAt: round(median(ok.map((r) => r.mainResponseStartAt).filter((n) => n !== null))),
+    mainResponseEndAt: round(median(ok.map((r) => r.mainResponseEndAt).filter((n) => n !== null))),
+    mainTtfbMs: round(median(ok.map((r) => r.mainTtfbMs).filter((n) => n !== null))),
+    mainDownloadMs: round(median(ok.map((r) => r.mainDownloadMs).filter((n) => n !== null))),
+    mainExecStartAt: round(median(ok.map((r) => r.mainExecStartAt).filter((n) => n !== null))),
+    mainExecDoneAt: round(median(ok.map((r) => r.mainExecDoneAt).filter((n) => n !== null))),
+    criticalOverlapMs: round(median(ok.map((r) => r.criticalOverlapMs))),
+    criticalBytes: round(median(ok.map((r) => r.criticalBytes))),
+    mainBytes: round(median(ok.map((r) => r.mainBytes))),
+    criticalByteSharePct: Math.round(median(ok.map((r) => r.criticalByteSharePct)) * 10) / 10,
     fcpMs: round(median(ok.map((r) => r.fcpMs).filter((n) => n !== null)))
   };
   const out = resolve(ROOT, args.json);

@@ -118,21 +118,22 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 4G 判据预验证（09:29）：`WAVE VALIDATION | old 3 | new 1 | expect 3/1 | pass y | threshold 150`；旧阶段间隔 2263–2622/411–419ms，新 2–6ms，150ms 在安全区。公网 A/B 已改为阶段模型，JSON 保留 `phases` 与 `rawStarts`；raw 请求轮次旧版仍是 4，不混称三波。
 - 第二道门（09:42，4G 假网）：菜单一出现就点，`SECOND GATE | click-load 2691 | load-play 16 | total 2709 | worst 0.93x`；点击后约 2.5s 在等主包，初始化/场景显示只占 0.16s。菜单实际约 0.8s 可见，**2709ms 基本就是 2948ms 估算的主体，不能与 2948 相加**；若硬等到 2948ms 再点，第二道门 709ms，但从导航算约 3.6s，不是额外门。
 - PRELOAD ORDER（10:32，4G，5 轮）：`main.js` 请求 **642ms**、菜单 **667ms**，主包早 **25ms**；交换 `prefetchCriticalChunks()`/`preloadGame()` 后 `click-load 2713→2696ms`（-17ms，噪声）、菜单 -6ms、FCP 0ms。**顺序不是瓶颈，未改源码**；主包下载 2.6s 才是第二道门主体。
+- CRIT CONTENTION（10:48，4G，5 轮，identity）：主包 643ms 发出、646ms 首字节、3282ms 下载完、3292ms 执行完；**下载 2635ms、执行 10ms**。5 个 critical 与主包重叠 **1977ms**，critical 字节占 **34.4%**，`render.js` 占 critical 的 **69.4%**。critical 全低优先级 2711ms、减到 3 个 2692ms，均为 ±10ms 噪声；**降优先级/减并发不是杠杆**。本地服务未发 br：main 102KB / br 30.6KB，2.64s 不能当公网预算。
 
 ### 【当前开发进度】
 
-0.10.65 `build` PASS、`check` PASS、`test:unit` **282/282**、`format:check` PASS、`check:boot-budget` **73,090B / 74,000B（余 910B）**；4G 判据预验证 **old 3 / new 1 / threshold 150 PASS**；第二道门 **total 2709ms / load-play 16ms**；PRELOAD ORDER 反证：主包请求 642ms 早于菜单 667ms，交换顺序 click-load 2713→2696ms（噪声），**顺序不是瓶颈**；代码 `8fb3779` 已推 GitCode + tag `v0.10.65`。Instabox 仍 0.10.64（冷却已过），公网复测未完成；HF 仍 0.10.63。详见 [WATERFALL FIX 三波压一波](docs/20261206-0832-WATERFALL%20FIX三波压一波-豆包.md)、[WAVE VALIDATION 波次判据](docs/20261206-0929-WAVE%20VALIDATION波次判据-豆包.md)、[SECOND GATE 第二道门](docs/20261206-0942-SECOND%20GATE第二道门-豆包.md)、[PRELOAD ORDER 预取顺序](docs/20261206-1032-PRELOAD%20ORDER预取顺序-豆包.md)。
+0.10.65 `build` PASS、`check` PASS、`test:unit` **282/282**、`format:check` PASS、`check:boot-budget` **73,090B / 74,000B（余 910B）**；4G 判据预验证 **old 3 / new 1 / threshold 150 PASS**；第二道门 **total 2709ms / load-play 16ms**；PRELOAD ORDER 反证顺序不是瓶颈；CRIT CONTENTION：主包下载 2635ms、执行 10ms，critical 重叠 1977ms、字节占 34.4%，low/3 个均 ±10ms 噪声；本地 identity，main 102KB vs br 30.6KB，公网未复测。代码 `8fb3779` 已推 GitCode + tag `v0.10.65`；Instabox 仍 0.10.64（冷却已过），HF 仍 0.10.63。详见 [WATERFALL FIX 三波压一波](docs/20261206-0832-WATERFALL%20FIX三波压一波-豆包.md)、[SECOND GATE 第二道门](docs/20261206-0942-SECOND%20GATE第二道门-豆包.md)、[PRELOAD ORDER 预取顺序](docs/20261206-1032-PRELOAD%20ORDER预取顺序-豆包.md)、[CRIT CONTENTION 资源争抢](docs/20261206-1048-CRIT%20CONTENTION资源争抢-豆包.md)。
 
 ### 【下一步待实现】
 
 - 冷却结束后直接跑 `npm run audit:public-verify`：自动唤醒、丢弃 warmup、测 0.10.64 3 轮、部署 0.10.65、再测 3 轮；输出 `PUBLIC VERIFY` 行。
-- 预取顺序已反证（主包 642ms 早于菜单 667ms，换序 -17ms 噪声）；下一手改为**请求优先级/并发**：`main.js`/`vendor.js` 预取加 `fetchPriority="high"`，critical 降为 `"low"` 或只留 `render + monster-data`，三个职业 chunk 按所选职业加载；同一 `second-gate` 5 轮同时验收 click-load 与菜单/FCP，目标 click-load <2400ms 且首屏退化 ≤100ms。
-- 第二优先级是减主包字节：`main.js` 101,825B + `vendor.js` 46,809B 是 4G 下 2.6s 的主体；不要先动初始化（`load-play` 仅 6–12ms）。
-- 10:13 冷却已过：部署 0.10.65 后跑 `npm run audit:public-verify`，再用 `node tools/second-gate.mjs --url <host> --rounds 3 --no-throttle` 补第二道门；公网不要再叠 4G 假网。
+- 先修测量口径：给 `second-gate` 本地 H2 加 br 协商（有 `.br` 回 `content-encoding: br`，默认仍 identity），各跑 5 轮，确认瓶颈在 main 还是 render；identity 的 2.64s 不能当公网。
+- 按 br 结果拆懒，不删功能：`monster-abilities` 16,644B、`persist` 9,508B、`render-lazy` 7,084B、`elite` 3,849B、`threat` 2,990B；每项先验证首图是否开局就需要。`render.js` 37,216B（br 11.8KB）是 critical 最大项，先拆特效/面板，不拆核心。
+- 10:13 冷却已过：部署 0.10.65 后跑 `npm run audit:public-verify`，再用 `node tools/second-gate.mjs --url <host> --rounds 3 --no-throttle`；公网不要再叠 4G 假网。
 - `render-hud` 若进入可玩判据，再加入 critical；否则保持首帧后加载。
 - 补推 GitHub 镜像、HF 追平 0.10.65。
 
-详见 [当前开发进度](docs/20261206-1032-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1032-下一步待实现-豆包.md)。
+详见 [当前开发进度](docs/20261206-1048-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1048-下一步待实现-豆包.md)。
 
 ## 0.10.64（静态资源缓存头 + SW 静态 cache-first）
 
