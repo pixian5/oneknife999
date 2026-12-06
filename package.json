@@ -74,7 +74,8 @@
     "audit:boot-breakdown": "node tools/boot-breakdown.mjs --rounds 3 --json dist/measure/boot-breakdown.json",
     "audit:public-verify": "node tools/public-verify.mjs --rounds 3",
     "audit:second-gate": "node tools/second-gate.mjs --root game --rounds 3",
-    "release:ship:full": "node tools/release-ship-full.mjs"
+    "release:ship:full": "node tools/release-ship-full.mjs",
+    "release:preflight:creds": "node tools/release-preflight-creds.mjs"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",

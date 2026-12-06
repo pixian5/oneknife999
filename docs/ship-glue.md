@@ -14,10 +14,11 @@ npm run release:ship:full -- 0.10.73 --go
 
 真发前置：工作区干净、`VERSION` 与 `package.json` 一致、当前版本 tag 是 HEAD 祖先、目标 tag 本地与双远端都不存在、没有未完成 state、`HF_TOKEN` 已设置、Instabox 辅助脚本存在。
 
-## 六步
+## 第 0 步 + 六步
 
 | # | 步骤 | 真跑命令 | 关键点 |
 |---|---|---|---|
+| 0 | creds | `npm run release:preflight:creds` | 4 项外部凭证一次查全；缺项直接拒跑，不进入发版 |
 | 1 | guard | 读 git/文件 | 7 项闸；不合格直接 `GUARD FAIL`，不碰任何产物 |
 | 2 | release:all | `npm run release:all -- 0.10.73 --stop-after history` | bump/build/preflight/commit/ship/verify/history；**停在 mirror 前** |
 | 3 | mirror | `npm run release:mirror` | 生成 orphan 并强推 GitHub main；workflow 文件必须 0 |
@@ -25,12 +26,13 @@ npm run release:ship:full -- 0.10.73 --go
 | 5 | deploy HF | `python3 scripts/deploy-hf.py` | 需要 `HF_TOKEN`；删旧文件、上传、线上自查 |
 | 6 | postship | `npm run release:postship -- --expect 0.10.73`；`npm run check:deploy-version -- --strict` | 线上版本/清单/三端严格相等；成功后 `release:all -- --abort` 清 state |
 
-`release:all` 用 `--stop-after history` 会在 `release/.all-state.json` 留下断点；整条链成功后由第 6 步清理，失败则保留，便于 `release:all --resume` 或人工诊断。
+`--go` 会先跑第 0 步 `release:preflight:creds`，4 项缺项一次列全；通过后才进入 guard。`release:all` 用 `--stop-after history` 会在 `release/.all-state.json` 留下断点；整条链成功后由第 6 步清理，失败则保留，便于 `release:all --resume` 或人工诊断。
 
 ## `--dry` 实际打印（6 步）
 
 ```text
 [ship-full] MODE dry | current 0.10.72 | target 0.10.73 | guard 7 planned
+[ship-full] 0/6 creds | would run npm run release:preflight:creds（仅 --go 执行）
 [ship-full] 1/6 guard | 静态检查：VERSION/package、state、脚本与环境；工作区/tag/远端探针留到 --go
 [ship-full] 2/6 release:all | would run npm run release:all -- 0.10.73 --stop-after history
 [ship-full] 3/6 mirror | would run npm run release:mirror

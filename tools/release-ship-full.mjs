@@ -254,6 +254,20 @@ function deployInstabox(instaboxRun) {
   }
 }
 
+function runCredsStep() {
+  console.log("[ship-full] 0/6 creds | npm run release:preflight:creds");
+  const result = spawnSync("npm", ["run", "release:preflight:creds"], {
+    cwd: ROOT,
+    stdio: "inherit",
+    env: process.env
+  });
+  if (result.status !== 0) {
+    console.error("[ship-full] 0/6 creds FAIL | 缺项见上；拒绝进入发版");
+    process.exit(1);
+  }
+  console.log("[ship-full] 0/6 creds OK");
+}
+
 if (dry) {
   const { issues, chromium } = staticGuard();
   if (issues.length > 0) {
@@ -262,6 +276,7 @@ if (dry) {
     process.exit(1);
   }
   console.log(`[ship-full] MODE dry | current ${version} | target ${target} | guard ${GUARD_COUNT} planned`);
+  console.log("[ship-full] 0/6 creds | would run npm run release:preflight:creds（仅 --go 执行）");
   console.log("[ship-full] 1/6 guard | 静态检查：VERSION/package、state、脚本与环境；工作区/tag/远端探针留到 --go");
   console.log(`[ship-full] 2/6 release:all | would run npm run release:all -- ${target} --stop-after history`);
   console.log("[ship-full] 3/6 mirror | would run npm run release:mirror");
@@ -275,6 +290,13 @@ if (dry) {
   process.exit(0);
 }
 
+const pre = staticGuard();
+if (pre.issues.length > 0) {
+  console.error(`[ship-full] PREFLIGHT FAIL | ${pre.issues.length} 个静态问题`);
+  for (const issue of pre.issues) console.error(`[ship-full]   - ${issue}`);
+  process.exit(1);
+}
+runCredsStep();
 const { chromium, instaboxRun } = guardReal();
 const runEnv = chromium ? { ONEKNIFE_CHROMIUM_PATH: chromium } : {};
 
