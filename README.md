@@ -117,6 +117,8 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 0.10.72 已把“真会报警”补齐：时间超基线、资源缺测/非 200、探针失败三条路都红字 exit 2；公网仍是 0.10.64，新版本未部署。详见 [ALERT PROOF](docs/20261206-1428-ALERT%20PROOF哨兵告警实证-豆包.md)。
 
+发版操作单页已落盘：[docs/ship-onepager.md](docs/ship-onepager.md)（`release:all --dry-run` 5/5、六道闸命令/耗时/成功标志/失败退路、远端写入清单；本次 push-count 0）。
+
 ### 【下一步待实现】
 
 - 部署 0.10.72 到 Instabox 后复跑 `public-recheck`，连续 2–3 个时段确认 p50/max，再决定是否收紧 baseline 2948ms。
