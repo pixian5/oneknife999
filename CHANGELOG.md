@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.10.65 — 待发布
+
 ## 0.10.64 - 2026-12-06
 
 - **缓存头**：Instabox 源站按路径配置：HTML/SW/VERSION `no-store`，CSS/图片/字体 `public, max-age=3600`，JS/manifest/asset-packs `no-cache`；补 `mime.types`，修复 CSS/WebP MIME。

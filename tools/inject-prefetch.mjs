@@ -24,18 +24,27 @@ function pick(label, pattern) {
   return matches[0];
 }
 
-const wanted = [
+const critical = [
+  pick("warrior", /^chunks\/warrior-[^/]+\.js$/),
+  pick("mage", /^chunks\/mage-[^/]+\.js$/),
+  pick("taoist", /^chunks\/taoist-[^/]+\.js$/),
   pick("render", /^chunks\/render\.js$/),
-  pick("monster-data", /^chunks\/monster-data-.+\.js$/),
-  pick("render-hud", /^chunks\/render-hud-(?!panels).+\.js$/),
+  pick("monster-data", /^chunks\/monster-data-[^/]+\.js$/)
+];
+const wanted = [
+  pick("render-hud", /^chunks\/render-hud-(?!panels)[^/]+\.js$/),
   pick("render-hud-panels", /^chunks\/render-hud-panels\.js$/)
 ];
 
 const html = readFileSync(INDEX, "utf8");
+const criticalMarker = /\/\* __ONEKNIFE_CRITICAL_CHUNKS__ \*\/\s*\[[^\]]*\]/;
 const marker = /\/\* __ONEKNIFE_PREFETCH_CHUNKS__ \*\/\s*\[[^\]]*\]/;
-if (!marker.test(html)) {
-  throw new Error("[prefetch] index.html 缺少 __ONEKNIFE_PREFETCH_CHUNKS__ 注入标记");
+if (!criticalMarker.test(html) || !marker.test(html)) {
+  throw new Error("[prefetch] index.html 缺少 __ONEKNIFE_CRITICAL_CHUNKS__ 或 __ONEKNIFE_PREFETCH_CHUNKS__ 注入标记");
 }
-const next = html.replace(marker, `/* __ONEKNIFE_PREFETCH_CHUNKS__ */ ${JSON.stringify(wanted)}`);
+const next = html
+  .replace(criticalMarker, `/* __ONEKNIFE_CRITICAL_CHUNKS__ */ ${JSON.stringify(critical)}`)
+  .replace(marker, `/* __ONEKNIFE_PREFETCH_CHUNKS__ */ ${JSON.stringify(wanted)}`);
 writeFileSync(INDEX, next);
-console.log(`[prefetch] 标题 idle 预取 ${wanted.length} 个动态 chunk：${wanted.join(" + ")}`);
+console.log(`[prefetch] 菜单期并行预取 ${critical.length} 个 chunk：${critical.join(" + ")}`);
+console.log(`[prefetch] 标题 idle 预取 ${wanted.length} 个 chunk：${wanted.join(" + ")}`);

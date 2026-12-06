@@ -375,29 +375,25 @@
           }
           return mainLoading;
         }
-        // 0.10.53：标题界面 idle 时并行 modulepreload 四个动态 chunk，避免点击战士后
-        // render → monster-data → render-hud → panels 串行瀑布。modulepreload 只取模块
-        // 不执行，后续 import() 直接复用模块缓存；列表由 npm run build 从 bundle report
-        // 注入（保留 hash），不改变 boot 7 请求集合。
-        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render.js","chunks/monster-data-CSGRIubk.js","chunks/render-hud-DS9eUZJ7.js","chunks/render-hud-panels.js"];
-        var prefetchTestLink = document.createElement("link");
-        var modulePreloadSupported = !!(prefetchTestLink.relList && prefetchTestLink.relList.supports && prefetchTestLink.relList.supports("modulepreload"));
-        function prefetchDynamicChunks() {
-          // 已点职业/已进游戏就不再抢带宽；标题仍可见时才预取。
+        // 0.10.65：点击后才用的 chunk 与主包并行；render/monster 不再串行。
+        var criticalChunks = /* __ONEKNIFE_CRITICAL_CHUNKS__ */ ["chunks/warrior-CbNiNLVO.js","chunks/mage-CJ9oAvu1.js","chunks/taoist-CwVdW8tR.js","chunks/render.js","chunks/monster-data-CSGRIubk.js"];
+        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render-hud-DS9eUZJ7.js","chunks/render-hud-panels.js"];
+        var supportsPreload = !!(document.createElement("link").relList && document.createElement("link").relList.supports && document.createElement("link").relList.supports("modulepreload"));
+        function preloadChunk(path, priority) {
+          if (document.querySelector('link[data-prefetch="' + path + '"]')) return;
+          var link = document.createElement("link");
+          link.rel = supportsPreload ? "modulepreload" : "prefetch";
+          if (!supportsPreload) link.as = "script";
+          link.href = path;
+          link.setAttribute("fetchpriority", priority);
+          link.dataset.prefetch = path;
+          document.head.appendChild(link);
+        }
+        function prefetchCriticalChunks() {
           if (window.__oneknifePendingClass) return;
           var modal = document.getElementById("classModal");
           if (!modal || modal.classList.contains("hidden")) return;
-          for (var i = 0; i < prefetchChunks.length; i += 1) {
-            var path = prefetchChunks[i];
-            if (document.querySelector('link[data-dynamic-prefetch="' + path + '"]')) continue;
-            var link = document.createElement("link");
-            link.rel = modulePreloadSupported ? "modulepreload" : "prefetch";
-            if (!modulePreloadSupported) link.as = "script";
-            link.href = path;
-            link.setAttribute("fetchpriority", "low");
-            link.setAttribute("data-dynamic-prefetch", path);
-            document.head.appendChild(link);
-          }
+          for (var i = 0; i < criticalChunks.length; i += 1) preloadChunk(criticalChunks[i], "high");
         }
         function schedulePrefetch() {
           if (window.__oneknifePendingClass) return;
@@ -423,6 +419,9 @@
         // 静态卡已在 DOM：立即撤掉品牌启动层，让首屏菜单真正可见、可点。
         var splash = document.getElementById("bootSplash");
         if (splash) splash.classList.add("hidden");
+        // 0.10.65：菜单一出现就并行拉三包 + 职业/render/monster；点击时不再付串行波次。
+        // 这些请求和 main.js 同时发出，主包仍保持高优先级；总字节只多 2 个未选职业 chunk。
+        prefetchCriticalChunks();
         // 0.10.44：菜单可见即异步预载三包（0ms 任务，不阻塞首帧菜单）。
         // 下载不再等点击；若用户已点职业，main 会消费 pendingClass 自动开局。
         setTimeout(preloadGame, 0);

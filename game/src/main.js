@@ -242,7 +242,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.64";
+const CURRENT_APP_VERSION = "0.10.65";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -650,10 +650,11 @@ function releaseClassPending() {
 export async function chooseClass(classId) {
   logInfo("boot", "chooseClass", { classId, name: CLASSES[classId]?.name || null });
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-start");
-  // 0.10.45：只加载当前职业的完整数值/技能配置；非当前职业不进首屏。
-  await ensureClassConfig(classId);
+  // 0.10.65：绘制层与职业配置互不依赖，先同时拉，少付一波串行等待。
   // 0.10.39：绘制层在选职业后才拉取，不阻塞 main.js / 首图实体创建；加载完成后自动接管画布。
   loadRender().catch(() => {});
+  // 0.10.45：只加载当前职业的完整数值/技能配置；非当前职业不进首屏。
+  await ensureClassConfig(classId);
   // 0.10.29：只等战斗规则；地图包已由 seeds 提供首图，完整 100 图稍后后台加载。
   await ensureCombatPack();
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:combat-ready");
