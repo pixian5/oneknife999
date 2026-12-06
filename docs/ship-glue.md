@@ -55,6 +55,13 @@ dry 不 spawn 任何子进程；只读 VERSION/package、脚本存在性与 stat
 [ship-full]   - 缺少 HF_TOKEN，部署 HF 会失败；先设置写权限 token
 ```
 
+提交后工作区干净，再跑 `--go` 只剩令牌一项，证明工作区/tag 闸已通过、且仍未执行任何发版动作：
+
+```text
+[ship-full] GUARD FAIL | 1 个问题
+[ship-full]   - 缺少 HF_TOKEN，部署 HF 会失败；先设置写权限 token
+```
+
 - `VERSION` 与 `package.json` 不一致、当前 tag 缺失/不是 HEAD 祖先、目标 tag 已存在（本地或 origin/gitcode）、存在未完成 state，任一都拒跑。
 - 目标版本必须大于当前 `VERSION`；不提供目标版本直接报用法。
 - `origin/main` 只做本地 `update-ref`：先备份旧 sha，部署结束（含失败、SIGINT、SIGTERM）恢复；**绝不删除 ref、绝不 push 这个 ref**。
