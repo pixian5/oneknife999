@@ -6,7 +6,16 @@ import { logDebug, logInfo, logWarn } from "./logger.js";
 
 const MUTE_KEY = "oneknife999-muted";
 let audioContext = null;
-let muted = typeof localStorage !== "undefined" && localStorage.getItem(MUTE_KEY) === "1";
+// 0.10.66：隐私模式/禁用存储时，读取 localStorage 本身可能抛 SecurityError；
+// 顶层不能让它把整个 audio 模块（进而 main 模块图）打断，失败按未静音处理。
+function readMutedPreference() {
+  try {
+    return localStorage.getItem(MUTE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+let muted = readMutedPreference();
 
 export function isMuted() {
   return muted;

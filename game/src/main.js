@@ -83,6 +83,8 @@ import {
 } from "./render-lazy.js";
 import {
   persistGame,
+  serializeGame,
+  setSaveFailureHandler,
   readSavedGame,
   takeSaveReadIssue,
   clearStorage,
@@ -242,7 +244,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.65";
+const CURRENT_APP_VERSION = "0.10.66";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -2733,6 +2735,19 @@ export function togglePause() {
   return setPaused(!pauseState.paused, "manual");
 }
 
+// 0.10.66：所有存档写入失败都走这里提示，避免自动存档失败时只写日志、玩家毫不知情。
+setSaveFailureHandler((issue) => {
+  const message =
+    issue === "quota"
+      ? "保存失败：浏览器存储已满；请点“导出”备份当前进度"
+      : issue === "futureVersion"
+        ? "存档来自更新版本，已禁止覆盖；请刷新页面或点“重置”开新档"
+        : "保存失败：浏览器存储不可用；请点“导出”备份当前进度";
+  // 启动阶段绘制层未接管时，fallback toast 会被下一条引导 toast 覆盖；同时写事件日志保底。
+  showToast(message);
+  log(message, "warn");
+});
+
 export function autoSaveProgress(mapName) {
   const saved = persistGame();
   logInfo("save", "autosave", { mapName, ok: saved, map: state.currentMapId });
@@ -2760,7 +2775,11 @@ export async function loadGame() {
     if (!restored) {
       // 0.10.37：坏档不再静默回退。给玩家可读提示，同时保留结构化日志供排查。
       const issue = takeSaveReadIssue();
-      if (issue) showToast("存档读取失败，已回退到新档，请重新选择职业");
+      if (issue === "futureVersion") showToast("存档来自更新版本，已禁止覆盖；请刷新页面或点“重置”开新档");
+      else if (issue) {
+        console.warn(`[oneknife999] 存档读取失败（${issue}），已回退到新档`);
+        showToast("存档读取失败，已回退到新档，请重新选择职业");
+      }
       logInfo("save", "loadSkipped", { reason: issue || "noValidSave" });
       return false;
     }
@@ -2769,6 +2788,12 @@ export async function loadGame() {
     await Promise.all([ensureCombatPack(), loadMaps()]);
     if (typeof performance !== "undefined" && performance.mark) performance.mark("maps_init_end");
     const { saved, migrated, fromVersion } = restored;
+    if (restored.backupRecovered) {
+      const message = "主存档损坏，已从上一份备份恢复进度";
+      showToast(message);
+      log(message, "warn");
+      logInfo("save", "backupRestored", { fromVersion, level: saved.player?.level ?? null });
+    }
     // 0.10.45：读档只加载存档职业的配置，其余职业不进首屏。
     await ensureClassConfig(saved.classId);
     setState(createState(saved.classId));
@@ -3185,7 +3210,7 @@ function loadSaveIo() {
 }
 export async function exportSave() {
   const module = await loadSaveIo();
-  return module.exportSave(persistGame, STORAGE_KEY, CURRENT_SAVE_VERSION, state, showToast, logInfo, logWarn);
+  return module.exportSave(persistGame, serializeGame, STORAGE_KEY, CURRENT_SAVE_VERSION, state, showToast, logInfo, logWarn);
 }
 export async function importSave(file) {
   const module = await loadSaveIo();

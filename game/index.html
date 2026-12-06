@@ -395,6 +395,10 @@
           if (!modal || modal.classList.contains("hidden")) return;
           for (var i = 0; i < criticalChunks.length; i += 1) preloadChunk(criticalChunks[i], "high");
         }
+        function prefetchDynamicChunks() {
+          // 0.10.66：schedulePrefetch 早已引用此函数，但构建里一直没有定义；补上标题 idle 的低优先级预取。
+          for (var i = 0; i < prefetchChunks.length; i += 1) preloadChunk(prefetchChunks[i], "low");
+        }
         function schedulePrefetch() {
           if (window.__oneknifePendingClass) return;
           var run = function () { setTimeout(prefetchDynamicChunks, 0); };

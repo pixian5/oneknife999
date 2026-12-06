@@ -4,18 +4,30 @@
 
 // 导出存档为 JSON 文件（换设备 / 备份）。
 // 参数按依赖顺序传入，避免在首屏 main.js 里构造带属性名的 context 对象。
-export function exportSave(persistGame, storageKey, saveVersion, currentState, showToast, logInfo, logWarn) {
-  if (!persistGame()) {
-    logWarn("save", "exportBlocked", { reason: "persistFailed" });
-    return;
+export function exportSave(persistGame, serializeGame, storageKey, saveVersion, currentState, showToast, logInfo, logWarn) {
+  // 0.10.66：先序列化当前内存状态，再尝试落盘。配额满/隐私模式下 localStorage 写失败，
+  // 也不能阻止玩家把当前进度导出成 JSON；旧实现会在这里直接 return，等于“存档坏了还不让备份”。
+  let raw = null;
+  try {
+    raw = typeof serializeGame === "function" ? serializeGame() : null;
+  } catch (error) {
+    logWarn("save", "exportSerializeFailed", { message: String(error && error.message ? error.message : error) });
   }
-  const raw = localStorage.getItem(storageKey);
+  const persisted = persistGame();
+  if (!persisted) logWarn("save", "exportPersistFailed", {});
+  if (!raw) {
+    try {
+      raw = localStorage.getItem(storageKey);
+    } catch (error) {
+      logWarn("save", "exportReadFailed", { message: String(error && error.message ? error.message : error) });
+    }
+  }
   if (!raw) {
     logWarn("save", "exportBlocked", { reason: "noData" });
     showToast("没有可导出的存档");
     return;
   }
-  logInfo("save", "export", { bytes: raw.length, version: saveVersion, map: currentState.currentMapId });
+  logInfo("save", "export", { bytes: raw.length, version: saveVersion, map: currentState?.currentMapId || null, persisted });
   const blob = new Blob([raw], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -23,7 +35,7 @@ export function exportSave(persistGame, storageKey, saveVersion, currentState, s
   link.download = `oneknife999-save-v${saveVersion}-${new Date().toISOString().slice(0, 10)}.json`;
   link.click();
   URL.revokeObjectURL(url);
-  showToast("存档已导出为 JSON 文件");
+  showToast(persisted ? "存档已导出为 JSON 文件" : "本机存档写入失败，已导出当前进度 JSON 备份");
 }
 
 // 导入存档 JSON：校验职业字段后写入并刷新。

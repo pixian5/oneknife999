@@ -4,7 +4,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.65（菜单期并行预取：三波→一波；**本地/GitCode 已 0.10.65，Instabox 仍 0.10.64 待部署，HF 仍 0.10.63**；首屏 7 请求 **73,090B / 74,000B，余量 910B**；0.10.64 真实键盘可玩 **3.94s**，0.10.65 公网预计 **~2.95s**，待冷却结束复测）
+- **当前版本**：0.10.66（存档健壮性：备份槽/坏档恢复/导出兜底；**本地/GitCode 0.10.66，Instabox 仍 0.10.64，HF 仍 0.10.63**；首屏 7 请求 **73,817B / 74,000B，余量 183B**；存档 6 场景 5 PASS / 1 RISK，多标签仍 last-write-wins）
 
 ## 快速开始
 
@@ -26,11 +26,11 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 | 端                 | VERSION | commit    | 首屏 7 请求                |
 | ------------------ | ------- | --------- | -------------------------- |
-| 本地 main          | 0.10.65 | `8fb3779` | 73,090B / 74,000B，余 910B |
+| 本地 main          | 0.10.66 | 本轮提交  | 73,817B / 74,000B，余 183B |
 | Hugging Face Space | 0.10.63 | `bfa4af3` | 73,059B                    |
 | Instabox           | 0.10.64 | `52732fa` | 73,075B / 74,000B，余 925B |
 
-本地/GitCode 已到 0.10.65；Instabox 因免费箱冷却（至北京时间 2026-12-06 10:13:48）尚未部署，HF 仍 0.10.63。0.10.65 首屏预算 7 个请求合计 **73,090B / 74,000B，余量 910B**。0.10.64 部署时 `http-check` 52/53，`sw.js` 因走 Python 代理返回 identity 未过 gzip 断言，详见缓存文档的遗留项。
+本地/GitCode 已到 0.10.66；Instabox 仍 0.10.64，HF 仍 0.10.63。0.10.66 首屏预算 7 个请求合计 **73,817B / 74,000B，余量 183B**。0.10.64 部署时 `http-check` 52/53，`sw.js` 因走 Python 代理返回 identity 未过 gzip 断言，详见缓存文档的遗留项。
 
 ## 发版链
 
@@ -105,6 +105,27 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 ```
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
+
+## 0.10.66（存档健壮性：备份槽 + 导出兜底）
+
+- 存档排查 6 场景：版本字段缺失、主档损坏+备份、quota 超限、存储禁用、多标签并发、未来版本；5 PASS / 1 RISK，结论 `SAVE SAFETY | cases 6 | fail 1 | loss-risk mid | fix 2`。
+- `persist.js` 新增 `${KEY}-backup`、`${KEY}-corrupt`、`MAX_BACKUP_BYTES=262144`；主档损坏回退备份并回填，双坏保留坏档，未来版本只读。
+- `save-io.js` 写失败仍可导出内存进度；`main.js` 保存失败/备份恢复均 toast + 事件日志；`audio.js` 禁用存储不崩。
+- 多标签仍 last-write-wins，未修，标记为已知 RISK；`check:boot-budget` 73,817B / 74,000B（余 183B）。
+- 验证：`persist-safety` 7/7、`test:unit` 289/289、`format:check`/`check`/`boot-budget` PASS、`ui-death-save` PASS、`ui-save-safety` 5 PASS / 1 RISK。
+
+### 【当前开发进度】
+
+0.10.66 存档修复完成：备份槽、坏档副本、未来版本只读、quota/禁用存储可见提示、导出兜底；单测 289/289，首屏 73,817B / 74,000B（余 183B）。多标签仍为 last-write-wins，记为 `fail 1`。详见 [SAVE SAFETY](docs/20261206-1215-SAVE%20SAFETY存档健壮性-豆包.md)。
+
+### 【下一步待实现】
+
+- 多标签写入版本号/`storage` 事件仲裁，需产品拍板是否接受 last-write-wins。
+- 备份槽升级为 2–3 代环形快照，并控制备份体积。
+- Instabox 部署 0.10.66 后跑 `npm run audit:public-verify`，HF 追平。
+- 首屏余量仅 183B，新增首屏代码前先跑 `check:boot-budget`。
+
+详见 [当前开发进度](docs/20261206-1215-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1215-下一步待实现-豆包.md)。
 
 ## 0.10.65（菜单期并行预取：三波→一波）
 

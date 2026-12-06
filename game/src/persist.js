@@ -7,9 +7,79 @@ import { logDebug, logInfo, logWarn, logError } from "./logger.js";
 // 当前存档 schema 版本：每次结构变化 +1，并在下方迁移表补一个纯函数即可。
 export const CURRENT_SAVE_VERSION = 4;
 
+// 0.10.66 存档安全：主档之外保留上一份有效档；主档损坏 / 主键被误删时自动回退。
+// 备份写在主档写入成功之后，配额不足只会导致备份失败，不会反过来阻断主档。
+export const SAVE_BACKUP_KEY = `${STORAGE_KEY}-backup`;
+export const SAVE_CORRUPT_KEY = `${STORAGE_KEY}-corrupt`;
+const MAX_BACKUP_BYTES = 256 * 1024;
+
 // 0.10.37：记录本次读档失败原因（只保留最近一次），由 main.js 转成可读提示。
 // null = 本次没有坏档；读取成功或主动清除后消费掉，避免每次启动重复弹窗。
 let lastReadIssue = null;
+// 最近一次写入成功的原始 JSON：下一次写入时把它放进备份槽，无需每次解析旧档。
+let lastGoodRaw = null;
+// 更高版本存档被旧页面读到：在用户明确重置/导入前禁止写入，避免把新档降级覆盖。
+let futureSaveDetected = false;
+// 0.10.66：写入失败不能静默；由 main.js 注册 toast，所有存档调用点共用。
+let saveFailureHandler = null;
+let lastFailureNoticeAt = 0;
+const FAILURE_NOTICE_INTERVAL_MS = 5000;
+
+export function setSaveFailureHandler(handler) {
+  saveFailureHandler = typeof handler === "function" ? handler : null;
+}
+
+function isQuotaError(error) {
+  const name = String(error?.name || "");
+  const code = Number(error?.code);
+  return name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED" || code === 22 || code === 1014;
+}
+
+function notifySaveFailure(issue, error) {
+  // 自动存档可能连续触发；5 秒内只提示一次，避免刷屏。
+  const now = Date.now();
+  if (now - lastFailureNoticeAt < FAILURE_NOTICE_INTERVAL_MS) return;
+  lastFailureNoticeAt = now;
+  try {
+    saveFailureHandler?.(issue, error);
+  } catch {
+    // 提示本身失败不能反过来影响游戏主流程。
+  }
+}
+
+function safeGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (error) {
+    logWarn("save", "storageGetFailed", { key, message: String(error?.message || error) });
+    return null;
+  }
+}
+
+function preserveCorruptRaw(raw, source) {
+  if (!raw) return;
+  try {
+    // 内存里只保留一份最近坏档，避免坏档被下一次自动保存直接覆盖后无从排查。
+    localStorage.setItem(SAVE_CORRUPT_KEY, raw.slice(0, MAX_BACKUP_BYTES));
+    logWarn("save", "corruptPreserved", { bytes: raw.length, source });
+  } catch (error) {
+    logWarn("save", "corruptPreserveFailed", { source, message: String(error?.message || error) });
+  }
+}
+
+// 解析单个候选档；不直接触碰“当前用哪个 key”的回退逻辑，便于主档/备份档复用。
+function parseCandidate(raw, source) {
+  if (!raw) return { ok: false, issue: "empty", source };
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || !CLASSES[parsed.classId]) return { ok: false, issue: "readRejected", parsed, source };
+    const result = migrateSave(parsed);
+    if (!result) return { ok: false, issue: "migrateFailed", parsed, source };
+    return { ok: true, result, parsed, source };
+  } catch (error) {
+    return { ok: false, issue: "parseFailed", error, source };
+  }
+}
 
 export function takeSaveReadIssue() {
   const issue = lastReadIssue;
@@ -64,8 +134,9 @@ export function migrateSave(saved) {
   return { saved, migrated, fromVersion };
 }
 
-export function persistGame() {
-  if (!state) return false;
+// 把当前运行时状态序列化为存档 JSON。导出走这里，不能因为 localStorage 写失败而拒绝导出。
+export function serializeGame() {
+  if (!state) return null;
   try {
     // 0.8.59：深层只保留“当前层”的进度键，避免 0.8.34 的无限增长，
     // 同时修复刷新后已清层进度归零、必须重打 5 只普通怪与回响的问题。
@@ -73,7 +144,7 @@ export function persistGame() {
     if (state.currentMapId?.startsWith("abyss-") && state.mapProgress?.[state.currentMapId]) {
       persistedMapProgress[state.currentMapId] = state.mapProgress[state.currentMapId];
     }
-    const payload = JSON.stringify({
+    return JSON.stringify({
       saveVersion: CURRENT_SAVE_VERSION,
       classId: state.classId,
       currentMapId: state.currentMapId,
@@ -87,64 +158,143 @@ export function persistGame() {
       abyssBest: state.abyssBest || 0,
       abyssFloor: state.abyssFloor || 0
     });
+  } catch (error) {
+    logError("save", "serializeFailed", { message: String(error && error.message ? error.message : error) });
+    return null;
+  }
+}
+
+export function persistGame() {
+  if (futureSaveDetected) {
+    notifySaveFailure("futureVersion", null);
+    return false;
+  }
+  const payload = serializeGame();
+  if (!payload) {
+    notifySaveFailure("serializeFailed", null);
+    return false;
+  }
+  try {
+    // 先取上一份“读档时验证过”的原始 JSON；写入成功后再落备份，主档优先。
+    const previousRaw = lastGoodRaw;
     localStorage.setItem(STORAGE_KEY, payload);
+    lastGoodRaw = payload;
+    if (previousRaw && previousRaw !== payload && previousRaw.length <= MAX_BACKUP_BYTES) {
+      try {
+        localStorage.setItem(SAVE_BACKUP_KEY, previousRaw);
+      } catch (error) {
+        // 备份失败不改变主档已保存的事实；配额紧张时用户仍可通过导出保底。
+        logWarn("save", "backupFailed", { message: String(error && error.message ? error.message : error) });
+      }
+    }
     // 0.8.7：存档字节数进日志——配额不足 / 数据异常膨胀时能直接看到体积变化。
     logDebug("save", "write", { bytes: payload.length, map: state.currentMapId, level: state.player.level });
     return true;
   } catch (error) {
     // 0.8.7：localStorage 可能因隐私模式 / 配额满而抛错，旧实现会直接把主循环打崩。
-    logError("save", "writeFailed", { message: String(error && error.message ? error.message : error) });
+    const issue = isQuotaError(error) ? "quota" : "writeFailed";
+    logError("save", "writeFailed", { reason: issue, message: String(error && error.message ? error.message : error) });
+    notifySaveFailure(issue, error);
     return false;
   }
 }
 
 // 读取存档并升级到当前版本：优先当前 key，再依次回退 v3 / v2 旧 key（不删除旧档）。
-// 返回 { saved, migrated, fromVersion }，无存档或无法迁移时返回 null。
+// 0.10.66：主档损坏 / 缺失时回退到备份槽；恢复成功后把备份写回主档。
+// 返回 { saved, migrated, fromVersion, backupRecovered? }，无存档或无法迁移时返回 null。
 export function readSavedGame() {
   lastReadIssue = null;
+  futureSaveDetected = false;
+  let raw = null;
+  let source = STORAGE_KEY;
   try {
-    const raw =
-      localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY_V2);
+    raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      logInfo("save", "readEmpty");
-      return null;
+      raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      source = LEGACY_STORAGE_KEY;
     }
-    const parsed = JSON.parse(raw);
-    if (!parsed || !CLASSES[parsed.classId]) {
-      lastReadIssue = "readRejected";
-      logWarn("save", "readRejected", { bytes: raw.length, classId: parsed?.classId || null });
-      return null;
+    if (!raw) {
+      raw = localStorage.getItem(LEGACY_STORAGE_KEY_V2);
+      source = LEGACY_STORAGE_KEY_V2;
     }
-    const result = migrateSave(parsed);
-    if (!result) {
-      lastReadIssue = "migrateFailed";
-      logWarn("save", "migrateFailed", { bytes: raw.length, version: parsed.saveVersion ?? 2 });
-      return null;
-    }
-    // 0.8.7：记录读档来源版本与迁移结果，排查「旧档升级后属性异常」时不用再猜。
-    logInfo("save", "read", {
-      bytes: raw.length,
-      fromVersion: result.fromVersion,
-      migrated: result.migrated,
-      classId: parsed.classId,
-      level: parsed.player?.level ?? null,
-      map: parsed.currentMapId || null
-    });
-    return result;
   } catch (error) {
-    // 存档损坏（截断/非法 JSON）按无存档处理，但留下诊断线索而不是静默吞掉。
-    lastReadIssue = "parseFailed";
+    lastReadIssue = "storageUnavailable";
     logWarn("save", "readFailed", { message: String(error && error.message ? error.message : error) });
     return null;
   }
+
+  const primary = parseCandidate(raw, source);
+  if (primary.ok) {
+    lastGoodRaw = raw;
+    logInfo("save", "read", {
+      bytes: raw.length,
+      fromVersion: primary.result.fromVersion,
+      migrated: primary.result.migrated,
+      classId: primary.parsed.classId,
+      level: primary.parsed.player?.level ?? null,
+      map: primary.parsed.currentMapId || null
+    });
+    return primary.result;
+  }
+
+  if (primary.issue === "empty") {
+    logInfo("save", "readEmpty");
+  } else {
+    logWarn("save", primary.issue, {
+      bytes: raw.length,
+      source,
+      classId: primary.parsed?.classId || null,
+      version: primary.parsed?.saveVersion ?? 2
+    });
+  }
+
+  // 更高版本存档不能被旧页面用新档覆盖；只提示，不拿旧备份降级。
+  if (primary.issue === "migrateFailed" && Number(primary.parsed?.saveVersion) > CURRENT_SAVE_VERSION) {
+    lastReadIssue = "futureVersion";
+    futureSaveDetected = true;
+    return null;
+  }
+
+  const backupRaw = safeGet(SAVE_BACKUP_KEY);
+  const backup = parseCandidate(backupRaw, SAVE_BACKUP_KEY);
+  if (backup.ok) {
+    lastGoodRaw = backupRaw;
+    // 主档已损坏/缺失，备份恢复后立即回填主档；回填失败不影响本次读档。
+    try {
+      localStorage.setItem(STORAGE_KEY, backupRaw);
+    } catch (error) {
+      logWarn("save", "backupRestoreWriteFailed", { message: String(error && error.message ? error.message : error) });
+    }
+    logWarn("save", "backupRecovered", {
+      bytes: backupRaw.length,
+      fromVersion: backup.result.fromVersion,
+      classId: backup.parsed.classId,
+      level: backup.parsed.player?.level ?? null,
+      source
+    });
+    return { ...backup.result, backupRecovered: true };
+  }
+
+  // 主档与备份都不可用：优先保留主档坏数据，避免下一次自动保存把它彻底覆盖；
+  // 主档为空时才保留备份坏数据，防止后一次写入把前一份坏档覆盖掉。
+  preserveCorruptRaw(raw || backupRaw, raw ? source : SAVE_BACKUP_KEY);
+  lastReadIssue = primary.issue === "empty" ? "noValidSave" : primary.issue;
+  return null;
 }
 
-// 清除 v4 当前存档与 v3 / v2 旧存档。
+// 清除 v4 当前存档、备份槽、坏档副本与 v3 / v2 旧存档。
 export function clearStorage() {
   lastReadIssue = null;
-  localStorage.removeItem(STORAGE_KEY);
-  localStorage.removeItem(LEGACY_STORAGE_KEY);
-  localStorage.removeItem(LEGACY_STORAGE_KEY_V2);
+  lastGoodRaw = null;
+  futureSaveDetected = false;
+  // 隐私模式下 removeItem 也可能抛错；清档失败只记录，不能让“重置”按钮把页面打崩。
+  for (const key of [STORAGE_KEY, SAVE_BACKUP_KEY, SAVE_CORRUPT_KEY, LEGACY_STORAGE_KEY, LEGACY_STORAGE_KEY_V2]) {
+    try {
+      localStorage.removeItem(key);
+    } catch (error) {
+      logWarn("save", "clearFailed", { key, message: String(error && error.message ? error.message : error) });
+    }
+  }
 }
 
 // ============ 0.4.4 导入存档净化（P3：导入是唯一外部存档入口） ============
