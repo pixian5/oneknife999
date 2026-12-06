@@ -38,7 +38,7 @@ jobs:
           fi
           git fetch --no-tags github main
 
-      - name: 三端门禁（等 tag/镜像/VERSION 追平，最多 75s）
+      - name: 三端门禁 - 等 tag/镜像/VERSION 追平, 最多 75s
         env:
           THREE_END_GITCODE_REMOTE: origin
           THREE_END_GITHUB_REMOTE: github
