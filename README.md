@@ -129,6 +129,8 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 HF_TOKEN 获取/配置：见 [HF_TOKEN Runbook](docs/hf-token-runbook.md)（按钮级步骤、验证命令、缺时报错与 .gitignore 核验）。
 
+0.10.73 只走 Instabox 的真发卡：见 [SHIP CARD 0.10.73](docs/ship-card-0.10.73.md)（一条 `--go --channel instabox`、6 步远端/路径、60 秒验收、回滚）。
+
 ### 【下一步待实现】
 
 - 部署 0.10.72 到 Instabox 后复跑 `public-recheck`，连续 2–3 个时段确认 p50/max，再决定是否收紧 baseline 2948ms。
