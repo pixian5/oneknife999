@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.72 — 待发布
+
+- **ALERT 实证**：baseline 1ms 真跑公网，5/5 采样超限，p50 2103ms / max 2549ms，红字 `ALERT`、exit 2。
+- **资源门禁**：`public-recheck` 对 `mainStatus !== 200`（含缺测）和外链 CSS 非 200 判红；`second-gate` 失败与有效采样不足也改走红字 exit 2。
+- **资源负例**：临时把采集路径改为 `/nope-main.js`，5 轮 `main=?`，p50 2181ms 未触发时间门，资源门红字 exit 2；恢复后正常复检 p50 2197ms、exit 0。
+- **预算修复**：移除重复的 `combatPackReady` 启动日志，brotli 改文本模式；首屏 73932B / 74000B，余 68B，`check`/`check:boot-budget` PASS。
+
 ## 0.10.71 — 待发布
 
 - **ALERT 实证**：baseline 1ms 真跑公网，5/5 采样超限，p50 2103ms / max 2549ms，红字 `ALERT`、exit 2。

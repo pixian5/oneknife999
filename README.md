@@ -106,23 +106,23 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
-## 0.10.71（ALERT PROOF：超基线/资源失败真报警）
+## 0.10.72（ALERT PROOF：超基线/资源失败真报警）
 
 - baseline 1ms 真跑公网：5/5 采样超限，p50 **2103ms** / max **2549ms**，ANSI 红字 `ALERT`，退出 **2**。
 - `public-recheck` 新增资源状态门：`mainStatus !== 200`（含缺测）或外链 CSS 非 200 → 红字 `ALERT | resource ...`、退出 2；`second-gate` 失败/采样不足也改走红字退出 2。
 - 资源负例：临时把采集路径改为 `/nope-main.js`，5 轮 `main=?`，p50 2181ms 未触发时间门，资源门红字退出 2；恢复后正常复检 p50 2197ms、main 200、退出 0。
-- 首屏 `73970B / 74000B`（余 30B）；`npm run check`、`check:boot-budget` 通过。
+- 首屏 `73932B / 74000B`（余 68B）：移除重复的 `combatPackReady` 启动日志，brotli 改文本模式；`npm run check`、`check:boot-budget` 通过。
 
 ### 【当前开发进度】
 
-0.10.71 已把“真会报警”补齐：时间超基线、资源缺测/非 200、探针失败三条路都红字 exit 2；公网仍是 0.10.64，新版本未部署。详见 [ALERT PROOF](docs/20261206-1428-ALERT%20PROOF哨兵告警实证-豆包.md)。
+0.10.72 已把“真会报警”补齐：时间超基线、资源缺测/非 200、探针失败三条路都红字 exit 2；公网仍是 0.10.64，新版本未部署。详见 [ALERT PROOF](docs/20261206-1428-ALERT%20PROOF哨兵告警实证-豆包.md)。
 
 ### 【下一步待实现】
 
-- 部署 0.10.71 到 Instabox 后复跑 `public-recheck`，连续 2–3 个时段确认 p50/max，再决定是否收紧 baseline 2948ms。
+- 部署 0.10.72 到 Instabox 后复跑 `public-recheck`，连续 2–3 个时段确认 p50/max，再决定是否收紧 baseline 2948ms。
 - 用真实 404 的 `/main.js` 做一次启动失败验收，确认公网也出现 `ALERT | resource probe failed`。
 - 外链 CSS 上线后检查 `css` 列由 `inline` 变为 200；非 200 必须判红。
-- 首屏余量 30B，新增首屏 JS 前先跑 `check:boot-budget`。
+- 首屏余量 68B，新增首屏 JS 前先跑 `check:boot-budget`；brotli 文本模式对全部文本资源生效。
 
 详见 [当前开发进度](docs/20261206-1428-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1428-下一步待实现-豆包.md)。
 

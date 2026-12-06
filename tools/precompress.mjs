@@ -3,7 +3,7 @@
 //
 // 设计说明：
 // - 只在 .js/.mjs/.css/.json/.svg/.webmanifest/.html 上生成，图片（WebP/PNG/JPG）本身已压缩，跳过；
-// - br 用 quality 11（发布期一次性成本，换最小传输字节），gzip 用 level 9 作为回退；
+// - br 用 quality 11 + 文本模式（发布期一次性成本，换最小传输字节；文本模式比默认通用模式更稳），gzip 用 level 9 作为回退；
 // - 侧车比源文件大就不写（极小文件压缩后反而膨胀），并顺手清理过期侧车；
 // - 服务端 tools/serve_static.py 会校验侧车 mtime 不旧于源文件，过期自动回退原文件。
 import { brotliCompressSync, gzipSync, constants as zlibConstants } from "node:zlib";
@@ -35,7 +35,11 @@ for (const file of files) {
   const raw = fs.readFileSync(file);
   const rawSize = raw.length;
   const br = brotliCompressSync(raw, {
-    params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: rawSize }
+    params: {
+      [zlibConstants.BROTLI_PARAM_QUALITY]: 11,
+      [zlibConstants.BROTLI_PARAM_MODE]: zlibConstants.BROTLI_MODE_TEXT,
+      [zlibConstants.BROTLI_PARAM_SIZE_HINT]: rawSize
+    }
   });
   const gz = gzipSync(raw, { level: 9 });
   const written = [];
