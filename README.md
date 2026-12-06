@@ -106,6 +106,26 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
+## 0.10.71（ALERT PROOF：超基线/资源失败真报警）
+
+- baseline 1ms 真跑公网：5/5 采样超限，p50 **2103ms** / max **2549ms**，ANSI 红字 `ALERT`，退出 **2**。
+- `public-recheck` 新增资源状态门：`mainStatus !== 200`（含缺测）或外链 CSS 非 200 → 红字 `ALERT | resource ...`、退出 2；`second-gate` 失败/采样不足也改走红字退出 2。
+- 资源负例：临时把采集路径改为 `/nope-main.js`，5 轮 `main=?`，p50 2181ms 未触发时间门，资源门红字退出 2；恢复后正常复检 p50 2197ms、main 200、退出 0。
+- 首屏 `73970B / 74000B`（余 30B）；`npm run check`、`check:boot-budget` 通过。
+
+### 【当前开发进度】
+
+0.10.71 已把“真会报警”补齐：时间超基线、资源缺测/非 200、探针失败三条路都红字 exit 2；公网仍是 0.10.64，新版本未部署。详见 [ALERT PROOF](docs/20261206-1428-ALERT%20PROOF哨兵告警实证-豆包.md)。
+
+### 【下一步待实现】
+
+- 部署 0.10.71 到 Instabox 后复跑 `public-recheck`，连续 2–3 个时段确认 p50/max，再决定是否收紧 baseline 2948ms。
+- 用真实 404 的 `/main.js` 做一次启动失败验收，确认公网也出现 `ALERT | resource probe failed`。
+- 外链 CSS 上线后检查 `css` 列由 `inline` 变为 200；非 200 必须判红。
+- 首屏余量 30B，新增首屏 JS 前先跑 `check:boot-budget`。
+
+详见 [当前开发进度](docs/20261206-1428-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1428-下一步待实现-豆包.md)。
+
 ## 0.10.69（加载反馈：点击职业后不再静止等待）
 
 - 基线本地 4G：点击→可玩 3036ms，0/300/800/1500ms 四张截图逐像素相同（差异 0%），max-still≈2500ms；不是白屏，是冻结的选择菜单。
@@ -122,20 +142,6 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - dry 计划 8 个 URL、零请求：本地计数服务 `GET 0`，退出 0。
 - 负例 `--baseline 1 --reuse-json` 复用报告，不发公网请求；输出 ANSI 红字 `ALERT`，退出 **2**。
 - `second-gate` 补文档 TTFB/main.js/CSS 状态；`public-recheck` 补 `--baseline`、`--reuse-json`、每轮状态行与红色 ALERT。
-
-### 【当前开发进度】
-
-0.10.70 已把公网复检哨兵真跑通：dry 零请求、5 轮无 ALERT、ALERT 负例 exit 2；公网仍是 0.10.64，新版本未部署。详见 [公网验哨兵](docs/20261206-1327-PUBLIC%20RECHECK公网验哨兵-豆包.md)。
-
-### 【下一步待实现】
-
-- 部署 0.10.70 到 Instabox 后复跑 `public-recheck`，连续 2–3 个时段确认 p50/max 稳定，再决定是否重设 baseline 2948ms。
-- 若 ALERT，先区分 `click-load`（资源/首屏）与 `load-play`（初始化/渲染），不用本地假网数字直接排期。
-- 外链 CSS 上线后检查报告 `css` 列由 `inline` 变为 200；非 200 按失败处理。
-- 备份槽环形快照、金币装备冲突阈值仍待做。
-- 首屏余量仅 41B，新增首屏 JS 前先跑 `check:boot-budget`。
-
-详见 [当前开发进度](docs/20261206-1327-当前开发进度-豆包.md)、[下一步待实现](docs/20261206-1327-下一步待实现-豆包.md)。
 
 ## 0.10.67（多标签存档仲裁：storage 监听 + 写前守卫）
 

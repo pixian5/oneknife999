@@ -35,7 +35,7 @@ if (!Number.isFinite(baseline) || baseline <= 0) {
 
 if (hasFlag("--help") || hasFlag("-h")) {
   console.log(`用法：node ${SCRIPT} --url <公网URL> [--dry] [--json PATH] [--baseline MS] [--reuse-json PATH]
-  3 轮 warmup 丢弃 + 5 轮采样；total 中位或最差 > baseline × ${1 + ALERT_PCT / 100} 时输出红字 ALERT 并退出 2。
+  3 轮 warmup 丢弃 + 5 轮采样；total 中位或最差 > baseline × ${1 + ALERT_PCT / 100}，或 main.js/CSS 非 200/缺测时输出红字 ALERT 并退出 2。
   --dry 只打印将访问的 URL，不发请求；--reuse-json 复用已有报告，不再发请求；--baseline 默认 ${BASELINE_MS}ms。`);
   process.exit(0);
 }
@@ -76,8 +76,9 @@ if (reuseJson) {
     { cwd: ROOT, stdio: "inherit" }
   );
   if (result.status !== 0) {
-    console.error(`second-gate 失败，退出码 ${result.status}`);
-    process.exit(result.status || 1);
+    // 第二道门失败通常意味着主包/资源/浏览器探针没起来；哨兵必须红字告警，不能只回传子进程退出码。
+    console.log(`${RED}ALERT | resource probe failed (second-gate exit ${result.status ?? "signal"})${RESET}`);
+    process.exit(2);
   }
   if (!existsSync(jsonPath)) {
     console.error(`缺少报告 ${jsonPath}`);
@@ -88,8 +89,8 @@ if (reuseJson) {
 const report = JSON.parse(readFileSync(reuseJson || jsonPath, "utf8"));
 const samples = (report.rounds || []).slice(WARMUP).filter((r) => r.moved && r.totalMs !== null);
 if (samples.length < SAMPLES) {
-  console.error(`有效采样不足：${samples.length}/${SAMPLES}；不输出结论`);
-  process.exit(1);
+  console.log(`${RED}ALERT | samples ${samples.length}/${SAMPLES} (not enough valid rounds)${RESET}`);
+  process.exit(2);
 }
 
 const median = (values) => {
@@ -108,7 +109,17 @@ const first = stats("menuAt");
 const load = stats("loadPlayMs");
 const total = stats("totalMs");
 const alertAt = round(baseline * (1 + ALERT_PCT / 100));
-const alert = total.median > alertAt || total.worst > alertAt;
+const latencyAlert = total.median > alertAt || total.worst > alertAt;
+const resourceIssues = samples.flatMap((r, i) => {
+  const issues = [];
+  if (r.mainStatus !== 200) issues.push(`sample ${i + 1} main.js ${r.mainStatus ?? "missing"}`);
+  for (const css of r.cssStatuses || []) {
+    if (css.status !== 200) issues.push(`sample ${i + 1} ${css.name} ${css.status}`);
+  }
+  return issues;
+});
+const resourceAlert = resourceIssues.length > 0;
+const alert = latencyAlert || resourceAlert;
 
 console.log(`PUBLIC RECHECK | ${url}`);
 console.log(`warmup ${WARMUP} discarded | samples ${samples.length} | baseline ${baseline}ms | alert > ${alertAt}ms (+${ALERT_PCT}%)`);
@@ -122,10 +133,13 @@ console.log(`first-screen    ${String(first.median).padStart(6)}    ${String(fir
 console.log(`load-play       ${String(load.median).padStart(6)}    ${String(load.worst).padStart(6)}`);
 console.log(`total           ${String(total.median).padStart(6)}    ${String(total.worst).padStart(6)}`);
 console.log(`baseline        ${baseline}ms | p50 delta ${(((total.median - baseline) / baseline) * 100).toFixed(1)}%`);
-if (alert) {
+if (latencyAlert) {
   console.log(
     `${RED}ALERT | total median ${total.median} / worst ${total.worst} > ${alertAt}ms (baseline ${baseline} +${ALERT_PCT}%)${RESET}`
   );
+}
+if (resourceAlert) {
+  console.log(`${RED}ALERT | resource ${resourceIssues.slice(0, 3).join("; ")}${RESET}`);
 }
 console.log(`PUBLIC READY | script ${SCRIPT} | rounds ${SAMPLES} | baseline ${baseline} | alert ${ALERT_PCT}% | dry n`);
 process.exit(alert ? 2 : 0);

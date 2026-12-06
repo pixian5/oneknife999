@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.71 — 待发布
+
+- **ALERT 实证**：baseline 1ms 真跑公网，5/5 采样超限，p50 2103ms / max 2549ms，红字 `ALERT`、exit 2。
+- **资源门禁**：`public-recheck` 对 `mainStatus !== 200`（含缺测）和外链 CSS 非 200 判红；`second-gate` 失败与有效采样不足也改走红字 exit 2。
+- **资源负例**：临时把采集路径改为 `/nope-main.js`，5 轮 `main=?`，p50 2181ms 未触发时间门，资源门红字 exit 2；恢复后正常复检 p50 2197ms、exit 0。
+- **版本/预算**：0.10.71；首屏 73970B / 74000B，余 30B。
+
 ## 0.10.70 — 待发布
 
 - **公网复检哨兵验证**：`tools/public-recheck.mjs` 首次真公网，3 暖机 + 5 采样，p50 2175ms / max 2405ms；baseline 2948ms，p50 偏离 -26.2%，无 ALERT、exit 0。
