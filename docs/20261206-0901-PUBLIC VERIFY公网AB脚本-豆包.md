@@ -24,6 +24,8 @@ node tools/public-verify.mjs \
   --rounds 3
 ```
 
+未测到时的回退：`--before-fallback-ms 3936`、`--estimate-save-ms 988`、`--before-waves 3`、`--after-waves 1`。
+
 本地机制测试（不部署、不校验版本）：
 
 ```bash
@@ -45,7 +47,7 @@ node tools/public-verify.mjs --host http://127.0.0.1:4174 \
 
 - `before` / `after`：键盘可玩中位数（ms）。
 - `save`：before - after；若 after 未测到，用 `--estimate-save-ms`（默认 988）并标 estimated。
-- `waves`：before→after 的聚类波次数。
+- `waves`：before→after 的聚类波次数；未测到的一侧用 `--before-waves`（默认 3）/`--after-waves`（默认 1）回退，仍标 estimated。
 - `source`：只有 before 与 after 都实测才输出 `measured`；任一侧失败即 `estimated`。
 
 报告默认写到 `dist/measure/public-verify.json`，包含每轮 `playableMs`、资源 `starts`、`clusters`、`criticalStart/End`、`mainStart/End`、`sameWave`。

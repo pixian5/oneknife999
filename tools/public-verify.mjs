@@ -27,6 +27,8 @@ function parseArgs(argv) {
     warmBootAttempts: 2,
     estimateSaveMs: 988,
     beforeFallbackMs: 3936,
+    beforeWavesFallback: 3,
+    afterWavesFallback: 1,
     json: "dist/measure/public-verify.json",
     skipDeploy: false,
     skipVersionCheck: false,
@@ -52,6 +54,8 @@ function parseArgs(argv) {
   --warm-boot-attempts N     warmup 浏览器重试次数，默认 2
   --estimate-save-ms N       部署失败时的估算节省，默认 988
   --before-fallback-ms N     部署前未测到时的回退值，默认 3936
+  --before-waves N           部署前未测到时的波次回退值，默认 3
+  --after-waves N            部署后未测到时的波次回退值，默认 1
   --json PATH                报告路径，默认 dist/measure/public-verify.json
   --skip-deploy              不部署，只测当前宿主（本地测试用）
   --skip-version-check       不校验 /VERSION（本地测试用）
@@ -68,6 +72,8 @@ function parseArgs(argv) {
     else if (a === "--warm-boot-attempts") args.warmBootAttempts = Number(take());
     else if (a === "--estimate-save-ms") args.estimateSaveMs = Number(take());
     else if (a === "--before-fallback-ms") args.beforeFallbackMs = Number(take());
+    else if (a === "--before-waves") args.beforeWavesFallback = Number(take());
+    else if (a === "--after-waves") args.afterWavesFallback = Number(take());
     else if (a === "--json") args.json = take();
     else if (a === "--skip-deploy") args.skipDeploy = true;
     else if (a === "--skip-version-check") args.skipVersionCheck = true;
@@ -282,7 +288,12 @@ async function main() {
     before: null,
     after: null,
     deploy: null,
-    estimate: { saveMs: args.estimateSaveMs, beforeFallbackMs: args.beforeFallbackMs },
+    estimate: {
+      saveMs: args.estimateSaveMs,
+      beforeFallbackMs: args.beforeFallbackMs,
+      beforeWavesFallback: args.beforeWavesFallback,
+      afterWavesFallback: args.afterWavesFallback
+    },
     source: "estimated"
   };
 
@@ -379,8 +390,8 @@ async function main() {
     beforeMs: round(beforeMs),
     afterMs: round(afterMs),
     saveMs,
-    wavesBefore: report.before.waves,
-    wavesAfter: report.after?.waves ?? null,
+    wavesBefore: report.before.waves ?? args.beforeWavesFallback,
+    wavesAfter: report.after?.waves ?? args.afterWavesFallback,
     source: report.source
   };
 
