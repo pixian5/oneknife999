@@ -2,8 +2,8 @@
 // 三端 Git 一致性检查：本地 / GitCode / GitHub 只读镜像。
 // - GitCode 是源：与本地比较 HEAD 距离；不一致时给出谁落后几个提交。
 // - GitHub 是 orphan 镜像：不要求 HEAD sha 相同，只检查 VERSION 一致且树内 workflow 文件数=0。
-// - tag 列表：以本地为基准列出两端缺失/多余的 tag。
-// 末行固定：THREE-END | gitcode <sha> | github <sha> | local <sha> | version ok/diff | tags ok/miss<n> | drift <n>
+// - tag 列表：只校验当前 VERSION 对应的 tag 及更新版本；backup/* 与旧版本 tag 视为历史 tag，不参与门禁。
+// 末行固定：THREE-END | gitcode <sha> | github <sha> | local <sha> | version ok/diff | tags ok/miss<n>/extra<n> | drift <n>
 // drift 计分：GitCode 与本地提交距离 + VERSION 不一致 + 缺失/多余 tag 数 + GitHub workflow 非 0。
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -69,6 +69,38 @@ function localTags() {
   return new Set(git(["tag", "-l"]).split(/\r?\n/).filter(Boolean));
 }
 
+// 解析 vX.Y.Z；非发布 tag（如 backup/*）返回 null。
+function parseReleaseTag(tag) {
+  const match = /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag);
+  return match ? match.slice(1).map(Number) : null;
+}
+
+// 逐段比较版本号，返回 -1 / 0 / 1。
+function compareVersion(left, right) {
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] < right[index] ? -1 : 1;
+  }
+  return 0;
+}
+
+// 历史 tag 不参与门禁：backup/*、无法解析的 tag、低于当前 VERSION 的发布 tag。
+// 只保留当前版本及更新版本的 tag，防止旧环境缺 tag 长期把门禁打红。
+function filterHistoricalTags(tags, currentVersion) {
+  const current = parseReleaseTag(`v${currentVersion}`);
+  if (!current) throw new Error(`VERSION 不是 x.y.z：${currentVersion}`);
+  const kept = new Set();
+  let ignored = 0;
+  for (const tag of tags) {
+    const version = parseReleaseTag(tag);
+    if (tag.startsWith("backup/") || !version || compareVersion(version, current) < 0) {
+      ignored += 1;
+      continue;
+    }
+    kept.add(tag);
+  }
+  return { kept, ignored };
+}
+
 function tagDiff(reference, actual) {
   const missing = [...reference].filter((tag) => !actual.has(tag)).sort();
   const extra = [...actual].filter((tag) => !reference.has(tag)).sort();
@@ -93,6 +125,7 @@ function main() {
   const localSha = git(["rev-parse", LOCAL_REF]);
   const localVersion = readFileSync(`${ROOT}/VERSION`, "utf8").trim();
   const localTagSet = localTags();
+  const currentTag = `v${localVersion}`;
 
   const gitcodeSha = fetchHead(GITCODE);
   const gitcodeVersion = remoteVersion(gitcodeSha);
@@ -104,14 +137,24 @@ function main() {
   const githubFiles = git(["ls-tree", "-r", "--name-only", githubSha]).split(/\r?\n/).filter(Boolean);
   const githubWorkflowFiles = githubFiles.filter((file) => file.startsWith(".github/workflows/"));
 
+  // 只把当前版本及更新版本的 tag 纳入门禁；backup/* 和旧版本 tag 属于历史，不参与。
+  const localTagView = filterHistoricalTags(localTagSet, localVersion);
+  const gitcodeTagView = filterHistoricalTags(gitcodeTagSet, localVersion);
+  const githubTagView = filterHistoricalTags(githubTagSet, localVersion);
+  // 本地缺少当前版本 tag 时也要显式报缺，不能因为“本地基准也没有”而静默放行。
+  const referenceTags = new Set([...localTagView.kept, currentTag]);
+
   const distance = commitDistance(localSha, gitcodeSha);
-  const gitcodeDiff = tagDiff(localTagSet, gitcodeTagSet);
-  const githubDiff = tagDiff(localTagSet, githubTagSet);
+  const gitcodeDiff = tagDiff(referenceTags, gitcodeTagView.kept);
+  const githubDiff = tagDiff(referenceTags, githubTagView.kept);
   const missingTags = gitcodeDiff.missing.length + githubDiff.missing.length;
   const extraTags = gitcodeDiff.extra.length + githubDiff.extra.length;
   const versionOk = localVersion === gitcodeVersion && localVersion === githubVersion;
   const tagsOk = missingTags === 0 && extraTags === 0;
 
+  console.log(
+    `[three-end] 历史 tag 忽略：local ${localTagView.ignored} / gitcode ${gitcodeTagView.ignored} / github ${githubTagView.ignored}（只校验 ${currentTag} 及更新版本）`
+  );
   console.log(`[three-end] local   ${short(localSha)} VERSION=${localVersion} tags=${localTagSet.size}`);
   console.log(`[three-end] gitcode ${short(gitcodeSha)} VERSION=${gitcodeVersion} tags=${gitcodeTagSet.size}`);
   console.log(
@@ -146,7 +189,9 @@ function main() {
   if (githubWorkflowFiles.length > 0) drift += 1;
 
   const versionLabel = versionOk ? "ok" : "diff";
-  const tagsLabel = tagsOk ? "ok" : `miss${missingTags}`;
+  const tagsLabel = tagsOk
+    ? "ok"
+    : [missingTags ? `miss${missingTags}` : "", extraTags ? `extra${extraTags}` : ""].filter(Boolean).join("+");
   console.log(
     `THREE-END | gitcode ${short(gitcodeSha)} | github ${short(githubSha)} | local ${short(localSha)} | version ${versionLabel} | tags ${tagsLabel} | drift ${drift}`
   );
