@@ -71,7 +71,8 @@
     "audit:cache-cost": "node tools/cache-cost.mjs --first-screen-only --configurable y",
     "release:e2e": "bash tools/release-e2e.sh",
     "hooks:install": "git config core.hooksPath .githooks && chmod +x .githooks/pre-push",
-    "audit:boot-breakdown": "node tools/boot-breakdown.mjs --rounds 3 --json dist/measure/boot-breakdown.json"
+    "audit:boot-breakdown": "node tools/boot-breakdown.mjs --rounds 3 --json dist/measure/boot-breakdown.json",
+    "audit:public-verify": "node tools/public-verify.mjs --rounds 3"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",

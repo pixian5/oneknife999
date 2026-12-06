@@ -114,6 +114,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 内联 bootstrap 压到 **7268B**（第一版 8457B 触发 8192B 门禁）。
 - 本地探针：`BOOT BREAKDOWN | tcp 0 | html 11 | js-exec 107 | render 171 | playable 548 | bottleneck resource-load 259ms`；5 个 critical 在 188–192ms 发起，`main.js` 206ms 发起，同波并行成立。
 - 公网估算：`WATERFALL FIX | waves 3→1 | preload 5 | save ~988ms | playable ~2948ms`；**未公测**，Instabox 冷却到北京时间 10:13:48，部署脚本 `/VERSION` 超时。
+- 公网 A/B 一键命令：`npm run audit:public-verify`；先唤醒边缘并跑一轮丢弃 warmup，再各测 3 轮，输出 `PUBLIC VERIFY | before <ms> | after <ms> | save <ms> | waves <n> | source <measured|estimated>`；任一侧没测到就标 `estimated`。
 
 ### 【当前开发进度】
 
@@ -121,7 +122,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 ### 【下一步待实现】
 
-- 冷却结束后 `bash tools/deploy-instabox.sh`，再跑 `npm run audit:boot-breakdown` 至少 3 轮，用真实键盘可玩口径回填 `WATERFALL FIX`。
+- 冷却结束后直接跑 `npm run audit:public-verify`：自动唤醒、丢弃 warmup、测 0.10.64 3 轮、部署 0.10.65、再测 3 轮；输出 `PUBLIC VERIFY` 行。
 - 若主包被 5 个 critical 推迟：把 `prefetchCriticalChunks()` 移到 `preloadGame()` 之后；若 8 并发流排队：critical 只留 `render + monster-data`，职业 chunk 回点击后。
 - `render-hud` 若进入可玩判据，再加入 critical；否则保持首帧后加载。
 - 补推 GitHub 镜像、HF 追平 0.10.65。
