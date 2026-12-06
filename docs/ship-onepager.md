@@ -7,19 +7,31 @@
 ## 一、真发一条命令
 
 ```bash
+# 默认 dry：只打印六步，不执行任何命令
+npm run release:ship:full -- 0.10.73 --dry
+
+# 真发：显式 --go；自动串 all → mirror → 部署 Instabox → 部署 HF → postship
+npm run release:ship:full -- 0.10.73 --go
+```
+
+`release:ship:full` 已把 mirror 后 `origin/main` 的临时指向、部署和 postship 焊死；下面的六道闸保留为拆解/排障。完整说明见 [SHIP GLUE](ship-glue.md)。
+
+如果坚持手工发版，再用旧链路：
+
+```bash
 # Mac 默认 Chrome 可省略；本 VM 没有 Google Chrome，必须指定：
 export ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium
 
 npm run release:all -- 0.10.73
 ```
 
-成功末行：
+手工旧链路的成功末行：
 
 ```text
 ALL OK | 0.10.72 -> 0.10.73 | total <秒>s
 ```
 
-整条约 **2–3 分钟**（本次 preflight 实测 49s；build/commit/tag/verify/mirror 另计），不含部署与 postship。
+手工旧链整条约 **2–3 分钟**（本次 preflight 实测 49s；build/commit/tag/verify/mirror 另计），不含部署与 postship。`release:ship:full` 成功末行为 `[ship-full] ALL OK | 0.10.72 -> 0.10.73 | steps 6`。
 
 任一步失败会打印 `ALL ABORTED at <step>` 和回滚命令；先照抄回滚，不要手工删 tag：
 

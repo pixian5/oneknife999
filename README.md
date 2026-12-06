@@ -40,6 +40,8 @@ npm run serve      # 打开 http://127.0.0.1:4174
 npm run release:all -- 0.10.64 --skip-ui
 ```
 
+一键胶水（推荐）：`npm run release:ship:full -- 0.10.73` 默认只 dry，加 `--go` 才串起 `release:all`（到 history）→ `mirror` → Instabox → HF → `postship`；自动临时处理 mirror 后的 `origin/main` 祖先检查，不删 ref。`release:all` 本身仍只到 mirror，不含部署和 postship。
+
 链路：`bump`（同步 VERSION/package/lock/main/sw/asset-packs/CHANGELOG）→ `build`（重建首屏 bundle，避免 bump 后产物过期）→ `preflight`（syntax/lint、三端方向、首屏预算、可选 UI smoke）→ `commit`（把 bump/build 固化到 `chore: 发布 v<版本>` 提交）→ `ship`（打 tag 并推 origin + gitcode）→ `verify`（tag/双远端/三端不回退，写 release-history.tsv）→ `history`（提交发版记录）→ `mirror`（当前 HEAD 剔除 `.github/workflows`，生成无父 orphan 提交并强推 GitHub main）。任一步失败打印 `ALL ABORTED at <step>` 并 exit 1；成功末行 `ALL OK | <旧版本> -> <新版本> | total <s>s`。真实发版要求起始工作区干净。
 
 三端口径：本地 < 线上为 FAIL（禁止回退）；本地 > 线上为 OK，打印 `THREE-END AHEAD: local <v> > online <v>（待部署）`；本地 == 线上为 OK。preflight 默认宽松，`--strict-three-end` 才要求严格相等。部署版本检查命令为 `npm run check:deploy-version`。
@@ -118,6 +120,8 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 0.10.72 已把“真会报警”补齐：时间超基线、资源缺测/非 200、探针失败三条路都红字 exit 2；公网仍是 0.10.64，新版本未部署。详见 [ALERT PROOF](docs/20261206-1428-ALERT%20PROOF哨兵告警实证-豆包.md)。
 
 发版操作单页已落盘：[docs/ship-onepager.md](docs/ship-onepager.md)（`release:all --dry-run` 5/5、六道闸命令/耗时/成功标志/失败退路、远端写入清单；本次 push-count 0）。
+
+一键发版胶水已接入：`npm run release:ship:full -- 0.10.73`（默认 dry，`--go` 才执行 all→mirror→部署→postship；自动临时处理 `origin/main`，不删 ref）。详见 [SHIP GLUE](docs/ship-glue.md)。
 
 ### 【下一步待实现】
 

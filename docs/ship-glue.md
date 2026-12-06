@@ -1,0 +1,73 @@
+# SHIP GLUE：一键发版胶水（release:ship:full）
+
+> 目标：把 `release:all` 之后的 mirror、Instabox、HF、postship 焊成一条命令；默认只空跑，真跑必须 `--go`。本轮不升版本、不打 tag，当前仍为 0.10.72。
+
+## 用法
+
+```bash
+# 默认 dry：只打印六步，不执行任何发布/部署命令
+npm run release:ship:full -- 0.10.73 --dry
+
+# 真发：显式 --go
+npm run release:ship:full -- 0.10.73 --go
+```
+
+真发前置：工作区干净、`VERSION` 与 `package.json` 一致、当前版本 tag 是 HEAD 祖先、目标 tag 本地与双远端都不存在、没有未完成 state、`HF_TOKEN` 已设置、Instabox 辅助脚本存在。
+
+## 六步
+
+| # | 步骤 | 真跑命令 | 关键点 |
+|---|---|---|---|
+| 1 | guard | 读 git/文件 | 7 项闸；不合格直接 `GUARD FAIL`，不碰任何产物 |
+| 2 | release:all | `npm run release:all -- 0.10.73 --stop-after history` | bump/build/preflight/commit/ship/verify/history；**停在 mirror 前** |
+| 3 | mirror | `npm run release:mirror` | 生成 orphan 并强推 GitHub main；workflow 文件必须 0 |
+| 4 | deploy Instabox | `bash tools/deploy-instabox.sh` | 脚本临时把本地 `origin/main` 指向 HEAD，`finally` 与信号处理恢复旧 sha；不删 ref、不 push ref |
+| 5 | deploy HF | `python3 scripts/deploy-hf.py` | 需要 `HF_TOKEN`；删旧文件、上传、线上自查 |
+| 6 | postship | `npm run release:postship -- --expect 0.10.73`；`npm run check:deploy-version -- --strict` | 线上版本/清单/三端严格相等；成功后 `release:all -- --abort` 清 state |
+
+`release:all` 用 `--stop-after history` 会在 `release/.all-state.json` 留下断点；整条链成功后由第 6 步清理，失败则保留，便于 `release:all --resume` 或人工诊断。
+
+## `--dry` 实际打印（6 步）
+
+```text
+[ship-full] MODE dry | current 0.10.72 | target 0.10.73 | guard 7 planned
+[ship-full] 1/6 guard | 静态检查：VERSION/package、state、脚本与环境；工作区/tag/远端探针留到 --go
+[ship-full] 2/6 release:all | would run npm run release:all -- 0.10.73 --stop-after history
+[ship-full] 3/6 mirror | would run npm run release:mirror
+[ship-full] 4/6 deploy-instabox | would run bash tools/deploy-instabox.sh（临时 origin/main=HEAD，finally 恢复）
+[ship-full] 5/6 deploy-hf | would run python3 scripts/deploy-hf.py（需要 HF_TOKEN）
+[ship-full] 6/6 postship | would run npm run release:postship -- --expect 0.10.73；npm run check:deploy-version -- --strict；npm run release:all -- --abort
+[ship-full] chromium=/usr/local/bin/chromium | instabox=/home/user/instabox-run.js
+[ship-full] DRY PASS | steps 6 | guard 7 planned | push-count 0
+```
+
+dry 不 spawn 任何子进程；只读 VERSION/package、脚本存在性与 state 文件。工作区、tag、远端 tag、HF_TOKEN 等动态闸只在 `--go` 执行。
+
+已用空 PATH 复核：`env -i PATH=/nonexistent /opt/nodejs/22/bin/node tools/release-ship-full.mjs 0.10.73 --dry` 仍 `DRY PASS`，证明 dry 没有调用任何外部命令。
+
+## 安全闸实测
+
+未提交时跑 `--go`，在真正发版前被拦下：
+
+```text
+[ship-full] GUARD FAIL | 2 个问题
+[ship-full]   - 工作区不干净（含未跟踪文件）；先提交或 stash
+[ship-full]   - 缺少 HF_TOKEN，部署 HF 会失败；先设置写权限 token
+```
+
+- `VERSION` 与 `package.json` 不一致、当前 tag 缺失/不是 HEAD 祖先、目标 tag 已存在（本地或 origin/gitcode）、存在未完成 state，任一都拒跑。
+- 目标版本必须大于当前 `VERSION`；不提供目标版本直接报用法。
+- `origin/main` 只做本地 `update-ref`：先备份旧 sha，部署结束（含失败、SIGINT、SIGTERM）恢复；**绝不删除 ref、绝不 push 这个 ref**。
+
+## 失败退路
+
+| 失败点 | 处理 |
+|---|---|
+| guard | 按列出的原因修；不产生任何发版动作 |
+| release:all | 用它打印的 `release:rollback -- --to backup/pre-0.10.73`；state 保留 |
+| mirror | 可重跑 `release:mirror`；若树推错，用 rollback 恢复 GitHub main |
+| Instabox | `origin/main` 已自动恢复；修环境后重跑部署，不要手工删 ref |
+| HF | 修 token/网络后重跑 `deploy-hf.py`；已上传文件按清单续传 |
+| postship | 看 `STALE/UNVERIFIED` 或 manifest missing；重新部署/等 TTL，不走 git rollback |
+
+本轮验证只到 dry：`push-count 0`，没有执行 `release:all`、`release:mirror`、部署或 postship，也没有创建 `v0.10.73`。
