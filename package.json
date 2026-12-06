@@ -9,7 +9,7 @@
     "gen:maps-seed": "node tools/gen-maps-seed.mjs",
     "build": "npm run gen:maps-seed && node tools/build-bundles.mjs && node tools/inject-prefetch.mjs && node tools/inline-css.mjs && node tools/precompress.mjs && node tools/report-boot-bytes.mjs",
     "precompress": "node tools/precompress.mjs",
-    "check": "node tools/check-maps-seed.mjs && node tools/check-syntax.mjs && node tools/check-version.mjs && node tools/check-asset-packs.mjs && node tools/check-inline-css.mjs",
+    "check": "node tools/check-maps-seed.mjs && node tools/check-syntax.mjs && node tools/check-gitcode-workflows.mjs && node tools/check-version.mjs && node tools/check-asset-packs.mjs && node tools/check-inline-css.mjs",
     "format": "prettier --write \"game/src/**/*.js\" \"tests/**/*.{cjs,mjs}\" \"tools/**/*.mjs\"",
     "format:check": "prettier --check \"game/src/**/*.js\" \"tests/**/*.{cjs,mjs}\" \"tools/**/*.mjs\"",
     "verify": "node tools/check-maps-seed.mjs && npm run build && npm run check && npm run check:boot-budget && npm run format:check && npm run test:unit && npm run test:assets && npm run test:ui:lazy-race",

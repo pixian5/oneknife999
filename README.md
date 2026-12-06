@@ -85,6 +85,8 @@ THREE-END | gitcode <sha> | github <sha> | local <sha> | version ok/diff | tags 
 
 差异明细会列出 gitcode/local 谁落后几个提交、两端在当前版本及之后的 tag 缺失/多出、VERSION 差异与 GitHub workflow 文件数；`drift > 0` 时命令 exit 1。部署侧“本地 / HF / Instabox”版本检查仍用 `npm run check:deploy-version`。
 
+`npm run check` 会扫描 `.gitcode/workflows/*.yml` 的 step 名称，拦截 GitCode 不接受的全角标点（128 字符上限）。
+
 CI 可用 `THREE_END_GITCODE_REMOTE` / `THREE_END_GITHUB_REMOTE` 改远端名：GitCode Actions 的 `origin` 是 GitCode 源，因此设 `THREE_END_GITCODE_REMOTE=origin`，另加 `github` 远端并设 `THREE_END_GITHUB_REMOTE=github`；本地默认 `gitcode` / `origin` 不变。
 
 ## 当前可玩版本与实验层
@@ -131,7 +133,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 已追平（04:01）：HF 从 0.10.63 部署到 **0.10.73**，`/VERSION` 与首屏 7 请求 `73939B` 均 PASS。详见 [HF 追平](docs/20261207-0401-HF追平0.10.73-豆包.md)。
 - 已修 4（04:25）：`check:three-end` 只校验当前及未来 tag，历史 tag（`backup/*`、旧版本）不再打红门禁；本地缺当前 tag 仍会报 `local-miss1`，当前 `tags ok / drift 0`。详见 [门禁修复](docs/20261207-0425-三端门禁忽略历史tag-豆包.md)。
 - 已修 5（05:25）：门禁 tag 规则拆成纯函数并补 **10 条单测**（`tests/unit/three-end-tags.test.mjs`），全量单测 **299/299**；门禁行为不变，当前 `tags ok / drift 0`。详见 [门禁单测](docs/20261207-0525-三端门禁单测-豆包.md)。
-- 已修 6（05:36）：`check:three-end` 接入 GitCode Actions，`main` push / 手动触发自动跑；发版竞态最多等 75 秒，PR 不跑。详见 [门禁接 CI](docs/20261207-0536-三端门禁接入CI-豆包.md)。
+- 已修 6（05:36）：`check:three-end` 接入 GitCode Actions，`main` push / 手动触发自动跑；发版竞态最多等 75 秒，PR 不跑；新增 GitCode workflow step 名称本地校验。详见 [门禁接 CI](docs/20261207-0536-三端门禁接入CI-豆包.md)。
 - 一键盘点：`docs/ship-card-0.10.73.md` 已执行；本地、Instabox、HF 三端均为 0.10.73。
 
 ### 【下一步待实现】
