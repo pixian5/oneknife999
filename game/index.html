@@ -359,6 +359,7 @@
       // 启动逻辑读取 __oneknifePendingClass 后直接选职业，避免等待绘制层/地图包。
       (function () {
         var mainLoading = null;
+        var classModal = document.getElementById("classModal");
         function preloadGame() {
           // 0.10.44：菜单先行的三包并行预载。顺序固定 main/vendor/start-map，
           // 不新增请求：点击前 0 个 JS，点击后仍只有这 3 个 module 请求。
@@ -412,14 +413,16 @@
         // main.js 完成后才进入标题 idle；点击早于 boot-ready 时由 pendingClass 直接跳过。
         window.addEventListener("oneknife:boot-ready", schedulePrefetch, { once: true });
         function pickClass(event) {
-          if (window.__oneknifeGameBooted || window.__oneknifePendingClass) return;
+          // 重置会重新打开职业弹窗；先把上一局的加载态清掉，避免残留“正在进入”。
+          if (event.target.closest?.("#resetBtn")) classModal.classList.remove("is-pending");
+          if (window.__oneknifePendingClass || classModal.classList.contains("is-pending")) return;
           var card = event.target && event.target.closest ? event.target.closest("#classOptions .class-option") : null;
           if (!card || !card.dataset.class) return;
-          window.__oneknifePendingClass = card.dataset.class;
+          // main 已就绪时由它自己的点击监听调用 chooseClass；这里只补加载态，不再写 pendingClass。
+          if (!window.__oneknifeGameBooted) window.__oneknifePendingClass = card.dataset.class;
           if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-start");
           card.classList.add("is-pending");
-          var modal = document.getElementById("classModal");
-          if (modal) modal.classList.add("is-pending");
+          classModal.classList.add("is-pending");
           // 0.10.44：点击只记录 pendingClass 并确保三包预载；main 顶层读取后自动选职业。
           preloadGame();
         }

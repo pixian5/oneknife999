@@ -94,8 +94,12 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       null,
       { timeout: 15000, polling: 16 }
     );
-    const hidden = await page.evaluate(() => getComputedStyle(document.getElementById("classLoading")).display === "none");
-    assert.equal(hidden, true, "进入游戏后状态行必须隐藏");
+    const hidden = await page.evaluate(() => {
+      const line = document.getElementById("classLoading");
+      const modal = document.getElementById("classModal");
+      return modal.classList.contains("hidden") && line.getClientRects().length === 0;
+    });
+    assert.equal(hidden, true, "进入游戏后状态行必须不可见");
     assert.equal(errors.length, 0, `页面不应有异常：${errors.join(" | ")}`);
     console.log("LOAD FEEDBACK PASS | visible y | animation y | button n | hidden y");
   } finally {

@@ -245,7 +245,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.68";
+const CURRENT_APP_VERSION = "0.10.69";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -642,18 +642,15 @@ function releaseClassPending() {
     firstFrameGateOpen = true;
   }, 16);
   // 0.10.35：侧栏留到首帧之后再显示，把手机首屏/选职业后的整页布局拆成两段。
-  const revealSide = () => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => body.classList.remove("class-revealing"));
-    });
-  };
+  function revealSide() {
+    // 0.10.68：首帧只说明绘制层已接管，底图/地标可能还在解码；状态线多留 800ms，
+    // 覆盖“HUD 已出现、画布仍是纯色”的空窗，再撤掉侧栏/状态线。
+    setTimeout(() => body.classList.remove("class-revealing"), 800);
+  }
   if (frameCount > 0) revealSide();
   else window.addEventListener("oneknife:first-frame", revealSide, { once: true });
 }
 export async function chooseClass(classId) {
-  const classModal = $("classModal");
-  // 0.10.68：无论点击发生在主包到达前还是之后，都显示同一份真实加载反馈。
-  classModal.classList.add("is-pending");
   logInfo("boot", "chooseClass", { classId, name: CLASSES[classId]?.name || null });
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-start");
   // 0.10.65：绘制层与职业配置互不依赖，先同时拉，少付一波串行等待。
@@ -671,8 +668,7 @@ export async function chooseClass(classId) {
   state.player.guideStep = 1;
   loadMap("ash_outskirts", 480, 780, true);
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:map-ready");
-  classModal.classList.add("hidden");
-  classModal.classList.remove("is-pending");
+  $("classModal").classList.add("hidden");
   releaseClassPending();
   // 0.8.6：选完职业立即落盘。此前只在升级/通关/拾取等事件才 persistGame，
   // 玩家选完职业立刻刷新会退回职业选择，等于白选一次。
