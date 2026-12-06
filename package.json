@@ -75,7 +75,8 @@
     "audit:public-verify": "node tools/public-verify.mjs --rounds 3",
     "audit:second-gate": "node tools/second-gate.mjs --root game --rounds 3",
     "release:ship:full": "node tools/release-ship-full.mjs",
-    "release:preflight:creds": "node tools/release-preflight-creds.mjs"
+    "release:preflight:creds": "node tools/release-preflight-creds.mjs",
+    "release:watch": "node tools/release-watch.mjs"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",

@@ -131,6 +131,8 @@ HF_TOKEN 获取/配置：见 [HF_TOKEN Runbook](docs/hf-token-runbook.md)（按�
 
 0.10.73 只走 Instabox 的真发卡：见 [SHIP CARD 0.10.73](docs/ship-card-0.10.73.md)（一条 `--go --channel instabox`、6 步远端/路径、60 秒验收、回滚）。
 
+发版后值守：`npm run release:watch`（默认每 10s 查一次 Instabox `/VERSION`，最多 30 次；`--dry` 本地自测 3 条样张；FAIL 只打印回滚命令与人工检查点）。
+
 ### 【下一步待实现】
 
 - 部署 0.10.72 到 Instabox 后复跑 `public-recheck`，连续 2–3 个时段确认 p50/max，再决定是否收紧 baseline 2948ms。
