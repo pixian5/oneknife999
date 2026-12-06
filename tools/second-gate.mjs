@@ -1,0 +1,315 @@
+#!/usr/bin/env node
+// 第二道门测量：从玩家点职业卡（“开始”）到真实键盘输入生效。
+// 口径：
+// - 菜单一出现就点击，不等待 load 事件，模拟玩家在首屏 2948ms 后立刻开始。
+// - click-load：点击 → 场景可见（职业遮罩隐藏、画布有尺寸、UI 不再 pending/revealing）。
+// - load-play：场景可见 → 第一次 KeyD 真正让角色坐标变化。
+// - total：点击 → 第一次可操作；用 localStorage 存档坐标验证，不靠画布出现推断。
+// 用法：node tools/second-gate.mjs --url https://127.0.0.1:PORT/ --rounds 3
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createSecureServer } from "node:http2";
+import { extname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const KEY = "/tmp/oneknife-second-gate-key.pem";
+const CERT = "/tmp/oneknife-second-gate-cert.pem";
+const SAVE_KEY = "oneknife999-prototype-save-v4";
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webp": "image/webp",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
+  ".ico": "image/x-icon"
+};
+
+function executablePath() {
+  const env = process.env.ONEKNIFE_CHROMIUM_PATH;
+  if (env && existsSync(env)) return env;
+  for (const p of [
+    "/opt/vm/preinstall/ms-playwright/chromium-1169/chrome-linux/chrome",
+    "/opt/browser/chrome",
+    "/usr/local/bin/chromium"
+  ]) {
+    if (existsSync(p)) return p;
+  }
+  const bundled = chromium.executablePath();
+  if (bundled && existsSync(bundled)) return bundled;
+  return "";
+}
+
+function parseArgs(argv) {
+  const args = {
+    root: resolve(ROOT, "game"),
+    url: "",
+    rounds: 3,
+    timeoutMs: 90000,
+    firstGateMs: 2948,
+    clickDelayMs: 0,
+    throttle: true,
+    json: "dist/measure/second-gate.json"
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    const take = () => {
+      const v = argv[i + 1];
+      if (v === undefined) throw new Error(`${a} 缺少参数`);
+      i += 1;
+      return v;
+    };
+    if (a === "--help" || a === "-h") {
+      console.log(`用法：node tools/second-gate.mjs [选项]
+  --root PATH        本地 game 目录，默认 ./game；给了 --url 时忽略
+  --url URL          直接测已有服务；不传则起本地 HTTP/2
+  --rounds N         轮数，默认 3
+  --timeout-ms N     单轮超时，默认 90000
+  --first-gate-ms N  首屏基线，默认 2948
+  --click-delay-ms N 菜单出现后延迟 N ms 再点，默认 0（最早点击）
+  --no-throttle      不在 CDP 里加 4G 假网；测公网时必须加
+  --json PATH        报告路径，默认 dist/measure/second-gate.json`);
+      process.exit(0);
+    }
+    if (a === "--root") args.root = resolve(take());
+    else if (a === "--url") args.url = take();
+    else if (a === "--rounds") args.rounds = Number(take());
+    else if (a === "--timeout-ms") args.timeoutMs = Number(take());
+    else if (a === "--first-gate-ms") args.firstGateMs = Number(take());
+    else if (a === "--click-delay-ms") args.clickDelayMs = Number(take());
+    else if (a === "--no-throttle") args.throttle = false;
+    else if (a === "--json") args.json = take();
+    else throw new Error(`未知参数：${a}`);
+  }
+  if (!Number.isInteger(args.rounds) || args.rounds < 1) throw new Error("--rounds 必须是正整数");
+  return args;
+}
+
+function ensureCert() {
+  if (existsSync(KEY) && existsSync(CERT)) return;
+  execFileSync(
+    "openssl",
+    ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", KEY, "-out", CERT, "-days", "1", "-subj", "/CN=localhost"],
+    { stdio: "ignore" }
+  );
+}
+
+function startServer(root) {
+  if (!existsSync(resolve(root, "index.html"))) throw new Error(`缺少 ${root}/index.html`);
+  const server = createSecureServer({ key: readFileSync(KEY), cert: readFileSync(CERT), allowHTTP1: false });
+  server.on("stream", (stream, headers) => {
+    const pathname = decodeURIComponent(new URL(headers[":path"], "https://localhost").pathname);
+    const rel = pathname === "/" ? "/index.html" : pathname;
+    const file = resolve(root, `.${rel}`);
+    if (!file.startsWith(root)) {
+      stream.respond({ ":status": 403 });
+      stream.end();
+      return;
+    }
+    try {
+      const body = readFileSync(file);
+      stream.respond({
+        ":status": 200,
+        "content-type": MIME[extname(file)] || "application/octet-stream",
+        "cache-control": "no-store"
+      });
+      stream.end(body);
+    } catch {
+      stream.respond({ ":status": 404 });
+      stream.end();
+    }
+  });
+  return new Promise((resolvePromise) => {
+    server.listen(0, "127.0.0.1", () => resolvePromise({ server, port: server.address().port }));
+  });
+}
+
+const round = (n) => Math.round(Number(n) || 0);
+const median = (values) => {
+  const list = values.map(Number).sort((a, b) => a - b);
+  if (!list.length) return 0;
+  const mid = Math.floor(list.length / 2);
+  return list.length % 2 ? list[mid] : (list[mid - 1] + list[mid]) / 2;
+};
+
+async function measureRound(browser, url, timeout, clickDelayMs, throttle) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    ignoreHTTPSErrors: true,
+    serviceWorkers: "block"
+  });
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  if (throttle) {
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 400,
+      downloadThroughput: (1.6 * 1024 * 1024) / 8,
+      uploadThroughput: (750 * 1024) / 8,
+      connectionType: "cellular4g"
+    });
+  }
+  try {
+    // 只等导航提交，菜单 DOM 一出现就点击；不能等 load，否则 main.js 已经加载完，
+    // 测出来的“第二道门”会偏小。
+    await page.goto(url, { waitUntil: "commit", timeout });
+    await page.waitForFunction(
+      () => {
+        const modal = document.querySelector("#classModal");
+        // readyState 至少 interactive：内联脚本已挂好 pickClass 监听，但 module 脚本
+        // 还可以在 4G 下载中；这样既不会点空，也不会等到 main.js 完成才点。
+        return (
+          document.readyState !== "loading" &&
+          modal &&
+          !modal.classList.contains("hidden") &&
+          document.querySelector("#classOptions .class-option")
+        );
+      },
+      null,
+      { timeout, polling: 16 }
+    );
+    if (clickDelayMs > 0) {
+      // 模拟“首屏 2948ms 已过，玩家此刻才点开始”：等页面时间到点再点。
+      await page.waitForFunction((target) => performance.now() >= target, clickDelayMs, { timeout, polling: 16 });
+    }
+    const clickAt = await page.evaluate(() => {
+      const now = performance.now();
+      if (typeof performance !== "undefined" && performance.mark) performance.mark("probe:second-click");
+      document.querySelector('#classOptions [data-class="warrior"]')?.click();
+      return now;
+    });
+
+    await page.waitForFunction(
+      () => {
+        const modal = document.querySelector("#classModal");
+        const canvas = document.querySelector("#gameCanvas");
+        return (
+          modal &&
+          modal.classList.contains("hidden") &&
+          canvas &&
+          canvas.width > 100 &&
+          !document.body.classList.contains("class-pending") &&
+          !document.body.classList.contains("class-revealing")
+        );
+      },
+      null,
+      { timeout, polling: 16 }
+    );
+    const sceneAt = await page.evaluate(() => performance.now());
+    const marks = await page.evaluate(() => Object.fromEntries(performance.getEntriesByType("mark").map((e) => [e.name, e.startTime])));
+
+    let playableAt = null;
+    let moved = false;
+    let attempts = 0;
+    let saveBefore = await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY);
+    for (let i = 0; i < 4 && !moved; i += 1) {
+      attempts = i + 1;
+      const before = JSON.parse(saveBefore || "{}");
+      const keyAt = await page.evaluate(() => performance.now());
+      await page.keyboard.down("KeyD");
+      await page.waitForTimeout(320);
+      await page.keyboard.up("KeyD");
+      await page.waitForTimeout(60);
+      await page.evaluate(() => document.querySelector("#saveBtn")?.click());
+      await page.waitForTimeout(100);
+      const saveAfter = await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY);
+      const after = JSON.parse(saveAfter || "{}");
+      if (before.player && after.player) {
+        const distance = Math.hypot(Number(after.player.x) - Number(before.player.x), Number(after.player.y) - Number(before.player.y));
+        if (distance > 5) {
+          moved = true;
+          playableAt = keyAt;
+        }
+      }
+      saveBefore = saveAfter;
+    }
+
+    const clickLoadMs = Math.max(0, round(sceneAt - clickAt));
+    const loadPlayMs = playableAt === null ? null : Math.max(0, round(playableAt - sceneAt));
+    const totalMs = playableAt === null ? null : Math.max(0, round(playableAt - clickAt));
+    return {
+      clickAt: round(clickAt),
+      sceneAt: round(sceneAt),
+      playableAt: playableAt === null ? null : round(playableAt),
+      clickLoadMs,
+      loadPlayMs,
+      totalMs,
+      moved,
+      attempts,
+      marks: Object.fromEntries(Object.entries(marks).map(([k, v]) => [k, round(v)]))
+    };
+  } finally {
+    await context.close();
+  }
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  let server = null;
+  let url = args.url;
+  if (!url) {
+    ensureCert();
+    server = await startServer(args.root);
+    url = `https://127.0.0.1:${server.port}/`;
+  }
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: executablePath(),
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+  });
+  const report = {
+    generatedAt: new Date().toISOString(),
+    url,
+    network: args.throttle ? { latencyMs: 400, downloadMbps: 1.6, uploadMbps: 0.75 } : "real",
+    firstGateMs: args.firstGateMs,
+    clickDelayMs: args.clickDelayMs,
+    rounds: []
+  };
+  try {
+    for (let i = 1; i <= args.rounds; i += 1) {
+      const data = await measureRound(browser, `${url}?secondgate=${Date.now()}-${i}`, args.timeoutMs, args.clickDelayMs, args.throttle);
+      report.rounds.push(data);
+      console.log(
+        `[round ${i}] click-load=${data.clickLoadMs} load-play=${data.loadPlayMs} total=${data.totalMs} moved=${data.moved ? "y" : "n"} attempts=${data.attempts}`
+      );
+    }
+  } finally {
+    await browser.close();
+    server?.server.close();
+  }
+
+  const ok = report.rounds.filter((r) => r.moved && r.totalMs !== null);
+  if (!ok.length) throw new Error("没有任何一轮确认输入生效");
+  const clickLoad = round(median(ok.map((r) => r.clickLoadMs)));
+  const loadPlay = round(median(ok.map((r) => r.loadPlayMs)));
+  const total = round(median(ok.map((r) => r.totalMs)));
+  const worstTotal = Math.max(...ok.map((r) => r.totalMs));
+  const worst = worstTotal / args.firstGateMs;
+  report.result = { clickLoadMs: clickLoad, loadPlayMs: loadPlay, totalMs: total, worstRatio: worst, roundsUsed: ok.length };
+  const out = resolve(ROOT, args.json);
+  mkdirSync(resolve(out, ".."), { recursive: true });
+  writeFileSync(out, JSON.stringify(report, null, 2));
+  console.log(`json: ${out}`);
+  console.log(`SECOND GATE | click-load ${clickLoad} | load-play ${loadPlay} | total ${total} | worst ${worst.toFixed(2)}x`);
+  if (worstTotal > 3000) {
+    const bottleneck = clickLoad >= loadPlay ? "resource-load" : "init/render";
+    const advice =
+      bottleneck === "resource-load"
+        ? "把点击后的首包/职业/绘制链继续前移到菜单可见前，或让已下载的 pendingClass 先开局再补渲染"
+        : "把 loadMap/首帧初始化拆到可操作之后，先放行输入再补场景细节";
+    console.log(`BOTTLENECK | ${bottleneck} | worst-total ${worstTotal}ms | ${advice}`);
+  }
+}
+
+main().catch((error) => {
+  console.error(error?.stack || error);
+  process.exit(1);
+});

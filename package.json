@@ -72,7 +72,8 @@
     "release:e2e": "bash tools/release-e2e.sh",
     "hooks:install": "git config core.hooksPath .githooks && chmod +x .githooks/pre-push",
     "audit:boot-breakdown": "node tools/boot-breakdown.mjs --rounds 3 --json dist/measure/boot-breakdown.json",
-    "audit:public-verify": "node tools/public-verify.mjs --rounds 3"
+    "audit:public-verify": "node tools/public-verify.mjs --rounds 3",
+    "audit:second-gate": "node tools/second-gate.mjs --root game --rounds 3"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",

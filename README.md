@@ -116,15 +116,17 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 公网估算：`WATERFALL FIX | waves 3→1 | preload 5 | save ~988ms | playable ~2948ms`；**未公测**，Instabox 冷却到北京时间 10:13:48，部署脚本 `/VERSION` 超时。
 - 公网 A/B 一键命令：`npm run audit:public-verify`；先唤醒边缘并跑一轮丢弃 warmup，再各测 3 轮，输出 `PUBLIC VERIFY | before <ms> | after <ms> | save <ms> | waves <n> | source <measured|estimated>`；任一侧没测到就标 `estimated`。
 - 4G 判据预验证（09:29）：`WAVE VALIDATION | old 3 | new 1 | expect 3/1 | pass y | threshold 150`；旧阶段间隔 2263–2622/411–419ms，新 2–6ms，150ms 在安全区。公网 A/B 已改为阶段模型，JSON 保留 `phases` 与 `rawStarts`；raw 请求轮次旧版仍是 4，不混称三波。
+- 第二道门（09:42，4G 假网）：菜单一出现就点，`SECOND GATE | click-load 2691 | load-play 16 | total 2709 | worst 0.93x`；点击后约 2.5s 在等主包，初始化/场景显示只占 0.16s。菜单实际约 0.8s 可见，**2709ms 基本就是 2948ms 估算的主体，不能与 2948 相加**；若硬等到 2948ms 再点，第二道门 709ms，但从导航算约 3.6s，不是额外门。
 
 ### 【当前开发进度】
 
-0.10.65 `build` PASS、`check` PASS、`test:unit` **282/282**、`format:check` PASS、`check:boot-budget` **73,090B / 74,000B（余 910B）**；4G 判据预验证 **old 3 / new 1 / threshold 150 PASS**；代码 `8fb3779` 已推 GitCode + tag `v0.10.65`。Instabox 仍 0.10.64，公网复测未完成；HF 仍 0.10.63。详见 [WATERFALL FIX 三波压一波](docs/20261206-0832-WATERFALL%20FIX三波压一波-豆包.md)、[WAVE VALIDATION 波次判据](docs/20261206-0929-WAVE%20VALIDATION波次判据-豆包.md)。
+0.10.65 `build` PASS、`check` PASS、`test:unit` **282/282**、`format:check` PASS、`check:boot-budget` **73,090B / 74,000B（余 910B）**；4G 判据预验证 **old 3 / new 1 / threshold 150 PASS**；第二道门 **total 2709ms / load-play 16ms**；代码 `8fb3779` 已推 GitCode + tag `v0.10.65`。Instabox 仍 0.10.64，公网复测未完成；HF 仍 0.10.63。详见 [WATERFALL FIX 三波压一波](docs/20261206-0832-WATERFALL%20FIX三波压一波-豆包.md)、[WAVE VALIDATION 波次判据](docs/20261206-0929-WAVE%20VALIDATION波次判据-豆包.md)、[SECOND GATE 第二道门](docs/20261206-0942-SECOND%20GATE第二道门-豆包.md)。
 
 ### 【下一步待实现】
 
 - 冷却结束后直接跑 `npm run audit:public-verify`：自动唤醒、丢弃 warmup、测 0.10.64 3 轮、部署 0.10.65、再测 3 轮；输出 `PUBLIC VERIFY` 行。
-- 若主包被 5 个 critical 推迟：把 `prefetchCriticalChunks()` 移到 `preloadGame()` 之后；若 8 并发流排队：critical 只留 `render + monster-data`，职业 chunk 回点击后。
+- 若主包被 5 个 critical 推迟：把 `prefetchCriticalChunks()` 移到 `preloadGame()` 之后；若 8 并发流排队：critical 只留 `render + monster-data`，职业 chunk 回点击后。第二道门实测 `load-play` 只有 16ms，优先改预取顺序，不要先动初始化。
+- 10:13 公网补测第二道门：`node tools/second-gate.mjs --url <host> --rounds 3 --no-throttle`；不要在公网再叠 4G 假网。
 - `render-hud` 若进入可玩判据，再加入 critical；否则保持首帧后加载。
 - 补推 GitHub 镜像、HF 追平 0.10.65。
 
