@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.10.73 — 待发布
+
 ## 0.10.72 — 待发布
 
 - **ALERT 实证**：baseline 1ms 真跑公网，5/5 采样超限，p50 2103ms / max 2549ms，红字 `ALERT`、exit 2。
