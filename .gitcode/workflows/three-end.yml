@@ -1,0 +1,58 @@
+# 三端门禁 CI：GitCode 源 + GitHub orphan 镜像。
+# 只在 main push / 手动触发运行；PR 的 checkout 是合并态，不能代表 GitCode main。
+# 说明：GitCode Actions 的 origin 是 GitCode，因此用 THREE_END_GITCODE_REMOTE=origin；
+# GitHub 只读镜像另加 github 远端，用 THREE_END_GITHUB_REMOTE=github。
+name: Three End Gate
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  three-end:
+    name: 三端版本与 tag 门禁
+    runs-on: [ubuntu-latest, x64, small]
+    timeout-minutes: 5
+    steps:
+      - name: 拉取代码与完整 tag
+        uses: checkout
+        with:
+          fetch-depth: 0
+
+      - name: 补齐远端 tag
+        run: git fetch --tags --force
+
+      - name: 安装 Node.js 22
+        uses: setup-node
+        with:
+          node-version: "22"
+
+      - name: 绑定 GitHub 只读镜像
+        run: |
+          # 远端已存在时改 URL，避免重复 add 导致 job 直接失败。
+          if git remote get-url github >/dev/null 2>&1; then
+            git remote set-url github https://github.com/pixian5/oneknife999.git
+          else
+            git remote add github https://github.com/pixian5/oneknife999.git
+          fi
+          git fetch --no-tags github main
+
+      - name: 三端门禁（等 tag/镜像/VERSION 追平，最多 75s）
+        env:
+          THREE_END_GITCODE_REMOTE: origin
+          THREE_END_GITHUB_REMOTE: github
+        run: |
+          # 发版时 GitCode 先收到版本提交，GitHub 镜像与 tag 可能晚几秒到几十秒；
+          # 最多重试 5 次（每次间隔 15s），真实不一致仍会失败。
+          for attempt in 1 2 3 4 5 6; do
+            if npm run check:three-end; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 6 ]; then
+              echo "[three-end] 第 ${attempt} 次未通过，15s 后重试（等待 tag/镜像/VERSION 追平）"
+              sleep 15
+            fi
+          done
+          echo "[three-end] 连续 6 次未通过，门禁失败" >&2
+          exit 1

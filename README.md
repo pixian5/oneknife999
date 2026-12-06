@@ -60,11 +60,12 @@ npm run release:all -- 0.10.64 --skip-ui
 
 发版链端到端自测：`npm run release:e2e`（临时裸仓库模拟 origin/gitcode，真实执行 release:all + rollback，不碰真实线上）。
 
-### CI 门禁（GitHub 缺 workflow scope 时的兜底）
+### CI 门禁（GitCode Actions + 本地 pre-push）
 
 当前 GitHub PAT 只有 `repo` scope，无法推送 `.github/workflows/*`，GitHub 侧不启用 workflow。门禁改由 GitCode Actions + 本地 `pre-push` 兜底：
 
 - GitCode：`.gitcode/workflows/release-e2e.yml`，push/PR 到 `main` 自动触发（已用空提交验证 PUSH run `COMPLETED`）。
+- GitCode：`.gitcode/workflows/three-end.yml`，`main` push / 手动触发跑 `check:three-end`；PR 不跑，因为 PR checkout 是合并态。发版时最多等 75 秒让 tag/GitHub 镜像追平。
 - 根因：仓库设置 `action_pipeline_enabled=false`；已置 `true`，YAML 触发条件无需改动。
 - GitHub 侧：PAT 缺 `workflow` scope，暂为只读镜像；门禁以 GitCode Actions + 本地 `pre-push` 为准。
 - GitHub 镜像由 `release:all` 末尾 `mirror` 步骤自动同步；手动补推：`npm run release:mirror`。该步骤不创建临时分支/ref，镜像树中 `.github/workflows` 文件数必须为 0。
@@ -83,6 +84,8 @@ THREE-END | gitcode <sha> | github <sha> | local <sha> | version ok/diff | tags 
 ```
 
 差异明细会列出 gitcode/local 谁落后几个提交、两端在当前版本及之后的 tag 缺失/多出、VERSION 差异与 GitHub workflow 文件数；`drift > 0` 时命令 exit 1。部署侧“本地 / HF / Instabox”版本检查仍用 `npm run check:deploy-version`。
+
+CI 可用 `THREE_END_GITCODE_REMOTE` / `THREE_END_GITHUB_REMOTE` 改远端名：GitCode Actions 的 `origin` 是 GitCode 源，因此设 `THREE_END_GITCODE_REMOTE=origin`，另加 `github` 远端并设 `THREE_END_GITHUB_REMOTE=github`；本地默认 `gitcode` / `origin` 不变。
 
 ## 当前可玩版本与实验层
 
@@ -128,6 +131,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 已追平（04:01）：HF 从 0.10.63 部署到 **0.10.73**，`/VERSION` 与首屏 7 请求 `73939B` 均 PASS。详见 [HF 追平](docs/20261207-0401-HF追平0.10.73-豆包.md)。
 - 已修 4（04:25）：`check:three-end` 只校验当前及未来 tag，历史 tag（`backup/*`、旧版本）不再打红门禁；本地缺当前 tag 仍会报 `local-miss1`，当前 `tags ok / drift 0`。详见 [门禁修复](docs/20261207-0425-三端门禁忽略历史tag-豆包.md)。
 - 已修 5（05:25）：门禁 tag 规则拆成纯函数并补 **10 条单测**（`tests/unit/three-end-tags.test.mjs`），全量单测 **299/299**；门禁行为不变，当前 `tags ok / drift 0`。详见 [门禁单测](docs/20261207-0525-三端门禁单测-豆包.md)。
+- 已修 6（05:36）：`check:three-end` 接入 GitCode Actions，`main` push / 手动触发自动跑；发版竞态最多等 75 秒，PR 不跑。详见 [门禁接 CI](docs/20261207-0536-三端门禁接入CI-豆包.md)。
 - 一键盘点：`docs/ship-card-0.10.73.md` 已执行；本地、Instabox、HF 三端均为 0.10.73。
 
 ### 【下一步待实现】
@@ -136,6 +140,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 下一次真发时验证 GitHub tag 经 SSH 推送成功（本地 `origin` 已切 SSH，未额外造测试 tag）。
 - 三端 tag 门禁已只盯当前及未来 tag；历史 tag 保持原样，不再为补旧 tag 做远端写入。
 - 门禁 tag 纯规则已有 10 条单测；新增/修改 `parseReleaseTag`、`filterHistoricalTags`、`evaluateTags` 时必须同步补测。
+- CI 门禁已接 GitCode Actions；下一次 push `main` 后确认 `Three End Gate` 首次运行成功，若失败先看 tag/镜像是否还没追平。
 - 首屏余量 645B，新增首屏 JS 前先跑 `check:boot-budget`；版本号变化仍可能带来 brotli 抖动，按 645B 缓冲评估。
 - 三端已一致；后续真发默认走 `release:ship:full` 全链路，避免再出现 HF 落后。
 

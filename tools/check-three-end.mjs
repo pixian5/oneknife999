@@ -13,8 +13,10 @@ import { evaluateTags } from "./three-end-tags.mjs";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LOCAL_REF = "HEAD";
 const REMOTE_REF = "refs/heads/main";
-const GITCODE = "gitcode";
-const GITHUB = "origin";
+// 默认本地开发：gitcode 指向 GitCode 源、origin 指向 GitHub 镜像。
+// CI 环境可通过环境变量换名：GitCode Actions 的 origin 是 GitCode，需另加 github 远端。
+const GITCODE = process.env.THREE_END_GITCODE_REMOTE || "gitcode";
+const GITHUB = process.env.THREE_END_GITHUB_REMOTE || "origin";
 
 function fail(message) {
   console.error(`THREE-END FAIL: ${message}`);
