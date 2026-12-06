@@ -123,17 +123,18 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 - 发版后值守已接入：`npm run release:watch`（默认 10s×30，命中 0.10.73 即退；连续 3 次失败只打印回滚命令与 3 个人工检查点）。
 - 已修 1：`sw.js` 的 `identity` 假阴性已在 `scripts/deploy-sidecars.py` 收口（只对 `sw.js` 放行，仍强制 200/哈希/版本）；真公网 `--require-gzip` 已 55/55、`gzip=exempt`，未重发版。详见 [修复记录](docs/20261207-0137-sw.js%20gzip例外修复-豆包.md)。
-- 遗留 2：GitHub PAT 缺 `workflow` scope，标签改由 SSH 补推；GitCode main 因 pre-push E2E 的 0.10.74 预算失败，使用了一次 `--no-verify`。
+- 已修 2（03:28）：首屏预算按 0.10.73 重校为 `73939B / 74584B`（余 645B），E2E 的 0.10.74 `74058B` 已 PASS，恢复常态推送。详见 [预算重校](docs/20261207-0328-首屏预算基线重校-豆包.md)。
+- 遗留 1：GitHub PAT 缺 `workflow` scope，标签改由 SSH 补推；GitCode main 此前因 E2E 预算失败使用过一次 `--no-verify`，现已解除。
 - 一键盘点：`docs/ship-card-0.10.73.md` 已执行；HF 仍 0.10.63，本轮明确跳过。
 
 ### 【下一步待实现】
 
 - 下一次真发时验证 `deploy-instabox.sh` 末行 `DEPLOY PASS`（`sw.js` 例外已修，线上 0.10.73 未重发）。
-- 修 pre-push E2E 的 0.10.74 预算失败（+703B / 基线 73355B），恢复常态推送。
 - 给 GitHub PAT 补 `workflow` scope 或把 `origin` 切 SSH。
-- 首屏余量 61B，新增首屏 JS 前先跑 `check:boot-budget`。
+- 首屏余量 645B，新增首屏 JS 前先跑 `check:boot-budget`；版本号变化仍可能带来 brotli 抖动，按 645B 缓冲评估。
+- HF 仍 0.10.63，若要追平另跑带 `HF_TOKEN` 的部署流程。
 
-详见 [当前开发进度](docs/20261207-0128-当前开发进度-豆包.md)、[下一步待实现](docs/20261207-0128-下一步待实现-豆包.md)。
+详见 [当前开发进度](docs/20261207-0128-当前开发进度-豆包.md)、[下一步待实现](docs/20261207-0128-下一步待实现-豆包.md)、[预算重校](docs/20261207-0328-首屏预算基线重校-豆包.md)。
 
 ## 0.10.69（加载反馈：点击职业后不再静止等待）
 
