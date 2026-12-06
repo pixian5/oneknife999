@@ -66,14 +66,14 @@ npm run release:bump -- 0.10.75 --dry-run
 ### 3) tag（会改 tag；`--push` 才推远端）
 
 ```bash
-# 只验证参数；当前 HEAD 的 v0.10.74 已存在，所以会显示 exists
+# 只验证参数；当前 HEAD 的 v0.10.75 已存在，所以会显示 exists
 npm run release:tag -- --dry-run
 ```
 
 - 预计：0.1s（远端检查另计）。
 - 成功：`[release-tag] DRY-RUN：不创建、不推送`；真实 `--push` 成功会打印 `[release-tag] tag created: refs/tags/v0.10.75 -> <sha> (<full>)` 与 `[release-tag] pushed: origin + gitcode`。
 - 失败：`RELEASE TAG FAIL: ...`；只创建本地 tag 未推时，`git tag -d v0.10.75` 后重来；已推则走 `release:rollback`。
-- 注意：真实发版先由 `release:all` bump 到 0.10.75，再打 `v0.10.75`；不要在 0.10.74 上直接跑 `release:tag --push`。
+- 注意：真实发版先由 `release:all` bump 到 0.10.75，再打 `v0.10.75`；不要在旧版本上直接跑 `release:tag --push`。
 
 ### 4) ship（真正推 tag 的步骤）
 
@@ -96,7 +96,7 @@ npm run release:mirror -- --dry-run
 - 预计：0.3s（空跑）。
 - 成功：`MIRROR DRY-RUN | github main <sha> | workflow files 0 | auto yes`；真实成功 `MIRROR SYNC | github main <sha> | workflow files 0 | auto yes`。
 - 失败：`MIRROR FAIL: ...`；先重跑；若已推错树，走 `release:rollback`。
-- 当前干跑显示 GitHub main `ca9e672`（只推了 GitCode，镜像落后）；真发会生成无父 orphan 提交并强推，这是预期的远端写入。
+- GitHub main 是 orphan 只读镜像；真发会基于当前 HEAD 生成无父提交并强推，这是预期的远端写入。
 
 ### 6) postship（无 dry；只读线上，不推送）
 
@@ -148,12 +148,12 @@ npm run check:deploy-version -- --strict
 
 | 命令 | 结果 |
 |---|---|
-| `npm run release:all -- --dry-run 0.10.75` | `RELEASE DRYRUN \| steps 6/6 \| next 0.10.75 \| tag v0.10.75 \| actions 14 \| blocked 0`，exit 0 |
+| `npm run release:all -- --dry-run 0.10.76` | `RELEASE DRYRUN \| steps 6/6 \| next 0.10.76 \| tag v0.10.76 \| actions 14 \| blocked <n>`；只读预览，不写文件 |
 | `npm run release:preflight`（带 Chromium 路径） | `RELEASE PREFLIGHT OK`，exit 0 |
-| `npm run release:bump -- 0.10.75 --dry-run` | `BUMP DRY-RUN OK`，exit 0 |
-| `npm run release:tag -- --dry-run` | `DRY-RUN：不创建、不推送`，exit 0（当前 v0.10.74 已存在） |
+| `npm run release:bump -- 0.10.76 --dry-run` | `BUMP DRY-RUN OK`，exit 0 |
+| `npm run release:tag -- --dry-run` | `DRY-RUN：不创建、不推送`，exit 0（当前 v0.10.75 已存在） |
 | `npm run release:ship -- --dry-run --skip-preflight --no-history` | `SHIP DRY-RUN OK \| tag preview`，exit 0 |
-| `npm run release:mirror -- --dry-run` | `MIRROR DRY-RUN`，exit 0（GitHub main `ca9e672` 未变） |
+| `npm run release:mirror -- --dry-run` | `MIRROR DRY-RUN`，exit 0（GitHub main 保持 `<sha>` 未变） |
 | `npm run release:postship -- --help` | 用法输出，exit 0 |
 | `npm run release:verify -- --dry-run` | `SHIP VERIFY PREVIEW OK`，exit 0 |
 | `bash tools/deploy-instabox.sh --dry-run` | 部署计划，首屏 7 请求 br=73932，exit 0（未连 Instabox） |

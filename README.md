@@ -4,14 +4,14 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.74（全链路真发；**本地/GitCode/Instabox/HF 均 0.10.74**；首屏 7 请求 **74,058B / 74,584B，余量 526B**；`sw.js` gzip 例外已真实通过）
+- **当前版本**：0.10.75（全链路真发通过；**本地/GitCode/Instabox/HF 均 0.10.75**；首屏 7 请求 **73,938B / 74,584B，余量 646B**；`release:all` 自动推源分支，部署不再手工补推）
 
 ## 快速开始
 
 **在线游玩**：
 
-- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.74，已真发）
-- Hugging Face Space（静态托管，当前线上 **0.10.74**）：https://xbzsb-oneknife999.static.hf.space
+- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.75，已真发）
+- Hugging Face Space（静态托管，当前线上 **0.10.75**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
 
@@ -26,11 +26,11 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 | 端                 | VERSION | commit    | 首屏 7 请求                |
 | ------------------ | ------- | --------- | -------------------------- |
-| 本地 main          | 0.10.74 | `ac3b917` | 74,058B / 74,584B，余 526B |
-| Hugging Face Space | 0.10.74 | 已追平    | 74,058B                    |
-| Instabox           | 0.10.74 | `ac3b917` | 74,058B / 74,584B，余 526B |
+| 本地 main          | 0.10.75 | `45fa9c6` | 73,938B / 74,584B，余 646B |
+| Hugging Face Space | 0.10.75 | 已追平    | 73,938B                    |
+| Instabox           | 0.10.75 | `45fa9c6` | 73,938B / 74,584B，余 646B |
 
-本地、GitCode、Instabox、HF 均已到 **0.10.74**。本次真发完成了 `sw.js` 的 gzip 例外实测（`gzip=exempt`、55/55）、GitHub tag 的 SSH 推送、Instabox `DEPLOY PASS` 与 `postship match y`；首次 Instabox 部署因 `release:all` 未推 GitCode `main` 而失败，手工补推后完成，修复项见 [0.10.75 下一步](docs/20261207-0645-下一步待实现-豆包.md)。
+本地、GitCode、Instabox、HF 均已到 **0.10.75**。`release:all` 已在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.75 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.75 发布链修复与真发](docs/20261207-0701-0.10.75发布链修复与真发-豆包.md)。
 
 ## 发版链
 
@@ -114,6 +114,27 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 ```
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
+
+## 0.10.75（发布链修复 + 全链路复验）
+
+- 修复 `release:all` 只推 tag、不推源分支的缺陷：`history` 后新增 `push`，把 HEAD 推到 GitCode `main` 并回读；`release:ship:full` 改停 `--stop-after push`。
+- `deploy-instabox.sh` 改为 fetch `gitcode/main` 做祖先检查，删除 `release:ship:full` 临时改写本地 `origin/main` 的假阳性逻辑。
+- `release:e2e` 新增 GitCode main、GitHub orphan/workflow 与“未推送 HEAD 必须被拒绝”的断言。
+- 0.10.75 真发：发版提交 `5074d3b`、历史提交 `45fa9c6`、tag `v0.10.75`；本地/GitCode/Instabox/HF 均 0.10.75。
+- Instabox `DEPLOY PASS`，`sevenBr=73938`，55/55，`sw.js gzip=exempt`；HF 55/55；`postship` 1001/1001 文件、21,699,697 字节、`match y`。
+- CI：`Three End Gate` #6、`Release E2E` #60 均 `COMPLETED`；`check:three-end` drift 0。
+
+### 【当前开发进度】
+
+0.10.75 全链路一次通过，首屏 `73,938B / 74,584B`（余 646B）；发版链已能自动推送源分支并校验部署祖先。完整结果见 [0.10.75 当前开发进度](docs/20261207-0701-当前开发进度-豆包.md)、[0.10.75 发布链修复与真发](docs/20261207-0701-0.10.75发布链修复与真发-豆包.md)。
+
+### 【下一步待实现】
+
+- `push` 步骤触发 pre-push E2E，全链路约 8 分钟；评估缓存 E2E 结果，但不得绕过门禁。
+- HF 已有 2 次重试，0.10.75 靠重试通过；连续失败再加重试/轮询，不放宽哈希与版本断言。
+- 首屏余量 646B，新增首屏 JS 前先跑 `check:boot-budget`。
+
+详见 [0.10.76 下一步待实现](docs/20261207-0701-下一步待实现-豆包.md)。
 
 ## 0.10.74（全链路真发）
 

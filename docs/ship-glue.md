@@ -1,6 +1,6 @@
 # SHIP GLUE：一键发版胶水（release:ship:full）
 
-> 目标：把 `release:all` 之后的 mirror、Instabox、HF、postship 焊成一条命令；默认只空跑，真跑必须 `--go`。本轮不升版本、不打 tag；示例按 0.10.75 流程。
+> 目标：把 `release:all` 之后的 mirror、Instabox、HF、postship 焊成一条命令；默认只空跑，真跑必须 `--go`。0.10.75 已按此流程真发；本页示例版本为 0.10.75。
 
 ## 用法
 
@@ -106,4 +106,4 @@ Instabox 单通道 dry 的末行是：
 | HF          | 修 token/网络后重跑 `deploy-hf.py`；已上传文件按清单续传                      |
 | postship    | 看 `STALE/UNVERIFIED` 或 manifest missing；重新部署/等 TTL，不走 git rollback |
 
-本轮验证只到 dry：`push-count 0`，没有执行 `release:all`、`release:mirror`、部署或 postship，也没有创建 `v0.10.75`。
+0.10.75 已按此流程真发通过；上面的 dry 证据保留作 dry-run 行为说明。
