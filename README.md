@@ -115,10 +115,11 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 本地探针：`BOOT BREAKDOWN | tcp 0 | html 11 | js-exec 107 | render 171 | playable 548 | bottleneck resource-load 259ms`；5 个 critical 在 188–192ms 发起，`main.js` 206ms 发起，同波并行成立。
 - 公网估算：`WATERFALL FIX | waves 3→1 | preload 5 | save ~988ms | playable ~2948ms`；**未公测**，Instabox 冷却到北京时间 10:13:48，部署脚本 `/VERSION` 超时。
 - 公网 A/B 一键命令：`npm run audit:public-verify`；先唤醒边缘并跑一轮丢弃 warmup，再各测 3 轮，输出 `PUBLIC VERIFY | before <ms> | after <ms> | save <ms> | waves <n> | source <measured|estimated>`；任一侧没测到就标 `estimated`。
+- 4G 判据预验证（09:29）：`WAVE VALIDATION | old 3 | new 1 | expect 3/1 | pass y | threshold 150`；旧阶段间隔 2263–2622/411–419ms，新 2–6ms，150ms 在安全区。公网 A/B 已改为阶段模型，JSON 保留 `phases` 与 `rawStarts`；raw 请求轮次旧版仍是 4，不混称三波。
 
 ### 【当前开发进度】
 
-0.10.65 `build` PASS、`check` PASS、`test:unit` **282/282**、`format:check` PASS、`check:boot-budget` **73,090B / 74,000B（余 910B）**；代码 `8fb3779` 已推 GitCode + tag `v0.10.65`。Instabox 仍 0.10.64，公网复测未完成；HF 仍 0.10.63。详见 [WATERFALL FIX 三波压一波](docs/20261206-0832-WATERFALL%20FIX三波压一波-豆包.md)。
+0.10.65 `build` PASS、`check` PASS、`test:unit` **282/282**、`format:check` PASS、`check:boot-budget` **73,090B / 74,000B（余 910B）**；4G 判据预验证 **old 3 / new 1 / threshold 150 PASS**；代码 `8fb3779` 已推 GitCode + tag `v0.10.65`。Instabox 仍 0.10.64，公网复测未完成；HF 仍 0.10.63。详见 [WATERFALL FIX 三波压一波](docs/20261206-0832-WATERFALL%20FIX三波压一波-豆包.md)、[WAVE VALIDATION 波次判据](docs/20261206-0929-WAVE%20VALIDATION波次判据-豆包.md)。
 
 ### 【下一步待实现】
 

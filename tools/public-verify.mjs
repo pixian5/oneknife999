@@ -3,7 +3,7 @@
 // 关键纪律：
 // 1. 免费箱冷却后的第一次请求很慢，先唤醒边缘并跑一轮丢弃的 warmup 浏览器，再开始计时。
 // 2. before/after 每轮都新开浏览器，测的是冷浏览器 + 暖边缘，不混用缓存。
-// 3. 波次不靠假设：从 Performance Resource Timing 的 startTime 聚类，gap > 150ms 才算新波。
+// 3. 波次不靠假设：Resource Timing 先按依赖阶段（主包/职业/绘制链）聚合，再按 gap > 150ms 聚类。
 // 4. 任何一侧没测到，就输出 estimated，绝不把估算写成 measured。
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -193,9 +193,25 @@ function isCriticalResource(name) {
   return /^(warrior|mage|taoist)-.*\.js$/.test(name) || /^(render|monster-data-.*)\.js$/.test(name);
 }
 
+function phaseOf(name) {
+  if (/^(main|vendor)\.js$/.test(name) || /^start-map\.js$/.test(name)) return "main";
+  if (/^(warrior|mage|taoist)-.*\.js$/.test(name)) return "class";
+  if (/^render\.js$/.test(name) || /^monster-data-.*\.js$/.test(name)) return "renderChain";
+  return null;
+}
+
 function analyzeWaves(runData) {
   const rows = (runData.resources || []).filter((r) => isKeyResource(r.name));
-  const starts = rows.map((r) => round(r.start)).sort((a, b) => a - b);
+  // 波次按依赖阶段聚类：主包 / 职业 chunk / render→monster 绘制链各算一个阶段，
+  // 组内取最早 startTime；rawStarts 仍保留每个请求的原始时间，避免把串行藏掉。
+  const phases = ["main", "class", "renderChain"]
+    .map((name) => {
+      const members = rows.filter((r) => phaseOf(r.name) === name);
+      return members.length ? { name, start: Math.min(...members.map((r) => round(r.start))) } : null;
+    })
+    .filter(Boolean);
+  const starts = phases.map((p) => p.start).sort((a, b) => a - b);
+  const rawStarts = rows.map((r) => round(r.start)).sort((a, b) => a - b);
   const clusters = [];
   for (const start of starts) {
     if (!clusters.length || start - clusters[clusters.length - 1].at(-1) > WAVE_GAP_MS) clusters.push([start]);
@@ -205,7 +221,10 @@ function analyzeWaves(runData) {
   const main = rows.filter((r) => /^(main|vendor)\.js$/.test(r.name) || /^start-map\.js$/.test(r.name));
   return {
     waves: clusters.length,
+    waveModel: "phase-chain",
     starts,
+    rawStarts,
+    phases,
     clusters,
     criticalStart: critical.length ? Math.min(...critical.map((r) => round(r.start))) : null,
     criticalEnd: critical.length ? Math.max(...critical.map((r) => round(r.end))) : null,

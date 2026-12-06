@@ -41,32 +41,32 @@ node tools/public-verify.mjs --host http://127.0.0.1:4174 \
 3. **测 before 3 轮**：每轮新开浏览器，`boot-breakdown` 用真实 `KeyD` + 存档坐标判定可玩；取 `playableMs` 中位数。
 4. **部署 after**：调用 `tools/deploy-instabox.sh`；部署前把 `origin/main` 临时指向 HEAD（GitHub 是 orphan 镜像，部署脚本要求祖先关系）。
 5. **唤醒并测 after 3 轮**：流程同 before；部署失败则改用估算，不伪装成实测。
-6. **波次证据**：从 Resource Timing 取 `main/vendor/start-map + 三职业 + render + monster-data` 的 `startTime`，按 150ms 间隔聚类；默认 3 波 vs 1 波必须由时间戳证明，不靠代码推断。
+6. **波次证据**：从 Resource Timing 取 `main/vendor/start-map + 三职业 + render + monster-data` 的 `startTime`；先按依赖阶段聚合（主包 / 职业 / `render→monster-data` 绘制链，组内取最早 start），再按 150ms 间隔聚类。默认 3 阶段 vs 1 阶段必须由时间戳证明，不靠代码推断。
 
 ## 输出字段
 
 - `before` / `after`：键盘可玩中位数（ms）。
 - `save`：before - after；若 after 未测到，用 `--estimate-save-ms`（默认 988）并标 estimated。
-- `waves`：before→after 的聚类波次数；未测到的一侧用 `--before-waves`（默认 3）/`--after-waves`（默认 1）回退，仍标 estimated。
+- `waves`：before→after 的**阶段波次**数（主包 / 职业 / 绘制链）；未测到的一侧用 `--before-waves`（默认 3）/`--after-waves`（默认 1）回退，仍标 estimated。
 - `source`：只有 before 与 after 都实测才输出 `measured`；任一侧失败即 `estimated`。
 
-报告默认写到 `dist/measure/public-verify.json`，包含每轮 `playableMs`、资源 `starts`、`clusters`、`criticalStart/End`、`mainStart/End`、`sameWave`。
+报告默认写到 `dist/measure/public-verify.json`，包含每轮 `playableMs`、阶段 `phases/starts`、全量请求 `rawStarts`、`clusters`、`criticalStart/End`、`mainStart/End`、`sameWave`。
 
 ## 本地自测
 
-2026-12-06 09:00 在本地 `127.0.0.1:4174` 跑通：
+2026-12-06 09:29 在本地 `127.0.0.1:4174` 跑通：
 
 ```text
-PUBLIC VERIFY | before 360 | after 388 | save -28 | waves 1→1 | source measured
-waves before: [21,21,21,21,21,127,127,127]
-waves after: [18,18,18,18,18,144,145,145]
+PUBLIC VERIFY | before 1099 | after 1180 | save -81 | waves 1→1 | source measured
+waves before: [341,343,464]
+waves after: [323,326,440]
 ```
 
-本地无边缘延迟，数值只证明脚本能唤醒、能测、能聚类、能区分 measured；**不能当公网结论**。本地前后差 -28ms 也说明脚本不会强行把噪声写成收益。
+本地无边缘延迟，数值只证明脚本能唤醒、能测、能按阶段聚类、能区分 measured；**不能当公网结论**。本地前后差 -81ms 也说明脚本不会强行把噪声写成收益。
 
 ## 风险与边界
 
 - **before 必须在 0.10.64 时运行**：如果公网已经是 0.10.65，脚本的 before 会等不到 0.10.64，最终走 estimated；此时应先回滚到 0.10.64，或用之前保存的 before JSON。
 - **部署失败不会伪造 after**：`deploy.ok=false` 时直接输出估算，报告里保留 `deploy.error`。
 - **冷启动重试可能很长**：默认最多 10 分钟；如果 10:13 前提前运行，会等到冷却结束或超时。
-- **wave 阈值 150ms 是工程判据**：旧三波间隔 896ms/338ms，新一波间隔约 18ms；阈值只用于分组，原始 `starts` 全部保留，可人工复核。
+- **wave 阈值 150ms 是工程判据**：4G 假网验证旧阶段间隔 2263–2622/411–419ms、新阶段间隔 2–6ms，60/80/100/150ms 四档结果一致；阈值只用于分组，`phases` 与 `rawStarts` 全部保留，可人工复核。详见 [WAVE VALIDATION](20261206-0929-WAVE%20VALIDATION波次判据-豆包.md)。
