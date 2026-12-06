@@ -263,6 +263,7 @@ function runCredsStep() {
   });
   if (result.status !== 0) {
     console.error("[ship-full] 0/6 creds FAIL | 缺项见上；拒绝进入发版");
+    console.error("[ship-full] HF_TOKEN 配置步骤：docs/hf-token-runbook.md");
     process.exit(1);
   }
   console.log("[ship-full] 0/6 creds OK");

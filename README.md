@@ -127,6 +127,8 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 发版前凭证体检已接入：`npm run release:preflight:creds`（HF_TOKEN、HF 仓库读、Instabox、GitHub/GitCode push 四项；缺项一次列全，不打印密钥）。详见 [SHIP CREDS](docs/ship-creds.md)。
 
+HF_TOKEN 获取/配置：见 [HF_TOKEN Runbook](docs/hf-token-runbook.md)（按钮级步骤、验证命令、缺时报错与 .gitignore 核验）。
+
 ### 【下一步待实现】
 
 - 部署 0.10.72 到 Instabox 后复跑 `public-recheck`，连续 2–3 个时段确认 p50/max，再决定是否收紧 baseline 2948ms。
