@@ -153,6 +153,18 @@ for remote in origin.git gitcode.git; do
   [ "$R_SHA" = "$TAG_SHA" ] || fail tag "$remote sha $R_SHA != $TAG_SHA"
 done
 
+# 源分支必须追到发版 HEAD（含 history 提交），否则 Instabox 部署机会报 Could not parse object。
+WORK_HEAD="$(git -C "$WORK" rev-parse HEAD)" || fail push "work HEAD missing"
+GITCODE_MAIN="$(git --git-dir="$TMP/gitcode.git" rev-parse refs/heads/main 2>/dev/null)" || fail push "gitcode main missing"
+[ "$GITCODE_MAIN" = "$WORK_HEAD" ] || fail push "gitcode main $GITCODE_MAIN != HEAD $WORK_HEAD"
+
+# GitHub 是 orphan 只读镜像：main 不应等于源 HEAD，且树内不能含 workflow。
+ORIGIN_MAIN="$(git --git-dir="$TMP/origin.git" rev-parse refs/heads/main 2>/dev/null)" || fail mirror "origin main missing"
+[ "$ORIGIN_MAIN" != "$WORK_HEAD" ] || fail mirror "origin main 不应等于源 HEAD"
+if git --git-dir="$TMP/origin.git" ls-tree -r --name-only "$ORIGIN_MAIN" | grep -q '^\.github/workflows/'; then
+  fail mirror "origin 镜像仍含 .github/workflows"
+fi
+
 awk -F '\t' -v v="$TARGET" '$2 == v && $5 == "OK" { found = 1 } END { exit found ? 0 : 1 }' \
   "$WORK/release-history.tsv" || fail history "$TARGET OK row missing"
 
@@ -210,7 +222,19 @@ awk -F '\t' -v v="$FROM" '$2 == v && $5 == "ROLLBACK" { found = 1 } END { exit f
 DIRTY="$(git -C "$WORK" status --porcelain)"
 [ -z "$DIRTY" ] || fail rollback "回滚后工作区未清：$DIRTY"
 
-echo "E2E OK | $FROM -> $TARGET | tag $TAG_SHA -> $(git -C "$WORK" rev-parse "$TAG^{commit}" | cut -c1-7) | history OK+ROLLBACK | state cleared"
+# 负例：HEAD 未推到 gitcode/main 时，部署脚本必须在联网前拒绝，不能靠本地 ref 假阳性。
+step "deploy guard: unpushed HEAD must be rejected"
+git -C "$WORK" commit -q --allow-empty -m "test: 未推送的部署 HEAD" || fail guard "create unpushed commit"
+if (cd "$WORK" && ONEKNIFE_PUBLIC_HOST="http://127.0.0.1:9" INSTABOX_RUN=/bin/true bash tools/deploy-instabox.sh) \
+  >"$TMP/deploy-guard.log" 2>&1; then
+  fail guard "unpushed HEAD 未被拒绝"
+fi
+grep -q "还没有推到" "$TMP/deploy-guard.log" || fail guard "缺少源分支未推送报错"
+git -C "$WORK" reset -q --hard HEAD^ || fail guard "reset unpushed commit"
+DIRTY="$(git -C "$WORK" status --porcelain)"
+[ -z "$DIRTY" ] || fail guard "负例后工作区未清：$DIRTY"
+
+echo "E2E OK | $FROM -> $TARGET | tag $TAG_SHA -> $(git -C "$WORK" rev-parse "$TAG^{commit}" | cut -c1-7) | history OK+ROLLBACK | state cleared | deploy-guard OK"
 # 给 release:preship 留本机 CI 凭据：记录真实仓库 HEAD，而不是临时快照 commit。
 GIT_DIR="$(git -C "$ROOT" rev-parse --absolute-git-dir)" || fail ci-attest "git dir"
 SOURCE_HEAD="$(git -C "$ROOT" rev-parse HEAD)" || fail ci-attest "source head"

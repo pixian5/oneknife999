@@ -40,17 +40,17 @@ npm run serve      # 打开 http://127.0.0.1:4174
 npm run release:all -- 0.10.64 --skip-ui
 ```
 
-一键胶水（推荐）：`npm run release:ship:full -- 0.10.73` 默认只 dry，加 `--go` 才串起 `release:all`（到 history）→ `mirror` → Instabox → HF → `postship`；自动临时处理 mirror 后的 `origin/main` 祖先检查，不删 ref。只走 Instabox、不碰 HF 时加 `--channel instabox`（不需要 `HF_TOKEN`，preflight/verify 的三端检查也只读 Instabox）。`release:all` 本身仍只到 mirror，不含部署和 postship。
+一键胶水（推荐）：`npm run release:ship:full -- 0.10.75` 默认只 dry，加 `--go` 才串起 `release:all`（到 push）→ `mirror` → Instabox → HF → `postship`；`release:all` 会在 `history` 后把源分支 `main` 推到 GitCode，`deploy-instabox.sh` 自己 fetch 源远端校验，不再临时改写本地 `origin/main`。只走 Instabox、不碰 HF 时加 `--channel instabox`（不需要 `HF_TOKEN`，preflight/verify 的三端检查也只读 Instabox）。`release:all` 本身仍只到 mirror，不含部署和 postship。
 
 凭证体检：`npm run release:preflight:creds`（HF_TOKEN/HF 仓库/Instabox/双远端 push，四项一次列全；只显示 token 长度或前 4 位）。
 
-链路：`bump`（同步 VERSION/package/lock/main/sw/asset-packs/CHANGELOG）→ `build`（重建首屏 bundle，避免 bump 后产物过期）→ `preflight`（syntax/lint、三端方向、首屏预算、可选 UI smoke）→ `commit`（把 bump/build 固化到 `chore: 发布 v<版本>` 提交）→ `ship`（打 tag 并推 origin + gitcode）→ `verify`（tag/双远端/三端不回退，写 release-history.tsv）→ `history`（提交发版记录）→ `mirror`（当前 HEAD 剔除 `.github/workflows`，生成无父 orphan 提交并强推 GitHub main）。任一步失败打印 `ALL ABORTED at <step>` 并 exit 1；成功末行 `ALL OK | <旧版本> -> <新版本> | total <s>s`。真实发版要求起始工作区干净。
+链路：`bump`（同步 VERSION/package/lock/main/sw/asset-packs/CHANGELOG）→ `build`（重建首屏 bundle，避免 bump 后产物过期）→ `preflight`（syntax/lint、三端方向、首屏预算、可选 UI smoke）→ `commit`（把 bump/build 固化到 `chore: 发布 v<版本>` 提交）→ `ship`（打 tag 并推 origin + gitcode）→ `verify`（tag/双远端/三端不回退，写 release-history.tsv）→ `history`（提交发版记录）→ `push`（把 HEAD 推到 GitCode `main`，回读 sha）→ `mirror`（当前 HEAD 剔除 `.github/workflows`，生成无父 orphan 提交并强推 GitHub main）。任一步失败打印 `ALL ABORTED at <step>` 并 exit 1；成功末行 `ALL OK | <旧版本> -> <新版本> | total <s>s`。真实发版要求起始工作区干净。
 
 三端口径：本地 < 线上为 FAIL（禁止回退）；本地 > 线上为 OK，打印 `THREE-END AHEAD: local <v> > online <v>（待部署）`；本地 == 线上为 OK。preflight 默认宽松，`--strict-three-end` 才要求严格相等。部署版本检查命令为 `npm run check:deploy-version`。
 
 断点续跑：每步成功后写 `release/.all-state.json`（版本、已完成步骤、各步 commit/tag）；`npm run release:all -- --resume --skip-ui` 跳过已完成并打印 `SKIP (done)`；全部成功后自动删 state，`--abort` 清除。`--stop-after <step>` 可在指定步骤后停下，便于演练。预览用 `--dry-run`：不写版本文件、不写 state、不打 tag、不推送；发版后部署 HF/Instabox，再用 `npm run check:deploy-version -- --strict` 确认三端相等。
 
-全链路预演：`npm run release:all -- --dry-run`（可带目标版本，缺省自动取下一个 patch）依次打印 `preflight → bump → tag → ship → mirror` 五步的动作、预计产物与耗时；只做只读校验，不写文件、不打 tag、不推送。末行 `RELEASE DRYRUN | steps 5/5 | next <版本> | tag <tag> | actions <n> | blocked <n>`。
+全链路预演：`npm run release:all -- --dry-run`（可带目标版本，缺省自动取下一个 patch）依次打印 `preflight → bump → tag → ship → push → mirror` 六步的动作、预计产物与耗时；只做只读校验，不写文件、不打 tag、不推送。末行 `RELEASE DRYRUN | steps 6/6 | next <版本> | tag <tag> | actions <n> | blocked <n>`。
 
 发版回滚点：真实 `release:all` 在 bump 前创建本地 `backup/pre-<版本>` tag，并在 `release/rollback/pre-<版本>.json` 记录 7 个 bump 文件的 SHA-256、GitHub main 与双远端目标 tag 基线；tag 不推远端，清单位于 gitignore。任一步失败会打印 `npm run release:rollback -- --to backup/pre-<版本>`，不会自动执行。该命令会 checkout 恢复 7 文件（以及本次 build 改写的被跟踪产物）、删除本地 `v<版本>` 与备份 tag；若 HEAD 是失败产生的发版提交，会退回回滚点；已推出去的 tag 会按基线删除/恢复，GitHub main 会 force push 回原 sha。成功末行 `RELEASE ROLLBACK ...` 与 `ROLLBACK LATE | after-ship <y/n> | tag-del <y/n> | remote-tag-del <y/n> | files-restored <y/n> | mirror-restored <y/n> | clean <y/n>`。
 

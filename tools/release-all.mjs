@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// 一键发版：bump → build → preflight → commit → ship（tag push）→ verify → history → mirror。
+// 一键发版：bump → build → preflight → commit → ship（tag push）→ verify → history → push（源分支）→ mirror。
+// push：把 history 后的 HEAD 推到 GitCode main，部署机才能按 commit 对齐；mirror 只负责 GitHub 只读镜像。
 // mirror：用当前 HEAD 的树生成无父 orphan 提交，剔除 .github/workflows，强推 GitHub main。
 // 断点续跑：每步成功后写 release/.all-state.json；--resume 跳过已完成步骤；全部成功后删除。
 // --dry-run 只预览：不写版本、不写 state、不打 tag、不推送。
@@ -31,7 +32,9 @@ const ROLLBACK_FILES = [
 ];
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 // commit 把 bump/build 产物固化成可打 tag 的提交；history 把 verify 追加的记录落盘。
-const STEPS = ["bump", "build", "preflight", "commit", "ship", "verify", "history", "mirror"];
+// push 必须放在 history 之后：history 也是发版 HEAD 的一部分，部署机要对齐完整提交。
+const STEPS = ["bump", "build", "preflight", "commit", "ship", "verify", "history", "push", "mirror"];
+const SOURCE_REMOTE = process.env.RELEASE_SOURCE_REMOTE || "gitcode";
 const argv = process.argv.slice(2);
 const dryRun = argv.includes("--dry-run");
 const skipUi = argv.includes("--skip-ui");
@@ -315,26 +318,29 @@ function runDryRunPlan(fromVersion, target) {
 
   const preflightFlags = [skipUi ? "--skip-ui" : "", strictThreeEnd ? "--strict-three-end" : ""].filter(Boolean).join(" ");
   const preflightArgs = `npm run release:preflight${preflightFlags ? ` -- ${preflightFlags}` : ""}`;
-  const actions = [1, 7, 1, 3, 1];
+  const actions = [1, 7, 1, 3, 1, 1];
   const totalActions = actions.reduce((sum, value) => sum + value, 0);
 
-  console.log("[release-all] DRY-RUN 全链路：preflight → bump → tag → ship → mirror");
+  console.log("[release-all] DRY-RUN 全链路：preflight → bump → tag → ship → push → mirror");
   console.log(
-    `[dry-run] 1/5 preflight | would run ${preflightArgs} | artifacts RELEASE PREFLIGHT OK（syntax/lint、deploy-version、budget） | eta 12s | actions ${actions[0]}`
+    `[dry-run] 1/6 preflight | would run ${preflightArgs} | artifacts RELEASE PREFLIGHT OK（syntax/lint、deploy-version、budget） | eta 12s | actions ${actions[0]}`
   );
   console.log(
-    `[dry-run] 2/5 bump | would run node tools/release-bump.mjs ${target} --dry-run | artifacts VERSION、package.json、package-lock.json、game/src/main.js、game/sw.js、game/asset-packs.json、CHANGELOG.md | eta 0.2s | actions ${actions[1]}`
+    `[dry-run] 2/6 bump | would run node tools/release-bump.mjs ${target} --dry-run | artifacts VERSION、package.json、package-lock.json、game/src/main.js、game/sw.js、game/asset-packs.json、CHANGELOG.md | eta 0.2s | actions ${actions[1]}`
   );
   console.log(
-    `[dry-run] 3/5 tag | would create annotated tag ${tagName} -> ${short(head)} | artifacts refs/tags/${tagName} | eta 0.1s | actions ${actions[2]}`
+    `[dry-run] 3/6 tag | would create annotated tag ${tagName} -> ${short(head)} | artifacts refs/tags/${tagName} | eta 0.1s | actions ${actions[2]}`
   );
   console.log(
-    `[dry-run] 4/5 ship | would run node tools/release-ship.mjs --skip-preflight --no-history --dry-run | artifacts origin refs/tags/${tagName}、gitcode refs/tags/${tagName}、SHIP DRY-RUN OK | eta 0.8s | actions ${actions[3]}`
+    `[dry-run] 4/6 ship | would run node tools/release-ship.mjs --skip-preflight --no-history --dry-run | artifacts origin refs/tags/${tagName}、gitcode refs/tags/${tagName}、SHIP DRY-RUN OK | eta 0.8s | actions ${actions[3]}`
   );
   console.log(
-    `[dry-run] 5/5 mirror | would run node tools/release-mirror.mjs --dry-run | artifacts GitHub main orphan commit（workflow files 0） | eta 0.3s | actions ${actions[4]}`
+    `[dry-run] 5/6 push | would run git push ${SOURCE_REMOTE} HEAD:refs/heads/main | artifacts ${SOURCE_REMOTE} main = HEAD、预推送 release:e2e | eta 45s | actions ${actions[4]}`
   );
-  console.log(`RELEASE DRYRUN | steps 5/5 | next ${target} | tag ${tagName} | actions ${totalActions} | blocked ${blocked}`);
+  console.log(
+    `[dry-run] 6/6 mirror | would run node tools/release-mirror.mjs --dry-run | artifacts GitHub main orphan commit（workflow files 0） | eta 0.3s | actions ${actions[5]}`
+  );
+  console.log(`RELEASE DRYRUN | steps 6/6 | next ${target} | tag ${tagName} | actions ${totalActions} | blocked ${blocked}`);
   return blocked > 0 ? 1 : 0;
 }
 
@@ -481,6 +487,42 @@ function runHistoryStep() {
   console.log(`[release-all] HISTORY OK | ${short(gitHead())} ${(performance.now() - started) / 1000}s`);
 }
 
+// 把发版 HEAD 推到源仓库 main。部署机按 commit 对齐，只有 tag 不够：
+// tag 可能已经推上去，但 main 仍停在旧提交，deploy-instabox.sh 会报 Could not parse object。
+function runPushStep() {
+  console.log("[release-all] step: push");
+  const started = performance.now();
+  const head = gitHead();
+  if (!head) failStep("push", "无法解析 HEAD", performance.now() - started);
+  const branch = gitText(["rev-parse", "--abbrev-ref", "HEAD"]);
+  if (branch.status !== 0 || branch.stdout.trim() !== "main") {
+    failStep("push", `当前分支不是 main（${(branch.stdout || "").trim() || "unknown"}），拒绝推源分支`, performance.now() - started);
+  }
+
+  // 走正常 pre-push：main 推送会先跑 release:e2e；不用 --no-verify 绕过门禁。
+  const pushed = spawnSync("git", ["push", SOURCE_REMOTE, "HEAD:refs/heads/main"], {
+    cwd: ROOT,
+    stdio: "inherit",
+    env: process.env
+  });
+  if (pushed.error || pushed.status !== 0) {
+    failStep("push", `推 ${SOURCE_REMOTE} main 失败（exit ${pushed.status ?? "error"}）`, performance.now() - started);
+  }
+
+  const remote = gitText(["ls-remote", SOURCE_REMOTE, "refs/heads/main"]);
+  if (remote.status !== 0) {
+    failStep("push", `回读 ${SOURCE_REMOTE} main 失败`, performance.now() - started);
+  }
+  const line = remote.stdout
+    .split(/\r?\n/)
+    .map((item) => item.trim().split(/\s+/))
+    .find((parts) => parts[1] === "refs/heads/main");
+  if (!line || line[0] !== head) {
+    failStep("push", `${SOURCE_REMOTE} main ${short(line?.[0])} != HEAD ${short(head)}`, performance.now() - started);
+  }
+  console.log(`[release-all] PUSH OK | ${SOURCE_REMOTE} main ${short(head)} | ${(performance.now() - started) / 1000}s`);
+}
+
 function stepArgs(name) {
   switch (name) {
     case "bump":
@@ -527,12 +569,14 @@ for (const name of STEPS) {
     continue;
   }
 
-  if (dryRun && (name === "build" || name === "commit" || name === "history" || name === "mirror")) {
+  if (dryRun && (name === "build" || name === "commit" || name === "history" || name === "push" || name === "mirror")) {
     console.log(`[release-all] SKIP (dry-run): ${name}`);
   } else if (name === "commit") {
     runCommitStep();
   } else if (name === "history") {
     runHistoryStep();
+  } else if (name === "push") {
+    runPushStep();
   } else if (name === "mirror") {
     runStep(name, process.execPath, ["tools/release-mirror.mjs"]);
   } else {

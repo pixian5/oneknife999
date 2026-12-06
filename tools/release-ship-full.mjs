@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 一键发版胶水：release:all（到 history）→ mirror → 部署 Instabox →（可选部署 HF）→ postship。
+// 一键发版胶水：release:all（到 push）→ mirror → 部署 Instabox →（可选部署 HF）→ postship。
 // 默认 --dry：只打印六步计划，不执行任何发布/部署命令；真跑必须显式 --go。
 // --channel instabox：只走 Instabox 腿，完全跳过 HF_TOKEN / HF 部署 / HF 版本检查。
 // 不修改版本号、不打 tag；版本由 release:all 自己 bump。
@@ -85,24 +85,12 @@ function compareVersion(a, b) {
   return 0;
 }
 
-function short(sha) {
-  return String(sha || "").slice(0, 7);
-}
-
 function git(args, options = {}) {
   return spawnSync("git", args, {
     cwd: ROOT,
     encoding: "utf8",
     ...options
   });
-}
-
-function gitText(args) {
-  const result = git(args);
-  if (result.status !== 0) {
-    throw new Error(`git ${args.join(" ")} 失败：${(result.stderr || result.stdout || "").trim()}`);
-  }
-  return result.stdout.trim();
 }
 
 function localTagExists(tag) {
@@ -234,45 +222,12 @@ function runStep(number, name, command, args, env = {}) {
   console.log(`[ship-full] ${number}/6 ${name} OK | ${elapsed}s`);
 }
 
-// Instabox 部署脚本要求 HEAD 是 origin/main 的祖先；GitHub 是 orphan 镜像。
-// 只临时改本地 remote-tracking ref，绝不删、绝不 push；无论成功失败都恢复旧 sha。
-let originMainBackup = null;
-function restoreOriginMain() {
-  if (originMainBackup === null) return;
-  const result = git(["update-ref", "refs/remotes/origin/main", originMainBackup]);
-  if (result.status === 0) {
-    console.log(`[ship-full] origin/main 已恢复：${short(originMainBackup)}`);
-  } else {
-    console.error(`[ship-full] origin/main 恢复失败；旧值 ${originMainBackup}`);
-  }
-  originMainBackup = null;
-}
-
-process.on("exit", restoreOriginMain);
-process.on("SIGINT", () => {
-  restoreOriginMain();
-  process.exit(130);
-});
-process.on("SIGTERM", () => {
-  restoreOriginMain();
-  process.exit(143);
-});
-
+// Instabox 部署脚本会先 fetch 源远端 gitcode/main，确认 HEAD 已推到源分支；
+// 这里不再临时改写 origin/main，避免本地祖先检查假阳性。
 function deployInstabox(instaboxRun, stepNumber = 4) {
-  originMainBackup = gitText(["rev-parse", "--verify", "refs/remotes/origin/main"]);
-  console.log(`[ship-full] origin/main 临时：${short(originMainBackup)} -> HEAD（只改本地 ref）`);
-  const update = git(["update-ref", "refs/remotes/origin/main", "HEAD"], { stdio: "inherit" });
-  if (update.status !== 0) {
-    originMainBackup = null;
-    throw new Error("无法临时更新 refs/remotes/origin/main");
-  }
-  try {
-    runStep(stepNumber, "deploy-instabox", "bash", ["tools/deploy-instabox.sh"], {
-      INSTABOX_RUN: instaboxRun
-    });
-  } finally {
-    restoreOriginMain();
-  }
+  runStep(stepNumber, "deploy-instabox", "bash", ["tools/deploy-instabox.sh"], {
+    INSTABOX_RUN: instaboxRun
+  });
 }
 
 function runCredsStep() {
@@ -303,9 +258,9 @@ if (dry) {
   if (instaboxOnly) {
     console.log("[ship-full] 1/6 creds | would run npm run release:preflight:creds -- --channel instabox（仅查 Instabox/PUSH）");
     console.log("[ship-full] 2/6 guard | 静态检查：VERSION/package、state、脚本与环境；不检查 HF_TOKEN");
-    console.log(`[ship-full] 3/6 release:all | would run npm run release:all -- ${target} --stop-after history`);
+    console.log(`[ship-full] 3/6 release:all | would run npm run release:all -- ${target} --stop-after push`);
     console.log("[ship-full] 4/6 mirror | would run npm run release:mirror");
-    console.log("[ship-full] 5/6 deploy-instabox | would run bash tools/deploy-instabox.sh（临时 origin/main=HEAD，finally 恢复）");
+    console.log("[ship-full] 5/6 deploy-instabox | would run bash tools/deploy-instabox.sh（部署脚本内部 fetch gitcode/main 校验）");
     console.log(
       `[ship-full] 6/6 postship-instabox | would run npm run release:postship -- --expect ${target} --channel instabox；npm run release:all -- --abort`
     );
@@ -314,9 +269,9 @@ if (dry) {
   } else {
     console.log("[ship-full] 0/6 creds | would run npm run release:preflight:creds（仅 --go 执行）");
     console.log("[ship-full] 1/6 guard | 静态检查：VERSION/package、state、脚本与环境；工作区/tag/远端探针留到 --go");
-    console.log(`[ship-full] 2/6 release:all | would run npm run release:all -- ${target} --stop-after history`);
+    console.log(`[ship-full] 2/6 release:all | would run npm run release:all -- ${target} --stop-after push`);
     console.log("[ship-full] 3/6 mirror | would run npm run release:mirror");
-    console.log("[ship-full] 4/6 deploy-instabox | would run bash tools/deploy-instabox.sh（临时 origin/main=HEAD，finally 恢复）");
+    console.log("[ship-full] 4/6 deploy-instabox | would run bash tools/deploy-instabox.sh（部署脚本内部 fetch gitcode/main 校验）");
     console.log("[ship-full] 5/6 deploy-hf | would run python3 scripts/deploy-hf.py（需要 HF_TOKEN）");
     console.log(
       `[ship-full] 6/6 postship | would run npm run release:postship -- --expect ${target}；npm run check:deploy-version -- --strict；npm run release:all -- --abort`
@@ -344,12 +299,12 @@ const runEnv = {
 try {
   console.log(`[ship-full] MODE go | channel ${channel} | current ${version} | target ${target} | guard ${GUARD_COUNT}/7`);
   if (instaboxOnly) {
-    runStep(3, "release:all", "npm", ["run", "release:all", "--", target, "--stop-after", "history"], runEnv);
+    runStep(3, "release:all", "npm", ["run", "release:all", "--", target, "--stop-after", "push"], runEnv);
     runStep(4, "mirror", "npm", ["run", "release:mirror"]);
     deployInstabox(instaboxRun, 5);
     runStep(6, "postship-instabox", "npm", ["run", "release:postship", "--", "--expect", target, "--channel", "instabox"]);
   } else {
-    runStep(2, "release:all", "npm", ["run", "release:all", "--", target, "--stop-after", "history"], runEnv);
+    runStep(2, "release:all", "npm", ["run", "release:all", "--", target, "--stop-after", "push"], runEnv);
     runStep(3, "mirror", "npm", ["run", "release:mirror"]);
     deployInstabox(instaboxRun);
     runStep(5, "deploy-hf", "python3", ["scripts/deploy-hf.py"]);
@@ -357,7 +312,7 @@ try {
     runStep(6, "three-end", "npm", ["run", "check:deploy-version", "--", "--strict"]);
   }
 
-  // release:all 用 --stop-after history 会留下 state；整条链成功后才清理，失败时保留便于诊断。
+  // release:all 用 --stop-after push 会留下 state；整条链成功后才清理，失败时保留便于诊断。
   const cleanup = spawnSync("npm", ["run", "release:all", "--", "--abort"], {
     cwd: ROOT,
     stdio: "inherit",
@@ -374,7 +329,6 @@ try {
     `[ship-full] ALL OK | ${version} -> ${target} | steps 6 | channel ${channel} | guard ${GUARD_COUNT}/7 | needs-hf ${instaboxOnly ? "n" : "y"} | next ${next}`
   );
 } catch (error) {
-  restoreOriginMain();
   console.error(`[ship-full] FULL FAIL | ${error.message}`);
   process.exit(1);
 }

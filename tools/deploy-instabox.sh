@@ -33,8 +33,15 @@ if [[ ! -x "$INSTABOX_RUN" && ! -f "$INSTABOX_RUN" ]]; then
 fi
 
 if [[ "$DRY_RUN" != "1" ]]; then
-  if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
-    echo "错误：$COMMIT 还没有推到 origin/main，先 push 再部署" >&2
+  # 部署机拉的是源仓库 main；必须先确认 commit 真的在源分支上。
+  # 旧实现检查本地 origin/main，release:ship:full 临时改 ref 会制造假阳性，故改为 fetch 源远端。
+  SOURCE_REMOTE="${ONEKNIFE_SOURCE_REMOTE:-gitcode}"
+  if ! git fetch --no-tags "$SOURCE_REMOTE" main; then
+    echo "错误：无法从源远端 $SOURCE_REMOTE 拉取 main；检查远端与网络" >&2
+    exit 1
+  fi
+  if ! git merge-base --is-ancestor "$COMMIT" FETCH_HEAD; then
+    echo "错误：$COMMIT 还没有推到 $SOURCE_REMOTE/main，先 push 再部署" >&2
     exit 1
   fi
   if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
