@@ -270,7 +270,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.88";
+const CURRENT_APP_VERSION = "0.10.89";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -974,8 +974,18 @@ export function normalAttack() {
 }
 
 // 火球从玩家飞向锁定目标；目标移动时追踪，命中后由 updateFireballs 结算。
-function launchFireball(target) {
-  fx.fireballs.push({ x: state.player.x, y: state.player.y - 18, target });
+// 0.10.89：炎弹术复用同一套弹道；mult / name / kind / fxKey 缺省时就是普攻火球。
+function launchFireball(target, options = {}) {
+  fx.fireballs.push({
+    x: state.player.x,
+    y: state.player.y - 18,
+    target,
+    mult: options.mult || 1,
+    name: options.name || "火球",
+    kind: options.kind || "火球",
+    fxKey: options.fxKey,
+    size: options.size || 34
+  });
 }
 
 // 0.8.35 施法生命周期（docs/02「技能释放生命周期」）：真实玩家起手 → 生效 → 后摇；
@@ -1165,6 +1175,12 @@ function resolveSkillCast(index) {
     }
     log(`震地冲：突进 ${Math.round(point.travel)}px 并击退，${SKILL_RULES.charge.invulnerable.toFixed(1)} 秒无敌。`, "loot");
     showToast(`震地冲：突进 ${Math.round(point.travel)}px，击退目标`);
+    return;
+  }
+  // 炎弹术（0.10.89）：发射带技能倍率的火球，命中后由 updateFireballs 结算并挂灼烧。
+  if (skill.kind === "炎弹") {
+    launchFireball(target, { mult: multiplier, name: skill.name, kind: skill.kind, fxKey: SKILL_FX[skill.name], size: 44 });
+    log(`<b>${skill.name}</b> 射出，命中后附加 3 秒灼烧。`, "loot");
     return;
   }
   // 破甲斩（0.10.84）：每层防御 -4%，最多 3 层，持续 4 秒；3 秒 CD 留 1 秒叠层余量。
@@ -2302,11 +2318,13 @@ function updateFireballs(dt) {
     const gap = Math.hypot(dx, dy) || 1;
     const step = 560 * dt;
     if (gap <= step + (Number(target.radius) || 0)) {
-      const dealt = resolveDamage(target, 1, "火球", "火球");
+      const dealt = resolveDamage(target, ball.mult || 1, ball.name || "火球", ball.kind || "火球", ball.fxKey);
       if (target.alive && dealt > 0) {
+        const tick = Math.max(1, Math.round(dealt * 0.08));
+        // 0.10.89：普攻火球与炎弹术共用灼烧；刷新时保留更高的每跳伤害，避免后到的低倍率命中把灼烧打弱。
+        target.burnDamage = target.burnTimer > 0 ? Math.max(target.burnDamage || 1, tick) : tick;
         target.burnTimer = 3;
         target.burnTick = 1;
-        target.burnDamage = Math.max(1, Math.round(dealt * 0.08));
       }
       return false;
     }
@@ -2917,7 +2935,7 @@ export async function loadGame() {
     state.player.previewSkill = null;
     state.player.equipment = saved.equipment || saved.player.equipment || {};
     state.player.skillPoints = saved.player.skillPoints || 0;
-    state.player.skillLevels = saved.player.skillLevels || [0, 0, 0, 0];
+    state.player.skillLevels = saved.player.skillLevels || [0, 0, 0, 0, 0];
     state.player.sin = saved.player.sin || 0;
     state.player.deaths = saved.player.deaths || 0;
     // 旧档 / 未开始引导的档不弹引导（undefined 视为已完成）。
@@ -3542,7 +3560,7 @@ if (TEST_MODE) {
                 deaths: state.player.deaths || 0,
                 sin: state.player.sin || 0,
                 skillPoints: state.player.skillPoints || 0,
-                skillLevels: [...(state.player.skillLevels || [0, 0, 0, 0])],
+                skillLevels: [...(state.player.skillLevels || [0, 0, 0, 0, 0])],
                 targetId: state.player.targetId,
                 autoAttackId: state.player.autoAttackId || null,
                 previewSkill: state.player.previewSkill,

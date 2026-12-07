@@ -116,13 +116,13 @@ export function createState(classId) {
       invulnerable: 0,
       // 全局怪物出手闸门：任意一只怪出手后，所有怪都要等闸门归零才能再次抬手。
       attackGate: 0,
-      cooldowns: [0, 0, 0, 0],
+      cooldowns: [0, 0, 0, 0, 0],
       targetId: null,
       // 0.8.47：射程外点“普攻”后的自动接近意图；到射程自动打一次，改为手动移动立即取消。
       autoAttackId: null,
       previewSkill: null,
       skillPoints: 0,
-      skillLevels: [0, 0, 0, 0],
+      skillLevels: [0, 0, 0, 0, 0],
       sin: 0,
       // 词缀重铸卷（0.3.5）：城镇杂货商购买，重铸词缀时消耗 1 张；旧存档缺省为 0。
       reforgeScroll: 0,

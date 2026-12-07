@@ -657,7 +657,7 @@ export function renderNormalAttack() {
   if (normalAttackSignature === signature) return;
   normalAttackSignature = signature;
   const resourceEffect =
-    state.classId === "warrior" ? "命中额外获得 6 怒气。" : state.classId === "mage" ? "发射炎弹并消耗 8 法力。" : "命中获得 4 符力。";
+    state.classId === "warrior" ? "命中额外获得 6 怒气。" : state.classId === "mage" ? "发射火球并消耗 8 法力。" : "命中获得 4 符力。";
   setHtml(
     $("normalAttackBtn"),
     `<span class="attack-key">${keyLabel("attack")}</span><strong>普攻</strong><small>100% 攻击</small><span class="skill-tooltip"><b>普通攻击</b><span>对当前锁定目标造成 100% 主属性伤害。${resourceEffect}</span><em>靠近目标后可连续使用 · 可在「设置」中修改按键</em></span>`
@@ -668,7 +668,7 @@ export function renderSkills() {
   const hero = activeHero();
   // 骨架只在换职业或改技能键位时重建；冷却角标与禁用态逐按钮更新，
   // 避免冷却期间每秒整段 innerHTML 重建导致键盘焦点丢失（可访问性回归）。
-  const skillKeys = [0, 1, 2, 3].map((index) => keyLabel(`skill${index + 1}`)).join("");
+  const skillKeys = [0, 1, 2, 3, 4].map((index) => keyLabel(`skill${index + 1}`)).join("");
   // 0.8.31：技能等级必须进入骨架签名，否则升级后按钮上的 Lv 不会重新渲染。
   const skeletonSignature = `${state.classId}|${skillKeys}|${(state.player.skillLevels || []).join(",")}`;
   if (skillSkeletonSignature !== skeletonSignature) {
@@ -857,8 +857,8 @@ export function renderHud(options = {}) {
   setText(
     $("combatHint"),
     compactHint
-      ? `摇杆移动 · ${keyLabel("attack")} 普攻 · ${keyLabel("skill1")}-${keyLabel("skill4")} 技能 · ${keyLabel("pickup")} 拾取`
-      : `WASD / 摇杆移动 · ${keyLabel("attack")} 普攻 · ${keyLabel("skill1")}-${keyLabel("skill4")} 技能 · ${keyLabel("pickup")} 拾取 · ${keyLabel("travel")} 前往目标出口 · 前进出口需完成当前关卡`
+      ? `摇杆移动 · ${keyLabel("attack")} 普攻 · ${keyLabel("skill1")}-${keyLabel("skill5")} 技能 · ${keyLabel("pickup")} 拾取`
+      : `WASD / 摇杆移动 · ${keyLabel("attack")} 普攻 · ${keyLabel("skill1")}-${keyLabel("skill5")} 技能 · ${keyLabel("pickup")} 拾取 · ${keyLabel("travel")} 前往目标出口 · 前进出口需完成当前关卡`
   );
   setText(
     $("skillModalTip"),

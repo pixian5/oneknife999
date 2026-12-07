@@ -100,7 +100,7 @@ async function verifyViewport(browser, viewport) {
   const previewSkill = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player.previewSkill);
   assert.equal(previewSkill, 1, `${viewport.name} 范围技能悬停未启用角色中心范围预览`);
 
-  // 0.3.2 键位：普攻默认 X（紧邻 1-4 技能键），设置面板可改键并同步 HUD，恢复默认后回到 X
+  // 0.3.2 键位：普攻默认 X（紧邻 1-5 技能键），设置面板可改键并同步 HUD，恢复默认后回到 X
   const attackKey = page.locator("#normalAttackBtn .attack-key");
   assert.equal((await attackKey.textContent()).trim(), "X", `${viewport.name} 普攻默认键位不是 X`);
   await page.locator("#settingsBtn").click();

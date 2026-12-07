@@ -373,6 +373,7 @@ export const SKILL_FX = {
   破甲斩: "shield", // 护甲碎裂意象
   旋风扫: "whirlwind",
   雷矛术: "chain", // 闪电链
+  炎弹术: "fireball", // 0.10.89：与火球共用命中爆炸贴图
   焰痕地带: "fireball",
   烈焰震环: "inferno",
   天火陨星: "meteor",

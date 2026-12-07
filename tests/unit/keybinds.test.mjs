@@ -13,11 +13,11 @@ import {
   resetKeybinds
 } from "../../game/src/keybinds.js";
 
-test("默认键位：普攻为 X，紧邻技能键 1-4", () => {
+test("默认键位：普攻为 X，紧邻技能键 1-5", () => {
   assert.equal(DEFAULT_KEYBINDS.attack, "x");
   assert.deepEqual(
-    [DEFAULT_KEYBINDS.skill1, DEFAULT_KEYBINDS.skill2, DEFAULT_KEYBINDS.skill3, DEFAULT_KEYBINDS.skill4],
-    ["1", "2", "3", "4"]
+    [DEFAULT_KEYBINDS.skill1, DEFAULT_KEYBINDS.skill2, DEFAULT_KEYBINDS.skill3, DEFAULT_KEYBINDS.skill4, DEFAULT_KEYBINDS.skill5],
+    ["1", "2", "3", "4", "5"]
   );
   assert.equal(KEYBIND_ACTIONS.length, Object.keys(DEFAULT_KEYBINDS).length, "设置面板应覆盖全部可改动作");
 });

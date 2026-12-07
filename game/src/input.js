@@ -180,7 +180,7 @@ export function setupInput() {
       renderAll();
     }
 
-    // 0.3.2：动作全部走 keybinds 查表，默认普攻为 X（紧邻 1-4 技能键）。
+    // 0.3.2：动作全部走 keybinds 查表，默认普攻为 X（紧邻 1-5 技能键）。
     const action = actionForKey(key);
     if (!action) return;
     // 0.8.7：按键触发的动作按动作键 250ms 节流记录——「按了没反应」时先看动作有没有派发。
@@ -219,7 +219,7 @@ export function setupInput() {
         enterAbyss();
       } else showToast(objectiveView().text);
     }
-    if (/^skill[1-4]$/.test(action)) castSkill(Number(action.slice(5)) - 1);
+    if (/^skill[1-5]$/.test(action)) castSkill(Number(action.slice(5)) - 1);
   });
   window.addEventListener("keyup", (event) => {
     keys[event.key.toLowerCase()] = false;

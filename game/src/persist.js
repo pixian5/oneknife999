@@ -115,7 +115,7 @@ const SAVE_MIGRATIONS = {
     saved.player.equipment = equipment;
     const level = Math.max(1, Number(saved.player.level) || 1);
     saved.player.skillPoints = Math.max(0, (level - 1) * SKILL_UPGRADE.pointsPerLevel);
-    saved.player.skillLevels = [0, 0, 0, 0];
+    saved.player.skillLevels = [0, 0, 0, 0, 0];
     saved.player.sin = 0;
     return saved;
   }
@@ -446,6 +446,6 @@ export function sanitizeSavedGame(saved) {
   clampField("potion", 0, SAVE_LIMITS.potion);
   clampField("reforgeScroll", 0, SAVE_LIMITS.reforgeScroll);
   clampField("skillPoints", 0, SAVE_LIMITS.skillPoints);
-  if (Array.isArray(player.skillLevels)) player.skillLevels = player.skillLevels.slice(0, 4).map((level) => clampInt(level, 0, 99));
+  if (Array.isArray(player.skillLevels)) player.skillLevels = player.skillLevels.slice(0, 5).map((level) => clampInt(level, 0, 99));
   return cleaned;
 }
