@@ -53,6 +53,7 @@ import {
   abyssCachePotionGain
 } from "./runtime.js";
 import { COMBO_RULES, advanceCombo, registerComboKill } from "./feedback.js";
+import { applyParalysis, isParalyzed, tickParalysis } from "./paralysis.js";
 import {
   canvas,
   canvasSized,
@@ -272,7 +273,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.90";
+const CURRENT_APP_VERSION = "0.10.91";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -1926,6 +1927,9 @@ export function playerDamage(dt) {
   let windingUp = 0;
   state.entities.forEach((attacker) => {
     if (!attacker.alive || attacker.friendly) return;
+    // 0.10.91：麻痹期间不推进攻击前摇/冷却，也不消耗全局出手闸门。
+    // 醒来后从冻结的节奏继续，不会因为麻痹白送一次抬手。
+    if (isParalyzed(attacker)) return;
     const rules = attacker.boss ? MONSTER_ATTACK_RULES.boss : MONSTER_ATTACK_RULES.normal;
     const step = advanceMonsterAttack(
       { windup: attacker.windup, windupTotal: attacker.windupTotal, cooldown: attacker.attackCooldown },
@@ -2368,6 +2372,12 @@ export function updateEntities(dt) {
         if (entity.hp <= 0) defeat(entity);
       }
     }
+    // 0.10.91：麻痹是硬控，但只冻结行动，不冻结灼烧/破甲这些已有 debuff。
+    // 先推进一帧麻痹计时，再决定是否跳过 AI；归零的下一帧恢复正常。
+    if (entity.alive && tickParalysis(entity, dt) > 0) {
+      entity.moving = false;
+      return;
+    }
     // 召唤物：骨卫走独立的跟随 / 索敌逻辑，不参与怪物巡逻与复活。
     if (entity.summoned) {
       updateSummon(entity, dt);
@@ -2401,6 +2411,8 @@ export function updateEntities(dt) {
         entity.attackCooldown = entity.boss ? 0.8 : rand(1.2, 2.9);
         entity.armorBreakTimer = 0;
         entity.burnTimer = 0;
+        entity.paralyzedTimer = 0;
+        entity.paralyzedSource = null;
         if (entity.boss) {
           entity.phase = 1;
           entity.specialTimer = map.boss.specialInterval;
@@ -2458,6 +2470,12 @@ export function updateSummon(guard, dt) {
 // 追击速度低于玩家移速，保证可以走位拉开；安全区内不触发仇恨。
 export function updateMonsterAI(entity, dt) {
   const player = state.player;
+  // 0.10.91：麻痹期间不巡逻、不追击；updateEntities 已跳过，这里再兜一层，
+  // 保证测试或未来技能直接调用 updateMonsterAI 时也不会出现“麻痹还在走”的假象。
+  if (isParalyzed(entity)) {
+    entity.moving = false;
+    return;
+  }
   entity.wander += dt;
   // 0.8.13 净化词缀的内置冷却（6 秒一次，避免每次普攻都驱散玩家的破势）。
   if ((entity.purgeCooldown || 0) > 0) entity.purgeCooldown = Math.max(0, entity.purgeCooldown - dt);
@@ -2522,6 +2540,11 @@ export function updateMonsterAI(entity, dt) {
 
 export function updateBoss(boss, dt) {
   const map = activeMap();
+  // 0.10.91：麻痹期间首领的召唤与地面技能计时一起冻结；阶段判定等醒来再推进。
+  if (isParalyzed(boss)) {
+    boss.moving = false;
+    return;
+  }
   const hpRatio = boss.hp / boss.maxHp;
   const def = map.boss;
   let newPhase = 1;
@@ -3516,6 +3539,13 @@ if (TEST_MODE) {
       if (target.hp <= 0) defeat(target);
       return true;
     },
+    // 0.10.91：仅 e2e 使用——给目标挂麻痹，验证停走/停手/醒来恢复；
+    // 雷狱技能还没接，正式包不暴露这个入口。
+    paralyzeTarget: (id, seconds = 1) => {
+      const target = state.entities.find((entity) => entity.id === id);
+      if (!target || !target.alive) return 0;
+      return applyParalysis(target, seconds, "e2e");
+    },
     // 0.10.86：地图目录只在测试时用，拆懒包；evaluate 会自动等待 Promise。
     catalog: () => import("./e2e-catalog.js").then((module) => module.catalog()),
     // 相机 / 视口 / 职业基础数据：e2e 直接读取游戏侧几何，替代测试内镜像实现。
@@ -3622,7 +3652,10 @@ if (TEST_MODE) {
                       }
                     : null,
                   splitling: Boolean(entity.splitling),
-                  shield: entity.shieldValue || 0
+                  shield: entity.shieldValue || 0,
+                  // 0.10.91：麻痹只读字段，e2e 据此断言“停走/醒来恢复”。
+                  paralyzed: isParalyzed(entity),
+                  paralyzedTimer: Math.round((Number(entity.paralyzedTimer) || 0) * 100) / 100
                 })),
               hazardsSpawned: state.hazardsSpawned || 0,
               // 0.8.4：危险区引爆 / 命中计数（只读诊断）。命中率高说明躲不掉，命中率低说明刷得太勤。

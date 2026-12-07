@@ -565,6 +565,10 @@ p {
   font-size: 8px;
 }
 .target-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
   margin-top: 6px;
 }
 .stat-row {
