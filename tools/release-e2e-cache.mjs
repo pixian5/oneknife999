@@ -2,7 +2,7 @@
 // 发版 E2E 结果缓存：
 //   1) 只按“发布工具链”指纹缓存，不按应用代码缓存；
 //   2) 同一 HEAD 的重复 push、release:all 的 pre-push 可复用成功结果；
-//   3) 任何 tools/scripts/.githooks/.gitcode/package.json scripts 变更都会让缓存失效；
+//   3) 任何 tools/scripts/.githooks/.gitcode、package.json scripts、package-lock.json 变更都会让缓存失效；
 //   4) 缓存写在 .git/release-e2e-cache.json，不进入版本库，默认 7 天过期。
 // 用法：
 //   node tools/release-e2e-cache.mjs fingerprint
@@ -54,7 +54,7 @@ function readCache(root = ROOT) {
 }
 
 function listTracked(root) {
-  const output = git(["ls-files", "-z", "--", "tools", "scripts", ".githooks", ".gitcode", "package.json"], root);
+  const output = git(["ls-files", "-z", "--", "tools", "scripts", ".githooks", ".gitcode", "package.json", "package-lock.json"], root);
   return output
     .split("\0")
     .map((item) => item.trim())
