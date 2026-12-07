@@ -65,8 +65,10 @@ if [ -d "$ROOT/node_modules" ]; then
 fi
 
 # 两个裸仓库模拟远端，绝不触碰真实 origin/gitcode。
-git init -q --bare --initial-branch=main "$TMP/origin.git" || fail setup "init origin"
-git init -q --bare --initial-branch=main "$TMP/gitcode.git" || fail setup "init gitcode"
+# 用 --shared 从真实仓库播种：假远端直接复用对象库，首次 push 只传增量；
+# 若从空仓库开始，单次 push 要打包约 280MB，E2E 会白耗约 60 秒。
+git clone -q --shared --bare "$ROOT" "$TMP/origin.git" || fail setup "seed origin"
+git clone -q --shared --bare "$ROOT" "$TMP/gitcode.git" || fail setup "seed gitcode"
 git -C "$WORK" remote set-url origin "$TMP/origin.git" || fail setup "set origin"
 git -C "$WORK" remote add gitcode "$TMP/gitcode.git" || fail setup "add gitcode"
 

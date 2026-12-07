@@ -124,6 +124,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - Instabox `DEPLOY PASS`，`sevenBr=73938`，55/55，`sw.js gzip=exempt`；HF 55/55；`postship` 1001/1001 文件、21,699,697 字节、`match y`。
 - CI：`Three End Gate` #6、`Release E2E` #60 均 `COMPLETED`；`check:three-end` drift 0。
 - 文档提交后 #7 在 GitHub 镜像抓取步骤超时，已为 `three-end.yml` 增加 4 次重试与 HTTP/1.1 低速阈值，job 超时放宽到 10 分钟。
+- `release:e2e` 用共享裸仓库播种假远端，耗时从 **106s 降到 50s**；门禁未删减，详见 [E2E 共享远端加速](docs/20261207-0834-E2E共享远端加速-豆包.md)。
 
 ### 【当前开发进度】
 
@@ -131,7 +132,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 ### 【下一步待实现】
 
-- `push` 步骤触发 pre-push E2E，全链路约 8 分钟；评估缓存 E2E 结果，但不得绕过门禁。
+- `push` 步骤触发 pre-push E2E；已把 E2E 从 106s 降到 50s，全链路约 7 分钟。缓存 E2E 结果尚未做，继续评估，但不得绕过门禁。
 - HF 已有 2 次重试，0.10.75 靠重试通过；连续失败再加重试/轮询，不放宽哈希与版本断言。
 - 首屏余量 646B，新增首屏 JS 前先跑 `check:boot-budget`。
 
