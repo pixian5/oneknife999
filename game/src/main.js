@@ -242,9 +242,34 @@ function ensureCombatPack() {
   return combatPackPromise;
 }
 
+// 0.10.81 深层祝福数值：卡池与汇总函数留在懒包，入口只拿一个纯数值对象。
+// 这样 10 张卡的名称 / 描述不会挤进首屏；深层读档或未来选卡后再按需加载汇总。
+let abyssBlessingPromise = null;
+
+// 从当前 blessings 重算汇总并写回 state.abyssRun.stats；返回 null 表示已离开深层或行程被替换。
+// 首次补算时按「已损失生命不变」抬高当前生命，避免读旧档后最大生命涨了、血条却显得更空。
+export async function refreshAbyssRunStats() {
+  const run = state?.abyssRun;
+  if (!run) return null;
+  abyssBlessingPromise ||= import("./abyss-blessings.js");
+  const module = await abyssBlessingPromise;
+  if (state?.abyssRun !== run) return null;
+  const beforeMaxHp = playerMaxHp();
+  const beforeHp = state.player.hp;
+  run.stats = module.summarizeBlessings(run.blessings);
+  const afterMaxHp = playerMaxHp();
+  if (beforeHp > 0) state.player.hp = Math.min(afterMaxHp, beforeHp + Math.max(0, afterMaxHp - beforeMaxHp));
+  return run.stats;
+}
+
+// 祝福汇总读取器：没有深层行程或汇总尚未补算时，按无加成处理。
+function abyssStat(key) {
+  return state?.abyssRun?.stats?.[key] || 1;
+}
+
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.80";
+const CURRENT_APP_VERSION = "0.10.81";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -505,8 +530,11 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   const fromMap = state.currentMapId;
   state.currentMapId = mapId;
   // 0.10.80：深层祝福行程随地图切换管理；非深层地图立即清空，深层首次进入生成并固定 seed。
-  if (mapId.startsWith(ABYSS_MAP_PREFIX)) state.abyssRun ||= { seed: Date.now() >>> 0 || 1, blessings: [] };
-  else state.abyssRun = null;
+  // 0.10.81：旧档只有 blessings 没有 stats 时异步补算，补完前先按无加成结算。
+  if (mapId.startsWith(ABYSS_MAP_PREFIX)) {
+    state.abyssRun ||= { seed: Date.now() >>> 0 || 1, blessings: [] };
+    if (state.abyssRun.blessings?.length && !state.abyssRun.stats) void refreshAbyssRunStats();
+  } else state.abyssRun = null;
   state.player.x = spawnX;
   state.player.y = spawnY;
   // Each map entry starts in a protected buffer so a death never creates an unrecoverable low-health loop.
@@ -760,7 +788,8 @@ export function resolveDamage(target, multiplier, skillName, kind, fxKey = null)
     target,
     hero,
     player: state.player,
-    multiplier: multiplier * threatDamageMult,
+    // 0.10.81 深层祝福：锋锐放大所有玩家伤害，破势只放大非普通攻击（技能/一刀时刻）。
+    multiplier: multiplier * threatDamageMult * abyssStat("damageMult") * (kind === "普通" ? 1 : abyssStat("skillDamageMult")),
     kind,
     fastForward: FAST_FORWARD,
     setAttack: setBonuses().attack
@@ -925,7 +954,8 @@ export function normalAttack() {
     return;
   }
 
-  state.player.attackTimer = hero.cooldown;
+  // 0.10.81：疾风只缩短普攻冷却，技能冷却仍按各自 cd，避免一张卡同时改变整套技能循环。
+  state.player.attackTimer = hero.cooldown * abyssStat("cooldownMult");
   state.player.resource = clamp(
     state.player.resource + (state.classId === "warrior" ? 6 : state.classId === "taoist" ? 4 : -normalAttackCost),
     0,
@@ -1341,8 +1371,12 @@ export function defeat(target) {
   const abyssExp = state.abyssFloor > 0 ? abyssMultipliers(state.abyssFloor).exp : 1;
   // 0.8.31：精英 expMult 此前从未进入结算，导致 ELITE_TUNING.expMult 成为死配置。
   const eliteExp = target.elite ? ELITE_TUNING.expMult : 1;
-  gainExperience(Math.round(reward.expGain * eliteExp * (1 + difficulty.expBonus) * abyssExp));
-  state.player.gold += target.gold;
+  // 0.10.81 深层祝福：悟道放大经验，猎金放大击杀金币；两者都只在本轮深层内生效。
+  const expGain = Math.round(reward.expGain * eliteExp * (1 + difficulty.expBonus) * abyssExp * abyssStat("expMult"));
+  const goldMult = abyssStat("goldMult");
+  const goldGain = Math.round((target.gold || 0) * goldMult);
+  gainExperience(expGain);
+  state.player.gold += goldGain;
   state.player.totalKills += 1;
   state.player.kills += 1;
   if (!target.boss) state.quest.kills = Math.min(state.quest.need, state.quest.kills + 1);
@@ -1354,8 +1388,9 @@ export function defeat(target) {
   fx.comboTimer = combo.timer;
   if (combo.count >= 2) textAt(`${combo.count} 连击`, state.player.x, floatYAbovePlayer(32), "#e7b36b", 13 + Math.min(7, combo.count));
   if (combo.milestone) {
-    state.player.gold += combo.bonusGold;
-    log(`<b>${combo.count} 连击</b>：额外获得 ${combo.bonusGold} 金币（每 ${COMBO_RULES.bonusEvery} 连击奖励一次）。`, "loot");
+    const bonusGold = Math.round(combo.bonusGold * goldMult);
+    state.player.gold += bonusGold;
+    log(`<b>${combo.count} 连击</b>：额外获得 ${bonusGold} 金币（每 ${COMBO_RULES.bonusEvery} 连击奖励一次）。`, "loot");
   }
   if (target.boss) {
     // 首领倒下给一次更强的震屏，强调里程碑。
@@ -1392,7 +1427,7 @@ export function defeat(target) {
       if (arenaAdds.length) log(`首领余波清空附近 ${arenaAdds.length} 只小怪。`, "loot");
     }
   } else {
-    log(`${target.name} 被击败，获得 ${reward.expGain} 经验与 ${target.gold} 金币。`);
+    log(`${target.name} 被击败，获得 ${expGain} 经验与 ${goldGain} 金币。`);
     advanceGuide(3);
     // 罪恶值只在危险区杀怪时下降（docs/05），安全区挂机不下降。
     if ((activeMap().danger === "danger" || activeMap().danger === "desolate") && state.player.sin > 0)
@@ -1409,8 +1444,8 @@ export function defeat(target) {
     target: target.id,
     name: target.name,
     boss: Boolean(target.boss),
-    exp: reward.expGain,
-    gold: target.gold,
+    exp: expGain,
+    gold: goldGain,
     marks: reward.marksGain,
     difficulty: difficulty.id || state.difficulty || "normal",
     level: state.player.level,
@@ -1492,7 +1527,15 @@ export function checkMapCompletion() {
 // 掉落生成：物品与随机都来自 drops.js，这里只把结果放进场景并写日志。
 export function spawnDrop(source, roll = 0) {
   const map = activeMap();
-  const item = rollDropItem({ source, mapDrops: map.drops, commonDrops: COMMON_DROPS, roll });
+  const item = rollDropItem({
+    source,
+    mapDrops: map.drops,
+    commonDrops: COMMON_DROPS,
+    roll,
+    // 0.10.81：药囊提高药水在掉落池中的权重，猎金让地面金币袋同步变厚。
+    potionDropMult: abyssStat("potionDropMult"),
+    goldMult: abyssStat("goldMult")
+  });
   // 0.6.0 P2 难度模式：烬火 / 灰烬难度掉落的品质整体提档（docs/03 高品质地面表现随之变化）。
   if (item.quality) {
     const difficulty = resolveDifficulty(state.difficulty, MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length);
@@ -2021,6 +2064,17 @@ export function playerDamage(dt) {
       activeHero().resource
     );
   }
+  // 0.10.81 回春：每满 5 秒回复一次最大生命百分比；满血时重置计时，避免残血瞬间连跳多次。
+  const abyssRegen = state?.abyssRun?.stats?.regenPctPer5s || 0;
+  if (abyssRegen > 0 && state.player.hp > 0 && state.player.hp < playerMaxHp()) {
+    state.player.abyssRegenTimer = (state.player.abyssRegenTimer || 0) + dt;
+    if (state.player.abyssRegenTimer >= 5) {
+      state.player.abyssRegenTimer -= 5;
+      const heal = Math.max(1, Math.round(playerMaxHp() * abyssRegen));
+      state.player.hp = clamp(state.player.hp + heal, 0, playerMaxHp());
+      textAt(`+${heal}`, state.player.x, floatYAbovePlayer(6), "#7fd6a0", 12);
+    }
+  } else state.player.abyssRegenTimer = 0;
   if (state.player.hp <= 0) die();
 }
 
@@ -2105,9 +2159,11 @@ export function movePlayer(dt) {
   if (dx || dy) {
     // 0.6.0 P0 减速（蛛网 / 霜牙 / 冻刃 / 潮刃）：slowTimer 生效期间移速打折。
     const moveFactor = state.player.slowTimer > 0 ? state.player.slowFactor || 1 : 1;
+    // 0.10.81：疾行只放大基础移速；减速仍按乘法叠加，避免祝福把控制效果吃掉。
+    const speed = hero.speed * abyssStat("moveSpeedMult") * intensity * moveFactor * dt;
     state.player.moving = true;
-    state.player.x += (dx / length) * hero.speed * intensity * moveFactor * dt;
-    state.player.y += (dy / length) * hero.speed * intensity * moveFactor * dt;
+    state.player.x += (dx / length) * speed;
+    state.player.y += (dy / length) * speed;
   }
   state.player.x = clamp(state.player.x, 55, map.width - 55);
   state.player.y = clamp(state.player.y, 55, map.height - 55);
@@ -2848,6 +2904,8 @@ export async function loadGame() {
       difficulty: state.difficulty,
       clearedMaps: MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length
     });
+    // 0.10.81：停在深层且已有祝福时，先补算数值再进图，保证首帧最大生命/防御就是加成后的值。
+    if (startMap.startsWith(ABYSS_MAP_PREFIX) && state.abyssRun?.blessings?.length) await refreshAbyssRunStats();
     loadMap(startMap, state.player.x || 480, state.player.y || 780, true);
     // 0.10.80：停在深层时立刻落一次盘，确保旧档补出的 run seed 刷新后不重 roll。
     if (startMap.startsWith(ABYSS_MAP_PREFIX)) persistGame();

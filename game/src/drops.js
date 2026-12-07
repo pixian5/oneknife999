@@ -39,9 +39,23 @@ export function isEquipmentDrop(item) {
 
 // 掷出一件掉落物：先抽地图专属物品，再用权重池决定最终物品，最后生成位置与金币数量。
 // 装备类物品追加词缀滚动（随机调用顺序：地图物品 → 权重池 → 词缀数 → 词缀 → 唯一 id → x → y → 金币数量）。
-export function rollDropItem({ source, mapDrops, commonDrops, random = Math.random, now = Date.now(), roll = 0 }) {
+// 0.10.81：potionDropMult 只放大两种药水的权重，不改变掉落次数；goldMult 只放大地面金币袋。
+export function rollDropItem({
+  source,
+  mapDrops,
+  commonDrops,
+  random = Math.random,
+  now = Date.now(),
+  roll = 0,
+  potionDropMult = 1,
+  goldMult = 1
+}) {
   const mapItem = mapDrops[Math.floor(random() * mapDrops.length)];
-  const pool = commonDrops.map((item) => ({ item, weight: item.weight }));
+  const potionMult = Math.max(1, Number(potionDropMult) || 1);
+  const pool = commonDrops.map((item) => ({
+    item,
+    weight: item.weight * (item.kind === "health_potion" || item.kind === "resource_potion" ? potionMult : 1)
+  }));
   pool.push({ item: mapItem, weight: source.boss ? 62 : 20 });
   if (source.boss) pool.push({ item: BOSS_MARK_SHARD, weight: 18 });
   const rolled = weightedPick(pool, random);
@@ -55,7 +69,10 @@ export function rollDropItem({ source, mapDrops, commonDrops, random = Math.rand
     source: source.name
   };
   if (affixes && affixes.length) item.affixes = affixes;
-  if (item.kind === "gold") item.amount = Math.round(source.boss ? random() * 80 + 70 : random() * 22 + 12);
+  if (item.kind === "gold") {
+    const amount = source.boss ? random() * 80 + 70 : random() * 22 + 12;
+    item.amount = Math.round(amount * Math.max(1, Number(goldMult) || 1));
+  }
   return item;
 }
 

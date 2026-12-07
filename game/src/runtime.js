@@ -244,7 +244,9 @@ export function equipmentDefense() {
 // 此前承伤只取职业基础防御，导致重铸出的「防御」词缀完全不生效；
 // 统一走这里，避免后续再有调用点漏算装备。
 export function playerDefense() {
-  return activeHero().defense + equipmentDefense() + setBonuses().defense;
+  const base = activeHero().defense + equipmentDefense() + setBonuses().defense;
+  // 0.10.81：深层祝福「铁壁」只放大防御本体，不改变装备/套装加成的来源。
+  return Math.round(base * (state?.abyssRun?.stats?.defenseMult || 1));
 }
 
 // 0.6.0 P2 套装加成：按已穿戴装备的 setKey 统计件数，取 2/4/6 件的最高档累加。
@@ -254,7 +256,9 @@ export function setBonuses() {
 }
 
 export function playerMaxHp() {
-  return activeHero().hp + state.player.level * 18 + equipmentHp() + setBonuses().hp;
+  const base = activeHero().hp + state.player.level * 18 + equipmentHp() + setBonuses().hp;
+  // 0.10.81：深层祝福「坚韧」按最大生命乘算；离开深层 abyssRun 为空时倍率恒为 1。
+  return Math.round(base * (state?.abyssRun?.stats?.maxHpMult || 1));
 }
 
 // 复活保留首领已损失生命（0.4.2）：死亡复活会走 loadMap → createEntities 重建实体表，
