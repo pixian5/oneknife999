@@ -87,7 +87,7 @@ THREE-END | gitcode <sha> | github <sha> | local <sha> | version ok/diff | tags 
 
 差异明细会列出 gitcode/local 谁落后几个提交、两端在当前版本及之后的 tag 缺失/多出、VERSION 差异与 GitHub workflow 文件数；`drift > 0` 时命令 exit 1。部署侧“本地 / HF / Instabox”版本检查仍用 `npm run check:deploy-version`。
 
-`npm run check` 会扫描 `.gitcode/workflows/*.yml` 的 step 名称，拦截 GitCode 不接受的全角标点（128 字符上限）。
+`npm run check` 会扫描 `.gitcode/workflows/*.yml` 的 step 名称，拦截 GitCode 不接受的全角标点（128 字符上限）；同时检查仓库内所有受版本控制 Markdown 的本地相对路径、开发机绝对路径和标题锚点，外链（含已过期分享短链）跳过。
 
 CI 可用 `THREE_END_GITCODE_REMOTE` / `THREE_END_GITHUB_REMOTE` 改远端名：GitCode Actions 的 `origin` 是 GitCode 源，因此设 `THREE_END_GITCODE_REMOTE=origin`，另加 `github` 远端并设 `THREE_END_GITHUB_REMOTE=github`；本地默认 `gitcode` / `origin` 不变。
 
@@ -128,11 +128,12 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 镜像补推与门禁复验：GitHub 镜像从 `27cb435` 补推到当前树，树内 2141 文件、workflow 0；`check:three-end` drift 0，静态、单测 305/305、回滚冒烟 2/2、`release:e2e` 全过。详见 [镜像补推与门禁复验](docs/20261207-1340-镜像补推与门禁复验-豆包.md)。
 - 三端门禁接入静态检查与首屏预算：`.gitcode/workflows/three-end.yml` 先跑 `npm run check`，再 `npm ci`、`npm run build`、`check:boot-budget`；语法/版本/素材/CSS 与 7 请求预算超限都会在快速门禁直接红，三端重试不变。详见 [三端门禁接入静态检查](docs/20261207-1522-三端门禁接入静态检查-豆包.md)、[三端门禁接入首屏预算](docs/20261207-1532-三端门禁接入首屏预算-豆包.md)。
 - 死链检查：公网站点 0 死链，本地游戏资源 99 个引用 0 缺失；文档本地路径 20 处与失效锚点 2 处已修到 0；475 个历史 `aka.doubaocdn.com` 分享链接全部 `url is expired`，游戏不依赖。详见 [死链检查](docs/20261207-1619-死链检查-豆包.md)。
+- 文档本地链接门禁：新增 `check:doc-links`，扫描 780 个受控 Markdown、1572 条链接（1571 条本地 + 1 条外链），校验相对路径、越界路径、开发机绝对路径与标题锚点；已接入 `npm run check`，GitCode `Three End Gate` 首个静态检查步骤即生效。详见 [文档链接门禁](docs/20261207-1633-文档链接门禁-豆包.md)。
 - GitCode `Release E2E` #82、`Three End Gate` #29 均 COMPLETED；GitHub 镜像发版时 `62e5861`，后补推到当前树，workflow 0，三端 `drift 0`。
 
 ### 【当前开发进度】
 
-0.10.77 全链路一次通过，首屏 `74,004B / 74,584B`（余 580B）；回滚指纹记录与 `--record` 防误执行进入发布树；晚回滚已能自动收尾提交，冒烟 2/2、单测 307/307（含首屏预算超限/缺文件负例）；GitHub 镜像已补推到当前树，`check:three-end` drift 0，`release:e2e` 通过；`Three End Gate` 已接 `npm run check` 与首屏预算。完整结果见 [0.10.77 当前开发进度](docs/20261207-1139-当前开发进度-豆包.md)、[0.10.77 全链路真发](docs/20261207-1139-0.10.77全链路真发-豆包.md)、[晚回滚收尾提交](docs/20261207-1218-晚回滚收尾提交-豆包.md)、[镜像补推与门禁复验](docs/20261207-1340-镜像补推与门禁复验-豆包.md)。
+0.10.77 全链路一次通过，首屏 `74,004B / 74,584B`（余 580B）；回滚指纹记录与 `--record` 防误执行进入发布树；晚回滚已能自动收尾提交，冒烟 2/2、单测 312/312（含首屏预算与文档链接负例）；GitHub 镜像已补推到当前树，`check:three-end` drift 0，`release:e2e` 通过；`Three End Gate` 已接 `npm run check` 与首屏预算。完整结果见 [0.10.77 当前开发进度](docs/20261207-1139-当前开发进度-豆包.md)、[0.10.77 全链路真发](docs/20261207-1139-0.10.77全链路真发-豆包.md)、[晚回滚收尾提交](docs/20261207-1218-晚回滚收尾提交-豆包.md)、[镜像补推与门禁复验](docs/20261207-1340-镜像补推与门禁复验-豆包.md)。
 
 ### 【下一步待实现】
 
