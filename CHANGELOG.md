@@ -1,12 +1,13 @@
 # Changelog
 
-## 0.10.88 — 待发布
+## 0.10.88 — 已发布（HF；Instabox 待补）
 
 - **修复**：召唤索敌从「骨卫自身到目标」改为「玩家到目标」判定。双弱左槽出生在玩家 `x-42`，玩家离目标 260px 时左骨卫到目标约 302px，旧逻辑超过 `engageRange=300` 会原地发呆；修复后两只骨卫都会接敌。
 - **实现**：`pickSummonTarget` 新增 `player` 参数并以玩家为索敌锚点，排序仍按骨卫自身距离；`updateSummon` 传入 `state.player`，`chase` 直接由是否有目标决定。
 - **回归**：新增 `tests/ui-summon-far.cjs`，在 `?e2e=1&realcast=1` 下把玩家放在 Boss 左侧 260px，断言双弱 2 只都进入 Boss 120px 内并造成伤害；单测新增「双弱远侧骨卫不丢目标 / 玩家范围外不索敌」。
 - **验证**：单测 **338/338**；`test:ui:summon-far`、`test:ui:summon-realcast`、`test:ui:summon-rune`、`test:ui:summon`、`test:ui:fireball` 与全量 `verify` 均 PASS。
 - **预算**：首屏 **74,372B / 74,584B（余 212B）**，未抬 `limitBytes`。
+- **发布**：代码提交 `30ad152`，tag `v0.10.88`，GitHub 镜像 `33372f9`；Hugging Face 已部署并回读 61/61。Instabox 免费箱冷却到 `2026-12-08T02:53:27+08:00`，恢复后补部署。
 
 ## 0.10.87 — 已发布
 
