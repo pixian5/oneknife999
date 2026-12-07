@@ -4,7 +4,7 @@
 #   bash tools/deploy-tencent.sh                 # 构建 + 部署当前 VERSION
 #   bash tools/deploy-tencent.sh --no-build      # 用现有 game/ 产物部署
 #   bash tools/deploy-tencent.sh --version 0.10.89
-# 判定：远端 VERSION 一致 + /healthz ok + 首屏 gzip ≤ 20KB + 8 资源 200 + 公网 200
+# 判定：远端 VERSION 一致 + /healthz ok + 首屏 gzip ≤ 20KB + 8 资源 200 + 公网 HTTPS 200 + 证书 ≥14 天
 # 说明：Instabox 自 0.10.89 起退役，本脚本是唯一测试环境入口。
 set -euo pipefail
 
@@ -13,7 +13,7 @@ HOST="${YIDAO_HOST:-43.142.248.245}"
 USER_NAME="${YIDAO_USER:-ubuntu}"
 SSH_KEY="${YIDAO_KEY:-$HOME/.ssh/id_ed25519}"
 REMOTE_WWW="${YIDAO_WWW:-/var/www/yidao}"
-BASE_URL="${YIDAO_URL:-http://43.142.248.245}"
+BASE_URL="${YIDAO_URL:-https://tx.xbz.app}"
 TS="$(date +%Y%m%d-%H%M%S)"
 
 log(){ printf '[deploy-tencent] %s\n' "$*"; }
@@ -90,7 +90,15 @@ for u in /main.js /vendor.js /game.css /game-deferred.css /asset-packs.json /man
 done
 log "8 个关键资源全 200"
 
-PUB="$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$BASE_URL/")"
-[ "$PUB" = "200" ] || fail_and_rollback "公网 $BASE_URL 返回 $PUB（查 ufw 是否放行 80）"
+PUB="$(curl -s -m 20 -o /dev/null -w '%{http_code}' "$BASE_URL/")"
+[ "$PUB" = "200" ] || fail_and_rollback "公网 $BASE_URL 返回 $PUB（查 ufw 80/443 与证书）"
+# 域名 HTTP 必须 301 到 HTTPS，避免明文入口
+DOMAIN="${BASE_URL#https://}"
+RED="$(curl -s -m 15 -o /dev/null -w '%{http_code}' "http://${DOMAIN}/")"
+[ "$RED" = "301" ] || fail_and_rollback "http://${DOMAIN} 返回 $RED，期望 301"
+# 证书剩余天数（续期由 certbot.timer 负责，部署时兜底检查）
+DAYS="$("${SSH[@]}" "sudo -n openssl x509 -in /etc/letsencrypt/live/tx.xbz.app/fullchain.pem -noout -checkend 1209600 >/dev/null 2>&1 && echo 14 || echo 0")"
+[ "$DAYS" = "14" ] || fail_and_rollback "证书不足 14 天，先 sudo certbot renew"
+log "HTTPS 证书剩余 ≥14 天 | HTTP 入口 ${RED}"
 
 log "DEPLOY OK v$TARGET_VERSION | $BASE_URL | 备份 /var/backups/yidao-$REMOTE_VERSION-$TS.tar.gz"
