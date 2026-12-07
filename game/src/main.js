@@ -271,7 +271,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.83";
+const CURRENT_APP_VERSION = "0.10.84";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -1153,7 +1153,7 @@ function resolveSkillCast(index) {
     showToast(`震地冲：突进 ${Math.round(point.travel)}px，击退目标`);
     return;
   }
-  // 破甲斩（0.10.83）：每层防御 -4%，最多 3 层，持续 3 秒。
+  // 破甲斩（0.10.84）：每层防御 -4%，最多 3 层，持续 4 秒；3 秒 CD 留 1 秒叠层余量。
   if (skill.kind === "破甲") {
     resolveDamage(target, multiplier, skill.name, skill.kind, SKILL_FX[skill.name]);
     if (target.alive) {

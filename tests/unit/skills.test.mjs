@@ -17,16 +17,27 @@ import { computeDamage, advanceMonsterAttack, MONSTER_ATTACK_RULES } from "../..
 
 const hero = { attack: 100, hp: 350, range: 70 };
 
-test("applyArmorBreak：每次叠 1 层，最多 3 层，重复命中刷新到 3 秒", () => {
+test("applyArmorBreak：每次叠 1 层，最多 3 层，重复命中刷新到 4 秒", () => {
   const target = { armorBreakTimer: 0 };
   assert.equal(applyArmorBreak(target), 1);
   assert.equal(target.armorBreakTimer, SKILL_RULES.armorBreak.duration);
   assert.equal(applyArmorBreak(target), 2);
   assert.equal(applyArmorBreak(target), 3);
   assert.equal(applyArmorBreak(target), 3, "满层后不再增加");
-  assert.equal(tickArmorBreak(target, 1.5), 1.5);
+  assert.equal(tickArmorBreak(target, 1.5), 2.5);
   assert.equal(tickArmorBreak(target, 9), 0);
   assert.equal(applyArmorBreak(target), 1, "窗口过期后从 1 层重新叠");
+});
+
+test("applyArmorBreak：3 秒 CD 节奏下连续三次命中可叠到 3 层", () => {
+  const target = { armorBreakTimer: 0 };
+  const stacks = [];
+  for (let hit = 0; hit < 3; hit += 1) {
+    stacks.push(applyArmorBreak(target));
+    tickArmorBreak(target, 3);
+  }
+  assert.deepEqual(stacks, [1, 2, 3]);
+  assert.ok(target.armorBreakTimer > 0, "第三次命中后仍应剩 1 秒破甲");
 });
 
 test("computeDamage：3 层破甲防御 -12%，伤害高于 1 层与未破甲", () => {

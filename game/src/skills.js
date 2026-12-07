@@ -5,8 +5,8 @@ import { clamp, distance } from "./util.js";
 
 // 技能数值规则集中定义，方便后续调参与单测复用。
 export const SKILL_RULES = {
-  // 破甲斩：每层防御 -4%，最多 3 层，持续 3 秒；重复命中刷新时间并叠层。
-  armorBreak: { defenseRatio: 0.04, maxStacks: 3, duration: 3 },
+  // 破甲斩：每层防御 -4%，最多 3 层，持续 4 秒；重复命中刷新时间并叠层。
+  armorBreak: { defenseRatio: 0.04, maxStacks: 3, duration: 4 },
   // 震地冲：向目标突进最多 140px，击退目标，并获得 0.2 秒无敌。
   charge: { distance: 140, invulnerable: 0.2, knockback: 56 },
   // 雷矛术（穿透）：沿锁定方向命中直线上的敌人，最多 3 个（含首个目标）。
