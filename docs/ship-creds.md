@@ -22,17 +22,17 @@ npm run release:preflight:creds
 | 3 | Instabox 凭证 | 通过 `INSTABOX_RUN` 执行无害 `printf CREDS_OK`，要求 `EXIT:0` | `INSTABOX_CREDS` / `INSTABOX_RUN` | 设置 `INSTABOX_RUN`、恢复 helper API key、等冷却结束 |
 | 4 | GitHub/GitCode 推送令牌 | 两远端各跑一次 `git push --dry-run --no-verify` 到临时 ref；**不创建 ref** | `GITHUB_PUSH` / `GITCODE_PUSH` | 更新对应 remote 的 token，确保有 push 权限 |
 
-## 当前环境实跑（2026-12-06）
+## 当前环境实跑（2026-12-07）
 
 ```text
-[creds] 1/4 HF_TOKEN: 缺 | 缺口 HF_TOKEN | 未设置 | 配：export HF_TOKEN=hf_xxx（Hugging Face Space 写权限）
-[creds] 2/4 HF_REPO: 有 | 缺口 - | HTTP 200 / VERSION 0.10.63 | 配：无需
+[creds] 1/4 HF_TOKEN: 有 | 缺口 - | 已设置（len 37 / 前4 hf_w） | 配：无需
+[creds] 2/4 HF_REPO: 有 | 缺口 - | HTTP 200 / VERSION 0.10.76 | 配：无需
 [creds] 3/4 INSTABOX: 有 | 缺口 - | helper + 远端 EXIT:0 | 配：无需
 [creds] 4/4 PUSH: 有 | 缺口 - | origin OK / gitcode OK（dry-run，不建 ref） | 配：无需
-SHIP CREDS | checks 4 | missing 1 | names HF_TOKEN
+SHIP CREDS | checks 4 | missing 0 | names -
 ```
 
-结论：**只缺 HF_TOKEN**，其余 3 项通；`release:ship:full --go` 会在第 0 步停下，未执行任何发版/部署动作。
+结论：**4 项全通**；`release:ship:full --go` 通过第 0 步，可进入 guard 与 release:all。密钥只显示长度/前 4 位，不落盘。
 
 ## 安全边界
 
@@ -42,4 +42,4 @@ SHIP CREDS | checks 4 | missing 1 | names HF_TOKEN
 - Instabox 只执行 `printf CREDS_OK`，不改远端文件；若箱子冷却则判缺，不阻塞本地其他检查。
 - 所有 4 项并发执行，最坏约 25s；缺项不早退，保证一次列全。
 
-本轮未改版本号、未打 tag；当前 VERSION 仍为 0.10.72。
+本次只做只读体检，未改版本号、未打 tag；当前 VERSION 为 0.10.76。

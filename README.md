@@ -26,7 +26,7 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 | 端                 | VERSION | commit    | 首屏 7 请求                |
 | ------------------ | ------- | --------- | -------------------------- |
-| 本地 main          | 0.10.76 | `dfbb9d0` | 74,064B / 74,584B，余 520B |
+| 本地 main          | 0.10.76 | 发版 `dfbb9d0`；文档 HEAD 见 `git log -1` | 74,064B / 74,584B，余 520B |
 | Hugging Face Space | 0.10.76 | 已追平    | 74,064B                    |
 | Instabox           | 0.10.76 | `dfbb9d0` | 74,064B / 74,584B，余 520B |
 
@@ -37,10 +37,10 @@ npm run serve      # 打开 http://127.0.0.1:4174
 `release:all` 已把 bump 收进链路，正常发版只跑这一条，不再单独执行 `release:bump`：
 
 ```bash
-npm run release:all -- 0.10.64 --skip-ui
+npm run release:all -- 0.10.77 --skip-ui
 ```
 
-一键胶水（推荐）：`npm run release:ship:full -- 0.10.76` 默认只 dry，加 `--go` 才串起 `release:all`（到 push）→ `mirror` → Instabox → HF → `postship`；`release:all` 会在 `history` 后把源分支 `main` 推到 GitCode，`deploy-instabox.sh` 自己 fetch 源远端校验，不再临时改写本地 `origin/main`。只走 Instabox、不碰 HF 时加 `--channel instabox`（不需要 `HF_TOKEN`，preflight/verify 的三端检查也只读 Instabox）。`release:all` 本身仍只到 mirror，不含部署和 postship。
+一键胶水（推荐）：`npm run release:ship:full -- 0.10.77` 默认只 dry，加 `--go` 才串起 `release:all`（到 push）→ `mirror` → Instabox → HF → `postship`；`release:all` 会在 `history` 后把源分支 `main` 推到 GitCode，`deploy-instabox.sh` 自己 fetch 源远端校验，不再临时改写本地 `origin/main`。只走 Instabox、不碰 HF 时加 `--channel instabox`（不需要 `HF_TOKEN`，preflight/verify 的三端检查也只读 Instabox）。`release:all` 本身仍只到 mirror，不含部署和 postship。
 
 凭证体检：`npm run release:preflight:creds`（HF_TOKEN/HF 仓库/Instabox/双远端 push，四项一次列全；只显示 token 长度或前 4 位）。
 
@@ -54,9 +54,9 @@ npm run release:all -- 0.10.64 --skip-ui
 
 发版回滚点：真实 `release:all` 在 bump 前创建本地 `backup/pre-<版本>` tag，并在 `release/rollback/pre-<版本>.json` 记录 7 个 bump 文件的 SHA-256、GitHub main 与双远端目标 tag 基线；tag 不推远端，清单位于 gitignore。任一步失败会打印 `npm run release:rollback -- --to backup/pre-<版本>`，不会自动执行。该命令会 checkout 恢复 7 文件（以及本次 build 改写的被跟踪产物）、删除本地 `v<版本>` 与备份 tag；若 HEAD 是失败产生的发版提交，会退回回滚点；已推出去的 tag 会按基线删除/恢复，GitHub main 会 force push 回原 sha。成功末行 `RELEASE ROLLBACK ...` 与 `ROLLBACK LATE | after-ship <y/n> | tag-del <y/n> | remote-tag-del <y/n> | files-restored <y/n> | mirror-restored <y/n> | clean <y/n>`。
 
-发版前可生成变更清单：`npm run release:notes -- 0.10.64` → `release/notes-0.10.64.md`（分类、文件数、首屏/bundle 字节、三端影响面与回滚命令）。
+发版前可生成变更清单：`npm run release:notes -- <版本>` → `release/notes-<版本>.md`（分类、文件数、首屏/bundle 字节、三端影响面与回滚命令）。
 
-发布后自检：`npm run release:postship`（只查真实通道 HF 与 Instabox；核对 `/VERSION` 与 `age`/`x-cache`/`last-modified` 缓存头，并用 999 个可部署资源、21,675,389B 清单防漏传）。GitHub Pages 与 GitCode Pages 均未启用，已从自检中移除，记录见 [docs/20261206-0629-GitHubPages未启用记录-豆包.md](docs/20261206-0629-GitHubPages未启用记录-豆包.md)。
+发布后自检：`npm run release:postship`（只查真实通道 HF 与 Instabox；核对 `/VERSION` 与 `age`/`x-cache`/`last-modified` 缓存头，并用 1001 个可部署资源、21,699,697B 清单防漏传）。GitHub Pages 与 GitCode Pages 均未启用，已从自检中移除，记录见 [docs/20261206-0629-GitHubPages未启用记录-豆包.md](docs/20261206-0629-GitHubPages未启用记录-豆包.md)。
 
 发版链端到端自测：`npm run release:e2e`（临时裸仓库模拟 origin/gitcode，真实执行 release:all + rollback，不碰真实线上）。
 
@@ -121,7 +121,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - Instabox `DEPLOY PASS`：`sevenBr=74064`，55/55，`sw.js gzip=exempt`；HF 55/55，本次未重试。
 - `postship`：1001/1001 文件、21,699,697 字节、`match y`；`check:deploy-version --strict` PASS。
 - 首屏 `74,064B / 74,584B`（余 520B）；UI 桌面/390/360 三档 smoke PASS。
-- `release:all` pre-push 命中工具链指纹缓存，未重复跑 50 秒 E2E；GitCode `Release E2E` #72、`Three End Gate` #18 均 COMPLETED。
+- `release:all` pre-push 命中工具链指纹缓存，未重复跑 50 秒 E2E；GitCode `Release E2E` #72、`Three End Gate` #18 均 COMPLETED；首版文档提交后 #73/#19 也通过。
 - 0.10.75 之后的 E2E 加速、结果缓存、中文文档路径跳过、CI 镜像硬超时均进入本版发布树。
 
 ### 【当前开发进度】
@@ -133,7 +133,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 首屏余量仅 520B，新增首屏 JS 前先跑 `check:boot-budget`。
 - 观察下一版 E2E 缓存命中率；不为命中率放宽指纹。
 - HF 保留 2 次重试；连续失败先查 CDN，不放宽哈希/版本断言。
-- 更新 `docs/ship-onepager.md` 的示例数字到 0.10.77。
+- 发版文档已更新到 0.10.76→0.10.77；下一版真发后替换实际数字。
 
 详见 [0.10.77 下一步待实现](docs/20261207-0932-下一步待实现-豆包.md)。
 
