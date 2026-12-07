@@ -99,11 +99,18 @@ test("回滚空跑只打印计划，不改文件/HEAD/tag/state", () => {
     });
     const before = snapshot();
 
-    const result = spawnSync(NODE, ["tools/release-rollback.mjs", "--to", "backup/pre-0.10.76", "--dry-run"], {
-      cwd: root,
-      encoding: "utf8"
-    });
-    const output = `${result.stdout}${result.stderr}`;
+    const run = (args) => {
+      const result = spawnSync(NODE, ["tools/release-rollback.mjs", ...args], { cwd: root, encoding: "utf8" });
+      return { status: result.status, output: `${result.stdout}${result.stderr}` };
+    };
+    const fingerprint = (text) => {
+      const match = text.match(/\[rollback\] plan fingerprint: ([0-9a-f]{64})/);
+      assert.ok(match, `缺少计划指纹：${text}`);
+      return match[1];
+    };
+
+    const result = run(["--to", "backup/pre-0.10.76", "--dry-run"]);
+    const output = result.output;
     assert.equal(result.status, 0, output);
     assert.match(output, /ROLLBACK DRY-RUN \| point backup\/pre-0\.10\.76/);
     assert.match(output, /would delete v0\.10\.76/);
@@ -111,19 +118,57 @@ test("回滚空跑只打印计划，不改文件/HEAD/tag/state", () => {
     assert.match(output, /would delete gitcode tag v0\.10\.76/);
     assert.match(output, /would force push GitHub main: .* -> /);
     assert.match(output, /state: would clear state/);
+    assert.match(output, /file VERSION: point [0-9a-f]{12} \/ now [0-9a-f]{12}（不一致）/);
+    const fp = fingerprint(output);
 
-    // 关键断言：空跑没有产生任何实际改动。
+    // 指纹必须可重复：同一状态连续两次空跑应得到同一指纹。
+    const again = run(["--to", "backup/pre-0.10.76", "--dry-run"]);
+    assert.equal(again.status, 0, again.output);
+    assert.equal(fingerprint(again.output), fp);
+
+    // 任一被回滚文件变化，指纹必须变化；恢复内容后指纹回到原值。
+    const versionPath = join(root, "VERSION");
+    const versionBytes = readFileSync(versionPath);
+    writeFileSync(versionPath, "0.10.76-tampered\n");
+    const tampered = run(["--to", "backup/pre-0.10.76", "--dry-run"]);
+    assert.equal(tampered.status, 0, tampered.output);
+    const fpTampered = fingerprint(tampered.output);
+    assert.notEqual(fpTampered, fp, "VERSION 变化后计划指纹不应相同");
+    writeFileSync(versionPath, versionBytes);
+    const restored = run(["--to", "backup/pre-0.10.76", "--dry-run"]);
+    assert.equal(fingerprint(restored.output), fp);
+
+    // --expect 命中放行；不匹配时 dry-run 与真实执行都在改动前失败。
+    const matched = run(["--to", "backup/pre-0.10.76", "--dry-run", "--expect", fp]);
+    assert.equal(matched.status, 0, matched.output);
+    assert.match(matched.output, /fingerprint match: [0-9a-f]{12}（--expect 已核对）/);
+
+    for (const args of [
+      ["--to", "backup/pre-0.10.76", "--dry-run", "--expect", "deadbeefdeadbeef"],
+      ["--to", "backup/pre-0.10.76", "--expect", "deadbeefdeadbeef"]
+    ]) {
+      const mismatch = run(args);
+      assert.equal(mismatch.status, 1, mismatch.output);
+      assert.match(mismatch.output, /计划指纹不匹配：--expect deadbeefdeadbeef \/ 当前 [0-9a-f]{12}/);
+      assert.deepEqual(snapshot(), before);
+    }
+
+    // --expect 只属于回滚点模式，旧版 tag 回滚必须拒绝，避免误以为已核对。
+    const released = run(["--to", "0.10.76", "--expect", fp]);
+    assert.equal(released.status, 1);
+    assert.match(released.output, /--expect 仅支持回滚点模式/);
+
+    // 关键断言：空跑与指纹核对都没有产生任何实际改动。
     assert.deepEqual(snapshot(), before);
 
-    const conflict = spawnSync(NODE, ["tools/release-rollback.mjs", "--to", "backup/pre-0.10.76", "--dry-run", "--yes"], {
-      cwd: root,
-      encoding: "utf8"
-    });
+    const conflict = run(["--to", "backup/pre-0.10.76", "--dry-run", "--yes"]);
     assert.equal(conflict.status, 1);
-    assert.match(`${conflict.stdout}${conflict.stderr}`, /--dry-run 与 --yes 不能同时使用/);
+    assert.match(conflict.output, /--dry-run 与 --yes 不能同时使用/);
     assert.deepEqual(snapshot(), before);
 
-    console.log("ROLLBACK SMOKE OK | dry-run 零改动 | 双远端 tag 计划 | state 保留 | 参数互斥");
+    console.log(
+      "ROLLBACK SMOKE OK | dry-run 零改动 | 计划指纹稳定且随文件变化 | --expect 命中/不匹配 | 双远端 tag 计划 | state 保留 | 参数互斥"
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

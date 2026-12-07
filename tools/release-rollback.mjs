@@ -3,6 +3,7 @@
 //   1) --to backup/pre-<ver>：回到 release:all 失败前的回滚点。恢复 7 个 bump 文件，
 //      删本地 v<ver> tag 与备份 tag；若 HEAD 是失败的发版提交，同时退回回滚点。
 //      默认直接执行；加 --dry-run 只打印计划，不写文件、不删 tag、不推远端。
+//      --dry-run 会打印计划指纹；执行时加 --expect <指纹> 可在状态漂移时于改动前失败。
 //   2) --to <ver>：旧版发布回滚，从 release-history.tsv 恢复指定版本的 tag 并 force push 双远端。
 //      默认空跑；加 --yes 才执行。--dry-run 与 --yes 不能同时使用。
 // 回滚点清单在 release/rollback/（gitignore），不会进入提交。
@@ -23,6 +24,7 @@ let yes = false;
 let dryRun = false;
 let reason = null;
 let keepPoint = false;
+let expect = null;
 
 for (let index = 0; index < args.length; index += 1) {
   const arg = args[index];
@@ -46,12 +48,22 @@ for (let index = 0; index < args.length; index += 1) {
     reason = arg.slice("--reason=".length);
   } else if (arg === "--keep-point") {
     keepPoint = true;
+  } else if (arg === "--expect") {
+    const next = args[index + 1];
+    if (!next || next.startsWith("--")) fail("--expect <fingerprint> required");
+    expect = next;
+    index += 1;
+  } else if (arg.startsWith("--expect=")) {
+    expect = arg.slice("--expect=".length);
   } else {
     fail(`args（未知参数：${arg}）`);
   }
 }
 if (!to) fail("--to <version|backup/pre-version> required");
 if (dryRun && yes) fail("--dry-run 与 --yes 不能同时使用");
+if (expect && !/^[0-9a-f]{12,64}$/i.test(expect)) {
+  fail("--expect 需要 12–64 位十六进制计划指纹（先跑 --dry-run 获取）");
+}
 
 function fail(message) {
   console.error(`ROLLBACK FAIL: ${message}`);
@@ -68,6 +80,21 @@ function git(gitArgs, options = {}) {
 
 function sha256File(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+function shortHash(hash, length = 12) {
+  return hash ? hash.slice(0, length) : "MISSING";
+}
+
+// 计划指纹：把空跑会展示的每一项（文件现状、HEAD 动作、额外文件、tag、镜像、state）
+// 规范成固定顺序的 JSON 再取 SHA-256。任一项变化都会得到不同指纹，便于预览后核对。
+function planFingerprint(plan) {
+  return createHash("sha256").update("rollback-plan-v1\0").update(JSON.stringify(plan)).digest("hex");
+}
+
+function expectMatches(expected, actual) {
+  const value = expected.toLowerCase();
+  return actual.toLowerCase() === value || actual.toLowerCase().startsWith(value);
 }
 
 function tagExists(tag) {
@@ -139,6 +166,87 @@ function appendRollbackHistory(row, version) {
   console.log(`[rollback] history: ${record}`);
 }
 
+// 生成回滚点空跑计划：只读文件与 git/远端状态，不写任何东西。
+// 计划同时用于 --dry-run 展示和 --expect 指纹核对，保证“看到的”与“要执行的”是同一份状态。
+function buildPointPlan({ point, pointHead, files, manifest, vTag }) {
+  const fileStates = files.map((file) => {
+    const full = resolve(ROOT, file.path);
+    const current = existsSync(full) ? sha256File(full) : "MISSING";
+    return { path: file.path, point: file.sha256, current, changed: current !== file.sha256 };
+  });
+
+  const currentHead = git(["rev-parse", "HEAD"]).stdout.trim();
+  const subject = git(["log", "-1", "--format=%s", currentHead]).stdout.trim();
+  let headAction = "keep";
+  if (currentHead === pointHead) headAction = "at-point";
+  else if (/^chore: (发布|记录发版|记录回滚) v/.test(subject)) headAction = "reset";
+
+  const changed = git(["-c", "core.quotePath=false", "diff", "--name-only", pointHead, "--"])
+    .stdout.split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const manifestPaths = new Set(files.map((file) => file.path));
+  const extras = changed.filter((path) => !manifestPaths.has(path));
+  const restoreExtras = extras.filter((path) => git(["cat-file", "-e", `${pointHead}:${path}`]).status === 0);
+  const removeExtras = extras.filter((path) => !restoreExtras.includes(path));
+
+  const localTag = tagExists(vTag) ? "delete" : "absent";
+  const pointTag = keepPoint ? "keep" : tagExists(point) ? "delete" : "absent";
+
+  const remotes = {};
+  for (const remote of REMOTES) {
+    const baseline = manifest.remotes?.tags?.[remote];
+    const current = remoteRef(remote, `refs/tags/${vTag}`);
+    let action = "manual";
+    if (current.ok && (!baseline || baseline.ok)) {
+      if (baseline?.sha) action = "restore";
+      else if (current.sha) action = "delete";
+      else action = "absent";
+    }
+    remotes[remote] = {
+      action,
+      baselineOk: Boolean(baseline?.ok),
+      baseline: baseline?.sha || null,
+      currentOk: current.ok,
+      current: current.sha || null
+    };
+  }
+
+  const originMain = manifest.remotes?.originMain;
+  const mirrorCurrent = originMain?.ok && originMain.sha ? remoteRef("origin", "refs/heads/main") : null;
+  let mirrorAction = "manual";
+  let mirrorReason = "baseline";
+  if (originMain?.ok && originMain.sha) {
+    if (!mirrorCurrent?.ok) {
+      mirrorReason = "read";
+    } else {
+      mirrorAction = mirrorCurrent.sha === originMain.sha ? "present" : "restore";
+      mirrorReason = null;
+    }
+  }
+
+  const plan = {
+    schema: 1,
+    point,
+    pointHead,
+    files: fileStates,
+    head: { current: currentHead, subject, action: headAction },
+    extras: { restore: restoreExtras, remove: removeExtras },
+    tags: { local: localTag, point: pointTag },
+    remotes,
+    mirror: {
+      action: mirrorAction,
+      reason: mirrorReason,
+      baseline: originMain?.sha || null,
+      current: mirrorCurrent?.sha || null
+    },
+    state: existsSync(STATE_PATH) ? "clear" : "absent",
+    keepPoint
+  };
+  plan.fingerprint = planFingerprint(plan);
+  return plan;
+}
+
 // release:all 失败点回滚：清单 + 本地备份 tag，不碰远端。
 function rollbackToPoint(version) {
   const point = `backup/pre-${version}`;
@@ -176,57 +284,57 @@ function rollbackToPoint(version) {
 
   console.log(`[rollback] point: ${point} -> ${short(pointHead)}（${files.length} files）`);
 
+  // 只有空跑或 --expect 才计算计划指纹：默认真实回滚不额外读远端，保持原有恢复路径。
+  let plan = null;
+  if (dryRun || expect) {
+    plan = buildPointPlan({ point, pointHead, files, manifest, vTag });
+    if (expect && !expectMatches(expect, plan.fingerprint)) {
+      fail(`计划指纹不匹配：--expect ${expect} / 当前 ${shortHash(plan.fingerprint)}（状态已变化，重新 --dry-run 后再执行）`);
+    }
+  }
+
   // 空跑只打印计划：不 checkout、不删 tag、不推远端、不清理 state。
   if (dryRun) {
-    let changedFiles = 0;
-    for (const file of files) {
-      const full = resolve(ROOT, file.path);
-      if (!existsSync(full) || sha256File(full) !== file.sha256) changedFiles += 1;
-    }
+    const changedFiles = plan.files.filter((file) => file.changed).length;
     console.log(`[rollback] would restore files: ${changedFiles}/${files.length} 个与回滚点不一致`);
+    for (const file of plan.files) {
+      console.log(
+        `[rollback] file ${file.path}: point ${shortHash(file.point)} / now ${shortHash(file.current)}（${file.changed ? "不一致" : "一致"}）`
+      );
+    }
 
-    const currentHead = git(["rev-parse", "HEAD"]).stdout.trim();
-    const subject = git(["log", "-1", "--format=%s", currentHead]).stdout.trim();
-    const wouldReset = currentHead !== pointHead && /^chore: (发布|记录发版|记录回滚) v/.test(subject);
-    if (currentHead === pointHead) {
+    if (plan.head.action === "at-point") {
       console.log(`[rollback] HEAD 已在回滚点 ${short(pointHead)}`);
-    } else if (wouldReset) {
-      console.log(`[rollback] would reset HEAD: ${short(currentHead)} -> ${short(pointHead)}（${subject}）`);
+    } else if (plan.head.action === "reset") {
+      console.log(`[rollback] would reset HEAD: ${short(plan.head.current)} -> ${short(pointHead)}（${plan.head.subject}）`);
     } else {
-      console.log(`[rollback] would keep HEAD ${short(currentHead)}（非发版提交：${subject}）`);
+      console.log(`[rollback] would keep HEAD ${short(plan.head.current)}（非发版提交：${plan.head.subject}）`);
     }
 
-    const changed = git(["-c", "core.quotePath=false", "diff", "--name-only", pointHead, "--"])
-      .stdout.split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-    const manifestPaths = new Set(files.map((file) => file.path));
-    const extras = changed.filter((path) => !manifestPaths.has(path));
-    const restoreExtras = extras.filter((path) => git(["cat-file", "-e", `${pointHead}:${path}`]).status === 0);
-    const removeExtras = extras.filter((path) => !restoreExtras.includes(path));
-    if (restoreExtras.length > 0) {
-      console.log(`[rollback] would restore extras (${restoreExtras.length}): ${restoreExtras.slice(0, 8).join("、")}`);
+    if (plan.extras.restore.length > 0) {
+      console.log(`[rollback] would restore extras (${plan.extras.restore.length}): ${plan.extras.restore.slice(0, 8).join("、")}`);
     }
-    if (removeExtras.length > 0) {
-      console.log(`[rollback] would remove extras (${removeExtras.length}): ${removeExtras.slice(0, 8).join("、")}`);
+    if (plan.extras.remove.length > 0) {
+      console.log(`[rollback] would remove extras (${plan.extras.remove.length}): ${plan.extras.remove.slice(0, 8).join("、")}`);
     }
 
-    const localTagPlan = tagExists(vTag) ? `would delete ${vTag}` : `${vTag} absent`;
+    const localTagPlan = plan.tags.local === "delete" ? `would delete ${vTag}` : `${vTag} absent`;
     console.log(`[rollback] local tag: ${localTagPlan}`);
     if (!keepPoint) {
-      console.log(tagExists(point) ? `[rollback] would delete point: ${point}` : `[rollback] point ${point} absent（不会重复删除）`);
+      console.log(
+        plan.tags.point === "delete" ? `[rollback] would delete point: ${point}` : `[rollback] point ${point} absent（不会重复删除）`
+      );
     }
 
     let remoteTagPlan = "plan";
     for (const remote of REMOTES) {
-      const baseline = manifest.remotes?.tags?.[remote];
-      const current = remoteRef(remote, `refs/tags/${vTag}`);
-      if (!current.ok || (baseline && !baseline.ok)) {
+      const remotePlan = plan.remotes[remote];
+      if (remotePlan.action === "manual") {
         console.log(`[rollback] ${remote} tag ${vTag} 状态/基线未知，真实回滚需人工处理`);
         remoteTagPlan = "manual";
-      } else if (baseline?.sha) {
-        console.log(`[rollback] would restore ${remote} tag ${vTag} -> ${short(baseline.sha)}`);
-      } else if (current.sha) {
+      } else if (remotePlan.action === "restore") {
+        console.log(`[rollback] would restore ${remote} tag ${vTag} -> ${short(remotePlan.baseline)}`);
+      } else if (remotePlan.action === "delete") {
         console.log(`[rollback] would delete ${remote} tag ${vTag}`);
       } else {
         console.log(`[rollback] ${remote} tag ${vTag} already absent`);
@@ -234,29 +342,30 @@ function rollbackToPoint(version) {
     }
 
     let mirrorPlan = "plan";
-    const originMain = manifest.remotes?.originMain;
-    if (!originMain || !originMain.ok || !originMain.sha) {
-      console.log("[rollback] GitHub main 基线未知，真实回滚需人工恢复");
+    if (plan.mirror.action === "manual") {
+      console.log(
+        plan.mirror.reason === "read"
+          ? "[rollback] GitHub main 状态读取失败，真实回滚需人工恢复"
+          : "[rollback] GitHub main 基线未知，真实回滚需人工恢复"
+      );
       mirrorPlan = "manual";
+    } else if (plan.mirror.action === "restore") {
+      console.log(`[rollback] would force push GitHub main: ${short(plan.mirror.current)} -> ${short(plan.mirror.baseline)}`);
     } else {
-      const current = remoteRef("origin", "refs/heads/main");
-      if (!current.ok) {
-        console.log("[rollback] GitHub main 状态读取失败，真实回滚需人工恢复");
-        mirrorPlan = "manual";
-      } else if (current.sha !== originMain.sha) {
-        console.log(`[rollback] would force push GitHub main: ${short(current.sha)} -> ${short(originMain.sha)}`);
-      } else {
-        console.log(`[rollback] GitHub main already at ${short(originMain.sha)}`);
-      }
+      console.log(`[rollback] GitHub main already at ${short(plan.mirror.baseline)}`);
     }
 
-    const statePlan = existsSync(STATE_PATH) ? "would clear state" : "state absent";
+    const statePlan = plan.state === "clear" ? "would clear state" : "state absent";
     console.log(`[rollback] state: ${statePlan}`);
+    console.log(`[rollback] plan fingerprint: ${plan.fingerprint}`);
+    if (expect) console.log(`[rollback] fingerprint match: ${shortHash(plan.fingerprint)}（--expect 已核对）`);
     console.log(
-      `ROLLBACK DRY-RUN | point ${point} | files ${files.length} | changed ${changedFiles} | local-tag ${localTagPlan} | remote-tag ${remoteTagPlan} | mirror ${mirrorPlan} | state ${statePlan}`
+      `ROLLBACK DRY-RUN | point ${point} | files ${files.length} | changed ${changedFiles} | fingerprint ${shortHash(plan.fingerprint)} | local-tag ${localTagPlan} | remote-tag ${remoteTagPlan} | mirror ${mirrorPlan} | state ${statePlan}`
     );
     process.exit(0);
   }
+
+  if (expect) console.log(`[rollback] fingerprint match: ${shortHash(plan.fingerprint)}（--expect 已核对）`);
 
   const checkout = git(["checkout", point, "--", ...files.map((file) => file.path)]);
   if (checkout.status !== 0) {
@@ -434,6 +543,7 @@ function rollbackToPoint(version) {
 
 // 旧版发布回滚：按 release-history.tsv 恢复 tag，force push origin + gitcode。
 function rollbackReleasedVersion() {
+  if (expect) fail("--expect 仅支持回滚点模式（--to backup/pre-<版本>）");
   const version = to.startsWith("v") ? to.slice(1) : to;
   const tag = `v${version}`;
 

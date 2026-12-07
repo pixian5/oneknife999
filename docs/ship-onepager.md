@@ -40,11 +40,11 @@ ALL OK | 0.10.76 -> 0.10.77 | total <秒>s
 任一步失败会打印 `ALL ABORTED at <step>` 和回滚命令；先照抄回滚，不要手工删 tag：
 
 ```bash
-# 先空跑，确认会恢复/删除哪些文件、tag 和镜像
+# 先空跑，确认会恢复/删除哪些文件、tag 和镜像；记下 plan fingerprint
 npm run release:rollback -- --to backup/pre-0.10.77 --dry-run
 
-# 计划无误后再执行（去掉 --dry-run）
-npm run release:rollback -- --to backup/pre-0.10.77
+# 计划无误后再执行；--expect 会在状态漂移时于改动前失败
+npm run release:rollback -- --to backup/pre-0.10.77 --expect <dry-run 打印的 64 位指纹>
 ```
 
 ## 二、六道闸：命令、耗时、成功标志、失败退路
@@ -171,6 +171,6 @@ npm run check:deploy-version -- --strict
 ## 六、失败时的第一反应
 
 1. **preflight / bump 失败**：没有远端改动，修完重跑；不要把失败版本硬推。
-2. **tag / ship 失败**：本地或远端可能已有 `v0.10.77`；先跑 `release:rollback -- --to backup/pre-0.10.77 --dry-run` 看清会恢复/删除什么，确认后再去掉 `--dry-run` 执行，不要手工重复推 tag。
+2. **tag / ship 失败**：本地或远端可能已有 `v0.10.77`；先跑 `release:rollback -- --to backup/pre-0.10.77 --dry-run` 看清会恢复/删除什么，确认后用 `--expect <计划指纹>` 执行，不要手工重复推 tag。
 3. **mirror 失败**：先重跑 `release:mirror`；若 GitHub main 已被推错，走 rollback 恢复基线。
 4. **postship 失败**：不是 git 回滚问题；先看 `/VERSION`、TTL、manifest missing，重新部署或等缓存，再复跑。

@@ -52,7 +52,7 @@ npm run release:all -- 0.10.77 --skip-ui
 
 全链路预演：`npm run release:all -- --dry-run`（可带目标版本，缺省自动取下一个 patch）依次打印 `preflight → bump → tag → ship → push → mirror` 六步的动作、预计产物与耗时；只做只读校验，不写文件、不打 tag、不推送。末行 `RELEASE DRYRUN | steps 6/6 | next <版本> | tag <tag> | actions <n> | blocked <n>`。
 
-发版回滚点：真实 `release:all` 在 bump 前创建本地 `backup/pre-<版本>` tag，并在 `release/rollback/pre-<版本>.json` 记录 7 个 bump 文件的 SHA-256、GitHub main 与双远端目标 tag 基线；tag 不推远端，清单位于 gitignore。任一步失败会打印 `npm run release:rollback -- --to backup/pre-<版本>`，不会自动执行。该命令会 checkout 恢复 7 文件（以及本次 build 改写的被跟踪产物）、删除本地 `v<版本>` 与备份 tag；若 HEAD 是失败产生的发版提交，会退回回滚点；已推出去的 tag 会按基线删除/恢复，GitHub main 会 force push 回原 sha。成功末行 `RELEASE ROLLBACK ...` 与 `ROLLBACK LATE | after-ship <y/n> | tag-del <y/n> | remote-tag-del <y/n> | files-restored <y/n> | mirror-restored <y/n> | clean <y/n>`。
+发版回滚点：真实 `release:all` 在 bump 前创建本地 `backup/pre-<版本>` tag，并在 `release/rollback/pre-<版本>.json` 记录 7 个 bump 文件的 SHA-256、GitHub main 与双远端目标 tag 基线；tag 不推远端，清单位于 gitignore。任一步失败会打印 `npm run release:rollback -- --to backup/pre-<版本>`，不会自动执行。先加 `--dry-run` 预览：逐文件指纹、计划指纹、HEAD 保留/reset、额外恢复/删除、双远端 tag 与 GitHub main 计划都会打印；确认后用 `--expect <指纹>` 执行，状态漂移会在改动前失败。该命令会 checkout 恢复 7 文件（以及本次 build 改写的被跟踪产物）、删除本地 `v<版本>` 与备份 tag；若 HEAD 是失败产生的发版提交，会退回回滚点；已推出去的 tag 会按基线删除/恢复，GitHub main 会 force push 回原 sha。成功末行 `RELEASE ROLLBACK ...` 与 `ROLLBACK LATE | after-ship <y/n> | tag-del <y/n> | remote-tag-del <y/n> | files-restored <y/n> | mirror-restored <y/n> | clean <y/n>`。
 
 发版前可生成变更清单：`npm run release:notes -- <版本>` → `release/notes-<版本>.md`（分类、文件数、首屏/bundle 字节、三端影响面与回滚命令）。
 
@@ -123,7 +123,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 首屏 `74,064B / 74,584B`（余 520B）；UI 桌面/390/360 三档 smoke PASS。
 - `release:all` pre-push 命中工具链指纹缓存，未重复跑 50 秒 E2E；GitCode `Release E2E` #72、`Three End Gate` #18 均 COMPLETED；首版文档提交后 #73/#19 也通过。
 - 0.10.75 之后的 E2E 加速、结果缓存、中文文档路径跳过、CI 镜像硬超时均进入本版发布树。
-- 回滚工具新增 `--dry-run` 空跑：回滚点模式只打印恢复/删除计划，不写文件、不删 tag、不推远端；回滚点 7 文件哈希与清单一致。详见 [回滚空跑](docs/20261207-1016-回滚空跑-豆包.md)；冒烟命令 `npm run test:rollback:smoke`。
+- 回滚工具新增 `--dry-run` 空跑：回滚点模式只打印恢复/删除计划，不写文件、不删 tag、不推远端；回滚点 7 文件哈希与清单一致。空跑同时打印逐文件指纹与计划指纹，可用 `--expect <指纹>` 在执行前核对状态未漂移。详见 [回滚空跑](docs/20261207-1016-回滚空跑-豆包.md)、[回滚指纹](docs/20261207-1033-回滚指纹-豆包.md)；冒烟命令 `npm run test:rollback:smoke`。
 
 ### 【当前开发进度】
 
@@ -133,6 +133,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 - 首屏余量仅 520B，新增首屏 JS 前先跑 `check:boot-budget`。
 - 观察下一版 E2E 缓存命中率；不为命中率放宽指纹。
+- 回滚先 `--dry-run` 记计划指纹，执行时用 `--expect` 核对状态未漂移。
 - HF 保留 2 次重试；连续失败先查 CDN，不放宽哈希/版本断言。
 - 发版文档已更新到 0.10.76→0.10.77；下一版真发后替换实际数字。
 
