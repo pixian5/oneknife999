@@ -131,7 +131,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 ### 【下一步待实现】
 
 - 首屏余量 580B，新增首屏 JS 前先跑 `check:boot-budget`。
-- 为 `backup/pre-0.10.77` 记录回滚计划指纹；执行回滚统一用 `--dry-run --record` + `--expect last`。
+- `pre-0.10.77` 回滚指纹已记录；HEAD/工作区再变化后重新 `--dry-run --record`，执行回滚统一用 `--expect last`。
 - HF 保留 2 次重试；连续失败先查 CDN，不放宽哈希/版本断言。
 - 下一版 `0.10.78` 真发后替换发版文档示例与实际数字。
 
