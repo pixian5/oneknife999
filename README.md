@@ -124,6 +124,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 回滚链新增 `--dry-run --record` 与 `--expect last`：先落计划指纹，执行前核对；单独 `--record` 会拒绝，防误执行。详见 [回滚指纹](docs/20261207-1033-回滚指纹-豆包.md)。
 - 晚回滚收尾：发版后的文档提交处执行真实回滚，恢复 7/7 文件后自动生成 `chore: 记录回滚 v0.10.77` 提交，工作区 0 改动；真实回滚遇到脏工作区直接拒绝。详见 [晚回滚收尾提交](docs/20261207-1218-晚回滚收尾提交-豆包.md)。
 - 镜像补推与门禁复验：GitHub 镜像从 `27cb435` 补推到当前树，树内 2141 文件、workflow 0；`check:three-end` drift 0，静态、单测 305/305、回滚冒烟 2/2、`release:e2e` 全过。详见 [镜像补推与门禁复验](docs/20261207-1340-镜像补推与门禁复验-豆包.md)。
+- 三端门禁接入静态检查：`.gitcode/workflows/three-end.yml` 在镜像抓取前跑 `npm run check`，语法/版本/素材/CSS/workflow 名称问题在快速门禁直接红；三端重试不变。详见 [三端门禁接入静态检查](docs/20261207-1522-三端门禁接入静态检查-豆包.md)。
 - GitCode `Release E2E` #82、`Three End Gate` #29 均 COMPLETED；GitHub 镜像发版时 `62e5861`，后补推到当前树，workflow 0，三端 `drift 0`。
 
 ### 【当前开发进度】

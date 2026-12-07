@@ -2,6 +2,7 @@
 # 只在 main push / 手动触发运行；PR 的 checkout 是合并态，不能代表 GitCode main。
 # 说明：GitCode Actions 的 origin 是 GitCode，因此用 THREE_END_GITCODE_REMOTE=origin；
 # GitHub 只读镜像另加 github 远端，用 THREE_END_GITHUB_REMOTE=github。
+# 静态检查不依赖构建产物，先跑 npm run check，再做三端重试。
 name: Three End Gate
 
 on:
@@ -11,7 +12,7 @@ on:
 
 jobs:
   three-end:
-    name: 三端版本与 tag 门禁
+    name: 静态检查, 三端版本与 tag 门禁
     runs-on: [ubuntu-latest, x64, small]
     timeout-minutes: 10
     steps:
@@ -27,6 +28,9 @@ jobs:
         uses: setup-node
         with:
           node-version: "22"
+
+      - name: 静态检查
+        run: npm run check
 
       - name: 绑定 GitHub 只读镜像
         run: |
