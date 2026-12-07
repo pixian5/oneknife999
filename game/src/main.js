@@ -3302,7 +3302,7 @@ function loadDeferredCss() {
   deferredCssRequested = true;
   const link = document.createElement("link");
   link.rel = "stylesheet";
-  link.href = `game-deferred.css?v=${CURRENT_APP_VERSION}`;
+  link.href = `game-deferred.css?v=${CURRENT_APP_VERSION.slice(-2)}`;
   link.dataset.deferredCss = "1";
   // 延迟 CSS 到达会改变画布布局并清空位图；样式生效后同步尺寸并补一帧，避免空白。
   link.addEventListener("load", () => {
@@ -3692,7 +3692,7 @@ if (typeof performance !== "undefined" && performance.mark) performance.mark("bo
 // 0.10.29：离线续档回归需在 TEST_MODE 下也注册 SW；只接受显式 ?sw=1，普通 ?e2e=1 仍跳过缓存。
 const forceServiceWorker = TEST_MODE && new URLSearchParams(location.search).get("sw") === "1";
 if ((!TEST_MODE || forceServiceWorker) && "serviceWorker" in navigator && ["https:", "http:"].includes(location.protocol)) {
-  navigator.serviceWorker.register(`sw.js?v=${CURRENT_APP_VERSION}`).catch((error) => {
+  navigator.serviceWorker.register(`sw.js?v=${CURRENT_APP_VERSION.slice(-2)}`).catch((error) => {
     console.warn("[oneknife999] Service Worker 注册失败（不影响游戏）：", error);
   });
 }

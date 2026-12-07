@@ -158,8 +158,8 @@ export function serializeGame() {
     const abyssRun = run ? { seed: run.seed, blessings: run.blessings || [], ...(run.offerFloor && { offerFloor: run.offerFloor }) } : null;
     return JSON.stringify({
       saveVersion: CURRENT_SAVE_VERSION,
-      classId: state.classId,
       currentMapId: state.currentMapId,
+      classId: state.classId,
       player: state.player,
       inventory: state.inventory || [],
       equipment: state.player.equipment,
