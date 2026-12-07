@@ -66,6 +66,7 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **图标**：新增 `assets/skill-mage-5.webp`（CogView 生成、去右下角水印），`SKILL_FX` 使用 `chain` 命中特效。
 - **测试**：新增 `tests/unit/thunder-prison.test.mjs` 与 `tests/ui-thunder.cjs`；单测 **348/348**；雷狱 UI 实测普通 **1.00s** / 精英 **0.60s** / 首领 **0.30s**、冷却 **9.00s**；六槽/炎弹/麻痹/火球/状态回归、`test:ui:regression`、`test:ui:touch`、`npm run test:ui` smoke 与全量 `verify` 全 PASS。
 - **预算**：首屏 **75,256B / 76,584B（余 1,328B）**；三包 **50,569B**；素材 **942 个 / 19.6MB**；公网首屏 gzip **16,020B**。
+- **发布**：代码 `8b8d138`、tag `v0.10.92`（标签对象 `1239e0e`）；GitCode/GitHub 已推；腾讯云已部署 0.10.92，备份 `/var/backups/yidao-0.10.91-20261208-035441.tar.gz`。
 - 详见 [雷狱接入与分级麻痹](docs/20261208-0352-雷狱接入与分级麻痹-豆包.md)。
 
 ### 【当前开发进度】
