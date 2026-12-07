@@ -260,6 +260,23 @@ test("晚回滚保留 HEAD 时自动收尾提交并保持工作区干净", () =>
       git(root, ["push", "-q", name, "main", "refs/tags/v0.10.76"]);
     }
 
+    // 缺少提交身份时必须在 checkout 前失败，不能留下半回滚工作区。
+    git(root, ["config", "--unset", "user.email"]);
+    git(root, ["config", "--unset", "user.name"]);
+    const blocked = spawnSync(NODE, ["tools/release-rollback.mjs", "--to", "backup/pre-0.10.76"], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" }
+    });
+    const blockedOutput = `${blocked.stdout}${blocked.stderr}`;
+    assert.equal(blocked.status, 1, blockedOutput);
+    assert.match(blockedOutput, /缺少 git 提交身份/);
+    assert.equal(git(root, ["rev-parse", "HEAD"]), docsHead, "身份检查失败时 HEAD 不能变化");
+    assert.equal(readFileSync(join(root, "VERSION"), "utf8"), "0.10.76\n");
+    assert.equal(git(root, ["status", "--porcelain"]), "", "身份检查失败时工作区不能变化");
+
+    git(root, ["config", "user.email", "smoke@example.com"]);
+    git(root, ["config", "user.name", "rollback-smoke"]);
     const result = spawnSync(NODE, ["tools/release-rollback.mjs", "--to", "backup/pre-0.10.76"], {
       cwd: root,
       encoding: "utf8"

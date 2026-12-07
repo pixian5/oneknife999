@@ -430,6 +430,20 @@ function rollbackToPoint(version) {
     fail("工作区不干净，拒绝真实回滚；先提交或清理后再执行（--dry-run 仍可用于预览）");
   }
 
+  // 先判定 HEAD 类型：非发版提交会在恢复后自动收尾提交，必须提前确认 git 身份可用，
+  // 避免文件已经恢复、tag 还没删时才发现无法 commit，留下半回滚状态。
+  const headBefore = git(["rev-parse", "HEAD"]).stdout.trim();
+  const headSubject = git(["log", "-1", "--format=%s", headBefore]).stdout.trim();
+  const willResetToPoint = headBefore !== pointHead && /^chore: (发布|记录发版|记录回滚) v/.test(headSubject);
+  const willCommit = headBefore !== pointHead && !willResetToPoint;
+  if (willCommit) {
+    const author = git(["var", "GIT_AUTHOR_IDENT"]);
+    const committer = git(["var", "GIT_COMMITTER_IDENT"]);
+    if (author.status !== 0 || committer.status !== 0) {
+      fail("缺少 git 提交身份，无法生成回滚收尾提交；先设置 user.name/user.email（--dry-run 不受影响）");
+    }
+  }
+
   const checkout = git(["checkout", point, "--", ...files.map((file) => file.path)]);
   if (checkout.status !== 0) {
     fail(`checkout 失败：${(checkout.stderr || checkout.stdout || "").trim()}`);
@@ -460,15 +474,13 @@ function rollbackToPoint(version) {
   }
 
   // ship 失败时 release:all 已经生成过发版 commit；若当前 HEAD 就是这类提交，退回回滚点。
-  const headBefore = git(["rev-parse", "HEAD"]).stdout.trim();
   let resetToPoint = false;
   if (headBefore !== pointHead) {
-    const subject = git(["log", "-1", "--format=%s", headBefore]).stdout.trim();
-    if (/^chore: (发布|记录发版|记录回滚) v/.test(subject)) {
+    if (willResetToPoint) {
       const reset = git(["reset", "--mixed", pointHead]);
       if (reset.status !== 0) fail(`HEAD 退回回滚点失败：${(reset.stderr || "").trim()}`);
       resetToPoint = true;
-      console.log(`[rollback] HEAD: ${short(headBefore)} -> ${short(pointHead)}（${subject}）`);
+      console.log(`[rollback] HEAD: ${short(headBefore)} -> ${short(pointHead)}（${headSubject}）`);
     } else {
       console.log(`[rollback] HEAD 保持 ${short(headBefore)}（非发版提交，不 reset）`);
     }
