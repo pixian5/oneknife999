@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.10.86 — 待发布
+## 0.10.86 — 已发布
+
+- **道士召唤二选一**：召唤骨卫新增单强 / 双弱符文。单强 1 只、40% 伤害、12 秒、50% 生命；双弱 2 只、各 22%、10 秒、各 30% 生命，左右分列独立索敌。消耗仍 35 符力、冷却 20 秒。
+- **面板与存档**：技能面板新增「召唤形态」行与单强 / 双弱胶囊按钮；写入 `state.player.runes.summon`，旧档缺省与未知值回退单强，存档仍为 v4。
+- **战斗结算**：双弱两只独立攻击冷却 0.9 秒、独立 id；同时到期只打一条日志；死亡不复活，时限结束整只移除。
+- **首屏拆包**：E2E 100 图 `catalog()` 拆为 `e2e-catalog.js` 懒包，首屏从超 222B 降到 **74,453B / 74,584B（余 131B）**，未抬 `limitBytes`。
+- **测试**：单测 **337/337**；新增 `tests/ui-summon-rune.cjs`；`test:ui:summon`、`test:ui:fireball` 与全量 `verify` 均 PASS；`release:e2e` 0.10.86→0.10.87 PASS。
+- **边界**：代码提交 `a818ef6`，tag `v0.10.86`；GitCode `a818ef6`、GitHub 镜像 `294a0ae`；Instabox/HF 均已发布，postship `match y`、1007/1007、21,751,370B；`check:three-end -- --strict` 为 `tags ok / drift 0`。
 
 ## 0.10.85 — 已发布
 
