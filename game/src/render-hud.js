@@ -328,7 +328,8 @@ export function renderPlayer() {
     kind: "普通",
     random: () => 0.5
   });
-  const brokenTarget = { defense: Math.round(medianDefense * 0.85), maxHp: 1, boss: false, armorBreakTimer: 1 };
+  // 满 3 层破甲：每层 -4%，合计 -12%。
+  const brokenTarget = { defense: Math.round(medianDefense * 0.88), maxHp: 1, boss: false, armorBreakTimer: 1, armorBreakRatio: 0.12 };
   const brokenEstimate = computeDamage({
     target: brokenTarget,
     hero,

@@ -23,6 +23,7 @@ async function setStatuses(page, values) {
       if (target) {
         state.player.targetId = target.id;
         target.armorBreakTimer = next.targetArmorBreak;
+        target.armorBreakStacks = next.targetArmorStacks || 1;
       }
     }
     renderAll();
@@ -83,7 +84,8 @@ async function verifyViewport(browser, viewport) {
 
   await setStatuses(page, {
     player: { poison: 3, slowTimer: 2.4, stunTimer: 0.6, blindTimer: 1.7 },
-    targetArmorBreak: 2.4
+    targetArmorBreak: 2.4,
+    targetArmorStacks: 2
   });
   // 不等下一帧太多，避免 0.6s 的眩晕在断言前自然结束；50ms 足够让 DOM 刷新。
   await page.waitForTimeout(50);
@@ -102,7 +104,7 @@ async function verifyViewport(browser, viewport) {
   assert.equal(active.counts.blind, "2s", `${viewport.name} 致盲秒数错误`);
   assert.equal(active.targetVisible, true, `${viewport.name} 目标破甲图标未显示`);
   assert.equal(active.targetClipped, false, `${viewport.name} 目标破甲图标被裁切`);
-  assert.equal(active.targetCount, "3s", `${viewport.name} 破甲秒数错误`);
+  assert.equal(active.targetCount, "×2 · 3s", `${viewport.name} 破甲层数/秒数错误`);
   assert.ok(
     active.iconLoaded.every((icon) => icon.complete && icon.width === 128),
     `${viewport.name} 图标未加载或尺寸不对：${JSON.stringify(active.iconLoaded)}`

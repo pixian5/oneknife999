@@ -1602,6 +1602,7 @@ function nameplateSignature(entity) {
     Math.ceil(entity.hp),
     entity.maxHp,
     Math.ceil(Number(entity.armorBreakTimer) || 0),
+    Number(entity.armorBreakStacks) || 0,
     dpr
   ].join("|");
 }
@@ -1655,7 +1656,11 @@ function paintNameplate(target, entity, width, top) {
     target.fillStyle = "#e7b36b";
     target.font = "9px sans-serif";
     target.textAlign = "center";
-    target.fillText(`⚔ 破甲 -15% · ${Math.ceil(entity.armorBreakTimer)}s`, center, top + NAMEPLATE_HEIGHT + 10);
+    target.fillText(
+      `⚔ 破甲 ×${Number(entity.armorBreakStacks) || 1} · ${Math.ceil(entity.armorBreakTimer)}s`,
+      center,
+      top + NAMEPLATE_HEIGHT + 10
+    );
   }
   target.textAlign = "start";
 }

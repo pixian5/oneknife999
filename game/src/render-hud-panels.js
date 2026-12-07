@@ -37,8 +37,9 @@ export function renderStatusIcons() {
   // 破甲挂在当前目标身上，不是玩家自身状态；目标切走后立即收起。
   const target = state.entities?.find((entity) => entity.id === player.targetId && entity.alive);
   const armorBreak = Math.max(0, Number(target?.armorBreakTimer) || 0);
+  const armorStacks = Math.max(1, Number(target?.armorBreakStacks) || 1);
   $("targetStatus")?.classList.toggle("hidden", armorBreak <= 0);
-  if (armorBreak > 0) setText($("statusArmorBreakCount"), `${Math.ceil(armorBreak)}s`);
+  if (armorBreak > 0) setText($("statusArmorBreakCount"), `×${armorStacks} · ${Math.ceil(armorBreak)}s`);
   // 0.10.82：祝福条借 renderStatusIcons 的每帧调用刷新；签名相同不会重写 DOM。
   renderAbyssBlessings();
 }

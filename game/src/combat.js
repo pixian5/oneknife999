@@ -36,9 +36,9 @@ export function computeDamage({ target, hero, player, multiplier, kind, fastForw
   // setAttack：0.6.0 P2 套装攻击加成（由调用方从 endgame.setBonusTotals 传入，保持本模块无状态依赖）。
   const base = hero.attack + player.level * 4 + weaponPower * 0.9 + (Number(setAttack) || 0);
   const variance = random() * 0.2 + 0.9;
-  // 破甲斩命中后目标防御 -15%（0.3.4）；只影响仍在破甲窗口内的目标。
-  const armorBroken = (Number(target.armorBreakTimer) || 0) > 0;
-  const defense = (target.defense || 0) * (armorBroken ? 1 - SKILL_RULES.armorBreak.defenseRatio : 1);
+  // 破甲斩：按当前层数计算减防，只影响仍在破甲窗口内的目标。
+  const armorStacks = (Number(target.armorBreakTimer) || 0) > 0 ? Number(target.armorBreakStacks) || 1 : 0;
+  const defense = (target.defense || 0) * (1 - SKILL_RULES.armorBreak.defenseRatio * armorStacks);
   const reduction = defense / (defense + 100 + player.level * 5);
   let damage = Math.max(1, Math.round(base * multiplier * variance * (1 - reduction)));
   // 满破势时爆发类技能获得额外 1.55 倍结算（一刀时刻会先清空破势槽，因此不叠加）。

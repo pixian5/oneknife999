@@ -17,14 +17,19 @@ import { computeDamage, advanceMonsterAttack, MONSTER_ATTACK_RULES } from "../..
 
 const hero = { attack: 100, hp: 350, range: 70 };
 
-test("applyArmorBreak：破甲刷新到 4 秒，tick 递减到 0", () => {
+test("applyArmorBreak：每次叠 1 层，最多 3 层，重复命中刷新到 3 秒", () => {
   const target = { armorBreakTimer: 0 };
-  assert.equal(applyArmorBreak(target), SKILL_RULES.armorBreak.duration);
-  assert.equal(tickArmorBreak(target, 1.5), 2.5);
+  assert.equal(applyArmorBreak(target), 1);
+  assert.equal(target.armorBreakTimer, SKILL_RULES.armorBreak.duration);
+  assert.equal(applyArmorBreak(target), 2);
+  assert.equal(applyArmorBreak(target), 3);
+  assert.equal(applyArmorBreak(target), 3, "满层后不再增加");
+  assert.equal(tickArmorBreak(target, 1.5), 1.5);
   assert.equal(tickArmorBreak(target, 9), 0);
+  assert.equal(applyArmorBreak(target), 1, "窗口过期后从 1 层重新叠");
 });
 
-test("computeDamage：破甲窗口内防御 -15%，伤害高于未破甲", () => {
+test("computeDamage：3 层破甲防御 -12%，伤害高于 1 层与未破甲", () => {
   const base = { defense: 100, maxHp: 1000 };
   const fixedRandom = () => 0.5;
   const normal = computeDamage({
@@ -35,15 +40,24 @@ test("computeDamage：破甲窗口内防御 -15%，伤害高于未破甲", () =>
     kind: "普通",
     random: fixedRandom
   });
-  const broken = computeDamage({
-    target: { ...base, armorBreakTimer: 2 },
+  const broken1 = computeDamage({
+    target: { ...base, armorBreakTimer: 2, armorBreakStacks: 1 },
     hero,
     player: { level: 1, charge: 0, equipment: {} },
     multiplier: 1,
     kind: "普通",
     random: fixedRandom
   });
-  assert.ok(broken.damage > normal.damage, `破甲伤害 ${broken.damage} 应高于 ${normal.damage}`);
+  const broken3 = computeDamage({
+    target: { ...base, armorBreakTimer: 2, armorBreakStacks: 3 },
+    hero,
+    player: { level: 1, charge: 0, equipment: {} },
+    multiplier: 1,
+    kind: "普通",
+    random: fixedRandom
+  });
+  assert.ok(broken1.damage > normal.damage, `1 层破甲 ${broken1.damage} 应高于 ${normal.damage}`);
+  assert.ok(broken3.damage > broken1.damage, `3 层破甲 ${broken3.damage} 应高于 ${broken1.damage}`);
 });
 
 test("pickPierceTargets：命中直线上的前 3 个目标，忽略偏离与友军", () => {

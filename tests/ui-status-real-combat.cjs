@@ -193,6 +193,7 @@ async function castRealArmorBreak(page, { mapId, monsterName }) {
         hpBefore,
         hpAfter: target.hp,
         armorBreak: target.armorBreakTimer || 0,
+        armorBreakStacks: target.armorBreakStacks || 0,
         playerResource: state.player.resource,
         playerCooldown: state.player.cooldowns[0]
       };
@@ -326,16 +327,21 @@ async function runDesktop(browser, catalog) {
     const armorTarget = await castRealArmorBreak(page, { mapId: snowMap.id, monsterName: snowMap.boss });
     const armorHud = await readHud(page);
     assert.ok(armorTarget.armorBreak > 0, `破甲计时必须为正，实际 ${armorTarget.armorBreak}`);
+    assert.equal(armorTarget.armorBreakStacks, 1, `首次破甲应叠 1 层，实际 ${armorTarget.armorBreakStacks}`);
     assert.ok(armorTarget.hpAfter < armorTarget.hpBefore, "破甲斩未造成真实伤害，施法链路异常");
     assert.ok(armorTarget.playerResource < 100, "破甲斩未扣除怒气，施法链路未真正执行");
     assert.ok(armorTarget.playerCooldown > 0, "破甲斩未进入冷却，施法链路未真正执行");
     assert.equal(armorHud.targetVisible, true, "目标破甲图标未显示");
     assert.equal(armorHud.targetClipped, false, "目标破甲图标被裁切");
-    assert.equal(armorHud.armorBreakCount, `${Math.ceil(armorTarget.armorBreak)}s`, `破甲角标错误：${armorHud.armorBreakCount}`);
+    assert.equal(
+      armorHud.armorBreakCount,
+      `×${armorTarget.armorBreakStacks} · ${Math.ceil(armorTarget.armorBreak)}s`,
+      `破甲角标错误：${armorHud.armorBreakCount}`
+    );
     assert.equal(armorHud.stripVisible, false, "破甲不应混入玩家自身状态条");
     await cleanShot(page, "试玩截图-真实状态-破甲.png");
     process.stdout.write(
-      `真实破甲: PASS（${armorTarget.name} · ${armorTarget.armorBreak.toFixed(2)}s · 资源 ${armorTarget.playerResource} · CD ${armorTarget.playerCooldown}s）\n`
+      `真实破甲: PASS（${armorTarget.name} · ${armorTarget.armorBreakStacks} 层 · ${armorTarget.armorBreak.toFixed(2)}s · 资源 ${armorTarget.playerResource} · CD ${armorTarget.playerCooldown}s）\n`
     );
 
     assert.deepEqual(errors, [], `桌面状态回归页面异常：${errors.join(" | ")}`);

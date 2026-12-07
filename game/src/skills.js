@@ -5,8 +5,8 @@ import { clamp, distance } from "./util.js";
 
 // 技能数值规则集中定义，方便后续调参与单测复用。
 export const SKILL_RULES = {
-  // 破甲斩：命中后目标防御 -15%，持续 4 秒。
-  armorBreak: { defenseRatio: 0.15, duration: 4 },
+  // 破甲斩：每层防御 -4%，最多 3 层，持续 3 秒；重复命中刷新时间并叠层。
+  armorBreak: { defenseRatio: 0.04, maxStacks: 3, duration: 3 },
   // 震地冲：向目标突进最多 140px，击退目标，并获得 0.2 秒无敌。
   charge: { distance: 140, invulnerable: 0.2, knockback: 56 },
   // 雷矛术（穿透）：沿锁定方向命中直线上的敌人，最多 3 个（含首个目标）。
@@ -17,11 +17,14 @@ export const SKILL_RULES = {
   healZone: { duration: 4, perSecond: 0.08, radius: 120, tick: 1 }
 };
 
-// 破甲状态：命中后把剩余时间刷新到满额，返回新的剩余秒数。
+// 破甲状态：命中后叠 1 层（最多 3 层），刷新到满额并写入总减防比例；返回当前层数。
 export function applyArmorBreak(target, rules = SKILL_RULES.armorBreak) {
   if (!target) return 0;
-  target.armorBreakTimer = Math.max(Number(target.armorBreakTimer) || 0, rules.duration);
-  return target.armorBreakTimer;
+  const active = (Number(target.armorBreakTimer) || 0) > 0;
+  const stacks = Math.min(rules.maxStacks, (active ? Number(target.armorBreakStacks) || 0 : 0) + 1);
+  target.armorBreakStacks = stacks;
+  target.armorBreakTimer = rules.duration;
+  return stacks;
 }
 
 // 破甲倒计时：每帧递减，返回剩余秒数（0 表示已恢复）。
