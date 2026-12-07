@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.93 — 待发布
+## 0.10.93 — 已发布（腾讯云）
 
 - **控制分级统一**：新增 `game/src/control-tier.js`，目标控制等级只认 `controlTier: "normal" | "elite" | "boss"`；`controlTierFor()` 统一处理 `boss` 保底、显式字段、旧 `elite` 回退，`normalizeControlTier()` 拒绝脏字符串。
 - **麻痹只读一个字段**：`paralysisDurationFor()` 不再自己判 `boss` / `elite`，只按 `PARALYSIS_RULES.tierDurations[controlTierFor(target)]` 取时长；普通 1 秒、精英 0.6 秒、首领 0.3 秒保持不变。
@@ -9,7 +9,7 @@
 - **测试**：`tests/unit/thunder-prison.test.mjs` 覆盖显式字段、`boss` 保底、旧 `elite` 回退与非法值；`tests/ui-thunder.cjs` 增加实际生成小怪/首领的 `controlTier` 断言；单测 **349/349**。
 - **验证**：雷狱 UI 普通 **1.00s** / 精英 **0.60s** / 首领 **0.30s**、冷却 **9.00s**；`test:ui:regression`、`test:ui:touch`、`npm run test:ui` smoke 与全量 `verify` 全 PASS。
 - **预算**：首屏 **75,348B / 76,584B（余 1,236B）**；三包 **50,661B**（`main 32,460B + vendor 16,184B + start-map 2,017B`）；素材 **942 个 / 19.6MB**。
-- **发布**：待补提交、tag 与腾讯云回读数字。
+- **发布**：代码 `c2dda56`、tag `v0.10.93`（标签对象 `38ff834`）；GitCode/GitHub 已推；腾讯云已部署 0.10.93，`/VERSION=0.10.93`、`/healthz=ok`、`/asset-packs.json=0.10.93`、SW `oneknife999-v0.10.93`、首屏 gzip 16,020B、8 资源 200；备份 `/var/backups/yidao-0.10.92-20261208-041812.tar.gz`。
 
 ## 0.10.92 — 已发布（腾讯云）
 
