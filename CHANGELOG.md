@@ -1,11 +1,12 @@
 # Changelog
 
-## 0.10.87 — 待发布
+## 0.10.87 — 已发布
 
 - **修复**：真实施法前摇下，召唤骨卫不再要求锁定目标。`castSkill` 与 `finishCastWindup` 都把 `召唤` 与 `治疗` 一起排除在目标检查外；此前空手按 2 会被「先锁定一个目标」挡住，或起手结束被判「施法落空」。
-- **回归**：新增 `tests/ui-summon-realcast.cjs`，在 `?e2e=1&realcast=1` 下不锁定目标直接召唤双弱，断言 2 只骨卫、符力 160 → 125、时间线出现召唤事件。
+- **回归**：新增 `tests/ui-summon-realcast.cjs`，在 `?e2e=1&realcast=1` 下不锁定目标直接召唤双弱，断言 2 只骨卫、符力 160 → 125、时间线出现召唤事件；公网 Instabox/HF 真实入口也确认空手召出 2 只。
 - **验证**：单测 **337/337**；`test:ui:summon-realcast`、`test:ui:summon-rune`、`test:ui:summon`、`test:ui:fireball` 与全量 `verify` 均 PASS。
 - **预算**：首屏 **74,383B / 74,584B（余 201B）**，未抬 `limitBytes`。
+- **边界**：代码提交 `8f1e721`，tag `v0.10.87`；GitCode `8f1e721`、GitHub 镜像 `b3af75a`；Instabox/HF 均已发布，postship `match y`、1007/1007、21,751,718B；`check:three-end -- --strict` 为 `tags ok / drift 0`。
 
 ## 0.10.86 — 已发布
 
