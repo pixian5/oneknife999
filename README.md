@@ -6,14 +6,14 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.87（已发布；**Instabox/HF 均 0.10.87**；道士召唤单强 / 双弱二选一，真实前摇下空手可召；首屏 7 请求 **74,383B / 74,584B，余量 201B**）
+- **当前版本**：0.10.88（**HF 已发布 0.10.88，Instabox 待冷却后补部署**；道士双弱召唤在玩家离目标 260px 时两只骨卫都能参战；首屏 7 请求 **74,372B / 74,584B，余量 212B**）
 
 ## 快速开始
 
 **在线游玩**：
 
-- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.87，已真发）
-- Hugging Face Space（静态托管，当前线上 **0.10.87**）：https://xbzsb-oneknife999.static.hf.space
+- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （仍为 0.10.87；免费箱冷却到 2026-12-08 02:53，恢复后补 0.10.88）
+- Hugging Face Space（静态托管，当前线上 **0.10.88**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
 
@@ -28,12 +28,31 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 | 端                 | VERSION | 发布提交  | 首屏 7 请求              |
 | ------------------ | ------- | --------- | ------------------------ |
-| 本地 main          | 0.10.87 | `8f1e721` | 74,383B / 74,584B，余 201B |
-| GitCode            | 0.10.87 | `8f1e721` | 74,383B                  |
-| Hugging Face Space | 0.10.87 | 已追平    | 74,383B                  |
-| Instabox           | 0.10.87 | `8f1e721` | 74,383B / 74,584B，余 201B |
+| 本地 main          | 0.10.88 | `30ad152` | 74,372B / 74,584B，余 212B |
+| GitCode            | 0.10.88 | `30ad152` | 74,372B                  |
+| GitHub 镜像        | 0.10.88 | `33372f9` | 74,372B                  |
+| Hugging Face Space | 0.10.88 | 已追平    | 74,372B                  |
+| Instabox           | 0.10.87 | `8f1e721` | 冷却中，待补 0.10.88      |
 
-本地/GitCode、GitHub 镜像、Instabox 与 HF 均为 **0.10.87**（代码 `8f1e721`，GitHub 镜像 `b3af75a`（orphan））；`check:three-end -- --strict` 为 `tags ok / drift 0`，Instabox `DEPLOY PASS sevenBr=74383`，postship `match y`、1007/1007、21,751,718B。0.10.87 的真实前摇召唤修复详见 [召唤真实前摇修复](docs/20261208-0018-召唤真实前摇修复-豆包.md)。
+0.10.88 代码已提交 `30ad152`、tag `v0.10.88`，GitHub 镜像 `33372f9`，HF 已部署并回读 61/61；Instabox 免费箱 `machine_cooldown` 到 **2026-12-08 02:53**，当前 409，未做无意义重试。冷却结束后执行 `bash tools/deploy-instabox.sh` 补部署，再跑 `check:three-end -- --strict`。索敌修复详见 [召唤索敌锚点修复](docs/20261208-0136-召唤索敌锚点修复-豆包.md)。
+
+## 0.10.88（召唤索敌锚点修复）
+
+- **问题**：双弱左槽骨卫出生在玩家 `x-42`；玩家离 Boss 260px 时，左骨卫到 Boss 约 302px，超过 `engageRange=300`，旧逻辑按骨卫自身位置索敌会返回空目标，左骨卫原地发呆，10 秒总伤从 457 掉到 238。
+- **修复**：`pickSummonTarget` 新增 `player` 锚点，按玩家到目标判定是否索敌，排序仍按骨卫自身距离；`updateSummon` 传入 `state.player`，`chase` 直接由是否有目标决定。
+- **回归**：新增 `tests/ui-summon-far.cjs` 与 `test:ui:summon-far`，260px 双弱 2 只都进入 Boss 120px 内；单测新增远侧骨卫正例与玩家范围外负例。
+- 单测 **338/338**、全量 `verify` 与召唤/火球 UI 回归 PASS；首屏 **74,372B / 74,584B（余 212B）**。260px 双弱 10.5 秒伤害 **452**，与 200px 的 457 基本一致。详见 [召唤索敌锚点修复](docs/20261208-0136-召唤索敌锚点修复-豆包.md)。
+
+### 【当前开发进度】
+
+0.10.88 修掉双弱召唤的远侧骨卫掉线：索敌锚点从骨卫自身改为玩家，玩家离目标 260px 时两只骨卫都能接敌，10.5 秒伤害 452（修复前 238）。单测 338/338、`verify`、召唤 realcast/rune/far 与火球 UI 回归全 PASS；首屏余 212B。代码 `30ad152`、tag `v0.10.88`、GitHub 镜像 `33372f9`、HF 0.10.88；Instabox 冷却到 02:53，待补。详见 [当前开发进度](docs/20261208-0136-当前开发进度-豆包.md)、[召唤索敌锚点修复](docs/20261208-0136-召唤索敌锚点修复-豆包.md)。
+
+### 【下一步待实现】
+
+- 冷却结束后补部署 Instabox 0.10.88，跑 `check:three-end -- --strict`、`check:deploy-version -- --strict` 与 postship，补 `release-history.tsv`。
+- 双弱定位拍板：让骨卫可被攻击、按纯爆发重调，或保持现状；30% 生命目前仍是死属性。详见 [下一步待实现](docs/20261208-0136-下一步待实现-豆包.md)。
+- 技能面板随时切换 vs 回城切换；法师火球 1.2 秒 vs 0.76 秒口径；设计表召唤继承 45% vs 实现 40%。
+
 
 ## 发版链
 
