@@ -31,12 +31,12 @@ npm run serve      # 打开 http://127.0.0.1:4174
 | ------------------ | ------- | --------- | ------------------------------------------ |
 | 本地 main          | 0.10.96 | `4f34439` | 75,403B / 76,584B，余 1,181B               |
 | GitCode            | 0.10.96 | `4f34439` | 75,403B                                    |
-| GitHub 镜像        | 0.10.96 | `998a236` | 75,403B 树（orphan，不含 workflow）        |
+| GitHub 镜像        | 0.10.96 | orphan    | 75,403B 树（不含 workflow，SHA 随镜像提交变化） |
 | 腾讯云             | 0.10.96 | `4f34439` | 首屏 gzip 16,020B；8 资源 200              |
 | Hugging Face Space | 0.10.89 | `4fa59e8` | 74,495B（历史归档）                        |
 | Instabox           | 0.10.87 | `8f1e721` | 已退役，不补部署                           |
 
-0.10.96 代码已提交 `4f34439`、tag `v0.10.96`（tag 对象 `5045634`），GitCode 已推送；GitHub 只读镜像为 orphan `998a236`、不含 workflow。腾讯云 `https://tx.xbz.app` 已部署并回读：`/VERSION=0.10.96`、`/healthz=ok`、`/asset-packs.json=0.10.96`、SW 缓存 `oneknife999-v0.10.96`、首屏 gzip **16,020B**、8 个关键资源全 200、HTTPS 证书剩余 ≥14 天、HTTP 301；远端备份 `/var/backups/yidao-0.10.95-20261208-055038.tar.gz`。三端 `drift 0`。详见 [平衡口径 v2](docs/20261208-0546-平衡口径v2-豆包.md)。
+0.10.96 代码已提交 `4f34439`、tag `v0.10.96`（tag 对象 `5045634`），GitCode 已推送；GitHub 只读镜像为 orphan、不含 workflow。腾讯云 `https://tx.xbz.app` 已部署并回读：`/VERSION=0.10.96`、`/healthz=ok`、`/asset-packs.json=0.10.96`、SW 缓存 `oneknife999-v0.10.96`、首屏 gzip **16,020B**、8 个关键资源全 200、HTTPS 证书剩余 ≥14 天、HTTP 301；远端备份 `/var/backups/yidao-0.10.95-20261208-055038.tar.gz`。三端 `drift 0`。详见 [平衡口径 v2](docs/20261208-0546-平衡口径v2-豆包.md)。
 
 ## 0.10.96（平衡模拟 v2 口径）
 
