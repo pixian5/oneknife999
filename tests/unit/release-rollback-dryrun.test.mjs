@@ -208,3 +208,79 @@ test("回滚空跑只打印计划，不改文件/HEAD/tag/state", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("晚回滚保留 HEAD 时自动收尾提交并保持工作区干净", () => {
+  const root = join(tmpdir(), `oneknife-rollback-late-${process.pid}-${Date.now()}`);
+  try {
+    mkdirSync(join(root, "tools"), { recursive: true });
+    copyFileSync(TOOL, join(root, "tools", "release-rollback.mjs"));
+    git(root, ["init", "-q"]);
+    git(root, ["config", "user.email", "smoke@example.com"]);
+    git(root, ["config", "user.name", "rollback-smoke"]);
+    git(root, ["checkout", "-q", "-b", "main"]);
+
+    // release/ 下的回滚清单与指纹是本机状态，不应出现在 git status 里。
+    writeFileSync(join(root, ".gitignore"), "release/\nremotes/\n");
+    writeVersion(root, "0.10.75");
+    git(root, ["add", "-A"]);
+    git(root, ["commit", "-q", "-m", "base 0.10.75"]);
+    const point = git(root, ["rev-parse", "HEAD"]);
+    git(root, ["tag", "backup/pre-0.10.76"]);
+
+    mkdirSync(join(root, "release", "rollback"), { recursive: true });
+    const manifest = {
+      point: "backup/pre-0.10.76",
+      target: "0.10.76",
+      fromVersion: "0.10.75",
+      head: point,
+      failure: null,
+      remotes: {
+        originMain: { ok: true, sha: point },
+        tags: { origin: { ok: true, sha: null }, gitcode: { ok: true, sha: null } }
+      },
+      files: FILES.map((path) => ({ path, sha256: sha256(join(root, path)) }))
+    };
+    writeFileSync(join(root, "release", "rollback", "pre-0.10.76.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+
+    // 发版提交后又有文档提交，模拟当前 HEAD 不是发版提交的晚回滚场景。
+    writeVersion(root, "0.10.76");
+    git(root, ["add", "-A"]);
+    git(root, ["commit", "-q", "-m", "chore: 发布 v0.10.76"]);
+    git(root, ["tag", "v0.10.76"]);
+    writeFileSync(join(root, "CURRENT.md"), "发版后的文档\n");
+    git(root, ["add", "CURRENT.md"]);
+    git(root, ["commit", "-q", "-m", "docs: 发版后文档"]);
+    const docsHead = git(root, ["rev-parse", "HEAD"]);
+
+    mkdirSync(join(root, "remotes"), { recursive: true });
+    for (const name of ["origin", "gitcode"]) {
+      const bare = join(root, "remotes", `${name}.git`);
+      git(root, ["init", "--bare", "-q", bare]);
+      git(root, ["remote", "add", name, bare]);
+      git(root, ["push", "-q", name, "main", "refs/tags/v0.10.76"]);
+    }
+
+    const result = spawnSync(NODE, ["tools/release-rollback.mjs", "--to", "backup/pre-0.10.76"], {
+      cwd: root,
+      encoding: "utf8"
+    });
+    const output = `${result.stdout}${result.stderr}`;
+    assert.equal(result.status, 0, output);
+    assert.match(output, /回滚收尾提交: [0-9a-f]{7}（chore: 记录回滚 v0\.10\.76）/);
+    assert.match(output, /ROLLBACK LATE .*clean y/);
+
+    assert.equal(git(root, ["status", "--porcelain"]), "", "晚回滚后工作区应为空");
+    assert.equal(readFileSync(join(root, "VERSION"), "utf8"), "0.10.75\n");
+    assert.equal(existsSync(join(root, "CURRENT.md")), false, "回滚点没有的文档应被清理");
+    assert.equal(git(root, ["log", "-1", "--format=%s"]), "chore: 记录回滚 v0.10.76");
+    assert.equal(git(root, ["rev-parse", "HEAD^"]), docsHead, "回滚收尾提交应接在原 HEAD 上，不丢文档历史");
+    assert.equal(git(root, ["tag", "-l"]), "", "本地发版 tag 与回滚点 tag 都应删除");
+    assert.equal(git(root, ["ls-remote", "origin", "refs/tags/v0.10.76"]), "");
+    assert.equal(git(root, ["ls-remote", "gitcode", "refs/tags/v0.10.76"]), "");
+    assert.equal(git(root, ["ls-remote", "origin", "refs/heads/main"]).split(/\s+/)[0], point);
+
+    console.log("ROLLBACK LATE OK | 保留文档提交 | 自动收尾提交 | 工作区干净 | tag/mirror 已回退");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

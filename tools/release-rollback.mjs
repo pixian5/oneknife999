@@ -424,6 +424,12 @@ function rollbackToPoint(version) {
 
   if (expect) console.log(`[rollback] fingerprint match: ${shortHash(plan.fingerprint)}（--expect 已核对）`);
 
+  // 真实回滚只允许从干净工作区开始，避免把用户未提交的改动一起 checkout 或收尾提交。
+  const initialStatus = git(["status", "--porcelain"]).stdout.trim();
+  if (initialStatus) {
+    fail("工作区不干净，拒绝真实回滚；先提交或清理后再执行（--dry-run 仍可用于预览）");
+  }
+
   const checkout = git(["checkout", point, "--", ...files.map((file) => file.path)]);
   if (checkout.status !== 0) {
     fail(`checkout 失败：${(checkout.stderr || checkout.stdout || "").trim()}`);
@@ -454,15 +460,17 @@ function rollbackToPoint(version) {
   }
 
   // ship 失败时 release:all 已经生成过发版 commit；若当前 HEAD 就是这类提交，退回回滚点。
-  const currentHead = git(["rev-parse", "HEAD"]).stdout.trim();
-  if (currentHead !== pointHead) {
-    const subject = git(["log", "-1", "--format=%s", currentHead]).stdout.trim();
+  const headBefore = git(["rev-parse", "HEAD"]).stdout.trim();
+  let resetToPoint = false;
+  if (headBefore !== pointHead) {
+    const subject = git(["log", "-1", "--format=%s", headBefore]).stdout.trim();
     if (/^chore: (发布|记录发版|记录回滚) v/.test(subject)) {
       const reset = git(["reset", "--mixed", pointHead]);
       if (reset.status !== 0) fail(`HEAD 退回回滚点失败：${(reset.stderr || "").trim()}`);
-      console.log(`[rollback] HEAD: ${short(currentHead)} -> ${short(pointHead)}（${subject}）`);
+      resetToPoint = true;
+      console.log(`[rollback] HEAD: ${short(headBefore)} -> ${short(pointHead)}（${subject}）`);
     } else {
-      console.log(`[rollback] HEAD 保持 ${short(currentHead)}（非发版提交，不 reset）`);
+      console.log(`[rollback] HEAD 保持 ${short(headBefore)}（非发版提交，不 reset）`);
     }
   }
 
@@ -474,6 +482,20 @@ function rollbackToPoint(version) {
   }
   const restored = restoredCount === files.length;
   console.log(`[rollback] files: ${restoredCount}/${files.length} SHA-256 匹配`);
+
+  // 晚回滚：HEAD 是发版后的文档/工具提交，不能 reset，否则会丢掉这些提交。
+  // 此时把回滚后的全部已跟踪改动收尾成一个“记录回滚”提交，保证工作区干净、状态可审计。
+  if (!resetToPoint && headBefore !== pointHead) {
+    const pending = git(["status", "--porcelain"]).stdout.trim();
+    if (pending) {
+      const staged = git(["add", "-u"]);
+      if (staged.status !== 0) fail(`回滚收尾暂存失败：${(staged.stderr || staged.stdout || "").trim()}`);
+      const committed = git(["commit", "-m", `chore: 记录回滚 v${version}`], { stdio: "inherit" });
+      if (committed.status !== 0) fail("回滚收尾提交失败");
+      const newHead = git(["rev-parse", "HEAD"]).stdout.trim();
+      console.log(`[rollback] 回滚收尾提交: ${short(newHead)}（chore: 记录回滚 v${version}）`);
+    }
+  }
 
   const remoteTagRef = `refs/tags/${vTag}`;
   const remoteBefore = {

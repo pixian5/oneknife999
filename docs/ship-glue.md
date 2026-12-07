@@ -100,7 +100,7 @@ Instabox 单通道 dry 的末行是：
 | 失败点 | 处理 |
 |---|---|
 | guard | 按列出的原因修；不产生任何发版动作 |
-| release:all | 先跑 `release:rollback -- --to backup/pre-0.10.78 --dry-run --record` 预览并记录计划指纹；确认后用 `--expect last` 执行；state 保留 |
+| release:all | 先跑 `release:rollback -- --to backup/pre-0.10.78 --dry-run --record` 预览并记录计划指纹；确认后用 `--expect last` 执行；state 保留。真实回滚要求工作区干净；若 HEAD 已是文档/工具提交，会自动生成 `chore: 记录回滚 v<版本>` 收尾提交，标准发版提交仍 reset 到回滚点 |
 | mirror | 可重跑 `release:mirror`；若树推错，用 rollback 恢复 GitHub main |
 | Instabox | 修环境后重跑部署；脚本会在联网前校验 `gitcode/main`，不再依赖本地 ref |
 | HF | 修 token/网络后重跑 `deploy-hf.py`；已上传文件按清单续传 |

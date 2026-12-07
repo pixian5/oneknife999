@@ -47,6 +47,8 @@ npm run release:rollback -- --to backup/pre-0.10.78 --dry-run --record
 npm run release:rollback -- --to backup/pre-0.10.78 --expect last
 ```
 
+真实回滚要求工作区干净（`--dry-run` 不受限）。若 HEAD 已是发版后的文档/工具提交，恢复 7 个 bump 文件与额外产物后会自动生成 `chore: 记录回滚 v<版本>` 提交，工作区收干净；标准发版提交仍 reset 到回滚点。`release:rollback` 只回 Git/tag/镜像，不重部署站点，线上完整回滚见 `docs/ship-card-0.10.73.md` 第四节。
+
 ## 二、六道闸：命令、耗时、成功标志、失败退路
 
 ### 1) preflight（只读门禁，不改文件）
