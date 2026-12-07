@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# 本地 pre-push 门禁（GitHub PAT 缺 workflow scope 时的兜底）。
+# 只在推送 refs/heads/main 时执行 release:e2e；失败则拒绝推送。
+# 复用规则：
+#   1) 同一 HEAD 已有成功 E2E：直接复用；
+#   2) 仅 docs/README/文档索引/.gitignore 变更：跳过；
+#   3) release:all 发起的 push 且工具链指纹未变：复用上次成功 E2E。
+# 紧急绕过：git push --no-verify（不建议，合并前仍必须补跑）。
+set -euo pipefail
+
+MAIN_REF="refs/heads/main"
+should_run=0
+PUSH_SHA=""
+REMOTE_SHA=""
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$remote_ref" = "$MAIN_REF" ] || continue
+  # 删除远端分支时 local_sha 全 0，不需要跑门禁。
+  [ "$local_sha" = "0000000000000000000000000000000000000000" ] && continue
+  should_run=1
+  PUSH_SHA="$local_sha"
+  REMOTE_SHA="$remote_sha"
+done
+
+if [ "$should_run" -ne 1 ]; then
+  exit 0
+fi
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+# E2E 从 HEAD 临时 clone，未提交的已跟踪改动不会进入验证范围；
+# 因此有未提交改动时直接拒绝，避免“本地通过、推上去失败”。
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "[pre-push] 工作区有未提交的已跟踪改动，release:e2e 只验证 HEAD；请先提交再推送。" >&2
+  exit 1
+fi
+
+CACHE_TOOL="$ROOT/tools/release-e2e-cache.mjs"
+
+# 同一 HEAD 已经跑过 E2E：常见于网络失败后的重试，直接复用。
+if [ -f "$CACHE_TOOL" ] && node "$CACHE_TOOL" check --head "$PUSH_SHA"; then
+  echo "[pre-push] 同一 HEAD 的 E2E 缓存命中，跳过重复执行。"
+  exit 0
+fi
+
+# 只改文档时不可能影响发版链，跳过 50 秒 E2E。
+if [ -n "$REMOTE_SHA" ] && [ "$REMOTE_SHA" != "0000000000000000000000000000000000000000" ] \
+  && git cat-file -e "${REMOTE_SHA}^{commit}" 2>/dev/null; then
+  # -c core.quotePath=false：中文文档路径不能被转义成 "docs/..."，否则前缀判断失效。
+  CHANGED="$(git -c core.quotePath=false diff --name-only "$REMOTE_SHA" "$PUSH_SHA")"
+  if [ -n "$CHANGED" ] && ! printf '%s\n' "$CHANGED" \
+    | grep -Ev '^(docs/|经验/|README\.md$|文档索引\.md$|\.gitignore$)' | grep -q .; then
+    echo "[pre-push] 仅文档变更，跳过 release:e2e。"
+    exit 0
+  fi
+fi
+
+# release:all 已经跑过 preflight/build/verify；工具链指纹未变时复用上次 E2E。
+# 普通 git push 不设置 ONEKNIFE_RELEASE_ALL，不会走这条捷径。
+if [ "${ONEKNIFE_RELEASE_ALL:-0}" = "1" ] && [ -f "$CACHE_TOOL" ] \
+  && node "$CACHE_TOOL" check --fingerprint; then
+  echo "[pre-push] release:all 复用工具链 E2E 缓存，跳过重复执行。"
+  exit 0
+fi
+
+echo "[pre-push] 检测到 main 推送，执行 npm run release:e2e ..."
+if npm run release:e2e; then
+  echo "[pre-push] release:e2e OK"
+else
+  echo "[pre-push] release:e2e FAILED，已拒绝推送；修好后重试，紧急绕过用 git push --no-verify。" >&2
+  exit 1
+fi
