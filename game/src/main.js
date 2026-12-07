@@ -270,7 +270,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.86";
+const CURRENT_APP_VERSION = "0.10.87";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -995,7 +995,8 @@ export function castSkill(index) {
   if (state.player.resource < skill.cost) return; // 交给结算路径出提示，这里只挡重复起手
   if (CAST_TIMING_ENABLED) {
     const timing = castTiming(skill);
-    const needTarget = skill.kind !== "治疗";
+    // 0.10.87：召唤与治疗一样不要求锁定目标；此前只排除治疗，真实前摇下空手召唤会被“先锁定目标”挡住。
+    const needTarget = skill.kind !== "治疗" && skill.kind !== "召唤";
     const target = needTarget ? findTarget() : null;
     if (needTarget && !target) {
       showToast("先锁定一个目标");
@@ -1016,7 +1017,8 @@ function finishCastWindup() {
   state.player.pendingSkill = null;
   const skill = activeHero().skills[index];
   if (!skill) return;
-  if (skill.kind !== "治疗") {
+  // 0.10.87：召唤与治疗一样不做目标复查；否则起手结束会被判「施法落空」。
+  if (skill.kind !== "治疗" && skill.kind !== "召唤") {
     const target = findTarget();
     if (!target || !target.alive || distance(state.player, target) > skill.range * 1.25) {
       textAt("施法落空", state.player.x, floatYAbovePlayer(26), "#8d9ca0", 12);
