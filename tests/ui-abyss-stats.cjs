@@ -29,7 +29,8 @@ function abyssSave(blessings) {
   save.abyssBest = 5;
   save.player.x = 480;
   save.player.y = 780;
-  save.abyssRun = blessings.length ? { seed: 424242, blessings } : { seed: 424242, blessings: [] };
+  // 该用例只测数值，不测三选一；offerFloor=5 表示本层已处理，避免读档弹窗暂停战斗。
+  save.abyssRun = { seed: 424242, blessings, offerFloor: 5 };
   save.mapProgress = save.mapProgress || {};
   save.mapProgress["abyss-F5"] = {
     kills: 5,

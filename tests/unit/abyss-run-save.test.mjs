@@ -72,6 +72,27 @@ test("migrateSave：已有 abyssRun 时按存档净化规则回读", () => {
   assert.deepEqual(result.saved.abyssRun, { seed: 7, blessings: [{ id: "edge", stacks: 3 }] });
 });
 
+test("sanitizeAbyssRun：offerFloor 只保留正整数并封顶 9999", () => {
+  assert.equal(sanitizeAbyssRun({ seed: 7, offerFloor: 0 }).offerFloor, undefined);
+  assert.equal(sanitizeAbyssRun({ seed: 7, offerFloor: -5 }).offerFloor, undefined);
+  assert.equal(sanitizeAbyssRun({ seed: 7, offerFloor: 12.9 }).offerFloor, 12);
+  assert.equal(sanitizeAbyssRun({ seed: 7, offerFloor: 99999 }).offerFloor, 9999);
+  assert.equal(sanitizeAbyssRun({ seed: 7, offerFloor: "15" }).offerFloor, 15);
+});
+
+test("serializeGame：offerFloor 落盘，运行时 stats 不落盘", () => {
+  setState(createState("warrior"));
+  state.abyssRun = {
+    seed: 12345,
+    blessings: [{ id: "edge", stacks: 2 }],
+    offerFloor: 5,
+    stats: { damageMult: 1.2, active: [{ id: "edge", stacks: 2 }] }
+  };
+  const saved = JSON.parse(serializeGame());
+  assert.deepEqual(saved.abyssRun, { seed: 12345, blessings: [{ id: "edge", stacks: 2 }], offerFloor: 5 });
+  assert.equal("stats" in saved.abyssRun, false);
+});
+
 test("serializeGame：当前行程写入存档，空行程写 null", () => {
   setState(createState("warrior"));
   state.abyssRun = { seed: 12345, blessings: [{ id: "edge", stacks: 2 }] };

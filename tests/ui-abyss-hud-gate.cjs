@@ -50,7 +50,8 @@ function abyssSave(completed = false) {
       { key: SAVE_KEY, save: abyssSave(false) }
     );
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
-    await page.waitForTimeout(180);
+    // HUD 是首帧后的懒包；等区域导航真正写成深层文案再断言，避免读到 index.html 的默认占位。
+    await page.waitForFunction(() => document.querySelector(".region-tip")?.textContent.includes("第 2 层"), null, { timeout: 8000 });
 
     const hud = await page.evaluate(() => ({
       region: document.querySelector(".region-tip")?.textContent,
@@ -130,7 +131,8 @@ function abyssSave(completed = false) {
       { key: SAVE_KEY, save: abyssSave(true) }
     );
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
-    await page.waitForTimeout(180);
+    // 等 HUD 懒包把“已通关”状态写进首领卡与目标卡，而不是读 180ms 时的旧 DOM。
+    await page.waitForFunction(() => document.querySelector("#bossAlert")?.classList.contains("hidden"), null, { timeout: 8000 });
     // 0.8.60：已通关深层读档后不应再生成任何敌怪。
     const cleared = await page.evaluate(() => ({
       title: document.querySelector("#mapObjectiveTitle")?.textContent,

@@ -54,11 +54,14 @@ function abyssSave() {
 
     const read = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), SAVE_KEY);
     const runState = () => page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().abyssRun);
+    // 运行时 stats 是派生缓存，不落盘；比较存档时只取持久字段。
+    const persisted = (run) =>
+      run ? { seed: run.seed, blessings: run.blessings, ...(run.offerFloor ? { offerFloor: run.offerFloor } : {}) } : null;
 
     const loaded = await runState();
-    assert.deepEqual(loaded, { seed: 424242, blessings: [{ id: "edge", stacks: 2 }] }, "读档应恢复 seed 与祝福");
+    assert.deepEqual(persisted(loaded), { seed: 424242, blessings: [{ id: "edge", stacks: 2 }] }, "读档应恢复 seed 与祝福");
     const afterLoadSave = await read();
-    assert.deepEqual(afterLoadSave.abyssRun, loaded, "停在深层读档后应立即落盘");
+    assert.deepEqual(afterLoadSave.abyssRun, persisted(loaded), "停在深层读档后应立即落盘");
 
     await page.evaluate(() => {
       const state = window.__ONEKNIFE_E2E__.testApi.state();

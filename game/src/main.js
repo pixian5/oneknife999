@@ -262,6 +262,8 @@ export async function refreshAbyssRunStats() {
   return run.stats;
 }
 
+// 0.10.82 深层三选一：触发与 UI 全部在 HUD 懒包 / 祝福面板懒包中，主包不再新增入口。
+
 // 祝福汇总读取器：没有深层行程或汇总尚未补算时，按无加成处理。
 function abyssStat(key) {
   return state?.abyssRun?.stats?.[key] || 1;
@@ -269,7 +271,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.81";
+const CURRENT_APP_VERSION = "0.10.82";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -3652,7 +3654,7 @@ setLogContext(() => {
 installGlobalErrorHooks();
 exposeLogConsole();
 logInfo("boot", "ready", {
-  version: BUILD_VERSION,
+  version: CURRENT_APP_VERSION,
   testMode: TEST_MODE,
   fastForward: FAST_FORWARD,
   abilities: ABILITIES_ENABLED,

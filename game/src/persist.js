@@ -152,6 +152,10 @@ export function serializeGame() {
     if (state.currentMapId?.startsWith("abyss-") && state.mapProgress?.[state.currentMapId]) {
       persistedMapProgress[state.currentMapId] = state.mapProgress[state.currentMapId];
     }
+    // 0.10.82：abyssRun.stats 是运行时派生缓存，禁止写进存档；
+    // offerFloor 记录本层三选一是否已处理，防止刷新后重复抽卡。
+    const run = state.abyssRun;
+    const abyssRun = run ? { seed: run.seed, blessings: run.blessings || [], ...(run.offerFloor && { offerFloor: run.offerFloor }) } : null;
     return JSON.stringify({
       saveVersion: CURRENT_SAVE_VERSION,
       classId: state.classId,
@@ -161,11 +165,11 @@ export function serializeGame() {
       equipment: state.player.equipment,
       mapProgress: persistedMapProgress,
       // 0.6.0 P2：终局系统状态（难度档、怪物图鉴、深层最高层）。
-      difficulty: state.difficulty || "normal",
       bestiary: state.bestiary || {},
+      difficulty: state.difficulty || "normal",
       abyssBest: state.abyssBest || 0,
       abyssFloor: state.abyssFloor || 0,
-      abyssRun: state.abyssRun || null
+      abyssRun
     });
   } catch (error) {
     logError("save", "serializeFailed", { message: String(error && error.message ? error.message : error) });
@@ -344,9 +348,12 @@ export function sanitizeAbyssRun(raw) {
     if (!stacks) continue;
     merged.set(id, Math.min(3, (merged.get(id) || 0) + stacks));
   }
+  const offerFloor = Math.min(9999, raw.offerFloor | 0);
   return {
     seed: Math.min(0xffffffff, seed),
-    blessings: [...merged].slice(0, 10).map(([id, stacks]) => ({ id, stacks }))
+    blessings: [...merged].slice(0, 10).map(([id, stacks]) => ({ id, stacks })),
+    // 0.10.82：旧档没有该字段；只有真正抽过卡才写入，保持旧存档结构不变。
+    ...(offerFloor > 0 && { offerFloor })
   };
 }
 

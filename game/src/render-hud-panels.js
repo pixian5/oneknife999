@@ -39,6 +39,8 @@ export function renderStatusIcons() {
   const armorBreak = Math.max(0, Number(target?.armorBreakTimer) || 0);
   $("targetStatus")?.classList.toggle("hidden", armorBreak <= 0);
   if (armorBreak > 0) setText($("statusArmorBreakCount"), `${Math.ceil(armorBreak)}s`);
+  // 0.10.82：祝福条借 renderStatusIcons 的每帧调用刷新；签名相同不会重写 DOM。
+  renderAbyssBlessings();
 }
 
 // 0.8.42：装备图标统一入口。左右手镯共用 equip-bracelet.webp、左右戒指共用 equip-ring.webp；
@@ -384,4 +386,41 @@ export function renderBoss() {
       ? `${boss.name} · ${Math.ceil((boss.hp / boss.maxHp) * 100)}% 生命 · 阶段 ${boss.phase}/${activeMap().boss.phases}`
       : `已击破 · ${Math.ceil(boss.respawn)} 秒后刷新`
   );
+}
+
+// 0.10.82 深层祝福：只读 refreshAbyssRunStats() 产出的 active 明细，不再加载卡池。
+// 同时在这里检查“已清层但还没选卡”，把三选一触发完全留在懒包，主包零增量。
+let abyssOfferPending = false;
+export function renderAbyssBlessings() {
+  const lines = [$("abyssBlessingLine"), $("abyssBlessingLineMobile")].filter(Boolean);
+  if (!lines.length) return;
+  const run = state?.abyssRun;
+  const floor = Math.max(0, Number(state?.abyssFloor) || 0);
+  if (
+    run &&
+    floor &&
+    floor % 5 === 0 &&
+    Number(run.offerFloor) !== floor &&
+    state.mapProgress?.[state.currentMapId]?.completed &&
+    !abyssOfferPending
+  ) {
+    abyssOfferPending = true;
+    import("./abyss-blessing-panel.js")
+      .then((module) => module.offer(state))
+      .catch(console.error)
+      .finally(() => {
+        abyssOfferPending = false;
+      });
+  }
+  const active = run?.stats?.active || [];
+  const signature = active.map((entry) => `${entry.id}:${entry.stacks}`).join("|");
+  const html = active.length
+    ? `<span class="abyss-blessing-label">深层祝福</span>` +
+      active.map((entry) => `<span class="abyss-blessing-chip" title="${entry.desc} / 层">${entry.name} ×${entry.stacks}</span>`).join("")
+    : "";
+  for (const line of lines) {
+    if (!panelChanged(line, signature)) continue;
+    line.classList.toggle("hidden", !active.length);
+    line.innerHTML = html;
+  }
 }
