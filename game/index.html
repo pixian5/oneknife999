@@ -317,8 +317,11 @@
           <span class="eyebrow">当前目标</span><strong id="targetText">未锁定目标</strong><span id="targetHint">靠近怪物开始战斗</span>
           <!-- 0.8.75：破甲是怪身上的 debuff，只跟当前目标显示，不混进玩家状态条。 -->
           <div class="target-status hidden" id="targetStatus" aria-label="目标减益">
-            <span class="status-chip small" id="statusArmorBreak" title="破甲：目标防御降低 15%">
+            <span class="status-chip small" id="statusArmorBreak" title="破甲：每层防御降低 4%，最多 3 层">
               <img decoding="async" data-status-src="assets/status-armor-break.webp" alt="破甲" /><em id="statusArmorBreakCount">3s</em>
+            </span>
+            <span class="status-chip small hidden" id="statusBurn" title="灼烧：每秒受到火焰伤害，持续 3 秒">
+              <img decoding="async" data-status-src="assets/fx-skill-fireball.webp" alt="灼烧" /><em id="statusBurnCount">3s</em>
             </span>
           </div>
         </div>

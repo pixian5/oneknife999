@@ -15,6 +15,7 @@ export const SKILL_RULES = {
   summon: { duration: 12, attackRatio: 0.4, cooldown: 0.9, engageRange: 300, followRange: 90, attackGap: 26 },
   // 生息法阵：4 秒内每秒回复 8% 最大生命，离开法阵立即失效。
   healZone: { duration: 4, perSecond: 0.08, radius: 120, tick: 1 }
+  // 火球：法师普攻弹道，命中后附加 3 秒灼烧；每跳按命中伤害的 8% 结算，同源刷新不叠层。
 };
 
 // 破甲状态：命中后叠 1 层（最多 3 层），刷新到满额并写入总减防比例；返回当前层数。

@@ -271,7 +271,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.84";
+const CURRENT_APP_VERSION = "0.10.85";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -594,6 +594,8 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   fx.comboTimer = 0;
   fx.shake = 0;
   fx.levelUp = 0;
+  fx.fireballs = [];
+  fx.skillFx = [];
   state.quest = mapProgress(mapId);
   // 0.8.81：深层每层入口一次性补给。必须在写 visitedMaps 之前判断首访；
   // 死亡复活（keepBossHp=true）不会重新领，刷新 / 重进也不重复领。
@@ -607,7 +609,7 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
     }
   }
   if (!silent) {
-    log(`进入 <b>${map.name} · ${map.subtitle}</b>：推荐等级 Lv.${map.levelMin}-${map.levelMax}，${map.dangerLabel}。`, "loot");
+    log(`进入 <b>${map.name}</b>：推荐 Lv.${map.levelMin}-${map.levelMax}，${map.dangerLabel}。`, "loot");
     log(`<b>${map.story.chapterTitle} · ${map.story.beatTitle}</b>：${map.story.summary}`, "loot");
     if (map.threat) log(`地图威胁 <b>${map.threat.label}</b>：${map.threat.desc}。`, "warn");
     log(`${map.story.speaker}：${map.story.dialogue}`);
@@ -615,7 +617,7 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
     if (map.danger === "danger" || map.danger === "desolate")
       log(`本区为<b style="color:#ee9b91">危险区</b>：实际游戏会按规则结算 PK 爆装，本原型仅作地图切换演示。`, "warn");
     const progress = mapProgress(mapId);
-    if (!progress.completed) log(`关卡目标：击败 <b>${progress.need} 只普通怪物</b>并击破<b>${MAP_CLEAR_RULES[mapId].boss}</b>。`, "loot");
+    if (!progress.completed) log(`目标：击败 <b>${progress.need} 只小怪</b>并击破<b>${MAP_CLEAR_RULES[mapId].boss}</b>。`, "loot");
   }
   const bossEntity = state.entities.find((entity) => entity.boss);
   logInfo("map", "loadReady", {
@@ -791,7 +793,8 @@ export function resolveDamage(target, multiplier, skillName, kind, fxKey = null)
     hero,
     player: state.player,
     // 0.10.81 深层祝福：锋锐放大所有玩家伤害，破势只放大非普通攻击（技能/一刀时刻）。
-    multiplier: multiplier * threatDamageMult * abyssStat("damageMult") * (kind === "普通" ? 1 : abyssStat("skillDamageMult")),
+    multiplier:
+      multiplier * threatDamageMult * abyssStat("damageMult") * (kind === "普通" || kind === "火球" ? 1 : abyssStat("skillDamageMult")),
     kind,
     fastForward: FAST_FORWARD,
     setAttack: setBonuses().attack
@@ -952,7 +955,7 @@ export function normalAttack() {
   state.player.autoAttackId = null; // 已经在射程内，手动这一下直接打
   const normalAttackCost = state.classId === "mage" ? 8 : 0;
   if (normalAttackCost > 0 && state.player.resource < normalAttackCost) {
-    showToast(`${hero.resourceName}不足，普攻需要 ${normalAttackCost} 点${hero.resourceName}`);
+    showToast(`${hero.resourceName}不足，普攻需 ${normalAttackCost} 点`);
     return;
   }
 
@@ -963,7 +966,17 @@ export function normalAttack() {
     0,
     hero.resource
   );
+  // 0.10.85 法师普攻改为真实火球弹道：命中后才结算，并附加 3 秒灼烧；其他职业仍是即时近战。
+  if (state.classId === "mage") {
+    launchFireball(target);
+    return;
+  }
   resolveDamage(target, 1, "普攻", "普通");
+}
+
+// 火球从玩家飞向锁定目标；目标移动时追踪，命中后由 updateFireballs 结算。
+function launchFireball(target) {
+  fx.fireballs.push({ x: state.player.x, y: state.player.y - 18, target });
 }
 
 // 0.8.35 施法生命周期（docs/02「技能释放生命周期」）：真实玩家起手 → 生效 → 后摇；
@@ -1072,7 +1085,7 @@ function resolveSkillCast(index) {
     // 0.8.30：治疗分支不走 resolveDamage，特效在此显式挂载（脚下法阵展开）。
     fx.skillFx.push({ key: SKILL_FX[skill.name], x: state.player.x, y: state.player.y - 20, life: 0.4, total: 0.4 });
     log(
-      `生息法阵展开：${SKILL_RULES.healZone.duration} 秒内站在阵中每秒恢复 ${Math.round(SKILL_RULES.healZone.perSecond * 100)}% 生命，离开即失效。`,
+      `生息法阵：${SKILL_RULES.healZone.duration} 秒内每秒回 ${Math.round(SKILL_RULES.healZone.perSecond * 100)}% 生命，离开失效。`,
       "loot"
     );
     showToast("生息法阵展开：留在阵中持续回复，离开失效");
@@ -1097,7 +1110,7 @@ function resolveSkillCast(index) {
     // 0.8.30：召唤分支不走 resolveDamage，特效在骨卫出生点显式挂载。
     fx.skillFx.push({ key: SKILL_FX[skill.name], x: guard.x, y: guard.y - 14, life: 0.4, total: 0.4 });
     log(
-      `骨卫在场景中现身：${SKILL_RULES.summon.duration} 秒内跟随你并自动索敌，按你 ${Math.round(SKILL_RULES.summon.attackRatio * 100)}% 的普攻伤害出手。`,
+      `骨卫：${SKILL_RULES.summon.duration} 秒内跟随索敌，按 ${Math.round(SKILL_RULES.summon.attackRatio * 100)}% 普攻伤害出手。`,
       "loot"
     );
     showToast(`骨卫已现身：${SKILL_RULES.summon.duration} 秒内自动索敌`);
@@ -1149,7 +1162,7 @@ function resolveSkillCast(index) {
       target.x = knocked.x;
       target.y = knocked.y;
     }
-    log(`震地冲：向前突进 ${Math.round(point.travel)} 像素并击退目标，获得 ${SKILL_RULES.charge.invulnerable.toFixed(1)} 秒无敌。`, "loot");
+    log(`震地冲：突进 ${Math.round(point.travel)}px 并击退，${SKILL_RULES.charge.invulnerable.toFixed(1)} 秒无敌。`, "loot");
     showToast(`震地冲：突进 ${Math.round(point.travel)}px，击退目标`);
     return;
   }
@@ -1158,7 +1171,7 @@ function resolveSkillCast(index) {
     resolveDamage(target, multiplier, skill.name, skill.kind, SKILL_FX[skill.name]);
     if (target.alive) {
       const stacks = applyArmorBreak(target);
-      log(`破甲：<b>${target.name}</b> ${stacks} 层，持续 ${SKILL_RULES.armorBreak.duration} 秒。`, "loot");
+      log(`破甲：<b>${target.name}</b> ${stacks} 层，${SKILL_RULES.armorBreak.duration} 秒。`, "loot");
       showToast(`破甲 ${stacks} 层`);
     }
     return;
@@ -1175,7 +1188,7 @@ function resolveSkillCast(index) {
     const list = hits.length ? hits : [target];
     list.forEach((entity) => resolveDamage(entity, multiplier, null, skill.kind, SKILL_FX[skill.name]));
     fx.pierce = { x1: state.player.x, y1: state.player.y, x2: target.x, y2: target.y, life: 0.18 };
-    log(`<b>${skill.name}</b> 穿透命中 ${list.length} 个目标（最多 ${SKILL_RULES.pierce.maxTargets} 个）。`, "loot");
+    log(`<b>${skill.name}</b> 穿透 ${list.length} 个目标（上限 ${SKILL_RULES.pierce.maxTargets}）。`, "loot");
     if (list.length > 1) showToast(`${skill.name} 穿透 ${list.length} 个目标`);
     return;
   }
@@ -1242,10 +1255,10 @@ function gainExperience(amount) {
   spark(state.player.x, state.player.y, "#e7b36b", 26);
   textAt("LEVEL UP", state.player.x, floatYAbovePlayer(26), "#e7b36b", 20);
   log(
-    `<b>等级提升</b>：击杀经验达到 Lv.${state.player.level}，技能点 +${SKILL_UPGRADE.pointsPerLevel * result.levelsGained}（按 ${keyLabel("skillUpgrade")} 打开技能）。本关最高可到 Lv.${currentLevelCap()}。`,
+    `<b>等级提升</b>：Lv.${state.player.level}，技能点 +${SKILL_UPGRADE.pointsPerLevel * result.levelsGained}（${keyLabel("skillUpgrade")} 开技能），上限 Lv.${currentLevelCap()}。`,
     "loot"
   );
-  showToast(`升级成功：Lv.${state.player.level}（技能点 +${result.levelsGained}，按 ${keyLabel("skillUpgrade")} 打开技能）`);
+  showToast(`升级：Lv.${state.player.level}，技能点 +${result.levelsGained}（${keyLabel("skillUpgrade")} 开技能）`);
   return result.levelsGained;
 }
 
@@ -1345,7 +1358,7 @@ export function defeat(target) {
     // 击杀白名武者：罪恶值 +100，红名阈值 300（docs/05）；不影响关卡进度与掉落。
     state.player.sin = (state.player.sin || 0) + PK_RULES.sinPerKill;
     const red = state.player.sin >= PK_RULES.redNameThreshold;
-    log(`<b>罪恶值 +${PK_RULES.sinPerKill}</b>：击杀白名武者，当前 ${state.player.sin}${red ? "，已红名" : ""}。`, "warn");
+    log(`<b>罪恶 +${PK_RULES.sinPerKill}</b>：击杀白名，当前 ${state.player.sin}${red ? "，红名" : ""}。`, "warn");
     sfx.redName();
     if (red) showToast("你已红名：死亡将掉落穿戴装备");
     state.player.targetId = null;
@@ -1389,7 +1402,7 @@ export function defeat(target) {
   if (combo.milestone) {
     const bonusGold = Math.round(combo.bonusGold * goldMult);
     state.player.gold += bonusGold;
-    log(`<b>${combo.count} 连击</b>：额外获得 ${bonusGold} 金币（每 ${COMBO_RULES.bonusEvery} 连击奖励一次）。`, "loot");
+    log(`<b>${combo.count} 连击</b>：额外 ${bonusGold} 金币（每 ${COMBO_RULES.bonusEvery} 连击一次）。`, "loot");
   }
   if (target.boss) {
     // 首领倒下给一次更强的震屏，强调里程碑。
@@ -1397,7 +1410,7 @@ export function defeat(target) {
     fx.shakePower = 7;
     state.player.marks += reward.marksGain;
     if (reward.marksGain > 0) {
-      log(`<b>首领击破</b>：${target.name} 倒下，个人获得 ${reward.marksGain} 首领印记。`, "loot");
+      log(`<b>首领击破</b>：${target.name} 倒下，印记 +${reward.marksGain}。`, "loot");
     }
     // 0.8.81：F90 提前击破不置 bossDefeated，也不清空周边小怪。
     // 否则玩家 AOE 先杀回响，系统再把 5 只“击杀数”清掉，B 方案会变成无解。
@@ -1405,7 +1418,7 @@ export function defeat(target) {
       state.quest.bossDefeated = false;
       state.quest.bossMarksAwarded = false;
       state.quest.completionAnnounced = false;
-      log(`<b>回响提前击破</b>：${target.name} 将在 42 秒后重生；先清完 5 只普通怪，再击破回响才算通关。`, "warn");
+      log(`<b>回响提前击破</b>：${target.name} 42 秒后重生；先清 5 只小怪再击破才算通关。`, "warn");
       showToast("回响提前击破：先清完普通怪，回响会重生再战");
     } else {
       state.quest.bossDefeated = true;
@@ -1510,7 +1523,7 @@ export function checkMapCompletion() {
   if (rule.next) {
     const nextMap = MAPS[rule.next];
     log(
-      `<b>${map.name}通关</b>：${QUEST_REWARD.gold} 金币、${QUEST_REWARD.marks} 首领印记已发放。前往${rule.exit}进入<b>${nextMap.name}</b>。`,
+      `<b>${map.name}通关</b>：${QUEST_REWARD.gold} 金币、${QUEST_REWARD.marks} 印记已发。走${rule.exit}进<b>${nextMap.name}</b>。`,
       "loot"
     );
     showToast(`${map.name}已通关：前往${rule.exit}进入${nextMap.name}`);
@@ -1558,7 +1571,7 @@ export function spawnDrop(source, roll = 0) {
   });
   // 0.4.4：自动拾取上线后只有装备需要按 F，消耗品 / 货币 / 材料走近即自动入账，文案按类型区分。
   log(
-    `${source.name} 掉落 <b style="color:${item.color}">${item.name}</b>，${isEquipmentDrop(item) ? "靠近后按 F 拾取" : "走近后自动拾取"}。`,
+    `${source.name} 掉落 <b style="color:${item.color}">${item.name}</b>，${isEquipmentDrop(item) ? "按 F 拾取" : "走近自动拾取"}。`,
     "loot"
   );
 }
@@ -1689,7 +1702,7 @@ export function collectDrops() {
   let equipmentCount = equipmentSlotCount(state.inventory);
   nearby.forEach((drop) => {
     if (!drop.kind && drop.slot !== "material" && equipmentCount >= 12) {
-      log(`<b>${drop.name}</b> 未拾取：装备栏已满（材料不占格），请先穿戴或整理装备。`, "warn");
+      log(`<b>${drop.name}</b> 未拾取：装备栏已满，请先穿戴或整理。`, "warn");
       return;
     }
     state.drops = state.drops.filter((entry) => entry.id !== drop.id);
@@ -1702,7 +1715,7 @@ export function collectDrops() {
         // 材料堆叠：同名材料合并 count，基础材料不占满 12 格背包。
         state.inventory = stackMaterial(state.inventory, drop);
         const merged = state.inventory.find((entry) => entry.name === drop.name && entry.slot === "material");
-        log(`拾取 <b style="color:${drop.color}">${drop.name}</b> ×${merged?.count || 1}（材料已堆叠）。`, "loot");
+        log(`拾取 <b style="color:${drop.color}">${drop.name}</b> ×${merged?.count || 1}（已堆叠）。`, "loot");
       } else {
         state.inventory.push(drop);
         log(`拾取 <b style="color:${drop.color}">${drop.name}</b>，点击背包查看属性。`, "loot");
@@ -1744,7 +1757,7 @@ export function equipItem(item) {
   if (previous) state.inventory.push(previous);
   sfx.pickup();
   log(
-    `穿戴 <b style="color:${item.color}">${item.name}</b>，有效战力 ${effectiveItemPower(item)}${item.affixes?.length ? `（含 ${item.affixes.length} 条词缀）` : ""}。`,
+    `穿戴 <b style="color:${item.color}">${item.name}</b>，战力 ${effectiveItemPower(item)}${item.affixes?.length ? `（含 ${item.affixes.length} 条词缀）` : ""}。`,
     "loot"
   );
   logInfo("equipment", "equip", {
@@ -1778,7 +1791,7 @@ export function syncCampaignGrowth(silent = false) {
     state.player.hp = playerMaxHp();
     state.player.resource = activeHero().resource;
     sfx.levelup();
-    log(`<b>等级提升</b>：百图历练达到 Lv.${growth.level}，当前阶段每 ${growth.mapsPerLevel} 张地图提升一级，技能点 +1。`, "loot");
+    log(`<b>等级提升</b>：百图 Lv.${growth.level}，每 ${growth.mapsPerLevel} 图一级，技能点 +1。`, "loot");
     logInfo("level", "up", {
       from: previousLevel,
       to: growth.level,
@@ -2111,7 +2124,7 @@ export function die() {
   const redDrop = isRedName() ? pickRedNameDrop(state.player.equipment, { x: state.player.x, y: state.player.y }) : null;
   if (redDrop) {
     state.player.equipment[redDrop.slotKey] = null;
-    log(`<b>红名死亡爆装</b>：<b style="color:${redDrop.drop.color}">${redDrop.drop.name}</b> 掉落在倒下位置。`, "warn");
+    log(`<b>红名爆装</b>：<b style="color:${redDrop.drop.color}">${redDrop.drop.name}</b> 掉在倒下位置。`, "warn");
   }
   // 复活血量 / 资源 / 免疫 / 毒层 / 目标由 loadMap 统一满额重置（防低血量复活死循环的有意设计，
   // 见 loadMap 内注释），此处不再单独赋值——原先的 55% 血量 / 45% 资源从未生效，属误导性死代码（0.4.4 移除）。
@@ -2277,6 +2290,31 @@ function clearAbyssResiduals() {
   clearHostileStatus(state.player);
 }
 
+// 火球逐帧追踪目标：进入命中半径后结算伤害并挂灼烧；目标死亡或超时则消失。
+function updateFireballs(dt) {
+  if (!fx.fireballs?.length) return;
+  fx.fireballs = fx.fireballs.filter((ball) => {
+    const target = ball.target;
+    if (!target?.alive) return false;
+    const dx = target.x - ball.x;
+    const dy = target.y - ball.y;
+    const gap = Math.hypot(dx, dy) || 1;
+    const step = 560 * dt;
+    if (gap <= step + (Number(target.radius) || 0)) {
+      const dealt = resolveDamage(target, 1, "火球", "火球");
+      if (target.alive && dealt > 0) {
+        target.burnTimer = 3;
+        target.burnTick = 1;
+        target.burnDamage = Math.max(1, Math.round(dealt * 0.08));
+      }
+      return false;
+    }
+    ball.x += (dx / gap) * step;
+    ball.y += (dy / gap) * step;
+    return true;
+  });
+}
+
 export function updateEntities(dt) {
   const map = activeMap();
   const abyssFloorCleared = map.id.startsWith(ABYSS_MAP_PREFIX) && mapProgress(map.id).completed;
@@ -2291,6 +2329,19 @@ export function updateEntities(dt) {
     entity.attackFlash = Math.max(0, (entity.attackFlash || 0) - dt);
     // 破甲计时对所有可受击目标生效；过期后 computeDamage 自动恢复原防御。
     if (entity.armorBreakTimer > 0) tickArmorBreak(entity, dt);
+    // 火球灼烧：每秒跳一次，直接扣血并走正常死亡结算；不触发防御/反伤。
+    if (entity.alive && entity.burnTimer > 0) {
+      entity.burnTimer -= dt;
+      entity.burnTick = (entity.burnTick || 1) - dt;
+      if (entity.burnTick <= 0) {
+        entity.burnTick += 1;
+        const burn = entity.burnDamage || 1;
+        entity.hp = Math.max(0, entity.hp - burn);
+        entity.hitFlash = 0.12;
+        textAt(`${burn}`, entity.x, floatYAboveNameplate(entity, 22), "#f0a35e", 11);
+        if (entity.hp <= 0) defeat(entity);
+      }
+    }
     // 召唤物：骨卫走独立的跟随 / 索敌逻辑，不参与怪物巡逻与复活。
     if (entity.summoned) {
       updateSummon(entity, dt);
@@ -2323,6 +2374,7 @@ export function updateEntities(dt) {
         entity.windup = 0;
         entity.attackCooldown = entity.boss ? 0.8 : rand(1.2, 2.9);
         entity.armorBreakTimer = 0;
+        entity.burnTimer = 0;
         if (entity.boss) {
           entity.phase = 1;
           entity.specialTimer = map.boss.specialInterval;
@@ -2722,6 +2774,7 @@ export function update(dt) {
   // 杂货商面板只在城镇内有效：走出城镇范围立即收起（面板内容仍由 renderAll 刷新）。
   if (state.shopOpen && !nearTown()) state.shopOpen = false;
   updateEntities(dt);
+  updateFireballs(dt);
   tickAutoAttack(); // 0.8.47：射程外点普攻的自动接近，到此检查是否进入射程
   updateThreat(dt);
   updateHealZones(dt);
@@ -2930,7 +2983,7 @@ export async function loadGame() {
     releaseClassPending();
     if (migrated) {
       persistGame();
-      log(`已将 v${fromVersion} 存档迁移到 v${CURRENT_SAVE_VERSION}：旧存档保留，地图、装备和原等级已继续使用。`, "loot");
+      log(`v${fromVersion} 存档已迁移到 v${CURRENT_SAVE_VERSION}：旧档保留，进度继续。`, "loot");
     } else log("已恢复本机进度：服务器规则仍以当前版本为准。", "loot");
     return true;
   } catch (error) {
@@ -2958,16 +3011,7 @@ export function resetGame() {
 
 export function setupClasses() {
   const root = $("classOptions");
-  // 0.10.39：index.html 已带静态职业卡时只补事件，不再 innerHTML 重建。
-  // 否则测量/玩家在“菜单已出现、main.js 刚到达”的窗口点击会点到被替换掉的旧节点。
-  if (!root.querySelector(".class-option")) {
-    root.innerHTML = Object.entries(CLASSES)
-      .map(
-        ([id, hero]) =>
-          `<button class="class-option" data-class="${id}" style="--class-color:${hero.color}"><img class="class-portrait" decoding="async" data-boot-src="assets/hero-${id}.webp" width="384" height="512" alt="${hero.name}立绘"><span class="class-glyph">${hero.glyph}</span><span><h3>${hero.name}</h3><p>${hero.subtitle}</p><span class="class-stat">${hero.statLabel}</span></span></button>`
-      )
-      .join("");
-  }
+  // 0.10.85：职业卡已是 index.html 静态节点，只补事件；不再保留 innerHTML 重建分支，避免首屏重复一套卡片模板。
   root.querySelectorAll("button.class-option").forEach((button) => {
     if (button.dataset.bound === "1") return;
     button.dataset.bound = "1";
@@ -3056,7 +3100,7 @@ export function enhanceItem(slotKey) {
       goldLeft: state.player.gold
     });
     sfx.enhanceSuccess();
-    log(`强化成功：<b style="color:${item.color}">${item.name} +${item.enhance}</b>，有效战力 ${effectiveItemPower(item)}。`, "loot");
+    log(`强化成功：<b style="color:${item.color}">${item.name} +${item.enhance}</b>，战力 ${effectiveItemPower(item)}。`, "loot");
     showToast(`${item.name} 强化至 +${item.enhance}`);
   } else {
     const target = (item.enhance || 0) + 1;
@@ -3137,7 +3181,7 @@ export function enterAbyss() {
     if (!currentProgress?.completed) {
       const bossState = currentProgress?.bossDefeated ? "已击破" : "未击破";
       showToast(
-        `第 ${state.abyssFloor} 层尚未完成：普通怪 ${currentProgress?.kills || 0}/${currentRule?.kills || 5}，${currentRule?.boss || "本层回响"}${bossState}`
+        `F${state.abyssFloor} 未完成：${currentProgress?.kills || 0}/${currentRule?.kills || 5} 小怪，${currentRule?.boss || "回响"}${bossState}`
       );
       logInfo("abyss", "gateLocked", {
         reason: "floorIncomplete",
@@ -3172,10 +3216,7 @@ export function enterAbyss() {
   });
   loadMap(mapId, spawn.x, spawn.y, true);
   const bossFloor = isAbyssBossFloor(floor);
-  log(
-    `<b>无尽深层第 ${floor} 层</b>：${map.name}。${bossFloor ? "本层为首领层，击败首领后继续深入。" : "清剿怪物后按 T 深入下一层。"}`,
-    "warn"
-  );
+  log(`<b>无尽深层第 ${floor} 层</b>：${map.name}。${bossFloor ? "首领层，击败后继续深入。" : "清怪后按 T 深入。"}`, "warn");
   showToast(`深层第 ${floor} 层${bossFloor ? " · 首领层" : ""}`);
   persistGame();
   renderAll();

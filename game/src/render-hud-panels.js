@@ -38,8 +38,12 @@ export function renderStatusIcons() {
   const target = state.entities?.find((entity) => entity.id === player.targetId && entity.alive);
   const armorBreak = Math.max(0, Number(target?.armorBreakTimer) || 0);
   const armorStacks = Math.max(1, Number(target?.armorBreakStacks) || 1);
-  $("targetStatus")?.classList.toggle("hidden", armorBreak <= 0);
+  const burn = Math.max(0, Number(target?.burnTimer) || 0);
+  $("targetStatus")?.classList.toggle("hidden", armorBreak <= 0 && burn <= 0);
+  toggle("statusArmorBreak", armorBreak > 0);
   if (armorBreak > 0) setText($("statusArmorBreakCount"), `×${armorStacks} · ${Math.ceil(armorBreak)}s`);
+  $("statusBurn")?.classList.toggle("hidden", burn <= 0);
+  if (burn > 0) setText($("statusBurnCount"), `${Math.ceil(burn)}s`);
   // 0.10.82：祝福条借 renderStatusIcons 的每帧调用刷新；签名相同不会重写 DOM。
   renderAbyssBlessings();
 }

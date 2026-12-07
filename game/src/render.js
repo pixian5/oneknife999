@@ -718,6 +718,7 @@ export function drawWorld(detail = 4) {
       if (entity.alive) drawEntity(entity);
     }
     drawPierceBeam();
+    drawFireballs();
     drawSkillRangePreview();
     drawAttackRange();
   }
@@ -1320,6 +1321,14 @@ export function drawHealZones() {
     ctx.stroke();
   });
   ctx.restore();
+}
+
+// 火球弹道（0.10.85）：带尾焰的发光球，命中点另由 fx.skillFx 播放爆炸贴图。
+export function drawFireballs() {
+  if (!fx.fireballs?.length) return;
+  const sprite = loadSprite("fx-fireball", "assets/fx-skill-fireball.webp");
+  if (!spriteReady(sprite)) return;
+  for (const ball of fx.fireballs) ctx.drawImage(sprite, ball.x - 17, ball.y - 17, 34, 34);
 }
 
 // 雷矛穿透光束（0.3.4）：短暂的一道直线，只做视觉提示，伤害已在 skills.pickPierceTargets 结算。
