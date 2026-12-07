@@ -29,14 +29,14 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 | 端                 | VERSION | 发布提交  | 首屏                                       |
 | ------------------ | ------- | --------- | ------------------------------------------ |
-| 本地 main          | 0.10.97 | `本轮提交` | 75,309B / 76,584B，余 1,275B               |
-| GitCode            | 0.10.97 | `本轮提交` | 75,309B                                    |
+| 本地 main          | 0.10.97 | `e765ed1` | 75,309B / 76,584B，余 1,275B               |
+| GitCode            | 0.10.97 | `e765ed1` | 75,309B                                    |
 | GitHub 镜像        | 0.10.97 | orphan    | 75,309B 树（不含 workflow，SHA 随镜像提交变化） |
-| 腾讯云             | 0.10.97 | `本轮提交` | 首屏 gzip 16,020B；8 资源 200              |
+| 腾讯云             | 0.10.97 | `e765ed1` | 首屏 gzip 16,020B；8 资源 200              |
 | Hugging Face Space | 0.10.89 | `4fa59e8` | 74,495B（历史归档）                        |
 | Instabox           | 0.10.87 | `8f1e721` | 已退役，不补部署                           |
 
-0.10.97 代码已提交、tag `v0.10.97`，GitCode 已推送；GitHub 只读镜像为 orphan、不含 workflow。腾讯云 `https://tx.xbz.app` 已部署并回读：`/VERSION=0.10.97`、`/healthz=ok`、`/asset-packs.json=0.10.97`、SW 缓存 `oneknife999-v0.10.97`、首屏 gzip **16,020B**、8 个关键资源全 200、HTTPS 证书剩余 ≥14 天、HTTP 301；远端备份 `/var/backups/yidao-0.10.96-20261208-063057.tar.gz`。详见 [平衡模拟 v3](docs/20261208-0628-平衡模拟v3硬闸门-豆包.md)。
+0.10.97 代码已提交 `e765ed1`、tag `v0.10.97`，GitCode 已推送；GitHub 只读镜像为 orphan、不含 workflow。腾讯云 `https://tx.xbz.app` 已部署并回读：`/VERSION=0.10.97`、`/healthz=ok`、`/asset-packs.json=0.10.97`、SW 缓存 `oneknife999-v0.10.97`、首屏 gzip **16,020B**、8 个关键资源全 200、HTTPS 证书剩余 ≥14 天、HTTP 301；远端备份 `/var/backups/yidao-0.10.96-20261208-063057.tar.gz`。详见 [平衡模拟 v3](docs/20261208-0628-平衡模拟v3硬闸门-豆包.md)。
 
 ## 0.10.97（平衡模拟 v3：真实硬闸门 / 补给 / 武器保底）
 
