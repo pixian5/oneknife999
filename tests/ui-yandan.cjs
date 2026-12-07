@@ -4,7 +4,7 @@ const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
-const ROOT = BASE_URL.split("?")[0];
+const ROOT = BASE_URL.split("?")[0].replace(/\/$/, "");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function enterMage(page) {
