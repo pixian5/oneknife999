@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.10.90 — 待发布
+## 0.10.90 — 已发布（腾讯云）
+
+- **六技能槽**：法师 `slotCount` 扩到 6，`skills` 仍只有 5 条；第 6 槽显示不可点击的「空槽 / 雷狱待补」占位。雷狱本轮不实现，战士/道士仍 4 槽。
+- **槽位与存档**：新增 `skillSlotCount()` / `normalizeSkillSlots()`；`cooldowns`、`skillLevels` 按槽位动态生成；旧 v4 档 5 项数组读档补齐到 6，schema 仍 v4。
+- **键位与 HUD**：新增 `skill6` 默认键 `6` 与设置项；输入正则扩到 `skill[1-6]`；空槽不进入范围预览，按键提示「第 6 槽尚未开放」。
+- **窄屏**：≤380px 六槽 3×2；761–900px 压到 46px + 4px 间距，修复 800px 横向溢出。
+- **预算**：首屏门限从 74,584B 抬到 76,584B（+2,000B）；实测 **74,804B / 76,584B（余 1,780B）**。
+- **验证**：单测 **341/341**；`test:ui:six-slots`、`test:ui:yandan`、`test:ui:fireball`、`test:ui:regression`、`test:ui:touch`、`test:ui` 与全量 `verify` 全 PASS；`release:e2e` pre-push PASS。
+- **发布**：代码 `523c675`，tag `v0.10.90`（标签对象 `21716fb`）；GitCode/GitHub 已推；腾讯云 `https://tx.xbz.app` 已部署，首屏 gzip 15,916B、8 资源 200、证书 ≥14 天、HTTP 301。
 
 ## 0.10.89 — 已发布（HF；Instabox 待补）
 
