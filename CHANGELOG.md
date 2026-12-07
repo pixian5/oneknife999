@@ -1,0 +1,78 @@
+# Changelog
+
+## 0.10.79 — 待发布
+
+- **深层祝福卡池**：新增 `game/src/abyss-blessings.js`，10 张卡（攻/防/功能三类），支持确定性三选一、叠层上限、存档净化与汇总封顶。
+- **单测**：新增 `tests/unit/abyss-blessings.test.mjs` 11 条；全量 323/323。
+- **首屏**：`73,978B / 74,584B`，余 606B；卡池未 import 进 `main.js`，19B 增量来自版本号压缩差异。
+- **边界**：只建卡池，未接 UI/战斗/存档；线上仍是 0.10.78。
+
+## 0.10.78 — 2026-12-07
+
+- **文档本地链接门禁**：新增 `check:doc-links` 并接入 `npm run check`；扫描 780 个 Markdown、1572 条链接，校验本地相对路径、越界路径、开发机绝对路径与标题锚点，外链跳过；干净 clone 的 `saves/` 本地证据计入 `ignored`。
+- **全链路真发**：本地 / GitCode / GitHub 镜像 / Instabox / HF 均 `0.10.78`；发版提交 `2e2a7b8`、历史提交 `6497c87`、tag `v0.10.78`。
+- **首屏**：7 请求 `73,959B / 74,584B`，余 625B；比 0.10.77 少 45B。
+- **验收**：UI 三档 PASS；postship 1001/1001、21,699,697B、`match y`；三端 strict 相等。
+
+## 0.10.77 — 2026-12-07
+
+## 0.10.76 — 待发布
+
+## 0.10.75 — 待发布
+
+## 0.10.74 — 待发布
+
+## 0.10.73 — 待发布
+
+## 0.10.72 — 待发布
+
+- **ALERT 实证**：baseline 1ms 真跑公网，5/5 采样超限，p50 2103ms / max 2549ms，红字 `ALERT`、exit 2。
+- **资源门禁**：`public-recheck` 对 `mainStatus !== 200`（含缺测）和外链 CSS 非 200 判红；`second-gate` 失败与有效采样不足也改走红字 exit 2。
+- **资源负例**：临时把采集路径改为 `/nope-main.js`，5 轮 `main=?`，p50 2181ms 未触发时间门，资源门红字 exit 2；恢复后正常复检 p50 2197ms、exit 0。
+- **预算修复**：移除重复的 `combatPackReady` 启动日志，brotli 改文本模式；首屏 73932B / 74000B，余 68B，`check`/`check:boot-budget` PASS。
+
+## 0.10.71 — 待发布
+
+- **ALERT 实证**：baseline 1ms 真跑公网，5/5 采样超限，p50 2103ms / max 2549ms，红字 `ALERT`、exit 2。
+- **资源门禁**：`public-recheck` 对 `mainStatus !== 200`（含缺测）和外链 CSS 非 200 判红；`second-gate` 失败与有效采样不足也改走红字 exit 2。
+- **资源负例**：临时把采集路径改为 `/nope-main.js`，5 轮 `main=?`，p50 2181ms 未触发时间门，资源门红字 exit 2；恢复后正常复检 p50 2197ms、exit 0。
+- **版本/预算**：0.10.71；首屏 73970B / 74000B，余 30B。
+
+## 0.10.70 — 待发布
+
+- **公网复检哨兵验证**：`tools/public-recheck.mjs` 首次真公网，3 暖机 + 5 采样，p50 2175ms / max 2405ms；baseline 2948ms，p50 偏离 -26.2%，无 ALERT、exit 0。
+- **状态与 TTFB**：`second-gate` 每轮补文档 TTFB、main.js HTTP 状态/TTFB、外链 CSS 状态；本次 5 轮 main.js 全 200、CSS inline、文档 TTFB 660–1163ms。
+- **门禁自测**：dry 计划 8 个 URL、本地计数服务 0 次 GET；`--baseline 1 --reuse-json` 复用报告触发红字 ALERT 并 exit 2。
+- **工具参数**：`public-recheck` 新增 `--baseline`、`--reuse-json`，保留默认 2948ms / 10% / 5 采样行为。
+
+## 0.10.69 — 待发布
+
+- **加载反馈**：点击职业后职业弹窗内显示“正在进入烬阳……”，遮罩收起后固定状态线继续呼吸/省略号动画；状态线留到首帧后 800ms，覆盖 HUD 已出现但底图未解码的空画布窗口。
+- **实现收口**：点击统一走 `index.html` 内联 `pickClass()`，主包不再改 `chooseClass()`；重置点击清除残留 `.is-pending`；无百分比、无按钮、`pointer-events:none`。
+- **实测**：本地 4G click→playable 2900ms；0/300/800/1500ms 截图均有 0.035%–0.036% 变化，2500ms 仍有状态线；`white-gap 0 | max-still 800 | has-feedback y`。
+- **验证**：`LOAD FEEDBACK PASS`、单测 289/289、存档/多标签/死亡回归通过；首屏 73990B / 74000B（余 10B）。
+
+## 0.10.68 — 待发布
+
+## 0.10.67 — 待发布
+
+## 0.10.66 — 待发布
+
+## 0.10.65 — 待发布
+
+## 0.10.64 - 2026-12-06
+
+- **缓存头**：Instabox 源站按路径配置：HTML/SW/VERSION `no-store`，CSS/图片/字体 `public, max-age=3600`，JS/manifest/asset-packs `no-cache`；补 `mime.types`，修复 CSS/WebP MIME。
+- **SW**：JS/webmanifest 继续 network-first，CSS/图片/字体改 cache-first；CSS 缓存键带 `?v=APP_VERSION`；`CACHE_VERSION=oneknife999-v0.10.64`。
+- **实测**：第二次访问全 no-store 3.052s/2,328,512B、HTTP 缓存 3.490s/48,975B、HTTP+SW 3.381s/0B；`saved=0.0s`。nginx access log 证实 CSS 回源 1→0、JS 10 保持。
+- **验证**：`check` PASS、`test:unit` 282/282、`check:boot-budget` 73,075B / 74,000B（余 925B）。Instabox 已部署 0.10.64；`sw.js` gzip 自检 52/53，遗留见文档。
+
+## [0.10.63] - 2026-12-05
+
+- **三端部署完成**：本地 main、Hugging Face Space（`bfa4af3`）、Instabox（`5152df0`）均为 **0.10.63**；`/VERSION` 一致，HF 与 Instabox 均已完成部署后核对。
+- **首屏字节**：7 个 `.br` 合计 **73,059B / 74,000B**，余量 **941B**；7 个首屏请求与 53/53 侧车校验通过。
+- **UI 固定等待审计**：**6/14 全部完成、14 个原始点全部落地、剩余 0**；`ui-abyss-hud-gate` 与 `ui-touch-target` 构建后各连跑 3 次 3/3 PASS。
+- **abyss 移动端超时根因修复**：移动端改为 `context.addInitScript` 在页面脚本启动前写入测试存档，再一次性导航；不再先载入再 `location.reload()`，避免旧页面自动存档覆盖测试档导致 30s 超时。
+- **验证**：`check` PASS（158 文件、0.10.63）、`test:unit` 281/281、`format:check` PASS、`check:boot-budget` PASS。
+
+[0.10.63]: https://github.com/pixian5/oneknife999/releases/tag/v0.10.63
