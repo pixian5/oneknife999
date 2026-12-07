@@ -1,6 +1,9 @@
 // 0.10.92：怪物麻痹状态（玩家→怪物），雷狱已接入第 6 槽。
+// 0.10.93：麻痹分级改读统一 `controlTier`，不再在技能分支里判 boss/elite。
 // 设计口径：麻痹期间不能移动、不能起手/出手，BOSS 的召唤与地面技能计时也冻结；
 // 灼烧、破甲这类已有 debuff 继续走各自计时，不被麻痹暂停。
+import { controlTierFor } from "./control-tier.js";
+
 export const PARALYSIS_RULES = Object.freeze({
   // 0.10.92：按目标分级。普通怪 1 秒、精英 0.6 秒、首领 0.3 秒（用户口径「精0.6 首0.3」）。
   tierDurations: Object.freeze({ normal: 1, elite: 0.6, boss: 0.3 }),
@@ -13,11 +16,10 @@ export const PARALYSIS_RULES = Object.freeze({
 });
 
 // 按目标档位取麻痹时长：普通 1 秒、精英 0.6 秒、首领 0.3 秒。
+// 0.10.93：只读 `controlTier` 统一入口；旧实体缺少字段时由 controlTierFor 回退。
 // 只读判断，不修改目标；雷狱命中后调用，后续极寒/其他控制也可复用。
 export function paralysisDurationFor(target) {
-  if (target?.boss) return PARALYSIS_RULES.tierDurations.boss;
-  if (target?.elite) return PARALYSIS_RULES.tierDurations.elite;
-  return PARALYSIS_RULES.tierDurations.normal;
+  return PARALYSIS_RULES.tierDurations[controlTierFor(target)] ?? PARALYSIS_RULES.defaultDuration;
 }
 
 // 给目标挂麻痹；重复施加取较长剩余时间，不叠层。返回实际剩余秒数。

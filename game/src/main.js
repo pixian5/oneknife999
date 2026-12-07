@@ -273,7 +273,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.92";
+const CURRENT_APP_VERSION = "0.10.93";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -396,6 +396,8 @@ export function createEntities(map) {
       ...type,
       level,
       elite: elite ? { ...elite, title: eliteTitle } : null,
+      // 0.10.93：控制分级唯一事实源；雷狱等控制技能只读此字段，不再根据 elite/boss 猜。
+      controlTier: elite ? "elite" : "normal",
       exp: elite ? Math.round((type.exp || 0) * ELITE_TUNING.expMult) : type.exp,
       gold: elite ? Math.round((type.gold || 0) * ELITE_TUNING.goldMult) : type.gold,
       x: spawn[0],
@@ -449,6 +451,7 @@ export function createEntities(map) {
     y: b.y,
     alive: true,
     boss: true,
+    controlTier: "boss",
     friendly: false,
     hitFlash: 0,
     phase: 1,
@@ -473,6 +476,7 @@ export function createEntities(map) {
     result.push({
       id: "npc-wanderer",
       npc: true,
+      controlTier: "normal",
       name: "流浪武者",
       level: map.levelMax,
       color: "#d8e8dc",
@@ -1228,7 +1232,8 @@ function resolveSkillCast(index) {
       if (!entity.alive || entity.friendly || entity.npc) return;
       const seconds = paralysisDurationFor(entity);
       applyParalysis(entity, seconds, skill.name);
-      paralyzed.push({ id: entity.id, name: entity.name, seconds });
+      // 0.10.93：结构化日志同时记录统一控制分级，排障时不用再反推 boss/elite 组合。
+      paralyzed.push({ id: entity.id, name: entity.name, controlTier: entity.controlTier || null, seconds });
     });
     fx.skillFx.push({ key: SKILL_FX[skill.name], x: state.player.x, y: state.player.y - 20, life: 0.4, total: 0.4 });
     logInfo("skill", "thunderPrison", {
@@ -1358,6 +1363,7 @@ function handleEliteDeath(target) {
         friendly: false,
         splitling: true,
         elite: null,
+        controlTier: "normal",
         hitFlash: 0,
         wander: Math.random() * 6,
         poisonTimer: 0,
@@ -3680,6 +3686,8 @@ if (TEST_MODE) {
                         exclusive: Boolean(entity.elite.exclusive)
                       }
                     : null,
+                  // 0.10.93：统一控制分级，e2e / 探针直接断言 normal / elite / boss。
+                  controlTier: entity.controlTier || null,
                   splitling: Boolean(entity.splitling),
                   shield: entity.shieldValue || 0,
                   // 0.10.91：麻痹只读字段，e2e 据此断言“停走/醒来恢复”。

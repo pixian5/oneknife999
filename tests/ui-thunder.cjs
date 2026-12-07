@@ -34,11 +34,13 @@ async function prepare(page, tier) {
       target = state.entities.find((entity) => entity.alive && !entity.boss && !entity.npc && !entity.friendly);
     }
     if (!target) throw new Error(`灰烬村外没有可用的 ${targetTier} 目标`);
+    const spawnedTier = target.controlTier || null;
 
-    // 精英测试强制挂一个精英词条，不改伤害/生命，只验证麻痹分级。
+    // 0.10.93：统一控制分级；夹具必须同步写 controlTier，不能只改旧 elite 布尔/对象。
     if (targetTier === "elite" && !target.elite) target.elite = { title: "测试精英" };
     if (targetTier === "normal") target.elite = null;
     target.boss = targetTier === "boss";
+    target.controlTier = targetTier;
     target.hp = target.maxHp = 100000;
     target.alive = true;
     target.aggro = false;
@@ -48,7 +50,14 @@ async function prepare(page, tier) {
     state.player.x = target.x - 100;
     state.player.y = target.y;
     state.player.targetId = target.id;
-    return { id: target.id, name: target.name, elite: Boolean(target.elite), boss: Boolean(target.boss) };
+    return {
+      id: target.id,
+      name: target.name,
+      elite: Boolean(target.elite),
+      boss: Boolean(target.boss),
+      controlTier: target.controlTier,
+      spawnedTier
+    };
   }, tier);
 }
 
@@ -97,6 +106,8 @@ async function read(page, id) {
   try {
     await enterMage(page);
     const normal = await prepare(page, "normal");
+    assert.equal(normal.spawnedTier, "normal", "地图生成的小怪应带 controlTier=normal");
+    assert.equal(normal.controlTier, "normal", "普通夹具 controlTier 应为 normal");
     const normalCast = await castThunder(page, normal.id);
     assert.ok(normalCast.hpAfter < normalCast.hpBefore, "雷狱应造成伤害");
     assert.equal(normalCast.resourceAfter, normalCast.resourceBefore - 30, "雷狱应消耗 30 法力");
@@ -134,11 +145,14 @@ async function read(page, id) {
     assert.equal(gone.chipVisible, false, "普通怪 1 秒后麻痹 chip 应隐藏");
 
     const elite = await prepare(page, "elite");
+    assert.equal(elite.controlTier, "elite", "精英夹具 controlTier 应为 elite");
     const eliteCast = await castThunder(page, elite.id);
     assert.equal(eliteCast.paralyzed, true, "精英应被麻痹");
     assert.ok(eliteCast.timer > 0.5 && eliteCast.timer <= 0.6, `精英麻痹应约 0.6 秒，实际 ${eliteCast.timer}`);
 
     const boss = await prepare(page, "boss");
+    assert.equal(boss.spawnedTier, "boss", "地图生成的首领应带 controlTier=boss");
+    assert.equal(boss.controlTier, "boss", "首领夹具 controlTier 应为 boss");
     const bossCast = await castThunder(page, boss.id);
     assert.equal(bossCast.paralyzed, true, "首领应被麻痹");
     assert.ok(bossCast.timer > 0.2 && bossCast.timer <= 0.3, `首领麻痹应约 0.3 秒，实际 ${bossCast.timer}`);

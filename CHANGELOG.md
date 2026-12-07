@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.93 — 待发布
+
+- **控制分级统一**：新增 `game/src/control-tier.js`，目标控制等级只认 `controlTier: "normal" | "elite" | "boss"`；`controlTierFor()` 统一处理 `boss` 保底、显式字段、旧 `elite` 回退，`normalizeControlTier()` 拒绝脏字符串。
+- **麻痹只读一个字段**：`paralysisDurationFor()` 不再自己判 `boss` / `elite`，只按 `PARALYSIS_RULES.tierDurations[controlTierFor(target)]` 取时长；普通 1 秒、精英 0.6 秒、首领 0.3 秒保持不变。
+- **生成端写字段**：普通怪、首领、流浪武者 NPC、裂生体、骨卫与首领召唤的小怪在创建时写入 `controlTier`；`boss` / `elite` 字段保留给渲染、AI、奖励与既有行为，不做全量替换。
+- **排障**：雷狱结构化日志的每个目标新增 `controlTier`；e2e `snapshot()` 的实体快照也暴露 `controlTier`。
+- **测试**：`tests/unit/thunder-prison.test.mjs` 覆盖显式字段、`boss` 保底、旧 `elite` 回退与非法值；`tests/ui-thunder.cjs` 增加实际生成小怪/首领的 `controlTier` 断言；单测 **349/349**。
+- **验证**：雷狱 UI 普通 **1.00s** / 精英 **0.60s** / 首领 **0.30s**、冷却 **9.00s**；`test:ui:regression`、`test:ui:touch`、`npm run test:ui` smoke 与全量 `verify` 全 PASS。
+- **预算**：首屏 **75,348B / 76,584B（余 1,236B）**；三包 **50,661B**（`main 32,460B + vendor 16,184B + start-map 2,017B`）；素材 **942 个 / 19.6MB**。
+- **发布**：待补提交、tag 与腾讯云回读数字。
+
 ## 0.10.92 — 已发布（腾讯云）
 
 - **雷狱接入**：法师第 6 槽从空槽变为真技能。30 法力、9 秒 CD、0.8 倍雷伤、以自身为中心半径 5 格、最多 5 个目标；按 `6` 施放。
