@@ -51,7 +51,7 @@ test("migrateSave：v3 存档升级到 v4（12 部位补齐、技能点按等级
   for (const slotKey of ["helmet", "armor", "braceletL", "braceletR", "ringL", "ringR", "belt", "medal", "talisman"])
     assert.equal(equipment[slotKey], null, `${slotKey} 应补齐为空位`);
   assert.equal(result.saved.player.skillPoints, 30, "技能点 = (等级-1) × 1");
-  assert.deepEqual(result.saved.player.skillLevels, [0, 0, 0, 0, 0]);
+  assert.deepEqual(result.saved.player.skillLevels, [0, 0, 0, 0, 0, 0]);
   assert.equal(result.saved.player.sin, 0);
 });
 
@@ -152,7 +152,7 @@ test("sanitizeSavedGame：导入存档的玩家数值被钳制，超上限金币
       potion: 100000,
       reforgeScroll: 100000,
       skillPoints: 100000,
-      skillLevels: [99, 99, 99, 99, 99]
+      skillLevels: [99, 99, 99, 99, 99, 99, 99]
     }
   });
   assert.ok(cleaned.player.gold <= 9999999, `金币应被钳制，实际 ${cleaned.player.gold}`);
@@ -161,7 +161,7 @@ test("sanitizeSavedGame：导入存档的玩家数值被钳制，超上限金币
   assert.ok(cleaned.player.hp <= 999999 && cleaned.player.maxHp <= 999999, "生命应被钳制");
   assert.ok(cleaned.player.marks <= 999999, "印记应被钳制");
   assert.ok(cleaned.player.potion <= 999, "药水应被钳制");
-  assert.equal(cleaned.player.skillLevels.length, 5, "技能等级数组截断到 5 个");
+  assert.equal(cleaned.player.skillLevels.length, 6, "技能等级数组截断到 6 个槽位");
   assert.ok(
     cleaned.player.skillLevels.every((level) => level <= 99),
     "技能等级应被钳制"

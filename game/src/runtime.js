@@ -55,6 +55,21 @@ export function activeHero() {
   return CLASSES[state.classId];
 }
 
+// 0.10.90：技能槽容量与“已实现技能数”解耦。
+// 法师已经预留第 6 槽给雷狱，但当前 skills 仍只有 5 条；战士/道士继续按 4 槽。
+export function skillSlotCount(hero = state ? CLASSES[state.classId] : null) {
+  return Math.max(4, hero?.skills?.length || 0, Number(hero?.slotCount) || 0);
+}
+
+// 把旧档里长度不足的技能冷却/等级数组补齐到当前槽位；多余项截断。
+// 旧 v4 档只有 5 项时，第 6 项按 0 处理，不强制升存档 schema。
+export function normalizeSkillSlots(values, count = skillSlotCount()) {
+  return Array.from({ length: count }, (_, index) => {
+    const numeric = Number(values?.[index]);
+    return Number.isFinite(numeric) ? numeric : 0;
+  });
+}
+
 // 0.8.6 诊断容器：只服务难度探针 / e2e 归因，不参与任何结算，也不写入存档。
 //   damage / hits：按来源累计承伤与命中次数（monster=普通怪或首领本体、hazard=地面危险区、poison=中毒）；
 //   damageSources / sourceHits：0.8.88 的互斥归因桶，把 monster 拆成普通图小怪、深层小怪、首领普攻，
@@ -93,6 +108,7 @@ export function createDiagnostics() {
 
 export function createState(classId) {
   const hero = CLASSES[classId];
+  const slotCount = skillSlotCount(hero);
   return {
     classId,
     currentMapId: "ash_outskirts",
@@ -116,13 +132,13 @@ export function createState(classId) {
       invulnerable: 0,
       // 全局怪物出手闸门：任意一只怪出手后，所有怪都要等闸门归零才能再次抬手。
       attackGate: 0,
-      cooldowns: [0, 0, 0, 0, 0],
+      cooldowns: Array(slotCount).fill(0),
       targetId: null,
       // 0.8.47：射程外点“普攻”后的自动接近意图；到射程自动打一次，改为手动移动立即取消。
       autoAttackId: null,
       previewSkill: null,
       skillPoints: 0,
-      skillLevels: [0, 0, 0, 0, 0],
+      skillLevels: Array(slotCount).fill(0),
       sin: 0,
       // 词缀重铸卷（0.3.5）：城镇杂货商购买，重铸词缀时消耗 1 张；旧存档缺省为 0。
       reforgeScroll: 0,

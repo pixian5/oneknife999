@@ -666,37 +666,51 @@ export function renderNormalAttack() {
 
 export function renderSkills() {
   const hero = activeHero();
-  // 骨架只在换职业或改技能键位时重建；冷却角标与禁用态逐按钮更新，
-  // 避免冷却期间每秒整段 innerHTML 重建导致键盘焦点丢失（可访问性回归）。
-  const skillKeys = [0, 1, 2, 3, 4].map((index) => keyLabel(`skill${index + 1}`)).join("");
+  // 0.10.90：技能槽与已实现技能分开；法师 slotCount=6，但第 6 个技能（雷狱）还没做。
+  // 骨架只在换职业、改技能键位、槽位容量或技能等级变化时重建，避免冷却期间重建丢焦点。
+  const slotCount = Math.max(hero.skills.length, Number(hero.slotCount) || 0);
+  const skillKeys = Array.from({ length: slotCount }, (_, index) => keyLabel(`skill${index + 1}`)).join("");
   // 0.8.31：技能等级必须进入骨架签名，否则升级后按钮上的 Lv 不会重新渲染。
-  const skeletonSignature = `${state.classId}|${skillKeys}|${(state.player.skillLevels || []).join(",")}`;
+  const skeletonSignature = `${state.classId}|${slotCount}|${skillKeys}|${(state.player.skillLevels || []).join(",")}`;
   if (skillSkeletonSignature !== skeletonSignature) {
     skillSkeletonSignature = skeletonSignature;
     setHtml(
       $("skillBar"),
-      hero.skills
-        .map((skill, index) => {
-          // 拆出范围文案，避免单行模板字符串超过 400 字符；输出 HTML 与拆分前一致。
-          const rangeText = skill.area ? `范围：以角色为中心 ${skill.areaLabel}` : `施法距离：${Math.round(skill.range / 30)} 格`;
-          const skillLevel = state.player.skillLevels?.[index] || 0;
+      Array.from({ length: slotCount }, (_, index) => {
+        const skill = hero.skills[index];
+        // 第 6 槽先显示空槽占位；雷狱后续补进 skills[5] 后自动变成正常技能按钮。
+        if (!skill) {
           return (
-            `<button class="skill-button" data-skill="${index}" aria-label="${skill.name}${skillLevel ? ` Lv.${skillLevel}` : ""}">` +
-            `<img class="skill-icon" src="assets/skill-${state.classId}-${index}.webp" alt="">` +
-            `<span class="skill-key">${keyLabel(`skill${index + 1}`)}${skillLevel ? `·${skillLevel}` : ""}</span><strong>${skill.name}</strong><small>${skill.cost} ${hero.resourceName}</small>` +
-            `<span class="skill-tooltip"><b>${skill.name} · ${skill.kind}</b><span>${skill.desc}</span><em>${rangeText} · 冷却 ${skill.cd} 秒</em></span>` +
-            `<span class="cooldown"></span>` +
+            `<button class="skill-button skill-empty" data-skill="${index}" aria-label="第 ${index + 1} 槽：空槽，雷狱待补" disabled>` +
+            `<span class="skill-key">${keyLabel(`skill${index + 1}`)}</span><strong>空槽</strong><small>雷狱待补</small>` +
+            `<span class="skill-tooltip"><b>第 ${index + 1} 槽</b><span>雷狱尚未实现，先保留这个技能位。</span><em>补齐雷狱后自动启用</em></span>` +
             `</button>`
           );
-        })
-        .join("")
+        }
+        // 拆出范围文案，避免单行模板字符串超过 400 字符；输出 HTML 与拆分前一致。
+        const rangeText = skill.area ? `范围：以角色为中心 ${skill.areaLabel}` : `施法距离：${Math.round(skill.range / 30)} 格`;
+        const skillLevel = state.player.skillLevels?.[index] || 0;
+        return (
+          `<button class="skill-button" data-skill="${index}" aria-label="${skill.name}${skillLevel ? ` Lv.${skillLevel}` : ""}">` +
+          `<img class="skill-icon" src="assets/skill-${state.classId}-${index}.webp" alt="">` +
+          `<span class="skill-key">${keyLabel(`skill${index + 1}`)}${skillLevel ? `·${skillLevel}` : ""}</span><strong>${skill.name}</strong><small>${skill.cost} ${hero.resourceName}</small>` +
+          `<span class="skill-tooltip"><b>${skill.name} · ${skill.kind}</b><span>${skill.desc}</span><em>${rangeText} · 冷却 ${skill.cd} 秒</em></span>` +
+          `<span class="cooldown"></span>` +
+          `</button>`
+        );
+      }).join("")
     );
   }
+  // 只有 6 槽时启用窄屏 3×2；战士/道士 4 槽仍是一排。
+  $("skillBar").classList.toggle("six-slots", slotCount > 5);
   $("skillBar")
     .querySelectorAll("[data-skill]")
     .forEach((button) => {
       const index = Number(button.dataset.skill);
-      const remaining = state.player.cooldowns[index];
+      const skill = activeHero().skills[index];
+      // 空槽没有技能对象，不写冷却/资源态；按钮本身已 disabled。
+      if (!skill) return;
+      const remaining = state.player.cooldowns[index] || 0;
       const badge = button.querySelector(".cooldown");
       if (badge) {
         setText(badge, remaining > 0 ? String(Math.ceil(remaining)) : "");
@@ -704,7 +718,6 @@ export function renderSkills() {
       }
       setClass(button, "on-cooldown", remaining > 0);
       // 0.3.3：资源不足时按钮变暗，玩家不必点一下才知道放不出来。
-      const skill = activeHero().skills[index];
       setClass(button, "no-resource", remaining <= 0 && state.player.resource < skill.cost);
       const shouldBeDisabled = remaining > 0;
       if (button.disabled !== shouldBeDisabled) button.disabled = shouldBeDisabled;

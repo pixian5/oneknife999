@@ -25,6 +25,8 @@ import {
   state,
   setState,
   createState,
+  skillSlotCount,
+  normalizeSkillSlots,
   createDiagnostics,
   keys,
   joystick,
@@ -270,7 +272,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.89";
+const CURRENT_APP_VERSION = "0.10.90";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -996,7 +998,12 @@ export function castSkill(index) {
   if (!state) return;
   const hero = activeHero();
   const skill = hero.skills[index];
-  if (!skill || state.player.cooldowns[index] > 0 || (state.player.skillLock || 0) > 0) return;
+  // 0.10.90：第 6 槽已预留但雷狱还没实现；按键命中空槽时给一次明确提示。
+  if (!skill) {
+    if (index < (Number(hero.slotCount) || hero.skills.length)) showToast(`第 ${index + 1} 槽尚未开放`);
+    return;
+  }
+  if (state.player.cooldowns[index] > 0 || (state.player.skillLock || 0) > 0) return;
   if ((state.player.castWindup || 0) > 0 || (state.player.recovery || 0) > 0) {
     // 前摇/后摇中不能再起手（docs/02：recovery 期间不能施法）。
 
@@ -2932,10 +2939,13 @@ export async function loadGame() {
     await ensureClassConfig(saved.classId);
     setState(createState(saved.classId));
     Object.assign(state.player, saved.player);
+    // 0.10.90：旧 v4 档只有 5 项冷却/技能等级；按当前职业槽位补齐到 6（战士/道士仍是 4）。
+    const restoredSlots = skillSlotCount();
+    state.player.cooldowns = normalizeSkillSlots(state.player.cooldowns, restoredSlots);
+    state.player.skillLevels = normalizeSkillSlots(state.player.skillLevels, restoredSlots);
     state.player.previewSkill = null;
     state.player.equipment = saved.equipment || saved.player.equipment || {};
     state.player.skillPoints = saved.player.skillPoints || 0;
-    state.player.skillLevels = saved.player.skillLevels || [0, 0, 0, 0, 0];
     state.player.sin = saved.player.sin || 0;
     state.player.deaths = saved.player.deaths || 0;
     // 旧档 / 未开始引导的档不弹引导（undefined 视为已完成）。
@@ -3560,7 +3570,7 @@ if (TEST_MODE) {
                 deaths: state.player.deaths || 0,
                 sin: state.player.sin || 0,
                 skillPoints: state.player.skillPoints || 0,
-                skillLevels: [...(state.player.skillLevels || [0, 0, 0, 0, 0])],
+                skillLevels: normalizeSkillSlots(state.player.skillLevels),
                 targetId: state.player.targetId,
                 autoAttackId: state.player.autoAttackId || null,
                 previewSkill: state.player.previewSkill,

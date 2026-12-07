@@ -24,8 +24,8 @@ async function prepare(page) {
     state.player.level = 30;
     state.player.invulnerable = 999;
     state.player.resource = 240;
-    state.player.cooldowns = [0, 0, 0, 0, 0];
-    state.player.skillLevels = [0, 0, 0, 0, 0];
+    state.player.cooldowns = [0, 0, 0, 0, 0, 0];
+    state.player.skillLevels = [0, 0, 0, 0, 0, 0];
     state.player.targetId = null;
     const target = state.entities.find((entity) => entity.alive && !entity.boss && !entity.npc && !entity.friendly);
     if (!target) throw new Error("灰烬村外没有可用测试怪");
@@ -51,6 +51,7 @@ async function read(page, id) {
       cooldown: state.player.cooldowns[4] || 0,
       chipVisible: Boolean(chip && !chip.classList.contains("hidden")),
       skillCount: document.querySelectorAll("#skillBar [data-skill]").length,
+      emptyCount: document.querySelectorAll("#skillBar .skill-empty").length,
       skillText: document.querySelector("#skillBar")?.innerText || ""
     };
   }, id);
@@ -63,7 +64,8 @@ async function read(page, id) {
     await enterMage(page);
     const target = await prepare(page);
     const initial = await read(page, target.id);
-    assert.equal(initial.skillCount, 5, `法师应有 5 个技能按钮，实际 ${initial.skillCount}`);
+    assert.equal(initial.skillCount, 6, `法师应有 6 个技能按钮（第 6 个空槽），实际 ${initial.skillCount}`);
+    assert.equal(initial.emptyCount, 1, "第 6 槽应是空槽占位");
     assert.match(initial.skillText, /炎弹术/);
 
     await page.keyboard.press("5");

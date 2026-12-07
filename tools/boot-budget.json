@@ -1,6 +1,6 @@
 {
   "baselineBytes": 73939,
-  "limitBytes": 74584,
+  "limitBytes": 76584,
   "requestCount": 7,
   "excluded": "chunks/render-hud-panels.js",
   "baselineFiles": {

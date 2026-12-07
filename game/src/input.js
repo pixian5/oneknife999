@@ -219,7 +219,7 @@ export function setupInput() {
         enterAbyss();
       } else showToast(objectiveView().text);
     }
-    if (/^skill[1-5]$/.test(action)) castSkill(Number(action.slice(5)) - 1);
+    if (/^skill[1-6]$/.test(action)) castSkill(Number(action.slice(5)) - 1);
   });
   window.addEventListener("keyup", (event) => {
     keys[event.key.toLowerCase()] = false;
@@ -281,7 +281,8 @@ export function setupInput() {
   });
   $("skillBar").addEventListener("pointerover", (event) => {
     const button = event.target.closest("[data-skill]");
-    if (button && state) state.player.previewSkill = Number(button.dataset.skill);
+    // 0.10.90：空槽按钮是 disabled，不进入技能范围预览，避免读未实现的技能。
+    if (button && !button.disabled && state) state.player.previewSkill = Number(button.dataset.skill);
   });
   $("skillBar").addEventListener("pointerleave", () => {
     if (state) state.player.previewSkill = null;

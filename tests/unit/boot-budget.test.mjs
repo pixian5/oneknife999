@@ -1,6 +1,6 @@
 // 首屏预算负例：
 // 用 7 个最小 .br 侧车搭一个隔离构建根，先验证基线 PASS，
-// 再分别制造“超出 1000B”和“缺一个首屏 .br”，断言 check:boot-budget 必须 exit 1。
+// 再分别制造“超出当前门限”和“缺一个首屏 .br”，断言 check:boot-budget 必须 exit 1。
 // 只读预算脚本与配置，不碰真实 game/ 产物。
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -14,7 +14,9 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const NODE = process.execPath;
 const CONFIG = JSON.parse(readFileSync(join(ROOT, "tools", "boot-budget.json"), "utf8"));
 const BASELINE_TOTAL = Object.values(CONFIG.baselineFiles).reduce((sum, size) => sum + size, 0);
-const ADD_BYTES = 1000;
+// 0.10.90：门限从 74584 抬到 76584 后，固定 +1000B 已不再超限；
+// 负例改为“基线 + 刚好超过当前门限 1B”，继续验证门禁而不是验证某个历史数字。
+const ADD_BYTES = CONFIG.limitBytes - BASELINE_TOTAL + 1;
 const OVER_TOTAL = BASELINE_TOTAL + ADD_BYTES;
 const OVER_BYTES = OVER_TOTAL - CONFIG.limitBytes;
 
@@ -49,7 +51,7 @@ function runBudget(root) {
   });
 }
 
-test("首屏预算：基线 7 文件 PASS，追加 1000B 必须 FAIL", () => {
+test("首屏预算：基线 7 文件 PASS，追加超过门限必须 FAIL", () => {
   const root = makeFixture();
   try {
     const pass = runBudget(root);
