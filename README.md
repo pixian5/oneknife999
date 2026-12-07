@@ -149,7 +149,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 - 首屏余量 625B，新增首屏 JS 前先跑 `npm run audit:boot-delta` 和 `check:boot-budget`。
 - 下一轮先做 C6 玩法/UI 的首屏预算审计，新增内容优先放懒包；不直接抬高 `limitBytes`。
-- `pre-0.10.78` 回滚点已建立；本轮 docs 提交后按最终 HEAD 重记指纹，执行回滚统一用 `--expect last`。
+- `pre-0.10.78` 回滚点与计划指纹已记录；执行回滚统一用 `--expect last`。
 - 回滚工具仍不强推 GitCode `main`、不重部署站点；线上完整回滚按 `docs/ship-card-0.10.73.md` 第四节执行。
 - HF 保留 2 次重试；连续失败先查 CDN，不放宽哈希/版本断言。
 - 475 个历史 `aka.doubaocdn.com` 短链仍过期，文档门禁按设计跳过；需要可访问证据时单独重传或指回本地文件。
