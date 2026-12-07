@@ -1,0 +1,113 @@
+# macOS
+.DS_Store
+
+# Local environments and secrets
+.env
+.env.*
+zhipu.env
+*apikey*
+.venv/
+venv/
+*.secret
+
+# Generated build, test, and cache files
+build/
+dist/
+coverage/
+.cache/
+.test-artifacts/
+.migration/
+__pycache__/
+*.pyc
+
+# Editor and tooling state
+.idea/
+.vscode/
+*.swp
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+
+# Logs
+*.log
+logs/
+
+# Database
+*.db
+*.sqlite
+
+# Packaged apps
+*.app
+*.exe
+*.dmg
+out/
+
+# WorkBuddy 工作目录（项目记忆等，不入库）
+.workbuddy/
+Thumbs.db
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# 设计 Brief 等中间产物不入库
+.creative-design/
+
+# 抠图中间产物不入库
+game/assets/_cutout_report.json
+
+# 临时备份文件不入库
+*.bak
+
+# 真人试玩临时检查点，仅用于浏览器读取，不提交
+game/_checkpoint.json
+
+# Python 编译缓存
+__pycache__/
+*.pyc
+
+# 真人试玩截图（本地产物，按需重新截取，不入库）
+试玩截图-*.png
+
+# run_abyss 单实例锁（运行时生成，不入库）
+saves/.run_abyss.lock
+
+# 深层逐层死亡诊断（运行时生成，不入库）
+saves/abyss-floor-deaths.jsonl
+
+# 本地临时目录（测试中间产物，不入库）
+tmp/
+
+# Trae 误入的分享包目录（历史上出现过，忽略）
+.trae-html-share-packages/
+
+# 旧版原图归档（保留本地，不进入运行包）
+art-source/monster-legacy/
+
+# 深层 A/B 长跑测试档（本地证据，不入库）
+saves/abyss-runs/
+
+# Capacitor 注入残留（cap sync 会往 webDir 写，不入库）
+game/cordova.js
+game/cordova_plugins.js
+
+# 0.10.23 素材压缩原件备份（本地留档，不入库）
+art-source/asset-backup-*/
+
+# 0.10.24 预压缩侧车（构建产物，部署时由 tools/precompress.mjs 生成）
+game/**/*.br
+game/**/*.gz
+
+# release:all 断点状态（运行时生成，不入库）
+release/.all-state.json
+release/.all-state.json.tmp
+
+# release:all 回滚点清单（运行时生成，不入库）
+release/rollback/
