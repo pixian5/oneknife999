@@ -33,7 +33,7 @@ npm run serve      # 打开 http://127.0.0.1:4174
 | Hugging Face Space | 0.10.84 | 已追平    | 74,486B                  |
 | Instabox           | 0.10.84 | `ff4dda6` | 74,486B / 74,584B，余 98B |
 
-本地/GitCode、GitHub 镜像、Instabox 与 HF 均为 **0.10.84**（代码 `1a61800`，GitCode 发布提交 `ff4dda6`，GitHub 镜像 `599ab46`）；`check:three-end -- --strict` 为 `tags ok / drift 0`，Instabox `DEPLOY PASS sevenBr=74486`，HF 59/59，postship `match y`、1005/1005、21,742,959B。0.10.78 发版链在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.78 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)。
+本地/GitCode、GitHub 镜像、Instabox 与 HF 均为 **0.10.84**（代码 `1a61800`，GitCode 发布提交 `ff4dda6`，GitHub 镜像已同步（含发布文档））；`check:three-end -- --strict` 为 `tags ok / drift 0`，Instabox `DEPLOY PASS sevenBr=74486`，HF 59/59，postship `match y`、1005/1005、21,742,959B。0.10.78 发版链在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.78 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)。
 
 ## 发版链
 
