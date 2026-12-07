@@ -77,13 +77,22 @@ function packageRelevant(root) {
   };
 }
 
+// package-lock 的根 version 会被 bump 改写；只剔除这两个版本字段，依赖树全部保留。
+function packageLockRelevant(root) {
+  const parsed = JSON.parse(readFileSync(resolve(root, "package-lock.json"), "utf8"));
+  delete parsed.version;
+  if (parsed.packages && parsed.packages[""]) delete parsed.packages[""].version;
+  return parsed;
+}
+
 function fingerprint(root) {
   const hash = createHash("sha256");
   for (const relativePath of listTracked(root)) {
-    if (relativePath === "package.json") continue;
+    if (relativePath === "package.json" || relativePath === "package-lock.json") continue;
     hash.update(`${relativePath}\0${hashFile(root, relativePath)}\n`);
   }
   hash.update(`package.json#release-fields\0${JSON.stringify(packageRelevant(root))}\n`);
+  hash.update(`package-lock.json#deps\0${JSON.stringify(packageLockRelevant(root))}\n`);
   return hash.digest("hex");
 }
 
