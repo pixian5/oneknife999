@@ -239,13 +239,13 @@ DIRTY="$(git -C "$WORK" status --porcelain)"
 [ -z "$DIRTY" ] || fail guard "负例后工作区未清：$DIRTY"
 
 # 成功后才写缓存；pre-push 只会在指纹和 HEAD/发布态都匹配时复用。
+SOURCE_HEAD="$(git -C "$ROOT" rev-parse HEAD)" || fail ci-attest "source head"
 step "cache: write E2E result"
-(cd "$ROOT" && node tools/release-e2e-cache.mjs write --tested-root "$WORK" --target "$TARGET") || fail cache "write"
+(cd "$ROOT" && node tools/release-e2e-cache.mjs write --tested-root "$WORK" --target "$TARGET" --source-head "$SOURCE_HEAD") || fail cache "write"
 
 echo "E2E OK | $FROM -> $TARGET | tag $TAG_SHA -> $(git -C "$WORK" rev-parse "$TAG^{commit}" | cut -c1-7) | history OK+ROLLBACK | state cleared | deploy-guard OK"
 # 给 release:preship 留本机 CI 凭据：记录真实仓库 HEAD，而不是临时快照 commit。
 GIT_DIR="$(git -C "$ROOT" rev-parse --absolute-git-dir)" || fail ci-attest "git dir"
-SOURCE_HEAD="$(git -C "$ROOT" rev-parse HEAD)" || fail ci-attest "source head"
 SOURCE_DIRTY="$(git -C "$ROOT" status --porcelain --untracked-files=no)"
 if [ -n "$SOURCE_DIRTY" ]; then DIRTY_JSON=true; else DIRTY_JSON=false; fi
 ATTEST="$GIT_DIR/release-preship-ci.json"

@@ -88,7 +88,7 @@ function fingerprint(root) {
 }
 
 function parseOptions() {
-  const options = { testedRoot: ROOT, head: null, fingerprintOnly: false, target: null };
+  const options = { testedRoot: ROOT, head: null, fingerprintOnly: false, target: null, sourceHead: null };
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--tested-root") {
@@ -99,6 +99,9 @@ function parseOptions() {
       index += 1;
     } else if (arg === "--target") {
       options.target = argv[index + 1] || null;
+      index += 1;
+    } else if (arg === "--source-head") {
+      options.sourceHead = argv[index + 1] || null;
       index += 1;
     } else if (arg === "--fingerprint") {
       options.fingerprintOnly = true;
@@ -156,7 +159,8 @@ function write() {
   const value = {
     schema: SCHEMA,
     fingerprint: fingerprint(testedRoot),
-    sourceHead: git(["rev-parse", "HEAD"], testedRoot).trim(),
+    // E2E 的 testedRoot 是临时快照提交；缓存要记录真实待推 HEAD，才能命中重试。
+    sourceHead: options.sourceHead || git(["rev-parse", "HEAD"], testedRoot).trim(),
     target: options.target,
     result: "E2E OK",
     at: new Date().toISOString(),
