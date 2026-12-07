@@ -37,11 +37,12 @@ jobs:
             git remote add github https://github.com/pixian5/oneknife999.git
           fi
 
-          # GitHub 抓取偶发卡死/HTTP2 断流：--depth=1 只取镜像 tip，timeout 兜底，
-          # 避免单次 fetch 把整个 job 拖到 10 分钟超时。最多 3 次，每次 90s。
+          # GitHub 抓取偶发卡死/HTTP2 断流：--depth=1 + --filter=blob:none 只取
+          # commit/tree，不拉 2100+ 个文件内容；VERSION 由 check:three-end 按需取单文件。
+          # timeout 兜底，避免单次 fetch 把整个 job 拖到 10 分钟超时。最多 3 次，每次 90s。
           ok=0
           for attempt in 1 2 3; do
-            if timeout 90s git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --depth=1 --no-tags github main; then
+            if timeout 90s git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --depth=1 --filter=blob:none --no-tags github main; then
               ok=1
               break
             fi

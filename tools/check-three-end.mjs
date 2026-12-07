@@ -40,8 +40,8 @@ function gitTry(args) {
   return spawnSync("git", args, { cwd: ROOT, encoding: "utf8" });
 }
 
-function fetchHead(remote) {
-  const result = gitTry(["fetch", "--no-tags", "--quiet", remote, REMOTE_REF]);
+function fetchHead(remote, extraArgs = []) {
+  const result = gitTry(["fetch", "--no-tags", "--quiet", ...extraArgs, remote, REMOTE_REF]);
   if (result.error || result.status !== 0) {
     const detail = (result.stderr || result.stdout || result.error?.message || "").trim();
     throw new Error(`fetch ${remote}：${detail || `exit ${result.status}`}`);
@@ -95,7 +95,9 @@ function main() {
   const gitcodeVersion = remoteVersion(gitcodeSha);
   const gitcodeTagSet = remoteTags(GITCODE);
 
-  const githubSha = fetchHead(GITHUB);
+  // GitHub 是只读 orphan 镜像：只拿 commit/tree 就够，VERSION 单文件按需取；
+  // blobless 抓取避免 2100+ 文件在慢链路上超时。
+  const githubSha = fetchHead(GITHUB, ["--filter=blob:none"]);
   const githubVersion = remoteVersion(githubSha);
   const githubTagSet = remoteTags(GITHUB);
   const githubFiles = git(["ls-tree", "-r", "--name-only", githubSha]).split(/\r?\n/).filter(Boolean);
