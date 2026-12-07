@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.96 — 待发布
+## 0.10.96 — 已发布（腾讯云）
 
 - **口径补全**：`tests/balance-sim.mjs` 纳入正式地图精英（每图至少 1 只、最多 3 只，HP×1.8 / 攻×1.15）、`monster-abilities` 的攻击形态与被动、普通/精英/首领承伤归因、`monsterRoster` 映射；新增 `--legacy` / `--no-elite` / `--no-abilities` 单变量开关。
 - **A/B**：`--legacy` 严格复现 0.10.95：2100 / 2631 / 2296 秒，死亡 5 / 0 / 0。v2 为 2290 / 2834 / 2303 秒，死亡 11 / 0 / 0；D 段清怪 7 / 7 / 7 秒。
@@ -9,7 +9,7 @@
 - **药水口径修复**：`balance-envelope` / `sweep-balance` 不再把累计 `potionUsed` 求和；实际用药 143 / 9 / 1，不是 6760 / 530 / 96。
 - **基线**：`tests/balance-baseline.json` 重建为 v2；旧 0.8.40 基线保留为 `tests/balance-baseline-0.8.40.json`。
 - **验证**：单测 **349/349**；`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium npm run verify` PASS；首屏 **75,403B / 76,584B（余 1,181B）**；三包 **50,716B**；素材 **942 个 / 19.6MB**。
-- **发布**：代码/文档提交后补 tag、GitCode/GitHub 与腾讯云回读。
+- **发布**：代码 `4f34439`、tag `v0.10.96`（tag 对象 `5045634`）；GitHub/GitCode 已推；腾讯云已部署 0.10.96，`/VERSION=0.10.96`、`/healthz=ok`、`/asset-packs.json=0.10.96`、SW `oneknife999-v0.10.96`、首屏 gzip 16,020B、8 资源 200；备份 `/var/backups/yidao-0.10.95-20261208-055038.tar.gz`。
 
 ## 0.10.95 — 已发布（腾讯云）
 
