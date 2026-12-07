@@ -1,5 +1,5 @@
 {
-  "note": "0.10.97 v3-hardgate 口径基线（2026-12-08）：前摇+全局闸门+单怪冷却、战前/回城补药到 5 瓶、前 3 图首杀武器保底。0.10.96 v2 基线保留在 balance-baseline-0.10.96.json，两者数字不可直接比较。默认回归模式只禁止“比这更差”，设计目标断言用 --strict。注意：本口径下金币沉淀 15,491 / 16,797 / 86,675，是新的经济缺口暴露，不代表达标。",
+  "note": "0.10.97 v3-hardgate 口径基线（2026-12-08），0.10.98 补齐四条精英词缀后复测：仅战士药水 104→105，其余指标不变，封套全绿。0.10.96 v2 基线保留在 balance-baseline-0.10.96.json，两者数字不可直接比较。默认回归模式只禁止“比这更差”，设计目标断言用 --strict。",
   "measuredBy": "node tests/balance-sim.mjs && node tests/balance-envelope.mjs",
   "caliber": "v3-hardgate",
   "tolerance": {
@@ -19,7 +19,7 @@
       "zeroDeathMaps": 99,
       "last90Avg": 20.8,
       "bossShare": 0.649,
-      "potion": 104,
+      "potion": 105,
       "goldEnd": 15491,
       "chapters": [
         1,

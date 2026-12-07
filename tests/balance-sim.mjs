@@ -18,7 +18,18 @@ import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth } from "../game/src/ma
 import { COMMON_DROPS, EQUIPMENT_SLOTS, effectiveItemPower, equipmentHpBonus, equipmentDefenseBonus } from "../game/src/config.js";
 import { CLASSES } from "../game/src/class-data.js";
 import { advanceMonsterAttack, computeDamage, computeIncomingDamage, MONSTER_ATTACK_RULES } from "../game/src/combat.js";
-import { ELITE_TUNING, enrageGateMult, rollElite, seededRandom } from "../game/src/elite.js";
+import {
+  ELITE_TUNING,
+  GUARDIAN_RANGE,
+  GUARDIAN_RATIO,
+  echoDamageMult,
+  enrageGateMult,
+  hasAffix,
+  hoardDamageMult,
+  huntSpeedMult,
+  rollElite,
+  seededRandom
+} from "../game/src/elite.js";
 import {
   applyDefensePassives,
   attackShapeConfig,
@@ -74,6 +85,9 @@ function createPlayer(classId) {
     attackGate: 0,
     elapsed: 0,
     lastStrikeAt: null,
+    // 0.10.98：回响词缀要看“距上次放技能几秒”。正式 main.js 用 99 表示很久没放，
+    // 每帧 +dt，成功放技能时归零。
+    lastSkillAge: 99,
     burstStrikes: 0,
     guaranteedWeaponPending: false,
     equipment,
@@ -141,7 +155,34 @@ function damageBucket(attacker) {
   return attacker.boss ? "boss" : attacker.elite ? "elite" : "normal";
 }
 
-function attackTarget(player, target, multiplier, kind) {
+// 0.10.98：守财/护卫是精英词缀，不随 --no-abilities 关闭；抽成独立函数，
+// 保证“关怪物主动技能”时词缀仍然生效。
+function applyAffixDefense(player, target, damage, entities) {
+  if (NO_AFFIXES || damage <= 0) return damage;
+  // 守财：精英离刷新点 140px 外受伤 -40%，与 main.js 的 hoardDamageMult 同源。
+  if (target.elite) {
+    const away = Math.hypot(target.x - (target.spawnX ?? target.x), target.y - (target.spawnY ?? target.y));
+    const mult = hoardDamageMult(target, away);
+    if (mult < 1) damage = Math.max(1, Math.round(damage * mult));
+  }
+  // 护卫：Boss 挨打时，附近带 guardian 的精英代扛 30%，会掉血、会死。
+  // 与 main.js 一致：先由护卫分摊，再进入 lethalSave；护卫死亡不额外触发分裂/毒爆（模拟器未建模）。
+  if (target.boss) {
+    const guardian = entities.find(
+      (entity) =>
+        entity.alive && !entity.friendly && !entity.boss && hasAffix(entity, "guardian") && distance(entity, target) <= GUARDIAN_RANGE
+    );
+    if (guardian) {
+      const shared = Math.min(damage, Math.max(1, Math.round(damage * GUARDIAN_RATIO)));
+      guardian.hp = Math.max(0, guardian.hp - shared);
+      damage -= shared;
+      if (guardian.hp <= 0) guardian.alive = false;
+    }
+  }
+  return damage;
+}
+
+function attackTarget(player, target, multiplier, kind, entities = []) {
   let { damage } = computeDamage({
     target,
     hero: player.hero,
@@ -152,6 +193,7 @@ function attackTarget(player, target, multiplier, kind) {
     random: RNG
   });
   if (NO_ABILITIES) {
+    damage = applyAffixDefense(player, target, damage, entities);
     target.hp = Math.max(0, target.hp - damage);
   } else {
     // 0.10.96：把怪物的防御被动纳入 TTK。以前只扣裸伤害，带 firstHitReduce /
@@ -169,6 +211,7 @@ function attackTarget(player, target, multiplier, kind) {
     });
     damage = defended.damage;
     if (defended.consumed.includes("firstHitReduce")) target.firstHitSeen = true;
+    damage = applyAffixDefense(player, target, damage, entities);
     const saved = resolveLethalSave({
       passives,
       hp: target.hp,
@@ -232,6 +275,8 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
   attackPower *= packHuntMultiplier(passives, allyCount);
   attackPower *= lowHpDamageMultiplier(passives, attacker.hp / Math.max(1, attacker.maxHp));
   attackPower *= enrageMultiplier(passives, player.hp / Math.max(1, maxHp(player)));
+  // 0.10.98 回响：玩家 3 秒内放过技能，这次命中附带余波伤害。
+  if (!NO_AFFIXES) attackPower *= echoDamageMult(attacker, player.lastSkillAge ?? 99);
   const hits = Math.max(1, shape.multiHit);
   let total = 0;
   for (let hitIndex = 0; hitIndex < hits; hitIndex += 1) {
@@ -707,14 +752,18 @@ function simulateMap(player, map, rule, stats, logLine) {
       // 目标怪进入 190 距离后追击玩家（132 速度，与 updateMonsterAI 一致）。
       if (!target.aggro && distance(player, target) < 190) target.aggro = true;
       if (target.aggro) {
-        // 追击速度 132，距玩家 46 处停住（与 updateMonsterAI 一致）。
+        // 0.10.98 追猎：常驻 +15%，玩家半血以下 +30%，与 main.js 的 huntSpeedMult 同源。
+        // 模拟器只移动当前目标，不移动全场怪；这是既有简化，不是本轮新增假设。
+        const chaseSpeed =
+          !NO_AFFIXES && hasAffix(target, "hunt") ? 132 * huntSpeedMult(target, player.hp / Math.max(1, maxHp(player))) : 132;
+        // 距玩家 46 处停住（与 updateMonsterAI 一致）。
         const stopAt = Math.max(0, distance(player, target) - 46);
         if (stopAt > 4) {
           const tdx = player.x - target.x;
           const tdy = player.y - target.y;
           const tlen = Math.hypot(tdx, tdy) || 1;
-          target.x = clamp(target.x + (tdx / tlen) * 132 * DT, 55, map.width - 55);
-          target.y = clamp(target.y + (tdy / tlen) * 132 * DT, 55, map.height - 55);
+          target.x = clamp(target.x + (tdx / tlen) * chaseSpeed * DT, 55, map.width - 55);
+          target.y = clamp(target.y + (tdy / tlen) * chaseSpeed * DT, 55, map.height - 55);
         }
       }
     } else {
@@ -722,7 +771,7 @@ function simulateMap(player, map, rule, stats, logLine) {
       if (player.charge >= 100) {
         const mult = player.classId === "warrior" ? 3.2 : player.classId === "mage" ? 2.7 : 2.35;
         player.charge = 0;
-        attackTarget(player, target, mult, "爆发");
+        attackTarget(player, target, mult, "爆发", entities);
       } else if (!trySkills(player, target, entities)) {
         if (player.attackTimer <= 0) {
           player.attackTimer = hero.cooldown;
@@ -731,7 +780,7 @@ function simulateMap(player, map, rule, stats, logLine) {
             0,
             hero.resource
           );
-          attackTarget(player, target, 1, "普通");
+          attackTarget(player, target, 1, "普通", entities);
         }
       }
       if (!target.alive) {
@@ -754,6 +803,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     player.invulnerable = Math.max(0, player.invulnerable - DT);
     player.attackTimer = Math.max(0, player.attackTimer - DT);
     player.cooldowns = player.cooldowns.map((cd) => Math.max(0, cd - DT));
+    player.lastSkillAge = Math.min(99, (player.lastSkillAge ?? 99) + DT);
     player.resource = clamp(player.resource + hero.resource * 0.008 * DT, 0, hero.resource);
   }
   clearTime = elapsed - clearStart;
@@ -809,7 +859,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     } else if (player.charge >= 100) {
       const mult = player.classId === "warrior" ? 3.2 : player.classId === "mage" ? 2.7 : 2.35;
       player.charge = 0;
-      attackTarget(player, boss, mult, "爆发");
+      attackTarget(player, boss, mult, "爆发", entities);
     } else if (!trySkills(player, boss, entities)) {
       if (player.attackTimer <= 0) {
         player.attackTimer = hero.cooldown;
@@ -818,7 +868,7 @@ function simulateMap(player, map, rule, stats, logLine) {
           0,
           hero.resource
         );
-        attackTarget(player, boss, 1, "普通");
+        attackTarget(player, boss, 1, "普通", entities);
       }
     }
     if (!boss.alive) {
@@ -837,6 +887,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     player.invulnerable = Math.max(0, player.invulnerable - DT);
     player.attackTimer = Math.max(0, player.attackTimer - DT);
     player.cooldowns = player.cooldowns.map((cd) => Math.max(0, cd - DT));
+    player.lastSkillAge = Math.min(99, (player.lastSkillAge ?? 99) + DT);
     player.resource = clamp(player.resource + hero.resource * 0.008 * DT, 0, hero.resource);
   }
   bossTime = elapsed - bossStart;
@@ -923,6 +974,7 @@ function trySkills(player, target, entities) {
         player.cooldowns[index] = skill.cd;
         player.hp = clamp(player.hp + Math.round(hero.hp * 0.28), 0, maxHp(player));
         player.charge = clamp(player.charge + 18, 0, 100);
+        player.lastSkillAge = 0;
         return true;
       }
       continue;
@@ -936,7 +988,8 @@ function trySkills(player, target, entities) {
         player.cooldowns[index] = skill.cd;
         const multiplier = skill.damage * (1 + 0.06 * (player.skillLevels[index] || 0));
         const targets = target.boss ? [target] : mobsNear.slice(0, 5);
-        targets.forEach((entity) => attackTarget(player, entity, multiplier, "范围"));
+        targets.forEach((entity) => attackTarget(player, entity, multiplier, "范围", entities));
+        player.lastSkillAge = 0;
         return true;
       }
       continue;
@@ -945,7 +998,8 @@ function trySkills(player, target, entities) {
       player.resource -= skill.cost;
       player.cooldowns[index] = skill.cd;
       const multiplier = skill.damage * (1 + 0.06 * (player.skillLevels[index] || 0));
-      attackTarget(player, target, multiplier, skill.kind);
+      attackTarget(player, target, multiplier, skill.kind, entities);
+      player.lastSkillAge = 0;
       return true;
     }
   }
@@ -974,6 +1028,9 @@ const TRACE_STRIKES = args.includes("--trace-strikes");
 // --no-supply / --no-guarantee 只关补给/武器保底，便于看单项影响。
 const LEGACY = args.includes("--legacy");
 const NO_ELITE = LEGACY || args.includes("--no-elite");
+// 0.10.98 诊断用：只关本轮新增的四条词缀（hunt/echo/guardian/hoard），
+// enrage 仍保留，便于和 0.10.97 的旧口径逐字节对比。
+const NO_AFFIXES = args.includes("--no-affixes");
 const NO_ABILITIES = LEGACY || args.includes("--no-abilities");
 const NO_SUPPLY = LEGACY || args.includes("--no-supply");
 const NO_GUARANTEE = LEGACY || args.includes("--no-guarantee");
