@@ -37,21 +37,21 @@ jobs:
             git remote add github https://github.com/pixian5/oneknife999.git
           fi
 
-          # GitHub 抓取偶发超时/HTTP2 断流：最多 4 次，失败后 10s 退避。
-          # 显式 HTTP/1.1 与低速阈值，避免单次 fetch 卡满整个 job。
+          # GitHub 抓取偶发卡死/HTTP2 断流：--depth=1 只取镜像 tip，timeout 兜底，
+          # 避免单次 fetch 把整个 job 拖到 10 分钟超时。最多 3 次，每次 90s。
           ok=0
-          for attempt in 1 2 3 4; do
-            if git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --no-tags github main; then
+          for attempt in 1 2 3; do
+            if timeout 90s git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --depth=1 --no-tags github main; then
               ok=1
               break
             fi
-            if [ "$attempt" -lt 4 ]; then
-              echo "[github-mirror] 第 ${attempt} 次抓取失败，10s 后重试" >&2
-              sleep 10
+            if [ "$attempt" -lt 3 ]; then
+              echo "[github-mirror] 第 ${attempt} 次抓取失败/超时，15s 后重试" >&2
+              sleep 15
             fi
           done
           if [ "$ok" -ne 1 ]; then
-            echo "[github-mirror] 连续 4 次抓取失败" >&2
+            echo "[github-mirror] 连续 3 次抓取失败/超时" >&2
             exit 1
           fi
 
