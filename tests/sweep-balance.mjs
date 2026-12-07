@@ -85,12 +85,14 @@ for (const classId of [...new Set(rows.map((row) => row.classId))]) {
   const last90 = list.slice(10).reduce((sum, row) => sum + row.totalTime, 0) / Math.max(1, list.slice(10).length);
   const deaths = list.reduce((sum, row) => sum + row.deaths, 0);
   const zero = list.filter((row) => row.deaths === 0).length;
+  // 0.10.96：potionUsed 是整轮累计值，取末关，不再把 100 个累计值相加。
+  const potion = list.length ? list[list.length - 1].potionUsed : 0;
   const chapterDeaths = [];
   for (let start = 0; start < list.length; start += 10)
     chapterDeaths.push(list.slice(start, start + 10).reduce((sum, row) => sum + row.deaths, 0));
   console.log(
     `${classId.padEnd(8)} ${(total / 60).toFixed(1)}min  死${String(deaths).padStart(2)}  零死${String(zero).padStart(3)}  ` +
-      `后90关${last90.toFixed(1)}s  Boss${(bossShare * 100).toFixed(0)}%  药${list.reduce((sum, row) => sum + row.potionUsed, 0)}  章死亡[${chapterDeaths.join(" ")}]`
+      `后90关${last90.toFixed(1)}s  Boss${(bossShare * 100).toFixed(0)}%  药${potion}  章死亡[${chapterDeaths.join(" ")}]`
   );
   if (deaths < THRESHOLDS.deaths[0] || deaths > THRESHOLDS.deaths[1]) failures.push(`${classId} 死亡 ${deaths}`);
   if (zero > THRESHOLDS.zeroDeathMaps) failures.push(`${classId} 零死图 ${zero}`);

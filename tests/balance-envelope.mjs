@@ -1,4 +1,4 @@
-// 百图数值封套（0.8.40 / T-03、T-09、T-10、T-21）
+// 百图数值封套（0.10.96 / v2 口径；设计目标仍沿用 0.8.40 / T-03、T-09、T-10、T-21）
 // 读 balance-out.csv（由 `node tests/balance-sim.mjs` 生成），断言"难度曲线/职业平衡/经济"落在设计区间。
 // 两种模式（0.8.40 起）：
 //   node tests/balance-envelope.mjs            # 回归模式：与 tests/balance-baseline.json 比，只禁止"比上次实测更差"
@@ -69,7 +69,9 @@ const stats = classes.map((classId) => {
     zeroDeathMaps: list.filter((row) => row.deaths === 0).length,
     last90Avg: +mean(last90.map((row) => row.totalTime)).toFixed(1),
     bossShare: +(sum(list.map((row) => row.bossTime)) / totalTime).toFixed(3),
-    potion: sum(list.map((row) => row.potionUsed)),
+    // 0.10.96 口径修复：potionUsed 是整轮累计值，不是每关增量；
+    // 旧代码把 100 关的累计值再求和，得到 6760 / 530 这类假数字。
+    potion: list.length ? Number(list[list.length - 1].potionUsed) : 0,
     goldEnd: list[list.length - 1].gold,
     chapters
   };
@@ -156,15 +158,15 @@ if (STRICT) {
         !worseBoss,
         `${tag}: Boss 占比 ${(item.bossShare * 100).toFixed(0)}% 比基线 ${(base.bossShare * 100).toFixed(0)}% 高 ${((item.bossShare - base.bossShare) * 100).toFixed(0)}pt`
       );
-      // 基线药水可能是 0（法师/道士本来不嗑药），此时用绝对阈值，避免除以 0 后的荒谬百分比。
+      // 基线药水可能很小（法师/道士本来少嗑药），此时用绝对阈值，避免 1 瓶的 25% 容差过紧。
       const worsePotion =
-        base.potion === 0
+        base.potion < 10
           ? item.potion > (tol.potionAbs ?? 300)
           : rel(item.potion, base.potion) > (tol.potion ?? 0.25) && item.potion > base.potion;
       check(
         !worsePotion,
-        base.potion === 0
-          ? `${tag}: 药水 ${item.potion} 超过绝对阈值 ${tol.potionAbs ?? 300}（基线为 0）`
+        base.potion < 10
+          ? `${tag}: 药水 ${item.potion} 超过绝对阈值 ${tol.potionAbs ?? 300}（基线 ${base.potion}）`
           : `${tag}: 药水 ${item.potion} 比基线 ${base.potion} 多 ${(rel(item.potion, base.potion) * 100).toFixed(0)}%`
       );
       const worseGold = rel(item.goldEnd, Math.max(1, base.goldEnd)) > (tol.gold ?? 0.25) && item.goldEnd > base.goldEnd;
@@ -181,7 +183,7 @@ if (STRICT) {
 if (AS_JSON) {
   console.log(JSON.stringify({ stats, failures, spread: +spread.toFixed(3) }, null, 2));
 } else {
-  console.log("===== 百图封套（0.8.40）=====");
+  console.log("===== 百图封套（0.10.96 / v2 口径）=====");
   console.log("class     maps  minutes  deaths  zeroDeath  last90  bossShare  potion  goldEnd");
   for (const item of stats) {
     console.log(

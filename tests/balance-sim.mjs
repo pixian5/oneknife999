@@ -4,12 +4,29 @@
 // 复用 game/src 纯逻辑模块：combat.js（伤害/承伤）、maps.js（地图/成长）、
 // drops.js（掉落/词缀）、config.js（职业/装备），与浏览器实现共享同一套公式。
 // 运行：npm run balance   （可选：node tests/balance-sim.mjs --classes=warrior,mage）
+// 0.10.96 口径：
+// - 默认把正式地图的精英（每图至少 1 只、最多 3 只，HP×1.8 / 攻×1.15）纳入模拟；
+// - 默认按 monster-abilities 的攻击形态（多段 / 重击 / 远程 / 冲锋 / 横扫 / 拖拽）与
+//   packHunt / lowHpDamageUp / enrageLowHp / poison 被动结算，不再只看裸 attack；
+// - `--legacy` 回退到 0.10.95 的旧口径（无精英、无技能、随机承伤），用于 A/B。
 // 随机数用 mulberry32 种子注入，输出可复现。
 
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth } from "../game/src/maps.js";
 import { COMMON_DROPS, EQUIPMENT_SLOTS, effectiveItemPower, equipmentHpBonus, equipmentDefenseBonus } from "../game/src/config.js";
 import { CLASSES } from "../game/src/class-data.js";
 import { computeDamage, computeIncomingDamage } from "../game/src/combat.js";
+import { ELITE_TUNING, rollElite, seededRandom } from "../game/src/elite.js";
+import {
+  applyDefensePassives,
+  attackShapeConfig,
+  enrageMultiplier,
+  lowHpDamageMultiplier,
+  packHuntMultiplier,
+  packHuntRange,
+  resolveAbilities,
+  resolveLethalSave,
+  rollPassive
+} from "../game/src/monster-abilities.js";
 import { rollDropItem, rollDropCount } from "../game/src/drops.js";
 import { buyShopItem, reforgeQuote, reforgeAffix } from "../game/src/shop.js";
 import { clamp, distance } from "../game/src/util.js";
@@ -57,8 +74,12 @@ function createPlayer(classId) {
     totalKills: 0,
     poison: 0,
     poisonTimer: 0,
+    poisonSource: "normal",
     completedMaps: 0,
     mapProgress: {},
+    // 0.10.96 承伤归因：普通怪 / 精英 / 首领三个互斥桶，CSV 每关输出增量。
+    damageBuckets: { normal: 0, elite: 0, boss: 0 },
+    hitBuckets: { normal: 0, elite: 0, boss: 0 },
     // 统计
     potionUsed: 0,
     itemsPicked: 0,
@@ -106,8 +127,12 @@ const WEARABLE_SLOTS = new Set([
 ]);
 
 // ---------- 战斗结算（与 main.js 同一公式） ----------
+function damageBucket(attacker) {
+  return attacker.boss ? "boss" : attacker.elite ? "elite" : "normal";
+}
+
 function attackTarget(player, target, multiplier, kind) {
-  const { damage } = computeDamage({
+  let { damage } = computeDamage({
     target,
     hero: player.hero,
     player,
@@ -116,15 +141,42 @@ function attackTarget(player, target, multiplier, kind) {
     fastForward: false,
     random: RNG
   });
-  target.hp = Math.max(0, target.hp - damage);
+  if (NO_ABILITIES) {
+    target.hp = Math.max(0, target.hp - damage);
+  } else {
+    // 0.10.96：把怪物的防御被动纳入 TTK。以前只扣裸伤害，带 firstHitReduce /
+    // lowHpReduce / lethalSave 的精英会被明显低估坦度。
+    const passives = target.abilities?.passives || [];
+    const defended = applyDefensePassives({
+      passives,
+      damage,
+      ctx: {
+        hpRatio: target.hp / Math.max(1, target.maxHp),
+        firstHit: !target.firstHitSeen,
+        melee: player.hero.range <= 100
+      },
+      random: RNG
+    });
+    damage = defended.damage;
+    if (defended.consumed.includes("firstHitReduce")) target.firstHitSeen = true;
+    const saved = resolveLethalSave({
+      passives,
+      hp: target.hp,
+      maxHp: target.maxHp,
+      damage,
+      usedLethalSave: target.usedLethalSave
+    });
+    target.hp = Math.max(0, saved.hp);
+    if (saved.saved) target.usedLethalSave = true;
+  }
   player.charge = clamp(player.charge + (target.boss ? 7 : 10), 0, 100);
   if (target.hp <= 0) target.alive = false; // 血量归零即死亡，与主循环 defeat 一致
   return target.hp <= 0;
 }
 
-// 玩家承伤（与 main.js playerDamage 一致：每帧只取最近一个攻击者判定命中，
-// 普通怪 dt*0.32、Boss dt*0.6；毒 Boss 命中 100% 叠毒）。
-function takeHits(player, entities, dt) {
+// 0.10.95 旧口径：每帧只取最近一个攻击者，普通怪 dt*0.32、Boss dt*0.6。
+// 保留为 --legacy 的严格对照组，不参与默认结算。
+function takeHitsLegacy(player, entities, dt) {
   if (player.invulnerable > 0) return false;
   const attacker = entities
     .filter((entity) => entity.alive && distance(player, entity) < entity.radius + 70)
@@ -137,10 +189,90 @@ function takeHits(player, entities, dt) {
       defense: playerDefense(player)
     });
     player.hp = Math.max(0, player.hp - amount);
-    if (attacker.boss && attacker.poisonStacks) player.poison = clamp(player.poison + 1, 0, 5);
+    const bucket = damageBucket(attacker);
+    player.damageBuckets[bucket] += amount;
+    player.hitBuckets[bucket] += 1;
+    if (attacker.boss && attacker.poisonStacks) {
+      player.poison = clamp(player.poison + 1, 0, 5);
+      player.poisonSource = bucket;
+    }
     return player.hp <= 0;
   }
   return false;
+}
+
+// 0.10.96 默认承伤：仍然复刻 main.js 的「全局闸门 + 只取最近一只」，
+// 但把攻击形态、多段、重击后摇、同类增伤、残血增伤、低血加速与毒被动纳入。
+// 这样不会把「怪多」误算成线性增伤，同时能区分普通怪 / 精英 / 首领的真实压力。
+function takeHits(player, entities, dt) {
+  if (NO_ABILITIES) return takeHitsLegacy(player, entities, dt);
+  if (player.invulnerable > 0) return false;
+  const candidates = entities.filter((entity) => {
+    if (!entity.alive || entity.friendly) return false;
+    const shape = attackShapeConfig(entity.abilities?.attack || "normal", {
+      hpRatio: entity.hp / Math.max(1, entity.maxHp),
+      rageStacks: entity.rageStacks || 0
+    });
+    const reach = (entity.radius + 70) * shape.rangeMult;
+    if (distance(player, entity) <= 190) entity.aggro = true;
+    return (entity.boss || entity.aggro) && distance(player, entity) <= reach;
+  });
+  const attacker = candidates.sort((a, b) => distance(player, a) - distance(player, b))[0];
+  if (!attacker) return false;
+  const passives = attacker.abilities?.passives || [];
+  const shape = attackShapeConfig(attacker.abilities?.attack || "normal", {
+    hpRatio: attacker.hp / Math.max(1, attacker.maxHp),
+    rageStacks: attacker.rageStacks || 0
+  });
+  // 形态越重，出手后的全局闸门越久；精英「狂怒」在 20% 血以下额外缩短闸门。
+  let gateMult = shape.gateMult;
+  if (attacker.elite?.affixes?.includes("enrage") && attacker.hp / Math.max(1, attacker.maxHp) <= 0.2) {
+    gateMult *= 0.75;
+  }
+  const baseRate = attacker.boss ? 0.6 : 0.32;
+  // 0.10.96：enrageLowHp 的 speedBonus 只作用于追击移速，不能当攻速乘区；
+  // 模拟器不建移动时间，所以这里只保留「低血增伤」和闸门，不重复放大出手频率。
+  const rate = baseRate / Math.max(1, gateMult);
+  if (RNG() > dt * rate) return false;
+
+  const bucket = damageBucket(attacker);
+  const packRange = packHuntRange(passives);
+  const allyCount = entities.filter(
+    (entity) =>
+      entity.alive &&
+      !entity.friendly &&
+      !entity.boss &&
+      entity.name === attacker.name &&
+      entity.id !== attacker.id &&
+      distance(attacker, entity) <= packRange
+  ).length;
+  let attackPower = attacker.attack * shape.damageMult;
+  attackPower *= packHuntMultiplier(passives, allyCount);
+  attackPower *= lowHpDamageMultiplier(passives, attacker.hp / Math.max(1, attacker.maxHp));
+  attackPower *= enrageMultiplier(passives, player.hp / Math.max(1, maxHp(player)));
+  const hits = Math.max(1, shape.multiHit);
+  let total = 0;
+  for (let hitIndex = 0; hitIndex < hits; hitIndex += 1) {
+    total += computeIncomingDamage({
+      attack: attackPower / hits,
+      attackerLevel: attacker.level,
+      defense: playerDefense(player)
+    });
+  }
+  player.hp = Math.max(0, player.hp - total);
+  player.damageBuckets[bucket] += total;
+  player.hitBuckets[bucket] += 1;
+  if (attacker.boss && attacker.poisonStacks) {
+    player.poison = clamp(player.poison + 1, 0, 5);
+    player.poisonSource = bucket;
+  } else {
+    const poison = rollPassive(passives, "poison", RNG);
+    if (poison.triggered) {
+      player.poison = clamp(player.poison + (poison.params?.stacks || 1), 0, 5);
+      player.poisonSource = bucket;
+    }
+  }
+  return player.hp <= 0;
 }
 
 // 毒层持续伤害：每 1.2 秒 poison*4。
@@ -149,7 +281,14 @@ function tickPoison(player, dt) {
   player.poisonTimer = (player.poisonTimer || 0) - dt;
   if (player.poisonTimer <= 0) {
     player.poisonTimer = 1.2;
+    const before = player.hp;
     player.hp = Math.max(0, player.hp - player.poison * 4);
+    const actual = Math.max(0, before - player.hp);
+    if (actual > 0) {
+      const bucket = player.poisonSource || "normal";
+      player.damageBuckets[bucket] += actual;
+      player.hitBuckets[bucket] += 1;
+    }
     if (player.hp <= 0) return true;
   }
   return false;
@@ -290,11 +429,69 @@ function maybeReforge(player, stats) {
 // ---------- 单关模拟 ----------
 let RNG = mulberry32(1);
 
+// 0.10.96：复刻 main.js createEntities 的精英判定（位置 / 词缀确定性同源）。
+// --legacy / --no-elite 时返回全 null，保证旧口径可严格复现。
+function buildEliteFlags(map) {
+  if (NO_ELITE) return map.monsterSpawns.map(() => null);
+  const order = MAP_ORDER.indexOf(map.id) + 1;
+  const flags = map.monsterSpawns.map((_, index) =>
+    rollElite({
+      mapId: map.id,
+      index,
+      monsterCount: map.monsterSpawns.length,
+      order,
+      random: seededRandom(`${map.id}:${index}`)
+    })
+  );
+  if (map.monsterSpawns.length >= ELITE_TUNING.minMonsters && !flags.some(Boolean)) {
+    const forced = Math.floor(map.monsterSpawns.length / 2);
+    flags[forced] = rollElite({
+      mapId: map.id,
+      index: forced,
+      monsterCount: map.monsterSpawns.length,
+      order,
+      random: seededRandom(`${map.id}:${forced}:force`),
+      force: true
+    });
+  }
+  if (map.exclusiveElite?.spawnIndex != null && map.monsterSpawns[map.exclusiveElite.spawnIndex]) {
+    const index = map.exclusiveElite.spawnIndex;
+    flags[index] = {
+      affixes: [...map.exclusiveElite.affixes],
+      reward: map.exclusiveElite.reward || "material",
+      exclusive: true,
+      title: map.exclusiveElite.name
+    };
+  }
+  let normalEliteCount = 0;
+  const cap = map.exclusiveElite ? ELITE_TUNING.maxPerMap - 1 : ELITE_TUNING.maxPerMap;
+  flags.forEach((flag, index) => {
+    if (!flag || flag.exclusive) return;
+    normalEliteCount += 1;
+    if (normalEliteCount > cap) flags[index] = null;
+  });
+  return flags;
+}
+
 function simulateMap(player, map, rule, stats, logLine) {
   const hero = player.hero;
-  // 生成实体：普通怪（spawn 点）+ 首领。
+  const eliteFlags = buildEliteFlags(map);
+  const eliteCount = eliteFlags.filter(Boolean).length;
+  // 生成实体：普通怪（spawn 点，含精英）+ 首领。
   const entities = map.monsterSpawns.map((spawn, index) => {
-    const type = map.monsterTypes[spawn[2]];
+    // 0.10.96：正式地图用 roster 映射刷怪档位，不能再直接拿 spawn[2] 索引 9 种怪。
+    // --legacy 保留旧索引，保证 0.10.95 数字可严格复现。
+    const roster = map.monsterRoster;
+    const typeIndex = LEGACY ? spawn[2] : roster ? roster[spawn[2] % roster.length] : spawn[2];
+    const baseType = map.monsterTypes[typeIndex];
+    const elite = eliteFlags[index];
+    const type = elite
+      ? {
+          ...baseType,
+          hp: Math.round(baseType.hp * ELITE_TUNING.hpMult),
+          attack: Math.round(baseType.attack * ELITE_TUNING.attackMult)
+        }
+      : baseType;
     const level = clamp(map.levelMin + spawn[2] * 2 + (index % 3), map.levelMin, map.levelMax);
     return {
       id: `mob-${index}`,
@@ -311,6 +508,9 @@ function simulateMap(player, map, rule, stats, logLine) {
       radius: type.radius,
       alive: true,
       boss: false,
+      elite: elite || null,
+      controlTier: elite ? "elite" : "normal",
+      abilities: NO_ABILITIES ? null : resolveAbilities(type.name),
       aggro: false,
       wander: RNG() * 6,
       gold: type.gold
@@ -350,6 +550,8 @@ function simulateMap(player, map, rule, stats, logLine) {
 
   const startHp = player.hp;
   const stats0 = { ...stats, deaths: 0 };
+  const damageStart = { ...player.damageBuckets };
+  const hitStart = { ...player.hitBuckets };
   let kills = 0;
   let elapsed = 0;
   const DT = 1 / 30; // 30 帧步进，约 33ms
@@ -472,7 +674,13 @@ function simulateMap(player, map, rule, stats, logLine) {
             attackerLevel: boss.level,
             defense: playerDefense(player)
           });
+          const before = player.hp;
           player.hp = Math.max(0, player.hp - amount);
+          const actual = Math.max(0, before - player.hp);
+          if (actual > 0) {
+            player.damageBuckets.boss += actual;
+            player.hitBuckets.boss += 1;
+          }
         }
       }
     }
@@ -552,11 +760,22 @@ function simulateMap(player, map, rule, stats, logLine) {
 
   const weapon = player.equipment.weapon;
   const weaponPower = weapon ? effectiveItemPower(weapon) : 0;
+  const damage = {
+    normal: player.damageBuckets.normal - damageStart.normal,
+    elite: player.damageBuckets.elite - damageStart.elite,
+    boss: player.damageBuckets.boss - damageStart.boss
+  };
+  const hits = {
+    normal: player.hitBuckets.normal - hitStart.normal,
+    elite: player.hitBuckets.elite - hitStart.elite,
+    boss: player.hitBuckets.boss - hitStart.boss
+  };
   logLine(
     `${String(player.completedMaps).padStart(3, "0")} ${map.id} Lv.${player.level} 死亡+${stats0.deaths} ` +
       `清${clearTime.toFixed(0)}s Boss${bossTime.toFixed(0)}s 总${elapsed.toFixed(0)}s ` +
       `药${player.potionUsed} 装${stats.itemsEquipped} 强+${weapon?.enhance || 0} 武${weaponPower} ` +
-      `词缀${weapon?.affixes?.length || 0} 重铸${stats.reforgeCount} 金${player.gold}`
+      `词缀${weapon?.affixes?.length || 0} 重铸${stats.reforgeCount} 金${player.gold} ` +
+      `精英${eliteCount} 杂伤${damage.normal + damage.elite} Boss伤${damage.boss}`
   );
   return {
     mapId: map.id,
@@ -568,7 +787,10 @@ function simulateMap(player, map, rule, stats, logLine) {
     deaths: stats0.deaths,
     potionUsed: player.potionUsed,
     weaponPower,
-    gold: Math.round(player.gold)
+    gold: Math.round(player.gold),
+    eliteCount,
+    damage,
+    hits
   };
 }
 
@@ -624,6 +846,12 @@ const classes = classArg
 // 敏感性验证开关：--no-skill 关闭技能点投放，--no-enhance 关闭装备强化。
 const NO_SKILL = args.includes("--no-skill");
 const NO_ENHANCE = args.includes("--no-enhance");
+// 0.10.96 口径开关：
+// --legacy = 0.10.95 旧口径（无精英、无技能、随机承伤），用于严格 A/B；
+// --no-elite / --no-abilities 只关其中一层，便于单变量归因。
+const LEGACY = args.includes("--legacy");
+const NO_ELITE = LEGACY || args.includes("--no-elite");
+const NO_ABILITIES = LEGACY || args.includes("--no-abilities");
 
 function runClass(classId) {
   const seed = 20261022 + (classId === "warrior" ? 1 : classId === "mage" ? 2 : 3);
@@ -667,6 +895,9 @@ function runClass(classId) {
 }
 
 function main() {
+  console.log(
+    `[口径] ${LEGACY ? "legacy（0.10.95：无精英/无技能/随机承伤）" : `v2（精英${NO_ELITE ? "关" : "开"} / 技能${NO_ABILITIES ? "关" : "开"} / 承伤归因开）`}`
+  );
   const results = classes.map(runClass);
   // 每 10 关死亡分布（从 details 统计）。
   console.log("\n===== 每 10 关死亡次数分布（死亡 > 3 次/关 为过难信号） =====");
@@ -702,10 +933,23 @@ function main() {
       .join(" | ");
     console.log(`${CLASSES[classId].name}: ${line}`);
   }
+  console.log("\n===== D 段（61–100）承伤归因（普通 / 精英 / 首领） =====");
+  for (const { classId, details } of results) {
+    const part = details.filter((d) => d.index >= 60);
+    const sum = (path) => part.reduce((total, d) => total + path(d), 0);
+    const normal = sum((d) => d.damage.normal);
+    const elite = sum((d) => d.damage.elite);
+    const boss = sum((d) => d.damage.boss);
+    const total = normal + elite + boss;
+    const pct = (value) => (total ? ((value / total) * 100).toFixed(1) : "0.0");
+    console.log(
+      `${CLASSES[classId].name}: 普通 ${normal}（${pct(normal)}%）/ 精英 ${elite}（${pct(elite)}%）/ 首领 ${boss}（${pct(boss)}%）`
+    );
+  }
   // 总耗时与 CSV 导出。
   const csvPath = "tests/balance-out.csv";
   const lines = [
-    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold",
+    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,normalHits,eliteHits,bossHits",
     ...results.flatMap(({ classId, details }) =>
       details.map((d) =>
         [
@@ -719,7 +963,14 @@ function main() {
           d.deaths,
           d.potionUsed,
           d.weaponPower,
-          d.gold
+          d.gold,
+          d.eliteCount,
+          Math.round(d.damage.normal),
+          Math.round(d.damage.elite),
+          Math.round(d.damage.boss),
+          d.hits.normal,
+          d.hits.elite,
+          d.hits.boss
         ].join(",")
       )
     )

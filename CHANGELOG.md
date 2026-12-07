@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.96 — 待发布
+
+- **口径补全**：`tests/balance-sim.mjs` 纳入正式地图精英（每图至少 1 只、最多 3 只，HP×1.8 / 攻×1.15）、`monster-abilities` 的攻击形态与被动、普通/精英/首领承伤归因、`monsterRoster` 映射；新增 `--legacy` / `--no-elite` / `--no-abilities` 单变量开关。
+- **A/B**：`--legacy` 严格复现 0.10.95：2100 / 2631 / 2296 秒，死亡 5 / 0 / 0。v2 为 2290 / 2834 / 2303 秒，死亡 11 / 0 / 0；D 段清怪 7 / 7 / 7 秒。
+- **承伤归因**：D 段战士普通 5.9% / 精英 0.7% / Boss 93.5%；法师 41.9% / 5.1% / 53.0%；道士 47.3% / 9.6% / 43.1%。普通怪命中仅 1.25 / 1.08 / 0.58 次/关，精英 0.1 次/关。
+- **前期尖峰**：战士 `red_sand_desert` 第 4 关 8 死、`stage_007` 3 死，合计 11 死；法师/道士 0 死。
+- **药水口径修复**：`balance-envelope` / `sweep-balance` 不再把累计 `potionUsed` 求和；实际用药 143 / 9 / 1，不是 6760 / 530 / 96。
+- **基线**：`tests/balance-baseline.json` 重建为 v2；旧 0.8.40 基线保留为 `tests/balance-baseline-0.8.40.json`。
+- **验证**：单测 **349/349**；`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium npm run verify` PASS；首屏 **75,403B / 76,584B（余 1,181B）**；三包 **50,716B**；素材 **942 个 / 19.6MB**。
+- **发布**：代码/文档提交后补 tag、GitCode/GitHub 与腾讯云回读。
+
 ## 0.10.95 — 已发布（腾讯云）
 
 - **血线边界回归**：`tests/ui-hud-health.cjs` 从「满血 + 77/368」扩展为 26% / 25% / 24% / 恢复 26% 四段；精确 25% 为 `92 / 368`，断言 `#hpBar.low`、生命文本、血条宽度与理论百分比误差 <0.1 个百分点。
