@@ -6,7 +6,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.78（全链路真发通过；**本地/GitCode/Instabox/HF 均 0.10.78**；首屏 7 请求 **73,959B / 74,584B，余量 625B**；文档本地链接门禁已接入 `npm run check`）
+- **当前版本**：0.10.79（开发中；**线上 Instabox/HF 仍是 0.10.78**；深层祝福卡池已建，未接 UI/战斗；首屏 7 请求 **73,978B / 74,584B，余量 606B**）
 
 ## 快速开始
 
@@ -28,11 +28,12 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 | 端                 | VERSION | commit    | 首屏 7 请求                |
 | ------------------ | ------- | --------- | -------------------------- |
-| 本地 main          | 0.10.78 | 发版 `2e2a7b8`；文档 HEAD 见 `git log -1` | 73,959B / 74,584B，余 625B |
+| 本地 main          | 0.10.79 | 开发中；HEAD 见 `git log -1` | 73,978B / 74,584B，余 606B |
+| GitCode            | 0.10.79 | 开发中    | 73,978B                    |
 | Hugging Face Space | 0.10.78 | 已追平    | 73,959B                    |
 | Instabox           | 0.10.78 | `6497c87` | 73,959B / 74,584B，余 625B |
 
-本地、GitCode、Instabox、HF 均已到 **0.10.78**。`release:all` 在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.78 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)。
+本地与 GitCode 是 **0.10.79 开发版**；Instabox/HF 线上仍是 **0.10.78**，本版未部署。0.10.78 发版链在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.78 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)。
 
 ## 发版链
 
@@ -117,6 +118,27 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
+## 0.10.79（深层祝福卡池）
+
+- 新增 `game/src/abyss-blessings.js`：10 张卡（攻/防/功能），支持确定性三选一、叠层上限、存档净化与汇总封顶。
+- 新增 `tests/unit/abyss-blessings.test.mjs` 11 条；全量单测 **323/323**。
+- 卡池未 import 进 `main.js`，首屏只受版本号压缩差异影响：`73,978B / 74,584B`，余 **606B**。
+- `npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`check` 200 文件通过。
+- 本版只建卡池，未接 UI/战斗/存档；线上仍为 0.10.78。详见 [深层祝福卡池](docs/20261207-1738-深层祝福卡池-豆包.md)。
+
+### 【当前开发进度】
+
+0.10.79 深层祝福卡池已建：10 张、三类、确定性抽 3 张、叠层封顶、存档净化、汇总封顶；单测 323/323，verify PASS；首屏 `73,978B / 74,584B`（余 606B）。卡池尚未接入 `main.js`、存档、战斗或 UI，玩家暂时看不到祝福；线上 Instabox/HF 仍为 0.10.78。详见 [当前开发进度](docs/20261207-1738-当前开发进度-豆包.md)、[深层祝福卡池](docs/20261207-1738-深层祝福卡池-豆包.md)。
+
+### 【下一步待实现】
+
+- 0.10.80 接三选一 UI 与 `abyssRun` 存档：深层每 5 层触发，UI 放 `render-hud-panels` 懒包。
+- 战斗侧只消费 `summarizeBlessings()`；离开深层/死亡/回城清空，百图不吃祝福。
+- 接 UI 前跑 `audit:boot-delta`，`main.js` 净增 ≤50B；超过先做 C1 首屏回吐 65B。
+- 实机 F5/F10 各弹一次、读档不重 roll、三档 UI 与 `npm run balance` 通过后再开技能符文。
+
+详见 [下一步待实现](docs/20261207-1738-下一步待实现-豆包.md)、[玩法排期](docs/20261207-1725-玩法排期-豆包.md)。
+
 ## 0.10.78（文档链接门禁 + 全链路真发）
 
 - 发版提交 `2e2a7b8`、历史提交 `6497c87`、tag `v0.10.78`；本地/GitCode/GitHub 镜像/Instabox/HF 均 `0.10.78`。
@@ -141,15 +163,15 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 文档本地链接门禁：新增 `check:doc-links`，扫描 780 个受控 Markdown、1572 条链接（1571 条本地 + 1 条外链），校验相对路径、越界路径、开发机绝对路径与标题锚点；已接入 `npm run check`，GitCode `Three End Gate` 首个静态检查步骤即生效。详见 [文档链接门禁](docs/20261207-1633-文档链接门禁-豆包.md)。
 - GitCode `Release E2E` #82、`Three End Gate` #29 均 COMPLETED；GitHub 镜像发版时 `62e5861`，后补推到当前树，workflow 0，三端 `drift 0`。
 
-### 【当前开发进度】
+### 0.10.78 发版快照
 
 0.10.78 全链路一次通过，首屏 `73,959B / 74,584B`（余 625B）；发版提交 `2e2a7b8`、历史提交 `6497c87`、tag `v0.10.78`；Instabox/HF/postship 均 `0.10.78`，1001/1001、`match y`；发版时 `check` 199 文件、单测 312/312、doc-links 783/1573 PASS；GitHub 镜像已追平当前树，三端 `drift 0`。完整结果见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)、[当前开发进度](docs/20261207-1655-当前开发进度-豆包.md)、[下一步待实现](docs/20261207-1655-下一步待实现-豆包.md)。
 
-### 【下一步待实现】
+### 0.10.78 发版后待办
 
 - 首屏余量 625B，新增首屏 JS 前先跑 `npm run audit:boot-delta` 和 `check:boot-budget`。
 - 玩法排期见 [0.10.78 之后玩法排期](docs/20261207-1725-玩法排期-豆包.md)：先做 **0.10.79–0.10.80 深层祝福（三选一）**，再做技能符文、回响连战；新增 UI 全部走懒包，首屏净增 ≤50B。
-- 0.10.79 首个切片：深层每 5 层三选一、10 张祝福、`abyssRun` 可选存档字段、纯函数模块与单测；不超过预算才进 UI。
+- 0.10.79 首个切片已完成：10 张祝福、确定性抽卡、叠层/汇总/净化与 11 条单测；UI 与 `abyssRun` 留给 0.10.80。
 - `pre-0.10.78` 回滚点与计划指纹已记录；执行回滚统一用 `--expect last`。
 - 回滚工具仍不强推 GitCode `main`、不重部署站点；线上完整回滚按 `docs/ship-card-0.10.73.md` 第四节执行。
 - HF 保留 2 次重试；连续失败先查 CDN，不放宽哈希/版本断言。
