@@ -187,12 +187,16 @@ export function buildSummonedMob({ type, id, x, y, level, windupTotal, random = 
   };
 }
 
-// 骨卫索敌：最近的存活敌对目标（排除友军 / 白名玩家），超出 engageRange 时返回 null。
-export function pickSummonTarget({ guard, entities, range = SKILL_RULES.summon.engageRange }) {
+// 骨卫索敌：以「玩家」为索敌锚点，最近的存活敌对目标（排除友军 / 白名玩家），
+// 玩家到目标超出 engageRange 时返回 null。排序仍按骨卫自身距离，保证先打身边的敌人。
+// 0.10.88：双弱左槽出生在玩家 x-42，若按骨卫自身距离判定，玩家离目标 260px 时
+// 左骨卫到目标约 302px，会原地发呆；改用玩家锚点后两只都能参战。
+export function pickSummonTarget({ guard, player = guard, entities, range = SKILL_RULES.summon.engageRange }) {
+  const anchor = player || guard;
   return (
     (entities || [])
       .filter((entity) => entity.alive && !entity.friendly && !entity.npc && entity.id !== guard.id)
-      .filter((entity) => distance(guard, entity) <= range)
+      .filter((entity) => distance(anchor, entity) <= range)
       .sort((a, b) => distance(guard, a) - distance(guard, b))[0] || null
   );
 }

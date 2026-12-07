@@ -167,6 +167,19 @@ test("pickSummonTarget：索敌范围内最近敌人，跳过友军与 NPC", () 
   assert.equal(pickSummonTarget({ guard, entities, range: 100 }), null);
 });
 
+test("pickSummonTarget：以玩家为锚点，双弱远侧骨卫不会因自身偏移丢目标", () => {
+  const player = { x: 0, y: 0 };
+  const target = { id: "target", x: 260, y: 0, alive: true };
+  const farGuard = { id: "guard", x: -42, y: 34, alive: true, friendly: true };
+  assert.ok(Math.hypot(farGuard.x - target.x, farGuard.y - target.y) > SKILL_RULES.summon.engageRange);
+  assert.equal(pickSummonTarget({ guard: farGuard, player, entities: [target] }).id, "target");
+
+  // 玩家到目标超过 300 时，即使骨卫自己离目标很近也不该索敌。
+  const outside = { id: "outside", x: 340, y: 0, alive: true };
+  const nearGuard = { id: "guard2", x: 340, y: 0, alive: true, friendly: true };
+  assert.equal(pickSummonTarget({ guard: nearGuard, player, entities: [outside] }), null);
+});
+
 test("advanceHealZone：圈内每秒回 8% 最大生命，4 秒后结束", () => {
   const zone = { x: 0, y: 0, radius: 120, life: 4, tick: 1 };
   const inside = advanceHealZone({ zone, player: { x: 10, y: 10 }, dt: 1, maxHp: 1000 });

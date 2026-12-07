@@ -270,7 +270,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.87";
+const CURRENT_APP_VERSION = "0.10.88";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -2406,9 +2406,10 @@ export function updateSummon(guard, dt) {
     return;
   }
   guard.attackCooldown = Math.max(0, (guard.attackCooldown || 0) - dt);
-  const foe = pickSummonTarget({ guard, entities: state.entities });
+  // 0.10.88：索敌锚点改为玩家，避免双弱远侧骨卫因自身偏移超出 engageRange 而停在原地。
+  const foe = pickSummonTarget({ guard, player: state.player, entities: state.entities });
   const anchor = { x: state.player.x + (guard.twin ? (guard.slot ? 42 : -42) : -38), y: state.player.y + (guard.twin ? 34 : 30) };
-  const chase = foe && distance(state.player, foe) <= SKILL_RULES.summon.engageRange;
+  const chase = Boolean(foe);
   const moveTo = chase ? foe : anchor;
   const gap = Math.hypot(moveTo.x - guard.x, moveTo.y - guard.y);
   const stopGap = chase ? guard.radius + (foe.radius || 0) + SKILL_RULES.summon.attackGap : 6;
