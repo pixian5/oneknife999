@@ -6,6 +6,8 @@ set -u
 set -o pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# 每次真跑前清掉旧缓存：成功后重写，失败则保持无缓存，避免旧结果掩盖本次失败。
+node "$ROOT/tools/release-e2e-cache.mjs" clear >/dev/null 2>&1 || true
 CURRENT_VERSION="$(tr -d '[:space:]' <"$ROOT/VERSION")"
 FROM="${2:-$CURRENT_VERSION}"
 IFS=. read -r MAJOR MINOR PATCH <<<"$CURRENT_VERSION"
@@ -235,6 +237,10 @@ grep -q "还没有推到" "$TMP/deploy-guard.log" || fail guard "缺少源分支
 git -C "$WORK" reset -q --hard HEAD^ || fail guard "reset unpushed commit"
 DIRTY="$(git -C "$WORK" status --porcelain)"
 [ -z "$DIRTY" ] || fail guard "负例后工作区未清：$DIRTY"
+
+# 成功后才写缓存；pre-push 只会在指纹和 HEAD/发布态都匹配时复用。
+step "cache: write E2E result"
+(cd "$ROOT" && node tools/release-e2e-cache.mjs write --tested-root "$WORK" --target "$TARGET") || fail cache "write"
 
 echo "E2E OK | $FROM -> $TARGET | tag $TAG_SHA -> $(git -C "$WORK" rev-parse "$TAG^{commit}" | cut -c1-7) | history OK+ROLLBACK | state cleared | deploy-guard OK"
 # 给 release:preship 留本机 CI 凭据：记录真实仓库 HEAD，而不是临时快照 commit。

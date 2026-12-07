@@ -503,7 +503,8 @@ function runPushStep() {
   const pushed = spawnSync("git", ["push", SOURCE_REMOTE, "HEAD:refs/heads/main"], {
     cwd: ROOT,
     stdio: "inherit",
-    env: process.env
+    // 显式标记 release:all 发起的 push；pre-push 只在这种情况下复用工具链 E2E 缓存。
+    env: { ...process.env, ONEKNIFE_RELEASE_ALL: "1" }
   });
   if (pushed.error || pushed.status !== 0) {
     failStep("push", `推 ${SOURCE_REMOTE} main 失败（exit ${pushed.status ?? "error"}）`, performance.now() - started);

@@ -125,6 +125,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - CI：`Three End Gate` #6、`Release E2E` #60 均 `COMPLETED`；`check:three-end` drift 0。
 - 文档提交后 #7 在 GitHub 镜像抓取步骤超时，已为 `three-end.yml` 增加 4 次重试与 HTTP/1.1 低速阈值，job 超时放宽到 10 分钟。
 - `release:e2e` 用共享裸仓库播种假远端，耗时从 **106s 降到 50s**；门禁未删减，详见 [E2E 共享远端加速](docs/20261207-0834-E2E共享远端加速-豆包.md)。
+- 新增 E2E 工具链指纹缓存：同一 HEAD、仅文档变更、`release:all` 且工具链未变时可跳过 50 秒；工具链变更/缓存过期即失效，普通 push 不走缓存，详见 [E2E 结果缓存](docs/20261207-0855-E2E结果缓存-豆包.md)。
 
 ### 【当前开发进度】
 
@@ -132,7 +133,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 ### 【下一步待实现】
 
-- `push` 步骤触发 pre-push E2E；已把 E2E 从 106s 降到 50s，全链路约 7 分钟。缓存 E2E 结果尚未做，继续评估，但不得绕过门禁。
+- E2E 已从 106s 降到 50s，并增加工具链指纹缓存；普通 push 不会仅凭缓存跳过，`release:all` 仅在工具链未变时复用。继续观察命中率与失效边界。
 - HF 已有 2 次重试，0.10.75 靠重试通过；连续失败再加重试/轮询，不放宽哈希与版本断言。
 - 首屏余量 646B，新增首屏 JS 前先跑 `check:boot-budget`。
 
