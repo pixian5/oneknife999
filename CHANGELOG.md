@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.91 — 待发布
+## 0.10.91 — 已发布（腾讯云）
 
 - **怪物麻痹底层**：新增 `game/src/paralysis.js`。默认 1 秒、单次封顶 10 秒；重复施加取较长剩余、不叠层；施加时立刻打断当前前摇，并留 0.35 秒醒来冷却。
 - **硬控口径**：麻痹期间普通怪不巡逻/不追击，首领不推进阶段、特殊技能与召唤计时；`playerDamage` 跳过麻痹攻击者，`updateMonsterAI` / `updateBoss` 各兜一层，防止直接调用时仍行动。灼烧、破甲等已有 debuff 继续计时。
@@ -9,6 +9,7 @@
 - **边界**：雷狱伤害、第 6 槽启用、普通/精英/首领的免疫或递减仍未接；当前只有测试入口能给怪物挂麻痹，玩家正常战斗暂无触发源。
 - **验证**：单测 **345/345**；`test:ui:paralysis` 普通怪冻结位移 0、醒来恢复追击，首领特殊/召唤计时冻结；`test:ui:yandan`、`test:ui:fireball`、`test:ui:six-slots`、`test:ui:regression`、`test:ui:touch`、`test:ui` 与全量 `verify` PASS。
 - **预算**：首屏 **75,065B / 76,584B（余 1,519B）**；构建三包 `main 32,168B + vendor 16,158B + start-map 2,017B = 50,343B`。
+- **发布**：代码 `1d6fa01`，tag `v0.10.91`（标签对象 `251d572`）；GitCode `main afcadf4`、GitHub 镜像 `main 9cbe6a0`；腾讯云已部署，`/VERSION=0.10.91`、`/healthz=ok`、首屏 gzip 16,022B、8 资源 200、证书至 2027-03-07、HTTP 301；备份 `/var/backups/yidao-0.10.90-20261208-033644.tar.gz`。
 
 ## 0.10.90 — 已发布（腾讯云）
 
