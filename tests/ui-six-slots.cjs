@@ -1,4 +1,4 @@
-// 0.10.90 回归：法师 6 槽（第 6 槽空置），桌面一排，≤380px 三列两行且不溢出。
+// 0.10.92 回归：法师 6 槽全部启用（第 6 槽雷狱），桌面一排，≤380px 三列两行且不溢出。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -55,9 +55,9 @@ async function assertFits(page, width, expectedDisplay) {
   assert.equal(data.children.length, 6, `${width}px 应渲染 6 个技能槽，实际 ${data.children.length}`);
   assert.equal(data.cooldowns, 6, `${width}px 冷却数组应为 6 项`);
   assert.equal(data.skillLevels, 6, `${width}px 技能等级数组应为 6 项`);
-  assert.equal(data.children[5].empty, true, "第 6 槽必须是空槽");
-  assert.equal(data.children[5].disabled, true, "第 6 槽必须不可点击");
-  assert.match(data.children[5].text, /空槽/, "第 6 槽应显示空槽");
+  assert.equal(data.children[5].empty, false, "第 6 槽应为已实现技能");
+  assert.equal(data.children[5].disabled, false, "第 6 槽应可点击");
+  assert.match(data.children[5].text, /雷狱/, "第 6 槽应显示雷狱");
   assert.equal(data.display, expectedDisplay, `${width}px 技能栏布局应为 ${expectedDisplay}，实际 ${data.display}`);
   for (const child of data.children) {
     assert.ok(child.left >= data.barLeft - 1, `${width}px 第 ${child.index + 1} 槽左侧溢出：${child.left} < ${data.barLeft}`);
@@ -82,17 +82,17 @@ async function assertFits(page, width, expectedDisplay) {
   try {
     await enterMage(page);
     const desktop = await assertFits(page, 1440, "flex");
-    assert.equal(desktop.children[5].width, 62, "桌面空槽应与普通技能同宽 62px");
+    assert.equal(desktop.children[5].width, 62, "桌面第 6 槽应与普通技能同宽 62px");
     await assertFits(page, 900, "flex");
     await assertFits(page, 800, "flex");
     await assertFits(page, 390, "flex");
     await assertFits(page, 381, "flex");
     await assertFits(page, 380, "grid");
     const narrow = await assertFits(page, 360, "grid");
-    assert.ok(narrow.children[5].width >= 100, `360px 三列空槽宽度应 >=100px，实际 ${narrow.children[5].width}px`);
+    assert.ok(narrow.children[5].width >= 100, `360px 三列第 6 槽宽度应 >=100px，实际 ${narrow.children[5].width}px`);
     await assertFits(page, 320, "grid");
 
-    // 空槽按 6 不应施法，只给提示；不会误扣法力或进入冷却。
+    // 第 6 槽已启用：没有锁定目标时按 6 应提示先锁定，不扣法力、不进冷却。
     await page.setViewportSize({ width: 1440, height: 900 });
     const before = await page.evaluate(() => {
       const state = window.__ONEKNIFE_E2E__.testApi.state();
@@ -109,11 +109,11 @@ async function assertFits(page, width, expectedDisplay) {
         toast: toast?.classList.contains("show") ? toast.innerText : ""
       };
     });
-    assert.equal(after.resource, before.resource, "按空槽不应扣法力");
-    assert.equal(after.cooldown6, 0, "按空槽不应进入冷却");
-    assert.match(after.toast, /第 6 槽尚未开放/, `空槽按键应给提示，实际 "${after.toast}"`);
+    assert.equal(after.resource, before.resource, "无目标时按雷狱不应扣法力");
+    assert.equal(after.cooldown6, 0, "无目标时按雷狱不应进入冷却");
+    assert.match(after.toast, /先锁定一个目标/, `无目标应提示先锁定，实际 "${after.toast}"`);
 
-    console.log(`SIX-SLOTS PASS：桌面/900/800/390/381 一排，380/360/320 三列两行，均无溢出；空槽按键提示`);
+    console.log(`SIX-SLOTS PASS：桌面/900/800/390/381 一排，380/360/320 三列两行，均无溢出；第6槽为雷狱`);
   } finally {
     await browser.close();
   }

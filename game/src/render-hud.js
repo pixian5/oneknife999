@@ -666,7 +666,7 @@ export function renderNormalAttack() {
 
 export function renderSkills() {
   const hero = activeHero();
-  // 0.10.90：技能槽与已实现技能分开；法师 slotCount=6，但第 6 个技能（雷狱）还没做。
+  // 技能槽与已实现技能分开；当前法师 6 槽全部有技能。
   // 骨架只在换职业、改技能键位、槽位容量或技能等级变化时重建，避免冷却期间重建丢焦点。
   const slotCount = Math.max(hero.skills.length, Number(hero.slotCount) || 0);
   const skillKeys = Array.from({ length: slotCount }, (_, index) => keyLabel(`skill${index + 1}`)).join("");
@@ -678,12 +678,12 @@ export function renderSkills() {
       $("skillBar"),
       Array.from({ length: slotCount }, (_, index) => {
         const skill = hero.skills[index];
-        // 第 6 槽先显示空槽占位；雷狱后续补进 skills[5] 后自动变成正常技能按钮。
+        // 空槽兜底：只有 slotCount 大于 skills.length 时才走到这里。
         if (!skill) {
           return (
-            `<button class="skill-button skill-empty" data-skill="${index}" aria-label="第 ${index + 1} 槽：空槽，雷狱待补" disabled>` +
-            `<span class="skill-key">${keyLabel(`skill${index + 1}`)}</span><strong>空槽</strong><small>雷狱待补</small>` +
-            `<span class="skill-tooltip"><b>第 ${index + 1} 槽</b><span>雷狱尚未实现，先保留这个技能位。</span><em>补齐雷狱后自动启用</em></span>` +
+            `<button class="skill-button skill-empty" data-skill="${index}" aria-label="第 ${index + 1} 槽：空槽" disabled>` +
+            `<span class="skill-key">${keyLabel(`skill${index + 1}`)}</span><strong>空槽</strong><small>待开放</small>` +
+            `<span class="skill-tooltip"><b>第 ${index + 1} 槽</b><span>这个技能位尚未开放。</span><em>补齐技能后自动启用</em></span>` +
             `</button>`
           );
         }

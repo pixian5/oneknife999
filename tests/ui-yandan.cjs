@@ -64,8 +64,8 @@ async function read(page, id) {
     await enterMage(page);
     const target = await prepare(page);
     const initial = await read(page, target.id);
-    assert.equal(initial.skillCount, 6, `法师应有 6 个技能按钮（第 6 个空槽），实际 ${initial.skillCount}`);
-    assert.equal(initial.emptyCount, 1, "第 6 槽应是空槽占位");
+    assert.equal(initial.skillCount, 6, `法师应有 6 个技能按钮，实际 ${initial.skillCount}`);
+    assert.equal(initial.emptyCount, 0, "第 6 槽雷狱已启用，不应再有空槽");
     assert.match(initial.skillText, /炎弹术/);
 
     await page.keyboard.press("5");

@@ -31,7 +31,7 @@ export const KEYBIND_ACTIONS = [
   { id: "skill3", label: "技能 3", hint: "职业技能栏第 3 格" },
   { id: "skill4", label: "技能 4", hint: "职业技能栏第 4 格" },
   { id: "skill5", label: "技能 5", hint: "职业技能栏第 5 格" },
-  { id: "skill6", label: "技能 6", hint: "职业技能栏第 6 格（法师预留给雷狱）" },
+  { id: "skill6", label: "技能 6", hint: "职业技能栏第 6 格" },
   { id: "potion", label: "生命药水", hint: "恢复生命，消耗背包药水" },
   { id: "pickup", label: "拾取 / 交互", hint: "优先拾取掉落，其次补给箱与场景节点" },
   { id: "ultimate", label: "一刀时刻", hint: "破势槽满后释放" },

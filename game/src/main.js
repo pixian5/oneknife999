@@ -53,7 +53,7 @@ import {
   abyssCachePotionGain
 } from "./runtime.js";
 import { COMBO_RULES, advanceCombo, registerComboKill } from "./feedback.js";
-import { applyParalysis, isParalyzed, tickParalysis } from "./paralysis.js";
+import { applyParalysis, isParalyzed, paralysisDurationFor, tickParalysis } from "./paralysis.js";
 import {
   canvas,
   canvasSized,
@@ -273,7 +273,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.91";
+const CURRENT_APP_VERSION = "0.10.92";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -999,7 +999,7 @@ export function castSkill(index) {
   if (!state) return;
   const hero = activeHero();
   const skill = hero.skills[index];
-  // 0.10.90：第 6 槽已预留但雷狱还没实现；按键命中空槽时给一次明确提示。
+  // 空槽兜底：当前职业的 slotCount 大于已实现技能数时，按键给一次明确提示。
   if (!skill) {
     if (index < (Number(hero.slotCount) || hero.skills.length)) showToast(`第 ${index + 1} 槽尚未开放`);
     return;
@@ -1215,6 +1215,35 @@ function resolveSkillCast(index) {
     fx.pierce = { x1: state.player.x, y1: state.player.y, x2: target.x, y2: target.y, life: 0.18 };
     log(`<b>${skill.name}</b> 穿透 ${list.length} 个目标（上限 ${SKILL_RULES.pierce.maxTargets}）。`, "loot");
     if (list.length > 1) showToast(`${skill.name} 穿透 ${list.length} 个目标`);
+    return;
+  }
+  // 雷狱（0.10.92）：以自身为中心的范围雷伤 + 分级麻痹。
+  // 必须放在通用「范围」分支之前，否则只结算伤害、不会挂控制。
+  if (skill.paralyze) {
+    const list = nearestTargets(skill.range, 5);
+    const paralyzed = [];
+    list.forEach((entity) => {
+      resolveDamage(entity, multiplier, skill.name, skill.kind, SKILL_FX[skill.name]);
+      // 怪物/NPC 只对非友方、非玩家替身生效；被这一发打死的目标不再挂麻痹。
+      if (!entity.alive || entity.friendly || entity.npc) return;
+      const seconds = paralysisDurationFor(entity);
+      applyParalysis(entity, seconds, skill.name);
+      paralyzed.push({ id: entity.id, name: entity.name, seconds });
+    });
+    fx.skillFx.push({ key: SKILL_FX[skill.name], x: state.player.x, y: state.player.y - 20, life: 0.4, total: 0.4 });
+    logInfo("skill", "thunderPrison", {
+      hit: list.length,
+      paralyzed,
+      resource: Math.round(state.player.resource)
+    });
+    if (paralyzed.length) {
+      const summary = paralyzed.map((entry) => `${entry.name} ${entry.seconds}s`).join("、");
+      log(`<b>${skill.name}</b> 命中 ${list.length} 个目标，麻痹：${summary}。`, "loot");
+      showToast(`${skill.name}：${paralyzed.length} 个目标被麻痹`);
+    } else {
+      log(`<b>${skill.name}</b> 命中 ${list.length} 个目标。`, "loot");
+      showToast(`${skill.name}：命中 ${list.length} 个目标`);
+    }
     return;
   }
   if (skill.kind === "范围") {
@@ -3540,7 +3569,7 @@ if (TEST_MODE) {
       return true;
     },
     // 0.10.91：仅 e2e 使用——给目标挂麻痹，验证停走/停手/醒来恢复；
-    // 雷狱技能还没接，正式包不暴露这个入口。
+    // 雷狱已接入正式技能；这个入口仅用于 e2e 直接验证麻痹底层，正式包不暴露。
     paralyzeTarget: (id, seconds = 1) => {
       const target = state.entities.find((entity) => entity.id === id);
       if (!target || !target.alive) return 0;

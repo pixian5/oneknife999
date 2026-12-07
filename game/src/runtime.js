@@ -56,7 +56,7 @@ export function activeHero() {
 }
 
 // 0.10.90：技能槽容量与“已实现技能数”解耦。
-// 法师已经预留第 6 槽给雷狱，但当前 skills 仍只有 5 条；战士/道士继续按 4 槽。
+// 法师 6 槽全部启用；战士/道士继续按 4 槽。
 export function skillSlotCount(hero = state ? CLASSES[state.classId] : null) {
   return Math.max(4, hero?.skills?.length || 0, Number(hero?.slotCount) || 0);
 }

@@ -2115,7 +2115,7 @@ body {
 .skill-button.no-resource small {
   color: #f3b1a8;
 }
-/* 0.10.90：六槽预留位。雷狱还没实现，先用不可点的虚线空槽占位。 */
+/* 空槽兜底：slotCount 大于已实现技能数时，用不可点的虚线空槽占位。 */
 .skill-button.skill-empty {
   border-style: dashed;
   border-color: rgba(188, 214, 214, 0.2);

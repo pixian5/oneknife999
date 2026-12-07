@@ -1,8 +1,9 @@
-// 0.10.91：怪物麻痹状态（玩家→怪物）。
-// 本轮只做底层与回归入口，雷狱技能仍未接；后续雷狱命中时调用 applyParalysis(target, 1)。
+// 0.10.92：怪物麻痹状态（玩家→怪物），雷狱已接入第 6 槽。
 // 设计口径：麻痹期间不能移动、不能起手/出手，BOSS 的召唤与地面技能计时也冻结；
 // 灼烧、破甲这类已有 debuff 继续走各自计时，不被麻痹暂停。
 export const PARALYSIS_RULES = Object.freeze({
+  // 0.10.92：按目标分级。普通怪 1 秒、精英 0.6 秒、首领 0.3 秒（用户口径「精0.6 首0.3」）。
+  tierDurations: Object.freeze({ normal: 1, elite: 0.6, boss: 0.3 }),
   // 默认 1 秒，和雷狱设计表一致；调用方可以传更短/更长的控制时间。
   defaultDuration: 1,
   // 麻痹结束后的最小攻击冷却，避免醒来同一帧立刻抬手。
@@ -10,6 +11,14 @@ export const PARALYSIS_RULES = Object.freeze({
   // 防脏数据/误传：单次控制最多 10 秒，避免一个坏参数把 BOSS 永久锁死。
   maxDuration: 10
 });
+
+// 按目标档位取麻痹时长：普通 1 秒、精英 0.6 秒、首领 0.3 秒。
+// 只读判断，不修改目标；雷狱命中后调用，后续极寒/其他控制也可复用。
+export function paralysisDurationFor(target) {
+  if (target?.boss) return PARALYSIS_RULES.tierDurations.boss;
+  if (target?.elite) return PARALYSIS_RULES.tierDurations.elite;
+  return PARALYSIS_RULES.tierDurations.normal;
+}
 
 // 给目标挂麻痹；重复施加取较长剩余时间，不叠层。返回实际剩余秒数。
 export function applyParalysis(target, duration = PARALYSIS_RULES.defaultDuration, source = "麻痹") {
