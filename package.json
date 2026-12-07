@@ -84,7 +84,8 @@
     "release:watch": "node tools/release-watch.mjs",
     "test:ui:abyss-choice": "node tests/ui-abyss-choice.cjs",
     "test:ui:fireball": "node tests/ui-fireball.cjs",
-    "test:ui:yandan": "node tests/ui-yandan.cjs"
+    "test:ui:yandan": "node tests/ui-yandan.cjs",
+    "deploy:tencent": "bash tools/deploy-tencent.sh"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",

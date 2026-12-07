@@ -9,6 +9,10 @@
 #   bash tools/deploy-instabox.sh --dry-run       # 只打印本地计划与期望字节，不连远端
 # 依赖：node、curl、base64、git、python3；远端命令通过 INSTABOX_RUN 指定的辅助脚本执行。
 # 注意：INSTABOX_RUN 内含 API key，本脚本不保存任何密钥。
+#
+# 【已退役】自 0.10.89 起，用户要求一刀999只在腾讯云部署测试（43.142.248.245）。
+# 本脚本默认拒绝执行，避免误把版本发到 Instabox；确需临时回退旧通道时显式设置
+# ALLOW_INSTABOX_DEPLOY=1。新通道：bash tools/deploy-tencent.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -49,6 +53,17 @@ if [[ "$DRY_RUN" != "1" ]]; then
     git status --short --untracked-files=no >&2
     exit 1
   fi
+fi
+
+# 【已退役】自 0.10.89 起只在腾讯云部署测试；源分支/工作区检查之后才拦截，
+# 保证发布流水线的「未推送/脏工作区」守卫仍能先给出正确报错。
+if [[ "$DRY_RUN" != "1" && "${ALLOW_INSTABOX_DEPLOY:-0}" != "1" ]]; then
+  cat >&2 <<'WARN'
+[deploy-instabox] 已停用：自 0.10.89 起只在腾讯云部署测试。
+  新命令：bash tools/deploy-tencent.sh [--no-build] [--version X]
+  如确需临时回退旧通道：ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh
+WARN
+  exit 3
 fi
 
 # 固定 7 个首屏请求；render-hud 与 panels 的 hash 每次构建都会变，按模式解析。
