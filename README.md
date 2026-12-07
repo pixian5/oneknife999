@@ -124,6 +124,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - `release:all` pre-push 命中工具链指纹缓存，未重复跑 50 秒 E2E；GitCode `Release E2E` #72、`Three End Gate` #18 均 COMPLETED；首版文档提交后 #73/#19 也通过。
 - 0.10.75 之后的 E2E 加速、结果缓存、中文文档路径跳过、CI 镜像硬超时均进入本版发布树。
 - 回滚工具新增 `--dry-run` 空跑：回滚点模式只打印恢复/删除计划，不写文件、不删 tag、不推远端；回滚点 7 文件哈希与清单一致。空跑同时打印逐文件指纹与计划指纹，可用 `--expect <指纹>` 在执行前核对状态未漂移。详见 [回滚空跑](docs/20261207-1016-回滚空跑-豆包.md)、[回滚指纹](docs/20261207-1033-回滚指纹-豆包.md)；冒烟命令 `npm run test:rollback:smoke`。
+- 三端门禁 GitHub 镜像改用 `--filter=blob:none` 抓取：只取 commit/tree，抓取 5.2s→1.4s；#24 三次超时后 #25 通过。详见 [三端门禁镜像重试](docs/20261207-0715-三端门禁镜像重试-豆包.md)。
 
 ### 【当前开发进度】
 
