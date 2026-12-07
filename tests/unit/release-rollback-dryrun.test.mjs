@@ -190,12 +190,19 @@ test("回滚空跑只打印计划，不改文件/HEAD/tag/state", () => {
     const reloaded = run(["--to", "backup/pre-0.10.76", "--dry-run", "--expect", "last"]);
     assert.equal(reloaded.status, 0, reloaded.output);
 
-    const releasedRecord = run(["--to", "0.10.76", "--record"]);
+    // 单独 --record 不得触发真实回滚，必须在开头拒绝且零改动。
+    const beforeNoDry = snapshot();
+    const recordNoDry = run(["--to", "backup/pre-0.10.76", "--record"]);
+    assert.equal(recordNoDry.status, 1, recordNoDry.output);
+    assert.match(recordNoDry.output, /--record 只能与 --dry-run 一起使用/);
+    assert.deepEqual(snapshot(), beforeNoDry);
+
+    const releasedRecord = run(["--to", "0.10.76", "--dry-run", "--record"]);
     assert.equal(releasedRecord.status, 1);
     assert.match(releasedRecord.output, /--record 仅支持回滚点模式/);
 
     console.log(
-      "ROLLBACK SMOKE OK | dry-run 零改动 | 计划指纹稳定且随文件变化 | 指纹记录/--expect last | --expect 命中/不匹配 | 双远端 tag 计划 | state 保留 | 参数互斥"
+      "ROLLBACK SMOKE OK | dry-run 零改动 | 计划指纹稳定且随文件变化 | 指纹记录/--expect last | 单独 --record 拒绝 | --expect 命中/不匹配 | 双远端 tag 计划 | state 保留 | 参数互斥"
     );
   } finally {
     rmSync(root, { recursive: true, force: true });

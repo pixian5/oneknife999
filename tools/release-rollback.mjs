@@ -66,6 +66,8 @@ for (let index = 0; index < args.length; index += 1) {
 }
 if (!to) fail("--to <version|backup/pre-version> required");
 if (dryRun && yes) fail("--dry-run 与 --yes 不能同时使用");
+// --record 只用于空跑留痕：单独传不得顺手执行真实回滚，防止误操作。
+if (record && !dryRun) fail("--record 只能与 --dry-run 一起使用（只记录计划，不执行回滚）");
 if (expect && expect !== "last" && !/^[0-9a-f]{12,64}$/i.test(expect)) {
   fail("--expect 需要 12–64 位十六进制计划指纹，或 last（读取已记录指纹）");
 }
