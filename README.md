@@ -4,14 +4,14 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.75（全链路真发通过；**本地/GitCode/Instabox/HF 均 0.10.75**；首屏 7 请求 **73,938B / 74,584B，余量 646B**；`release:all` 自动推源分支，部署不再手工补推）
+- **当前版本**：0.10.76（全链路真发通过；**本地/GitCode/Instabox/HF 均 0.10.76**；首屏 7 请求 **74,064B / 74,584B，余量 520B**；E2E 工具链缓存已生效）
 
 ## 快速开始
 
 **在线游玩**：
 
-- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.75，已真发）
-- Hugging Face Space（静态托管，当前线上 **0.10.75**）：https://xbzsb-oneknife999.static.hf.space
+- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.76，已真发）
+- Hugging Face Space（静态托管，当前线上 **0.10.76**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
 
@@ -26,11 +26,11 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 | 端                 | VERSION | commit    | 首屏 7 请求                |
 | ------------------ | ------- | --------- | -------------------------- |
-| 本地 main          | 0.10.75 | `45fa9c6` | 73,938B / 74,584B，余 646B |
-| Hugging Face Space | 0.10.75 | 已追平    | 73,938B                    |
-| Instabox           | 0.10.75 | `45fa9c6` | 73,938B / 74,584B，余 646B |
+| 本地 main          | 0.10.76 | `dfbb9d0` | 74,064B / 74,584B，余 520B |
+| Hugging Face Space | 0.10.76 | 已追平    | 74,064B                    |
+| Instabox           | 0.10.76 | `dfbb9d0` | 74,064B / 74,584B，余 520B |
 
-本地、GitCode、Instabox、HF 均已到 **0.10.75**。`release:all` 已在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.75 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.75 发布链修复与真发](docs/20261207-0701-0.10.75发布链修复与真发-豆包.md)。
+本地、GitCode、Instabox、HF 均已到 **0.10.76**。`release:all` 在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.76 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.76 全链路真发](docs/20261207-0932-0.10.76全链路真发-豆包.md)。
 
 ## 发版链
 
@@ -40,7 +40,7 @@ npm run serve      # 打开 http://127.0.0.1:4174
 npm run release:all -- 0.10.64 --skip-ui
 ```
 
-一键胶水（推荐）：`npm run release:ship:full -- 0.10.75` 默认只 dry，加 `--go` 才串起 `release:all`（到 push）→ `mirror` → Instabox → HF → `postship`；`release:all` 会在 `history` 后把源分支 `main` 推到 GitCode，`deploy-instabox.sh` 自己 fetch 源远端校验，不再临时改写本地 `origin/main`。只走 Instabox、不碰 HF 时加 `--channel instabox`（不需要 `HF_TOKEN`，preflight/verify 的三端检查也只读 Instabox）。`release:all` 本身仍只到 mirror，不含部署和 postship。
+一键胶水（推荐）：`npm run release:ship:full -- 0.10.76` 默认只 dry，加 `--go` 才串起 `release:all`（到 push）→ `mirror` → Instabox → HF → `postship`；`release:all` 会在 `history` 后把源分支 `main` 推到 GitCode，`deploy-instabox.sh` 自己 fetch 源远端校验，不再临时改写本地 `origin/main`。只走 Instabox、不碰 HF 时加 `--channel instabox`（不需要 `HF_TOKEN`，preflight/verify 的三端检查也只读 Instabox）。`release:all` 本身仍只到 mirror，不含部署和 postship。
 
 凭证体检：`npm run release:preflight:creds`（HF_TOKEN/HF 仓库/Instabox/双远端 push，四项一次列全；只显示 token 长度或前 4 位）。
 
@@ -114,6 +114,28 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 ```
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
+
+## 0.10.76（全链路真发 + E2E 缓存生效）
+
+- 发版提交 `13b2d30`、历史提交 `dfbb9d0`、tag `v0.10.76`；本地/GitCode/Instabox/HF 均 `0.10.76`。
+- Instabox `DEPLOY PASS`：`sevenBr=74064`，55/55，`sw.js gzip=exempt`；HF 55/55，本次未重试。
+- `postship`：1001/1001 文件、21,699,697 字节、`match y`；`check:deploy-version --strict` PASS。
+- 首屏 `74,064B / 74,584B`（余 520B）；UI 桌面/390/360 三档 smoke PASS。
+- `release:all` pre-push 命中工具链指纹缓存，未重复跑 50 秒 E2E；GitCode `Release E2E` #72、`Three End Gate` #18 均 COMPLETED。
+- 0.10.75 之后的 E2E 加速、结果缓存、中文文档路径跳过、CI 镜像硬超时均进入本版发布树。
+
+### 【当前开发进度】
+
+0.10.76 全链路一次通过，首屏 `74,064B / 74,584B`（余 520B）；发版链自动推源分支并校验部署祖先，E2E 缓存实际生效。完整结果见 [0.10.76 当前开发进度](docs/20261207-0932-当前开发进度-豆包.md)、[0.10.76 全链路真发](docs/20261207-0932-0.10.76全链路真发-豆包.md)。
+
+### 【下一步待实现】
+
+- 首屏余量仅 520B，新增首屏 JS 前先跑 `check:boot-budget`。
+- 观察下一版 E2E 缓存命中率；不为命中率放宽指纹。
+- HF 保留 2 次重试；连续失败先查 CDN，不放宽哈希/版本断言。
+- 更新 `docs/ship-onepager.md` 的示例数字到 0.10.77。
+
+详见 [0.10.77 下一步待实现](docs/20261207-0932-下一步待实现-豆包.md)。
 
 ## 0.10.75（发布链修复 + 全链路复验）
 
