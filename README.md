@@ -123,6 +123,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 0.10.75 真发：发版提交 `5074d3b`、历史提交 `45fa9c6`、tag `v0.10.75`；本地/GitCode/Instabox/HF 均 0.10.75。
 - Instabox `DEPLOY PASS`，`sevenBr=73938`，55/55，`sw.js gzip=exempt`；HF 55/55；`postship` 1001/1001 文件、21,699,697 字节、`match y`。
 - CI：`Three End Gate` #6、`Release E2E` #60 均 `COMPLETED`；`check:three-end` drift 0。
+- 文档提交后 #7 在 GitHub 镜像抓取步骤超时，已为 `three-end.yml` 增加 4 次重试与 HTTP/1.1 低速阈值，job 超时放宽到 10 分钟。
 
 ### 【当前开发进度】
 

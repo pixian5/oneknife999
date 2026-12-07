@@ -13,7 +13,7 @@ jobs:
   three-end:
     name: 三端版本与 tag 门禁
     runs-on: [ubuntu-latest, x64, small]
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: 拉取代码与完整 tag
         uses: checkout
@@ -36,7 +36,24 @@ jobs:
           else
             git remote add github https://github.com/pixian5/oneknife999.git
           fi
-          git fetch --no-tags github main
+
+          # GitHub 抓取偶发超时/HTTP2 断流：最多 4 次，失败后 10s 退避。
+          # 显式 HTTP/1.1 与低速阈值，避免单次 fetch 卡满整个 job。
+          ok=0
+          for attempt in 1 2 3 4; do
+            if git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --no-tags github main; then
+              ok=1
+              break
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              echo "[github-mirror] 第 ${attempt} 次抓取失败，10s 后重试" >&2
+              sleep 10
+            fi
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "[github-mirror] 连续 4 次抓取失败" >&2
+            exit 1
+          fi
 
       - name: 三端门禁 - 等 tag/镜像/VERSION 追平, 最多 75s
         env:
