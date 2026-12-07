@@ -6,14 +6,14 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.82（开发中，待提交；**线上 Instabox/HF 仍是 0.10.78**；深层祝福三选一 UI 已接；首屏 7 请求 **74,575B / 74,584B，余量 9B**）
+- **当前版本**：0.10.82（已发布；**Instabox/HF 均 0.10.82**；深层祝福三选一 UI 已接；首屏 7 请求 **74,575B / 74,584B，余量 9B**）
 
 ## 快速开始
 
 **在线游玩**：
 
-- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.78，已真发）
-- Hugging Face Space（静态托管，当前线上 **0.10.78**）：https://xbzsb-oneknife999.static.hf.space
+- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.82，已真发）
+- Hugging Face Space（静态托管，当前线上 **0.10.82**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
 
@@ -26,14 +26,14 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 ## 部署状态（2026-12-07 采集）
 
-| 端                 | VERSION | 发布提交  | 首屏 7 请求                |
-| ------------------ | ------- | --------- | -------------------------- |
-| 本地 main          | 0.10.82 | 待提交    | 74,575B / 74,584B，余 9B   |
-| GitCode            | 0.10.81 | `049aab3` | 74,502B                    |
-| Hugging Face Space | 0.10.78 | 已追平    | 73,959B                    |
-| Instabox           | 0.10.78 | `6497c87` | 73,959B / 74,584B，余 625B |
+| 端                 | VERSION | 发布提交  | 首屏 7 请求              |
+| ------------------ | ------- | --------- | ------------------------ |
+| 本地 main          | 0.10.82 | `0853c62` | 74,575B / 74,584B，余 9B |
+| GitCode            | 0.10.81 | `049aab3` | 74,502B                  |
+| Hugging Face Space | 0.10.82 | 已追平    | 74,575B                  |
+| Instabox           | 0.10.82 | `0853c62` | 74,575B / 74,584B，余 9B |
 
-本地是 **0.10.82 开发版**（`b7e869b`），待推送 GitCode；Instabox/HF 线上仍是 **0.10.78**，本版未部署。0.10.78 发版链在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.78 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)。
+本地、GitCode、GitHub 镜像、Instabox 与 HF 均为 **0.10.82**（本地/GitCode `0853c62`，GitHub 镜像 `bcb5f14`）。0.10.78 发版链在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.78 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)。
 
 ## 发版链
 
@@ -127,7 +127,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 ### 【当前开发进度】
 
-0.10.82 三选一 UI 已接：5 层清层弹 3 选 1，键盘/触屏/鼠标均可选，选后写档并重算数值；单测 335/335，`verify` 全量 PASS，首屏余量 9B。改动已提交 `b7e869b`，线上仍是 0.10.78。详见 [当前开发进度](docs/20261207-2032-当前开发进度-豆包.md)、[深层祝福三选一](docs/20261207-2032-深层祝福三选一-豆包.md)。
+0.10.82 三选一 UI 已接：5 层清层弹 3 选 1，键盘/触屏/鼠标均可选，选后写档并重算数值；单测 335/335，`verify` 全量 PASS，首屏余量 9B。改动已提交 `0853c62`，Instabox/HF 均 0.10.82。详见 [当前开发进度](docs/20261207-2032-当前开发进度-豆包.md)、[深层祝福三选一](docs/20261207-2032-深层祝福三选一-豆包.md)。
 
 ### 【下一步待实现】
 
