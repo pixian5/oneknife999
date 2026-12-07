@@ -1,4 +1,5 @@
-// 0.10.92 回归：雷狱第 6 槽真实施法，普通/精英/首领分级麻痹 1 / 0.6 / 0.3 秒。
+// 0.10.94 回归：雷狱第 6 槽真实施法，普通/真实精英/首领分级麻痹 1 / 0.6 / 0.3 秒。
+// 精英不再由普通怪手动补字段，直接读取地图确定性生成的真实精英，避免夹具自证。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -28,19 +29,26 @@ async function prepare(page, tier) {
     state.player.targetId = null;
 
     let target;
-    if (targetTier === "boss") {
+    if (targetTier === "elite") {
+      // 0.10.94：直接选地图真实生成、仍带 elite 词缀的怪物；不再把普通怪手动改成精英。
+      target = state.entities.find((entity) => entity.alive && entity.elite && !entity.boss && !entity.npc && !entity.friendly);
+    } else if (targetTier === "boss") {
       target = state.entities.find((entity) => entity.boss && entity.alive);
     } else {
-      target = state.entities.find((entity) => entity.alive && !entity.boss && !entity.npc && !entity.friendly);
+      // 普通档必须排除真实精英，否则会把精英手动降级后再断言普通，等于夹具自证。
+      target = state.entities.find((entity) => entity.alive && !entity.boss && !entity.npc && !entity.friendly && !entity.elite);
     }
     if (!target) throw new Error(`灰烬村外没有可用的 ${targetTier} 目标`);
     const spawnedTier = target.controlTier || null;
 
-    // 0.10.93：统一控制分级；夹具必须同步写 controlTier，不能只改旧 elite 布尔/对象。
-    if (targetTier === "elite" && !target.elite) target.elite = { title: "测试精英" };
-    if (targetTier === "normal") target.elite = null;
-    target.boss = targetTier === "boss";
-    target.controlTier = targetTier;
+    // 0.10.93：统一控制分级；普通/首领夹具同步写 controlTier，精英保留地图生成的真实字段。
+    if (targetTier === "normal") {
+      target.elite = null;
+      target.controlTier = "normal";
+    } else if (targetTier === "boss") {
+      target.boss = true;
+      target.controlTier = "boss";
+    }
     target.hp = target.maxHp = 100000;
     target.alive = true;
     target.aggro = false;
@@ -145,7 +153,9 @@ async function read(page, id) {
     assert.equal(gone.chipVisible, false, "普通怪 1 秒后麻痹 chip 应隐藏");
 
     const elite = await prepare(page, "elite");
-    assert.equal(elite.controlTier, "elite", "精英夹具 controlTier 应为 elite");
+    assert.equal(elite.spawnedTier, "elite", "地图真实生成的精英应带 controlTier=elite");
+    assert.equal(elite.elite, true, "真实精英应保留 elite 词缀对象");
+    assert.equal(elite.controlTier, "elite", "真实精英 controlTier 应为 elite");
     const eliteCast = await castThunder(page, elite.id);
     assert.equal(eliteCast.paralyzed, true, "精英应被麻痹");
     assert.ok(eliteCast.timer > 0.5 && eliteCast.timer <= 0.6, `精英麻痹应约 0.6 秒，实际 ${eliteCast.timer}`);

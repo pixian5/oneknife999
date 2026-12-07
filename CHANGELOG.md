@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.94 — 待发布
+
+- **真实精英验证**：`tests/ui-thunder.cjs` 不再把普通怪手动补成精英；直接读取灰烬村外确定性生成、仍带 `elite` 词缀的 `灰烬侦察者`，断言 `controlTier="elite"` 与雷狱 **0.60s** 麻痹。
+- **普通档排除精英**：普通雷狱用例现在明确排除真实精英，避免先手改 `elite=null` 再断言普通 1 秒的夹具自证。
+- **验证**：单测 **349/349**；雷狱 UI 普通 **1.00s** / 真实精英 **0.60s** / 首领 **0.30s**、冷却 **9.00s**；回归、触屏、UI smoke 与全量 `verify` 全 PASS。
+- **预算**：首屏 **75,305B / 76,584B（余 1,279B）**；三包 **50,618B**（`main 32,417B + vendor 16,184B + start-map 2,017B`）；素材 **942 个 / 19.6MB**。
+- **发布**：待补提交、tag 与腾讯云回读数字。
+
 ## 0.10.93 — 已发布（腾讯云）
 
 - **控制分级统一**：新增 `game/src/control-tier.js`，目标控制等级只认 `controlTier: "normal" | "elite" | "boss"`；`controlTierFor()` 统一处理 `boss` 保底、显式字段、旧 `elite` 回退，`normalizeControlTier()` 拒绝脏字符串。
