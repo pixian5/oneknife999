@@ -19,8 +19,7 @@ import {
   QUEST_REWARD
 } from "./config.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, loadMaps, mapsLoaded, ensureAbyssMap, mapsStats } from "./maps-store.js";
-import { campaignGrowth, mapLayoutSignature, pathTurnCount, ABYSS_MAP_PREFIX, abyssFloorFromId, aggroRangeFor } from "./maps-core.js";
-import { pathLength } from "./geometry.js";
+import { campaignGrowth, ABYSS_MAP_PREFIX, abyssFloorFromId, aggroRangeFor } from "./maps-core.js";
 import { $, clamp, distance, rand } from "./util.js";
 import {
   state,
@@ -109,7 +108,7 @@ import {
   pickPierceTargets,
   resolveChargePoint,
   resolveKnockback,
-  createBoneGuard,
+  createSummonGuards,
   buildSummonedMob,
   pickSummonTarget,
   advanceHealZone
@@ -271,7 +270,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.85";
+const CURRENT_APP_VERSION = "0.10.86";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -1099,21 +1098,21 @@ function resolveSkillCast(index) {
     // 空放一次就会让精英「回响」的下一次命中增伤 40%。
     state.player.lastSkillAge = 0;
     state.player.castTimer = 0.35;
-    const guard = createBoneGuard({
+    // 0.10.86：召唤符文二选一——单强 1 只，双弱 2 只；旧档缺省按单强。
+    const rune = state.player.runes?.summon === "twin" ? "twin" : "single";
+    const guards = createSummonGuards({
       player: state.player,
       hero,
       level: state.player.level,
-      id: `bone-guard-${Date.now()}`
+      id: `bone-guard-${Date.now()}`,
+      rune
     });
-    state.entities.push(guard);
+    state.entities.push(...guards);
     state.player.charge = clamp(state.player.charge + 12, 0, 100);
     // 0.8.30：召唤分支不走 resolveDamage，特效在骨卫出生点显式挂载。
-    fx.skillFx.push({ key: SKILL_FX[skill.name], x: guard.x, y: guard.y - 14, life: 0.4, total: 0.4 });
-    log(
-      `骨卫：${SKILL_RULES.summon.duration} 秒内跟随索敌，按 ${Math.round(SKILL_RULES.summon.attackRatio * 100)}% 普攻伤害出手。`,
-      "loot"
-    );
-    showToast(`骨卫已现身：${SKILL_RULES.summon.duration} 秒内自动索敌`);
+    guards.forEach((guard) => fx.skillFx.push({ key: SKILL_FX[skill.name], x: guard.x, y: guard.y - 14, life: 0.4, total: 0.4 }));
+    log(`骨卫在场景中现身：${guards.length} 只，${guards[0].summonLife} 秒内自动索敌。`, "loot");
+    showToast(`骨卫×${guards.length} 已现身：${guards[0].summonLife} 秒内自动索敌`);
     renderAll();
     return;
   }
@@ -2400,12 +2399,13 @@ export function updateSummon(guard, dt) {
   if (guard.summonLife <= 0) {
     guard.alive = false;
     spark(guard.x, guard.y, "#cfd8cf", 12);
-    log("骨卫的召唤时限结束，化作骨尘散去。", "warn");
+    // 双弱两只同时到期，只留一条日志，避免刷屏。
+    if (!guard.slot) log("骨卫的召唤时限结束，化作骨尘散去。", "warn");
     return;
   }
   guard.attackCooldown = Math.max(0, (guard.attackCooldown || 0) - dt);
   const foe = pickSummonTarget({ guard, entities: state.entities });
-  const anchor = { x: state.player.x - 38, y: state.player.y + 30 };
+  const anchor = { x: state.player.x + (guard.twin ? (guard.slot ? 42 : -42) : -38), y: state.player.y + (guard.twin ? 34 : 30) };
   const chase = foe && distance(state.player, foe) <= SKILL_RULES.summon.engageRange;
   const moveTo = chase ? foe : anchor;
   const gap = Math.hypot(moveTo.x - guard.x, moveTo.y - guard.y);
@@ -2422,7 +2422,7 @@ export function updateSummon(guard, dt) {
   if (foe && distance(guard, foe) <= reach && guard.attackCooldown <= 0) {
     guard.attackCooldown = SKILL_RULES.summon.cooldown;
     guard.attackFlash = 0.18;
-    resolveDamage(foe, SKILL_RULES.summon.attackRatio, null, "普通");
+    resolveDamage(foe, guard.ratio ?? SKILL_RULES.summon.attackRatio, null, "普通");
   }
 }
 
@@ -3307,6 +3307,10 @@ export function toggleReforgeLock(slotKey, affixIndex) {
 export function upgradeSkill(index) {
   return runShopUi("upgradeSkill", [index]);
 }
+// 0.10.86：召唤形态切换与技能升级共用懒加载面板模块，避免首屏新增分支。
+export function setSummonRune(rune) {
+  return runShopUi("setSummonRune", [rune]);
+}
 
 // 0.10.56：存档导入/导出移到 save-io.js，首次点击导出或选择文件时才加载。
 // 主入口只保留转发；按钮绑定与调用方仍拿同名函数，语义不变。
@@ -3481,53 +3485,8 @@ if (TEST_MODE) {
       if (target.hp <= 0) defeat(target);
       return true;
     },
-    catalog: () =>
-      JSON.parse(
-        JSON.stringify(
-          MAP_ORDER.map((id) => ({
-            id,
-            need: MAP_CLEAR_RULES[id].kills,
-            stageNumber: MAP_CLEAR_RULES[id].stageNumber,
-            boss: MAPS[id].boss.name,
-            bossPhases: MAPS[id].boss.phases,
-            bossPoint: { x: MAPS[id].boss.x, y: MAPS[id].boss.y, radius: MAPS[id].boss.radius },
-            monsterSpawns: MAPS[id].monsterSpawns.map(([x, y, type, route, progress]) => ({
-              x,
-              y,
-              type,
-              route: route || "main",
-              progress: progress ?? null
-            })),
-            specialRect: MAPS[id].specialRect ? { ...MAPS[id].specialRect } : null,
-            layoutId: MAPS[id].layoutId || `handcrafted-${id}`,
-            layoutSignature: mapLayoutSignature(MAPS[id]),
-            siteArchetype: MAPS[id].siteStyle?.arena || "handcrafted",
-            siteDetail: MAPS[id].siteStyle?.detail || "手工地图",
-            road: MAPS[id].siteStyle?.road || "handcrafted",
-            pathCount: MAPS[id].paths?.length || 0,
-            pathTurnCount: MAPS[id].paths?.[0] ? pathTurnCount(MAPS[id].paths[0]) : 0,
-            pathLengths: (MAPS[id].paths || []).map(pathLength),
-            branchPath: MAPS[id].branchPath ? [...MAPS[id].branchPath] : null,
-            routePlan: MAPS[id].routePlan || null,
-            encounterBands: MAPS[id].encounterBands || [],
-            monsterProfiles: MAPS[id].monsterTypes.map(({ name, intro, skills }) => ({ name, intro, skills })),
-            storyBeat: MAPS[id].story.beatTitle,
-            storyObjective: MAPS[id].story.objective,
-            tacticalPoints: (MAPS[id].tacticalPoints || []).map(({ kind, route, effect, x, y, radius, name, detail }) => ({
-              kind,
-              route,
-              effect,
-              x,
-              y,
-              radius,
-              name,
-              detail
-            })),
-            sitePoint: (MAPS[id].tacticalPoints || []).find((point) => point.kind === "site") || null,
-            safePoint: { x: MAPS[id].townRect.x + MAPS[id].townRect.w / 2, y: MAPS[id].townRect.y + MAPS[id].townRect.h / 2 }
-          }))
-        )
-      ),
+    // 0.10.86：地图目录只在测试时用，拆懒包；evaluate 会自动等待 Promise。
+    catalog: () => import("./e2e-catalog.js").then((module) => module.catalog()),
     // 相机 / 视口 / 职业基础数据：e2e 直接读取游戏侧几何，替代测试内镜像实现。
     meta: () => ({
       viewScale: getViewScale(),

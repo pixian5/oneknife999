@@ -8,6 +8,7 @@ import {
   resolveChargePoint,
   resolveKnockback,
   createBoneGuard,
+  createSummonGuards,
   pickSummonTarget,
   advanceHealZone
 } from "../../game/src/skills.js";
@@ -130,6 +131,28 @@ test("createBoneGuard：12 秒友军实体，攻击为玩家 40%", () => {
   assert.equal(guard.attack, 40);
   assert.equal(guard.level, 7);
   assert.ok(guard.maxHp >= 1);
+});
+
+test("createSummonGuards：单强 1 只，双弱 2 只且各自独立倍率/时长/id", () => {
+  const single = createSummonGuards({ player: { x: 100, y: 100 }, hero, level: 7, id: "guard", rune: "single" });
+  assert.equal(single.length, 1);
+  assert.equal(single[0].attack, 40);
+  assert.equal(single[0].summonLife, SKILL_RULES.summon.duration);
+  assert.equal(single[0].id, "guard-0");
+
+  const twin = createSummonGuards({ player: { x: 100, y: 100 }, hero, level: 7, id: "guard", rune: "twin" });
+  assert.equal(twin.length, 2);
+  assert.deepEqual(
+    twin.map((guard) => guard.attack),
+    [22, 22]
+  );
+  assert.deepEqual(
+    twin.map((guard) => guard.summonLife),
+    [10, 10]
+  );
+  assert.equal(twin[0].ratio, SKILL_RULES.summon.twinAttackRatio);
+  assert.notEqual(twin[0].id, twin[1].id);
+  assert.notEqual(twin[0].x, twin[1].x, "双弱两只应分列左右");
 });
 
 test("pickSummonTarget：索敌范围内最近敌人，跳过友军与 NPC", () => {

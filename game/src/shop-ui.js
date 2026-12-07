@@ -224,4 +224,23 @@ export function upgradeSkill(ctx, index) {
   showToast(`${skill.name} Lv.${level + 1}`);
 }
 
+// 0.10.86：道士召唤形态二选一。原型允许技能面板随时切换，下一轮召唤生效。
+export function setSummonRune(ctx, rune) {
+  bind(ctx);
+  if (!state || state.classId !== "taoist") return;
+  const mode = rune === "twin" ? "twin" : "single";
+  if ((state.player.runes?.summon || "single") === mode) return;
+  state.player.runes = { ...(state.player.runes || {}), summon: mode };
+  persistGame();
+  logInfo("skill", "summonRune", { mode });
+  log(
+    mode === "twin"
+      ? "<b>召唤形态：双弱</b>——2 只骨卫，各 22% 伤害，持续 10 秒。"
+      : "<b>召唤形态：单强</b>——1 只骨卫，40% 伤害，持续 12 秒。",
+    "loot"
+  );
+  showToast(mode === "twin" ? "召唤已切换：双弱（2 只）" : "召唤已切换：单强（1 只）");
+  renderAll();
+}
+
 // 导出存档为 JSON 文件（换设备 / 备份）。

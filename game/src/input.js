@@ -45,6 +45,7 @@ import {
   toggleReforgeLock,
   closeShop,
   upgradeSkill,
+  setSummonRune,
   cycleDifficulty,
   enterAbyss,
   saveGame,
@@ -419,6 +420,8 @@ export function setupInput() {
     }
     const button = event.target.closest("[data-upgrade-skill]");
     if (button) upgradeSkill(Number(button.dataset.upgradeSkill));
+    const runeButton = event.target.closest("[data-summon-rune]");
+    if (runeButton) setSummonRune(runeButton.dataset.summonRune);
   });
   // 低等级进图确认弹层（替代 window.confirm）
   $("travelConfirm").addEventListener("click", (event) => {

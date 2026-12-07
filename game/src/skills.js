@@ -11,8 +11,18 @@ export const SKILL_RULES = {
   charge: { distance: 140, invulnerable: 0.2, knockback: 56 },
   // 雷矛术（穿透）：沿锁定方向命中直线上的敌人，最多 3 个（含首个目标）。
   pierce: { maxTargets: 3, width: 44 },
-  // 召唤骨卫：12 秒实体，按玩家 40% 伤害攻击，自动跟随与索敌。
-  summon: { duration: 12, attackRatio: 0.4, cooldown: 0.9, engageRange: 300, followRange: 90, attackGap: 26 },
+  // 召唤骨卫：默认单强 12 秒、40% 伤害；双弱符文改为 2 只、各 22%、10 秒。
+  summon: {
+    duration: 12,
+    attackRatio: 0.4,
+    twinDuration: 10,
+    twinAttackRatio: 0.22,
+    twinHpRatio: 0.3,
+    cooldown: 0.9,
+    engageRange: 300,
+    followRange: 90,
+    attackGap: 26
+  },
   // 生息法阵：4 秒内每秒回复 8% 最大生命，离开法阵立即失效。
   healZone: { duration: 4, perSecond: 0.08, radius: 120, tick: 1 }
   // 火球：法师普攻弹道，命中后附加 3 秒灼烧；每跳按命中伤害的 8% 结算，同源刷新不叠层。
@@ -99,21 +109,31 @@ export function resolveKnockback({ origin, target, distance: amount = SKILL_RULE
 
 // 骨卫实体：12 秒召唤物。friendly 标记让它不会被自动索敌 / 怪物攻击 / e2e 当作怪物；
 // attack 字段只用于展示，实际伤害按 attackRatio 复用玩家伤害公式（40% 玩家普攻）。
-export function createBoneGuard({ player, hero, level = 1, id = "bone-guard", rules = SKILL_RULES.summon }) {
-  const maxHp = Math.max(1, Math.round(hero.hp * 0.5));
+export function createBoneGuard({ player, hero, level = 1, id = "bone-guard", rules = SKILL_RULES.summon, rune = "single", slot = 0 }) {
+  // 双弱：两只小鬼各按 22% 伤害、30% 生命、10 秒存在；单强沿用原 40% / 50% / 12 秒。
+  const twin = rune === "twin";
+  const ratio = twin ? rules.twinAttackRatio : rules.attackRatio;
+  const maxHp = Math.max(1, Math.round(hero.hp * (twin ? rules.twinHpRatio : 0.5)));
+  const followX = twin ? (slot ? 42 : -42) : -38;
+  const followY = twin ? 34 : 30;
   return {
     id,
     name: "骨卫",
     level: Math.max(1, Math.floor(Number(level) || 1)),
-    x: player.x - 38,
-    y: player.y + 30,
-    spawnX: player.x - 38,
-    spawnY: player.y + 30,
+    x: player.x + followX,
+    y: player.y + followY,
+    spawnX: player.x + followX,
+    spawnY: player.y + followY,
+    // 双弱标记与栏位：updateSummon 按栏位把两只错开，避免叠在同一个坐标。
+    twin,
+    slot,
     radius: 13,
     color: "#cfd8cf",
     maxHp,
     hp: maxHp,
-    attack: Math.max(1, Math.round(hero.attack * rules.attackRatio)),
+    attack: Math.max(1, Math.round(hero.attack * ratio)),
+    // 每只召唤物独立记录倍率，updateSummon 不再读全局单强倍率。
+    ratio,
     defense: 0,
     exp: 0,
     gold: 0,
@@ -124,9 +144,15 @@ export function createBoneGuard({ player, hero, level = 1, id = "bone-guard", ru
     wander: 0,
     hitFlash: 0,
     attackFlash: 0,
-    summonLife: rules.duration,
+    summonLife: twin ? rules.twinDuration : rules.duration,
     attackCooldown: 0
   };
+}
+
+// 召唤组：按符文返回 1 只单强骨卫或 2 只双弱骨卫；id 加栏位后缀避免两只 id 冲突。
+export function createSummonGuards({ id = "bone-guard", rune = "single", ...args }) {
+  const twin = rune === "twin";
+  return (twin ? [0, 1] : [0]).map((slot) => createBoneGuard({ ...args, id: `${id}-${slot}`, rune: twin ? "twin" : "single", slot }));
 }
 
 // boss 召唤的普通怪实体（0.4.4 修复 P2）：此前在 main.js 的 updateBoss 内联构造，

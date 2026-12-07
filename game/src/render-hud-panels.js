@@ -276,22 +276,31 @@ export function renderSkillModal() {
   const hero = activeHero();
   const points = state.player.skillPoints || 0;
   setText($("skillModalPoints"), `可用技能点：${points}`);
+  const rune = state.player.runes?.summon === "twin" ? "twin" : "single";
+  // 0.10.86：道士召唤二选一。原型放在技能面板，避免再找一个城镇 NPC。
+  const summonRune =
+    state.classId === "taoist"
+      ? `<div class="skill-row"><div class="skill-row-info"><strong>召唤形态</strong><small>${rune === "twin" ? "当前：双弱" : "当前：单强"}</small><span>单强：1 只，40% 伤害，12 秒；双弱：2 只，各 22%，10 秒。</span></div>` +
+        `<div style="display:flex;gap:8px;align-items:center"><button class="link-button" data-summon-rune="single" style="padding:4px 10px;border:1px solid ${rune === "single" ? "var(--teal)" : "var(--line)"};border-radius:999px;background:${rune === "single" ? "rgba(98,213,198,.12)" : "transparent"};color:${rune === "single" ? "var(--teal)" : "var(--muted)"}">单强</button>` +
+        `<button class="link-button" data-summon-rune="twin" style="padding:4px 10px;border:1px solid ${rune === "twin" ? "var(--teal)" : "var(--line)"};border-radius:999px;background:${rune === "twin" ? "rgba(98,213,198,.12)" : "transparent"};color:${rune === "twin" ? "var(--teal)" : "var(--muted)"}">双弱</button></div></div>`
+      : "";
   setHtml(
     $("skillModalList"),
-    hero.skills
-      .map((skill, index) => {
-        const level = state.player.skillLevels?.[index] || 0;
-        const nextMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * (level + 1)) * 100);
-        const nowMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * level) * 100);
-        const maxed = level >= SKILL_UPGRADE.maxLevel;
-        return (
-          `<div class="skill-row">` +
-          `<div class="skill-row-info"><strong>${skill.name}</strong><small>Lv.${level} · 倍率 ${nowMultiplier}%${maxed ? "" : ` → ${nextMultiplier}%`}</small><span>${skill.desc}</span></div>` +
-          `<button class="link-button" data-upgrade-skill="${index}" ${maxed || points < 1 ? "disabled" : ""}>${maxed ? "已满级" : "升级（1 点）"}</button>` +
-          `</div>`
-        );
-      })
-      .join("")
+    summonRune +
+      hero.skills
+        .map((skill, index) => {
+          const level = state.player.skillLevels?.[index] || 0;
+          const nextMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * (level + 1)) * 100);
+          const nowMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * level) * 100);
+          const maxed = level >= SKILL_UPGRADE.maxLevel;
+          return (
+            `<div class="skill-row">` +
+            `<div class="skill-row-info"><strong>${skill.name}</strong><small>Lv.${level} · 倍率 ${nowMultiplier}%${maxed ? "" : ` → ${nextMultiplier}%`}</small><span>${skill.desc}</span></div>` +
+            `<button class="link-button" data-upgrade-skill="${index}" ${maxed || points < 1 ? "disabled" : ""}>${maxed ? "已满级" : "升级（1 点）"}</button>` +
+            `</div>`
+          );
+        })
+        .join("")
   );
 }
 
