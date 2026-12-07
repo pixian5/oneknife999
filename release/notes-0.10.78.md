@@ -30,7 +30,8 @@
 - 无
 
 ## 发版前检查
-- `npm run check`：PASS（195 文件、workflow 2/16）
+- `npm run check`：PASS（196 文件、workflow 2/16）
+- `npm run test:unit`：307/307 PASS（含首屏预算超限/缺文件负例）
 - 干净 clone：`npm ci` + `npm run build` + `check:boot-budget` PASS（74,004B / 74,584B）
 - pre-push `release:e2e`：PASS（0.10.77 → 0.10.78，回滚/deploy-guard 正常）
 
