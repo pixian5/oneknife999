@@ -132,6 +132,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 ### 【下一步待实现】
 
+- 0.10.78 执行顺序、预算闸、验收与回滚见 [0.10.78 发版与预算计划](docs/20261207-1407-0.10.78发版与预算计划-豆包.md)。
 - 首屏余量 580B，新增首屏 JS 前先跑 `check:boot-budget`。
 - `pre-0.10.77` 回滚指纹已记录；本轮工具提交后已重新 `--dry-run --record`，执行回滚统一用 `--expect last`。
 - 回滚工具仍不强推 GitCode `main`、不重部署站点；线上完整回滚按 `docs/ship-card-0.10.73.md` 第四节执行。
