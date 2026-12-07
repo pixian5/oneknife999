@@ -4,18 +4,21 @@
 // 复用 game/src 纯逻辑模块：combat.js（伤害/承伤）、maps.js（地图/成长）、
 // drops.js（掉落/词缀）、config.js（职业/装备），与浏览器实现共享同一套公式。
 // 运行：npm run balance   （可选：node tests/balance-sim.mjs --classes=warrior,mage）
-// 0.10.96 口径：
+// 0.10.97 口径：
 // - 默认把正式地图的精英（每图至少 1 只、最多 3 只，HP×1.8 / 攻×1.15）纳入模拟；
 // - 默认按 monster-abilities 的攻击形态（多段 / 重击 / 远程 / 冲锋 / 横扫 / 拖拽）与
 //   packHunt / lowHpDamageUp / enrageLowHp / poison 被动结算，不再只看裸 attack；
-// - `--legacy` 回退到 0.10.95 的旧口径（无精英、无技能、随机承伤），用于 A/B。
+// - 承伤改为真实「前摇 → 出手 → 全局闸门 → 单怪冷却」，不再每帧掷骰；
+// - 战前/死亡回城自动补药到 5 瓶（金币不足则买得起几瓶买几瓶）；
+// - 前 3 图无武器时，首杀保底掉一把本图武器；
+// - `--legacy` 回退到 0.10.95 的旧口径（无精英、无技能、随机承伤、无补给/保底），用于 A/B。
 // 随机数用 mulberry32 种子注入，输出可复现。
 
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth } from "../game/src/maps.js";
 import { COMMON_DROPS, EQUIPMENT_SLOTS, effectiveItemPower, equipmentHpBonus, equipmentDefenseBonus } from "../game/src/config.js";
 import { CLASSES } from "../game/src/class-data.js";
-import { computeDamage, computeIncomingDamage } from "../game/src/combat.js";
-import { ELITE_TUNING, rollElite, seededRandom } from "../game/src/elite.js";
+import { advanceMonsterAttack, computeDamage, computeIncomingDamage, MONSTER_ATTACK_RULES } from "../game/src/combat.js";
+import { ELITE_TUNING, enrageGateMult, rollElite, seededRandom } from "../game/src/elite.js";
 import {
   applyDefensePassives,
   attackShapeConfig,
@@ -27,7 +30,7 @@ import {
   resolveLethalSave,
   rollPassive
 } from "../game/src/monster-abilities.js";
-import { rollDropItem, rollDropCount } from "../game/src/drops.js";
+import { rollAffixes, rollDropItem, rollDropCount } from "../game/src/drops.js";
 import { buyShopItem, reforgeQuote, reforgeAffix } from "../game/src/shop.js";
 import { clamp, distance } from "../game/src/util.js";
 import { writeFileSync } from "node:fs";
@@ -66,6 +69,13 @@ function createPlayer(classId) {
     attackTimer: 0,
     cooldowns: [0, 0, 0, 0],
     invulnerable: 0,
+    // 0.10.97：真实出手闸门。任意怪物出手后所有怪物都要等 gate 秒；
+    // 单怪另有前摇 windup 与冷却 attackCooldown，三者都由 takeHits 推进。
+    attackGate: 0,
+    elapsed: 0,
+    lastStrikeAt: null,
+    burstStrikes: 0,
+    guaranteedWeaponPending: false,
     equipment,
     inventory: [],
     skillPoints: 0,
@@ -201,40 +211,12 @@ function takeHitsLegacy(player, entities, dt) {
   return false;
 }
 
-// 0.10.96 默认承伤：仍然复刻 main.js 的「全局闸门 + 只取最近一只」，
-// 但把攻击形态、多段、重击后摇、同类增伤、残血增伤、低血加速与毒被动纳入。
-// 这样不会把「怪多」误算成线性增伤，同时能区分普通怪 / 精英 / 首领的真实压力。
-function takeHits(player, entities, dt) {
-  if (NO_ABILITIES) return takeHitsLegacy(player, entities, dt);
-  if (player.invulnerable > 0) return false;
-  const candidates = entities.filter((entity) => {
-    if (!entity.alive || entity.friendly) return false;
-    const shape = attackShapeConfig(entity.abilities?.attack || "normal", {
-      hpRatio: entity.hp / Math.max(1, entity.maxHp),
-      rageStacks: entity.rageStacks || 0
-    });
-    const reach = (entity.radius + 70) * shape.rangeMult;
-    if (distance(player, entity) <= 190) entity.aggro = true;
-    return (entity.boss || entity.aggro) && distance(player, entity) <= reach;
-  });
-  const attacker = candidates.sort((a, b) => distance(player, a) - distance(player, b))[0];
-  if (!attacker) return false;
+// 0.10.97 默认承伤：复刻 main.js 的「前摇 → 出手 → 全局闸门 → 单怪冷却」。
+// 旧 v2 虽然注释写了闸门，但实际仍是每帧掷骰，首领能在 0.1–0.4 秒内连打两下；
+// 这里改为显式状态机，并把攻击形态、多段、重击后摇、同类增伤、残血增伤与毒被动保留。
+// 注意：--no-abilities 仍走本函数，只是 abilities 为空，避免把「关技能」和「回旧口径」混为一谈。
+function resolveMonsterStrike(player, attacker, entities, shape) {
   const passives = attacker.abilities?.passives || [];
-  const shape = attackShapeConfig(attacker.abilities?.attack || "normal", {
-    hpRatio: attacker.hp / Math.max(1, attacker.maxHp),
-    rageStacks: attacker.rageStacks || 0
-  });
-  // 形态越重，出手后的全局闸门越久；精英「狂怒」在 20% 血以下额外缩短闸门。
-  let gateMult = shape.gateMult;
-  if (attacker.elite?.affixes?.includes("enrage") && attacker.hp / Math.max(1, attacker.maxHp) <= 0.2) {
-    gateMult *= 0.75;
-  }
-  const baseRate = attacker.boss ? 0.6 : 0.32;
-  // 0.10.96：enrageLowHp 的 speedBonus 只作用于追击移速，不能当攻速乘区；
-  // 模拟器不建移动时间，所以这里只保留「低血增伤」和闸门，不重复放大出手频率。
-  const rate = baseRate / Math.max(1, gateMult);
-  if (RNG() > dt * rate) return false;
-
   const bucket = damageBucket(attacker);
   const packRange = packHuntRange(passives);
   const allyCount = entities.filter(
@@ -275,6 +257,72 @@ function takeHits(player, entities, dt) {
   return player.hp <= 0;
 }
 
+function takeHits(player, entities, dt) {
+  if (LEGACY) return takeHitsLegacy(player, entities, dt);
+  // 全局闸门只在这一处递减；takeHits 每帧调用一次，与 main.js 的 update 节奏一致。
+  player.attackGate = Math.max(0, (player.attackGate || 0) - dt);
+  let windingUp = 0;
+  const readyToWindup = [];
+  for (const entity of entities) {
+    if (!entity.alive || entity.friendly) continue;
+    const rules = entity.boss ? MONSTER_ATTACK_RULES.boss : MONSTER_ATTACK_RULES.normal;
+    const step = advanceMonsterAttack(
+      { windup: entity.windup, windupTotal: entity.windupTotal, cooldown: entity.attackCooldown },
+      dt,
+      rules
+    );
+    entity.windup = step.windup;
+    entity.windupTotal = step.windupTotal;
+    entity.attackCooldown = step.cooldown;
+    const shape = attackShapeConfig(entity.abilities?.attack || "normal", {
+      hpRatio: entity.hp / Math.max(1, entity.maxHp),
+      rageStacks: entity.rageStacks || 0
+    });
+    const reach = (entity.radius + 70) * shape.rangeMult;
+    if (distance(player, entity) <= 190) entity.aggro = true;
+    const inRange = distance(player, entity) <= reach;
+    if (step.strike) {
+      // 出手即锁全局闸门，不论命中还是落空；狂怒精英在 20% 血以下闸门 ×0.75。
+      player.attackGate = rules.gate * shape.gateMult * enrageGateMult(entity);
+      // 诊断用：真实闸门下不应再出现 0.5 秒内的连续出手。
+      if (player.lastStrikeAt != null && player.elapsed - player.lastStrikeAt < 0.5) player.burstStrikes += 1;
+      if (TRACE_STRIKES) {
+        console.log(
+          `[strike] t=${player.elapsed.toFixed(2)} ${entity.id}/${entity.name} gate=${player.attackGate.toFixed(2)} ` +
+            `windup=${entity.windup.toFixed(2)} cd=${entity.attackCooldown.toFixed(2)} inRange=${inRange}`
+        );
+      }
+      player.lastStrikeAt = player.elapsed;
+      if (inRange && player.invulnerable <= 0) {
+        if (resolveMonsterStrike(player, entity, entities, shape)) return true;
+      }
+      continue;
+    }
+    if (step.windup > 0) {
+      windingUp += 1;
+      continue;
+    }
+    if (!NO_COOLDOWN && (entity.attackCooldown || 0) > 0) continue;
+    if ((entity.boss || entity.aggro) && inRange && player.invulnerable <= 0 && player.attackGate <= 0) {
+      readyToWindup.push({ entity, shape, rules });
+    }
+  }
+  // 与 main.js 的 MAX_WINDUP_ATTACKERS=1 一致：同一时间只允许最近的一只怪进入前摇。
+  if (readyToWindup.length && windingUp < 1 && player.attackGate <= 0 && player.invulnerable <= 0) {
+    const closest = readyToWindup.sort((a, b) => distance(player, a.entity) - distance(player, b.entity))[0];
+    const windup = closest.rules.windup * (closest.shape.windupMult || 1);
+    closest.entity.windup = windup;
+    closest.entity.windupTotal = windup;
+    if (TRACE_STRIKES) {
+      console.log(
+        `[windup] t=${player.elapsed.toFixed(2)} ${closest.entity.id}/${closest.entity.name} ` +
+          `winding=${windingUp} gate=${player.attackGate.toFixed(2)} windup=${windup.toFixed(2)}`
+      );
+    }
+  }
+  return false;
+}
+
 // 毒层持续伤害：每 1.2 秒 poison*4。
 function tickPoison(player, dt) {
   if (player.poison <= 0) return false;
@@ -302,8 +350,26 @@ function maybeUsePotion(player) {
   player.hp = clamp(player.hp + Math.round(maxHp(player) * 0.32), 0, maxHp(player));
 }
 
+// 0.10.97 战前/回城补给：真实玩家不会带着 1 瓶药反复冲红沙。
+// 只在城镇补到目标瓶数；金币不足时买得起几瓶买几瓶，并计入商店支出。
+function restockPotions(player, stats, target = SUPPLY_TARGET) {
+  if (LEGACY || NO_SUPPLY || target <= 0) return 0;
+  let bought = 0;
+  while ((player.potion || 0) < target) {
+    const result = buyShopItem("potion", { gold: player.gold });
+    if (!result.ok) break;
+    player.gold -= result.price;
+    player.potion = (player.potion || 0) + 1;
+    stats.goldSpent = (stats.goldSpent || 0) + result.price;
+    stats.shopPurchases = (stats.shopPurchases || 0) + 1;
+    stats.potionsBought = (stats.potionsBought || 0) + 1;
+    bought += 1;
+  }
+  return bought;
+}
+
 // 死亡：回营地 55% 生命 + 3 秒无敌，关卡进度保留。
-function handleDeath(player, map, stats) {
+function handleDeath(player, map, stats, totals = stats) {
   player.deaths += 1;
   stats.deaths += 1;
   player.hp = Math.round(maxHp(player) * 0.55);
@@ -313,10 +379,44 @@ function handleDeath(player, map, stats) {
   player.poisonTimer = 0;
   player.x = map.townRect.x + map.townRect.w / 2;
   player.y = map.townRect.y + map.townRect.h / 2;
+  // 死亡回城也是一次补给窗口；不补的话死亡循环会被“没药”无限放大。
+  restockPotions(player, totals);
+}
+
+// 0.10.97 前 3 图武器保底：不是改游戏掉落表，而是模拟“如果正式版加了保底会怎样”。
+// 只在前 3 图、玩家仍未装备武器、第一只普通怪死亡时触发，避免把后期掉落也一起放大。
+function grantGuaranteedWeapon(player, source, map, stats) {
+  if (LEGACY || NO_GUARANTEE || source.boss || !player.guaranteedWeaponPending) return;
+  if (player.equipment.weapon) {
+    player.guaranteedWeaponPending = false;
+    return;
+  }
+  const template = map.drops.find((entry) => entry.slot === "weapon") || COMMON_DROPS.find((entry) => entry.slot === "weapon");
+  if (!template) return;
+  const affixes = rollAffixes({ level: source.level, random: RNG });
+  const item = {
+    ...template,
+    id: `guarantee-${player.completedMaps}-${player.totalKills}-${Math.floor(RNG() * 1e6)}`,
+    x: source.x,
+    y: source.y,
+    source: source.name
+  };
+  if (affixes.length) item.affixes = affixes;
+  if (player.inventory.length >= 12) {
+    const weakest = player.inventory.reduce((worst, entry) => (effectiveItemPower(entry) < effectiveItemPower(worst) ? entry : worst));
+    player.inventory = player.inventory.filter((entry) => entry.id !== weakest.id);
+  }
+  player.inventory.push(item);
+  stats.itemsPicked += 1;
+  stats.guaranteedWeapons = (stats.guaranteedWeapons || 0) + 1;
+  tryEquip(player, "weapon", stats);
+  player.guaranteedWeaponPending = false;
+  if (TRACE_STRIKES) console.log(`[保底] ${map.id} 首杀 ${source.name} 掉落 ${item.name}`);
 }
 
 // 掉落结算：与 main.js defeat → spawnDrop → collectDrops 的收益一致。
 function handleDrops(player, source, map, stats) {
+  grantGuaranteedWeapon(player, source, map, stats);
   const rolls = rollDropCount(source, RNG);
   for (let roll = 0; roll < rolls; roll += 1) {
     const item = rollDropItem({ source, mapDrops: map.drops, commonDrops: COMMON_DROPS, random: RNG, now: Date.now(), roll });
@@ -512,6 +612,10 @@ function simulateMap(player, map, rule, stats, logLine) {
       controlTier: elite ? "elite" : "normal",
       abilities: NO_ABILITIES ? null : resolveAbilities(type.name),
       aggro: false,
+      // 0.10.97：与 createEntities 一致，普通怪初始冷却 1.2–2.9 秒；legacy 不消耗 RNG。
+      attackCooldown: LEGACY ? 0 : 1.2 + RNG() * 1.7,
+      windup: 0,
+      windupTotal: 0,
       wander: RNG() * 6,
       gold: type.gold
     };
@@ -532,6 +636,10 @@ function simulateMap(player, map, rule, stats, logLine) {
     alive: true,
     boss: true,
     phase: 1,
+    // 0.10.97：首领初始冷却 0.6 秒；legacy 保持旧口径。
+    attackCooldown: LEGACY ? 0 : 0.6,
+    windup: 0,
+    windupTotal: 0,
     specialKind: bossBase.specialKind,
     poisonStacks: bossBase.poisonStacks || false,
     specialTimer: bossBase.specialInterval
@@ -547,6 +655,12 @@ function simulateMap(player, map, rule, stats, logLine) {
   player.poisonTimer = 0;
   player.attackTimer = 0;
   player.cooldowns = [0, 0, 0, 0];
+  player.attackGate = 0;
+  player.elapsed = 0;
+  player.lastStrikeAt = null;
+  // 前 3 图（completedMaps 0/1/2）且没有武器时，首杀保底一把本图武器。
+  player.guaranteedWeaponPending = !NO_GUARANTEE && player.completedMaps < 3 && !player.equipment.weapon;
+  restockPotions(player, stats);
 
   const startHp = player.hp;
   const stats0 = { ...stats, deaths: 0 };
@@ -629,9 +743,10 @@ function simulateMap(player, map, rule, stats, logLine) {
       }
     }
     // 玩家承伤 / 毒 / 药水 / 死亡。
+    player.elapsed = elapsed;
     const died = takeHits(player, entities, DT) || tickPoison(player, DT);
     if (died) {
-      handleDeath(player, map, stats0);
+      handleDeath(player, map, stats0, stats);
       continue;
     }
     maybeUsePotion(player);
@@ -711,9 +826,10 @@ function simulateMap(player, map, rule, stats, logLine) {
       player.totalKills += 1;
       handleDrops(player, boss, map, stats);
     }
+    player.elapsed = elapsed;
     const died = takeHits(player, entities, DT) || tickPoison(player, DT);
     if (died) {
-      handleDeath(player, map, stats0);
+      handleDeath(player, map, stats0, stats);
       continue;
     }
     maybeUsePotion(player);
@@ -838,7 +954,12 @@ function trySkills(player, target, entities) {
 
 // ---------- 入口 ----------
 const args = process.argv.slice(2);
-const classArg = args.find((arg) => arg.startsWith("--classes="))?.split("=")[1] || "warrior,mage,taoist";
+const argValue = (name, fallback = null) => {
+  const hit = args.find((arg) => arg.startsWith(`--${name}=`));
+  if (!hit) return fallback;
+  return hit.slice(name.length + 3);
+};
+const classArg = argValue("classes", "warrior,mage,taoist");
 const classes = classArg
   .split(",")
   .map((name) => name.trim())
@@ -846,15 +967,30 @@ const classes = classArg
 // 敏感性验证开关：--no-skill 关闭技能点投放，--no-enhance 关闭装备强化。
 const NO_SKILL = args.includes("--no-skill");
 const NO_ENHANCE = args.includes("--no-enhance");
-// 0.10.96 口径开关：
-// --legacy = 0.10.95 旧口径（无精英、无技能、随机承伤），用于严格 A/B；
-// --no-elite / --no-abilities 只关其中一层，便于单变量归因。
+const TRACE_STRIKES = args.includes("--trace-strikes");
+// 0.10.97 口径开关：
+// --legacy = 0.10.95 旧口径（无精英、无技能、随机承伤、无补给/保底），用于严格 A/B；
+// --no-elite / --no-abilities 只关其中一层，便于单变量归因；
+// --no-supply / --no-guarantee 只关补给/武器保底，便于看单项影响。
 const LEGACY = args.includes("--legacy");
 const NO_ELITE = LEGACY || args.includes("--no-elite");
 const NO_ABILITIES = LEGACY || args.includes("--no-abilities");
+const NO_SUPPLY = LEGACY || args.includes("--no-supply");
+const NO_GUARANTEE = LEGACY || args.includes("--no-guarantee");
+// main.js 当前 readyToWindup 没有检查 attackCooldown；--no-cooldown 用于对齐线上现状，
+// 默认仍按 combat.js 注释的「前摇 + 冷却」设计口径。
+const NO_COOLDOWN = args.includes("--no-cooldown");
+const supplyArg = Number(argValue("supply", "5"));
+const SUPPLY_TARGET = Number.isFinite(supplyArg) ? Math.max(0, Math.floor(supplyArg)) : 5;
+// 诊断用：--seed=N 固定种子；--maps=N 只跑前 N 图；--out=path 避免覆盖全量 CSV。
+const seedArg = Number(argValue("seed", ""));
+const seedOverride = Number.isFinite(seedArg) && seedArg > 0 ? Math.floor(seedArg) : null;
+const mapsArg = Number(argValue("maps", ""));
+const MAX_MAPS = Math.min(MAP_ORDER.length, Math.max(1, Number.isFinite(mapsArg) && mapsArg > 0 ? Math.floor(mapsArg) : MAP_ORDER.length));
+const CSV_PATH = argValue("out", MAX_MAPS < MAP_ORDER.length ? "tests/balance-out-partial.csv" : "tests/balance-out.csv");
 
 function runClass(classId) {
-  const seed = 20261022 + (classId === "warrior" ? 1 : classId === "mage" ? 2 : 3);
+  const seed = seedOverride ?? 20261022 + (classId === "warrior" ? 1 : classId === "mage" ? 2 : 3);
   RNG = mulberry32(seed);
   const player = createPlayer(classId);
   const stats = {
@@ -867,12 +1003,14 @@ function runClass(classId) {
     shopPurchases: 0,
     reforgeCount: 0,
     reforgeCost: 0,
-    materialsUsed: 0
+    materialsUsed: 0,
+    potionsBought: 0,
+    guaranteedWeapons: 0
   };
   const rows = [];
   const details = [];
-  console.log(`\n===== ${CLASSES[classId].name}（${classId}）真实速度百图模拟 seed=${seed} =====`);
-  for (let index = 0; index < MAP_ORDER.length; index += 1) {
+  console.log(`\n===== ${CLASSES[classId].name}（${classId}）真实速度百图模拟 seed=${seed} maps=${MAX_MAPS} =====`);
+  for (let index = 0; index < MAX_MAPS; index += 1) {
     const mapId = MAP_ORDER[index];
     const map = MAPS[mapId];
     const rule = MAP_CLEAR_RULES[mapId];
@@ -888,7 +1026,8 @@ function runClass(classId) {
   console.log(
     `${CLASSES[classId].name}: 总死亡 ${stats.deaths}，卡关 ${stats.stuckMaps}，` +
       `拾取 ${stats.itemsPicked} 件装备、换装 ${stats.itemsEquipped} 次、强化成功 ${stats.enhanceCount} 次，` +
-      `用药 ${player.potionUsed} 瓶，买货 ${stats.shopPurchases} 次、重铸 ${stats.reforgeCount} 次，` +
+      `用药 ${player.potionUsed} 瓶（其中补货 ${stats.potionsBought} 瓶）、买货 ${stats.shopPurchases} 次、重铸 ${stats.reforgeCount} 次，` +
+      `武器保底 ${stats.guaranteedWeapons} 把，异常连击 ${player.burstStrikes} 次，` +
       `累计金币消耗 ${Math.round(stats.goldSpent)}（强化+商店+重铸），最终 Lv.${player.level} 金币 ${Math.round(player.gold)}`
   );
   return { classId, stats, player, rows, details };
@@ -896,7 +1035,13 @@ function runClass(classId) {
 
 function main() {
   console.log(
-    `[口径] ${LEGACY ? "legacy（0.10.95：无精英/无技能/随机承伤）" : `v2（精英${NO_ELITE ? "关" : "开"} / 技能${NO_ABILITIES ? "关" : "开"} / 承伤归因开）`}`
+    `[口径] ${
+      LEGACY
+        ? "legacy（0.10.95：无精英/无技能/随机承伤/无补给/无保底）"
+        : `v3-hardgate（精英${NO_ELITE ? "关" : "开"} / 技能${NO_ABILITIES ? "关" : "开"} / ` +
+          `前摇+全局闸门开 / 冷却${NO_COOLDOWN ? "关（对齐 main 现状）" : "开"} / ` +
+          `补给${NO_SUPPLY ? "关" : `到${SUPPLY_TARGET}瓶`} / 武器保底${NO_GUARANTEE ? "关" : "开"}）`
+    }`
   );
   const results = classes.map(runClass);
   // 每 10 关死亡分布（从 details 统计）。
@@ -947,7 +1092,7 @@ function main() {
     );
   }
   // 总耗时与 CSV 导出。
-  const csvPath = "tests/balance-out.csv";
+  const csvPath = CSV_PATH;
   const lines = [
     "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,normalHits,eliteHits,bossHits",
     ...results.flatMap(({ classId, details }) =>
@@ -980,6 +1125,12 @@ function main() {
   for (const { classId, details } of results) {
     const total = details.reduce((sum, d) => sum + d.totalTime, 0);
     console.log(`${CLASSES[classId].name} 百图游戏内总耗时：${Math.round(total / 60)} 分钟（${Math.round(total)}s）`);
+  }
+  // 闸门自检：默认口径下 0.5 秒内连续出手应为 0；出现即说明前摇/闸门状态机退化。
+  const gateFailures = results.filter(({ player }) => !LEGACY && player.burstStrikes > 0);
+  if (gateFailures.length) {
+    console.error(`\nGATE FAIL：${gateFailures.map(({ classId, player }) => `${classId}=${player.burstStrikes}`).join(" ")}`);
+    process.exitCode = 1;
   }
 }
 

@@ -1,4 +1,4 @@
-// 百图数值封套（0.10.96 / v2 口径；设计目标仍沿用 0.8.40 / T-03、T-09、T-10、T-21）
+// 百图数值封套（0.10.97 / v3-hardgate 口径；设计目标仍沿用 0.8.40 / T-03、T-09、T-10、T-21）
 // 读 balance-out.csv（由 `node tests/balance-sim.mjs` 生成），断言"难度曲线/职业平衡/经济"落在设计区间。
 // 两种模式（0.8.40 起）：
 //   node tests/balance-envelope.mjs            # 回归模式：与 tests/balance-baseline.json 比，只禁止"比上次实测更差"
@@ -183,7 +183,7 @@ if (STRICT) {
 if (AS_JSON) {
   console.log(JSON.stringify({ stats, failures, spread: +spread.toFixed(3) }, null, 2));
 } else {
-  console.log("===== 百图封套（0.10.96 / v2 口径）=====");
+  console.log("===== 百图封套（0.10.97 / v3-hardgate 口径）=====");
   console.log("class     maps  minutes  deaths  zeroDeath  last90  bossShare  potion  goldEnd");
   for (const item of stats) {
     console.log(
