@@ -6,14 +6,14 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.77（全链路真发通过；**本地/GitCode/Instabox/HF 均 0.10.77**；首屏 7 请求 **74,004B / 74,584B，余量 580B**；回滚指纹记录与 `--record` 防误执行已上线）
+- **当前版本**：0.10.78（全链路真发通过；**本地/GitCode/Instabox/HF 均 0.10.78**；首屏 7 请求 **73,959B / 74,584B，余量 625B**；文档本地链接门禁已接入 `npm run check`）
 
 ## 快速开始
 
 **在线游玩**：
 
-- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.77，已真发）
-- Hugging Face Space（静态托管，当前线上 **0.10.77**）：https://xbzsb-oneknife999.static.hf.space
+- **Instabox 公网（当前主入口）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （0.10.78，已真发）
+- Hugging Face Space（静态托管，当前线上 **0.10.78**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
 
@@ -28,11 +28,11 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 | 端                 | VERSION | commit    | 首屏 7 请求                |
 | ------------------ | ------- | --------- | -------------------------- |
-| 本地 main          | 0.10.77 | 发版 `69a045e`；文档 HEAD 见 `git log -1` | 74,004B / 74,584B，余 580B |
-| Hugging Face Space | 0.10.77 | 已追平    | 74,004B                    |
-| Instabox           | 0.10.77 | `6e6f7df` | 74,004B / 74,584B，余 580B |
+| 本地 main          | 0.10.78 | 发版 `2e2a7b8`；文档 HEAD 见 `git log -1` | 73,959B / 74,584B，余 625B |
+| Hugging Face Space | 0.10.78 | 已追平    | 73,959B                    |
+| Instabox           | 0.10.78 | `6497c87` | 73,959B / 74,584B，余 625B |
 
-本地、GitCode、Instabox、HF 均已到 **0.10.77**。`release:all` 在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.77 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.77 全链路真发](docs/20261207-1139-0.10.77全链路真发-豆包.md)。
+本地、GitCode、Instabox、HF 均已到 **0.10.78**。`release:all` 在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.78 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)。
 
 ## 发版链
 
@@ -117,6 +117,16 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
+## 0.10.78（文档链接门禁 + 全链路真发）
+
+- 发版提交 `2e2a7b8`、历史提交 `6497c87`、tag `v0.10.78`；本地/GitCode/GitHub 镜像/Instabox/HF 均 `0.10.78`。
+- Instabox `DEPLOY PASS`：`version=0.10.78 commit=6497c87 sevenBr=73959`，55/55；HF 55/55，`VERSION 0.10.78`，一次通过。
+- `postship`：1001/1001 文件、21,699,697 字节、`match y`、`dead-channel removed y`；`check:deploy-version --strict` PASS。
+- 首屏 `73,959B / 74,584B`（余 625B），比 0.10.77 的 `74,004B` 少 45B；UI 桌面/390/360 三档 smoke PASS。
+- 文档本地链接门禁 `check:doc-links` 进入发布树：780 个 Markdown、1572 条链接；只查本地路径/越界/开发机绝对路径/标题锚点，外链跳过。
+- 干净 clone 中 4 个缺失的 `saves/abyss-runs/*.png` 计入 `ignored`，不阻断 CI；475 个历史 `aka.doubaocdn.com` 短链仍全部 `url is expired`，不纳入门禁。
+- 回滚点 `backup/pre-0.10.78` → `7afee63`，清单 `release/rollback/pre-0.10.78.json`（7 文件）。详见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)。
+
 ## 0.10.77（回滚指纹收口 + 全链路真发）
 
 - 发版提交 `69a045e`、历史提交 `6e6f7df`、tag `v0.10.77`；本地/GitCode/Instabox/HF 均 `0.10.77`。
@@ -133,19 +143,18 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 ### 【当前开发进度】
 
-0.10.77 全链路一次通过，首屏 `74,004B / 74,584B`（余 580B）；回滚指纹记录与 `--record` 防误执行进入发布树；晚回滚已能自动收尾提交，冒烟 2/2、单测 312/312（含首屏预算与文档链接负例）；GitHub 镜像已补推到当前树，`check:three-end` drift 0，`release:e2e` 通过；`Three End Gate` 已接 `npm run check` 与首屏预算。完整结果见 [0.10.77 当前开发进度](docs/20261207-1139-当前开发进度-豆包.md)、[0.10.77 全链路真发](docs/20261207-1139-0.10.77全链路真发-豆包.md)、[晚回滚收尾提交](docs/20261207-1218-晚回滚收尾提交-豆包.md)、[镜像补推与门禁复验](docs/20261207-1340-镜像补推与门禁复验-豆包.md)。
+0.10.78 全链路一次通过，首屏 `73,959B / 74,584B`（余 625B）；发版提交 `2e2a7b8`、历史提交 `6497c87`、tag `v0.10.78`；Instabox/HF/postship 均 `0.10.78`，1001/1001、`match y`；`check` 199 文件、单测 312/312、doc-links 783/1573 PASS；GitHub 镜像 `b20b1b2`，三端 `drift 0`。完整结果见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)、[当前开发进度](docs/20261207-1655-当前开发进度-豆包.md)、[下一步待实现](docs/20261207-1655-下一步待实现-豆包.md)。
 
 ### 【下一步待实现】
 
-- 下轮只做 0.10.78 发版收口：16:46 探活 Instabox，未恢复不硬发；范围、验收与收尾见 [下轮排期](docs/20261207-1610-下轮排期-豆包.md)。
-- 0.10.78 执行顺序、预算闸、验收与回滚见 [0.10.78 发版与预算计划](docs/20261207-1407-0.10.78发版与预算计划-豆包.md)。
-- 首屏余量 580B，新增首屏 JS 前先跑 `check:boot-budget`。
-- `pre-0.10.77` 回滚指纹已记录；本轮工具提交后已重新 `--dry-run --record`，执行回滚统一用 `--expect last`。
+- 首屏余量 625B，新增首屏 JS 前先跑 `npm run audit:boot-delta` 和 `check:boot-budget`。
+- 下一轮先做 C6 玩法/UI 的首屏预算审计，新增内容优先放懒包；不直接抬高 `limitBytes`。
+- `pre-0.10.78` 回滚点已建立；本轮 docs 提交后按最终 HEAD 重记指纹，执行回滚统一用 `--expect last`。
 - 回滚工具仍不强推 GitCode `main`、不重部署站点；线上完整回滚按 `docs/ship-card-0.10.73.md` 第四节执行。
 - HF 保留 2 次重试；连续失败先查 CDN，不放宽哈希/版本断言。
-- 下一版 `0.10.78` 真发后替换发版文档示例与实际数字。
+- 475 个历史 `aka.doubaocdn.com` 短链仍过期，文档门禁按设计跳过；需要可访问证据时单独重传或指回本地文件。
 
-详见 [下轮排期](docs/20261207-1610-下轮排期-豆包.md)、[0.10.78 下一步待实现](docs/20261207-1139-下一步待实现-豆包.md)。
+详见 [0.10.78 下一步待实现](docs/20261207-1655-下一步待实现-豆包.md)、[当前开发进度](docs/20261207-1655-当前开发进度-豆包.md)。
 
 ## 0.10.76（全链路真发 + E2E 缓存生效）
 
