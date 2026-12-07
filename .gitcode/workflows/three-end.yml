@@ -32,6 +32,15 @@ jobs:
       - name: 静态检查
         run: npm run check
 
+      - name: 安装构建依赖
+        run: npm ci --no-audit --no-fund
+
+      - name: 构建首屏产物
+        run: npm run build
+
+      - name: 首屏预算
+        run: npm run check:boot-budget
+
       - name: 绑定 GitHub 只读镜像
         run: |
           # 远端已存在时改 URL，避免重复 add 导致 job 直接失败。
