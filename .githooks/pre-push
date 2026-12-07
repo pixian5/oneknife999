@@ -47,7 +47,8 @@ fi
 # 只改文档时不可能影响发版链，跳过 50 秒 E2E。
 if [ -n "$REMOTE_SHA" ] && [ "$REMOTE_SHA" != "0000000000000000000000000000000000000000" ] \
   && git cat-file -e "${REMOTE_SHA}^{commit}" 2>/dev/null; then
-  CHANGED="$(git diff --name-only "$REMOTE_SHA" "$PUSH_SHA")"
+  # -c core.quotePath=false：中文文档路径不能被转义成 "docs/..."，否则前缀判断失效。
+  CHANGED="$(git -c core.quotePath=false diff --name-only "$REMOTE_SHA" "$PUSH_SHA")"
   if [ -n "$CHANGED" ] && ! printf '%s\n' "$CHANGED" \
     | grep -Ev '^(docs/|经验/|README\.md$|文档索引\.md$|\.gitignore$)' | grep -q .; then
     echo "[pre-push] 仅文档变更，跳过 release:e2e。"
