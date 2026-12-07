@@ -1,0 +1,130 @@
+// 回滚空跑冒烟：
+// 在临时裸仓库里造一个“0.10.76 已发、当前 HEAD 是后续文档提交”的场景，
+// 跑 release:rollback --dry-run，断言输出计划且文件/HEAD/tag/state 全部不变。
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const TOOL = join(ROOT, "tools", "release-rollback.mjs");
+const NODE = process.execPath;
+const FILES = ["VERSION", "package.json", "package-lock.json", "game/src/main.js", "game/sw.js", "game/asset-packs.json", "CHANGELOG.md"];
+
+const git = (cwd, args) => {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  assert.equal(result.status, 0, `git ${args.join(" ")}\n${result.stderr}${result.stdout}`);
+  return result.stdout.trim();
+};
+
+const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+
+function writeVersion(root, version) {
+  const write = (rel, content) => {
+    const full = join(root, rel);
+    mkdirSync(join(full, ".."), { recursive: true });
+    writeFileSync(full, content);
+  };
+  write("VERSION", `${version}\n`);
+  write("package.json", `${JSON.stringify({ name: "rollback-smoke", version }, null, 2)}\n`);
+  write("package-lock.json", `${JSON.stringify({ name: "rollback-smoke", version, lockfileVersion: 3 }, null, 2)}\n`);
+  write("game/src/main.js", `const VERSION = "${version}";\n`);
+  write("game/sw.js", `const VERSION = "${version}";\n`);
+  write("game/asset-packs.json", `${JSON.stringify({ version }, null, 2)}\n`);
+  write("CHANGELOG.md", `# ${version}\n`);
+}
+
+test("回滚空跑只打印计划，不改文件/HEAD/tag/state", () => {
+  const root = join(tmpdir(), `oneknife-rollback-smoke-${process.pid}-${Date.now()}`);
+  try {
+    mkdirSync(join(root, "tools"), { recursive: true });
+    copyFileSync(TOOL, join(root, "tools", "release-rollback.mjs"));
+    git(root, ["init", "-q"]);
+    git(root, ["config", "user.email", "smoke@example.com"]);
+    git(root, ["config", "user.name", "rollback-smoke"]);
+    git(root, ["checkout", "-q", "-b", "main"]);
+
+    // 回滚点：0.10.75 的 7 个 bump 文件。
+    writeVersion(root, "0.10.75");
+    git(root, ["add", "-A"]);
+    git(root, ["commit", "-q", "-m", "base 0.10.75"]);
+    const point = git(root, ["rev-parse", "HEAD"]);
+    git(root, ["tag", "backup/pre-0.10.76"]);
+
+    // 回滚清单：记录回滚点 head 与 7 文件哈希。
+    mkdirSync(join(root, "release", "rollback"), { recursive: true });
+    const manifest = {
+      point: "backup/pre-0.10.76",
+      target: "0.10.76",
+      fromVersion: "0.10.75",
+      head: point,
+      failure: null,
+      remotes: {
+        originMain: { ok: true, sha: point },
+        tags: { origin: { ok: true, sha: null }, gitcode: { ok: true, sha: null } }
+      },
+      files: FILES.map((path) => ({ path, sha256: sha256(join(root, path)) }))
+    };
+    writeFileSync(join(root, "release", "rollback", "pre-0.10.76.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+
+    // 发版提交 + 后续文档提交，模拟“已发 0.10.76，但 HEAD 不是发版提交”。
+    writeVersion(root, "0.10.76");
+    git(root, ["add", "-A"]);
+    git(root, ["commit", "-q", "-m", "chore: 发布 v0.10.76"]);
+    git(root, ["tag", "v0.10.76"]);
+    writeFileSync(join(root, "CURRENT.md"), "后续文档\n");
+    git(root, ["add", "CURRENT.md"]);
+    git(root, ["commit", "-q", "-m", "docs: 后续文档"]);
+
+    // 两个裸远端：有 v0.10.76 tag，main 指向当前 HEAD。
+    mkdirSync(join(root, "remotes"), { recursive: true });
+    for (const name of ["origin", "gitcode"]) {
+      const bare = join(root, "remotes", `${name}.git`);
+      git(root, ["init", "--bare", "-q", bare]);
+      git(root, ["remote", "add", name, bare]);
+      git(root, ["push", "-q", name, "main", "refs/tags/v0.10.76"]);
+    }
+    writeFileSync(join(root, "release", ".all-state.json"), '{"version":"0.10.76"}\n');
+
+    const snapshot = () => ({
+      head: git(root, ["rev-parse", "HEAD"]),
+      status: git(root, ["status", "--porcelain"]),
+      tags: git(root, ["tag", "-l"]),
+      files: FILES.map((path) => sha256(join(root, path))),
+      state: existsSync(join(root, "release", ".all-state.json"))
+    });
+    const before = snapshot();
+
+    const result = spawnSync(NODE, ["tools/release-rollback.mjs", "--to", "backup/pre-0.10.76", "--dry-run"], {
+      cwd: root,
+      encoding: "utf8"
+    });
+    const output = `${result.stdout}${result.stderr}`;
+    assert.equal(result.status, 0, output);
+    assert.match(output, /ROLLBACK DRY-RUN \| point backup\/pre-0\.10\.76/);
+    assert.match(output, /would delete v0\.10\.76/);
+    assert.match(output, /would delete origin tag v0\.10\.76/);
+    assert.match(output, /would delete gitcode tag v0\.10\.76/);
+    assert.match(output, /would force push GitHub main: .* -> /);
+    assert.match(output, /state: would clear state/);
+
+    // 关键断言：空跑没有产生任何实际改动。
+    assert.deepEqual(snapshot(), before);
+
+    const conflict = spawnSync(NODE, ["tools/release-rollback.mjs", "--to", "backup/pre-0.10.76", "--dry-run", "--yes"], {
+      cwd: root,
+      encoding: "utf8"
+    });
+    assert.equal(conflict.status, 1);
+    assert.match(`${conflict.stdout}${conflict.stderr}`, /--dry-run 与 --yes 不能同时使用/);
+    assert.deepEqual(snapshot(), before);
+
+    console.log("ROLLBACK SMOKE OK | dry-run 零改动 | 双远端 tag 计划 | state 保留 | 参数互斥");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

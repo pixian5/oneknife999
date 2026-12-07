@@ -123,7 +123,7 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - 首屏 `74,064B / 74,584B`（余 520B）；UI 桌面/390/360 三档 smoke PASS。
 - `release:all` pre-push 命中工具链指纹缓存，未重复跑 50 秒 E2E；GitCode `Release E2E` #72、`Three End Gate` #18 均 COMPLETED；首版文档提交后 #73/#19 也通过。
 - 0.10.75 之后的 E2E 加速、结果缓存、中文文档路径跳过、CI 镜像硬超时均进入本版发布树。
-- 回滚工具新增 `--dry-run` 空跑：回滚点模式只打印恢复/删除计划，不写文件、不删 tag、不推远端；回滚点 7 文件哈希与清单一致。详见 [回滚空跑](docs/20261207-1016-回滚空跑-豆包.md)。
+- 回滚工具新增 `--dry-run` 空跑：回滚点模式只打印恢复/删除计划，不写文件、不删 tag、不推远端；回滚点 7 文件哈希与清单一致。详见 [回滚空跑](docs/20261207-1016-回滚空跑-豆包.md)；冒烟命令 `npm run test:rollback:smoke`。
 
 ### 【当前开发进度】
 
