@@ -4,12 +4,14 @@
 //      删本地 v<ver> tag 与备份 tag；若 HEAD 是失败的发版提交，同时退回回滚点。
 //      默认直接执行；加 --dry-run 只打印计划，不写文件、不删 tag、不推远端。
 //      --dry-run 会打印计划指纹；执行时加 --expect <指纹> 可在状态漂移时于改动前失败。
+//      --record 把计划指纹写入 release/rollback/pre-<ver>.fingerprint.json（gitignore），
+//      之后可用 --expect last 读取该记录。
 //   2) --to <ver>：旧版发布回滚，从 release-history.tsv 恢复指定版本的 tag 并 force push 双远端。
 //      默认空跑；加 --yes 才执行。--dry-run 与 --yes 不能同时使用。
 // 回滚点清单在 release/rollback/（gitignore），不会进入提交。
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, unlinkSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,6 +27,7 @@ let dryRun = false;
 let reason = null;
 let keepPoint = false;
 let expect = null;
+let record = false;
 
 for (let index = 0; index < args.length; index += 1) {
   const arg = args[index];
@@ -55,14 +58,16 @@ for (let index = 0; index < args.length; index += 1) {
     index += 1;
   } else if (arg.startsWith("--expect=")) {
     expect = arg.slice("--expect=".length);
+  } else if (arg === "--record" || arg === "--save-fingerprint") {
+    record = true;
   } else {
     fail(`args（未知参数：${arg}）`);
   }
 }
 if (!to) fail("--to <version|backup/pre-version> required");
 if (dryRun && yes) fail("--dry-run 与 --yes 不能同时使用");
-if (expect && !/^[0-9a-f]{12,64}$/i.test(expect)) {
-  fail("--expect 需要 12–64 位十六进制计划指纹（先跑 --dry-run 获取）");
+if (expect && expect !== "last" && !/^[0-9a-f]{12,64}$/i.test(expect)) {
+  fail("--expect 需要 12–64 位十六进制计划指纹，或 last（读取已记录指纹）");
 }
 
 function fail(message) {
@@ -164,6 +169,46 @@ function appendRollbackHistory(row, version) {
   const committed = git(["commit", "-m", `chore: 记录回滚 v${version}`], { stdio: "inherit" });
   if (committed.status !== 0) fail("history commit");
   console.log(`[rollback] history: ${record}`);
+}
+
+// 计划指纹记录文件：放在 gitignore 的 release/rollback/ 下，只在本机留痕。
+// --record 写入，--expect last 读取；状态变化后旧记录会失配，这是预期的“复核点”。
+function fingerprintRecordPath(version) {
+  return resolve(ROLLBACK_DIR, `pre-${version}.fingerprint.json`);
+}
+
+function readFingerprintRecord(path, point) {
+  if (!existsSync(path)) fail(`没有已记录的计划指纹：${path}（先跑 --dry-run --record）`);
+  let saved;
+  try {
+    saved = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    fail(`计划指纹记录解析失败：${error.message}`);
+  }
+  if (saved.schema !== 1 || saved.point !== point || !/^[0-9a-f]{64}$/i.test(saved.fingerprint || "")) {
+    fail(`计划指纹记录不完整或回滚点不匹配：${path}`);
+  }
+  return saved;
+}
+
+function writeFingerprintRecord(path, plan) {
+  const saved = {
+    schema: 1,
+    point: plan.point,
+    pointHead: plan.pointHead,
+    fingerprint: plan.fingerprint,
+    recordedAt: new Date().toISOString(),
+    keepPoint: plan.keepPoint,
+    head: plan.head,
+    files: plan.files,
+    extras: plan.extras,
+    tags: plan.tags,
+    remotes: plan.remotes,
+    mirror: plan.mirror,
+    state: plan.state
+  };
+  writeFileSync(path, `${JSON.stringify(saved, null, 2)}\n`, "utf8");
+  return saved;
 }
 
 // 生成回滚点空跑计划：只读文件与 git/远端状态，不写任何东西。
@@ -284,12 +329,22 @@ function rollbackToPoint(version) {
 
   console.log(`[rollback] point: ${point} -> ${short(pointHead)}（${files.length} files）`);
 
-  // 只有空跑或 --expect 才计算计划指纹：默认真实回滚不额外读远端，保持原有恢复路径。
+  // 只有空跑、--expect 或 --record 才计算计划指纹：默认真实回滚不额外读远端，保持原有恢复路径。
   let plan = null;
-  if (dryRun || expect) {
+  const recordPath = fingerprintRecordPath(version);
+  if (dryRun || expect || record) {
     plan = buildPointPlan({ point, pointHead, files, manifest, vTag });
+    if (expect === "last") {
+      const saved = readFingerprintRecord(recordPath, point);
+      expect = saved.fingerprint;
+      console.log(`[rollback] loaded fingerprint: ${shortHash(expect)}（${recordPath}）`);
+    }
     if (expect && !expectMatches(expect, plan.fingerprint)) {
       fail(`计划指纹不匹配：--expect ${expect} / 当前 ${shortHash(plan.fingerprint)}（状态已变化，重新 --dry-run 后再执行）`);
+    }
+    if (record) {
+      writeFingerprintRecord(recordPath, plan);
+      console.log(`[rollback] plan fingerprint recorded: ${recordPath}（${shortHash(plan.fingerprint)}）`);
     }
   }
 
@@ -544,6 +599,7 @@ function rollbackToPoint(version) {
 // 旧版发布回滚：按 release-history.tsv 恢复 tag，force push origin + gitcode。
 function rollbackReleasedVersion() {
   if (expect) fail("--expect 仅支持回滚点模式（--to backup/pre-<版本>）");
+  if (record) fail("--record 仅支持回滚点模式（--to backup/pre-<版本>）");
   const version = to.startsWith("v") ? to.slice(1) : to;
   const tag = `v${version}`;
 

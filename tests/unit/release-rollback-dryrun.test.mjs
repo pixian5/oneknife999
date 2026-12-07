@@ -166,8 +166,36 @@ test("回滚空跑只打印计划，不改文件/HEAD/tag/state", () => {
     assert.match(conflict.output, /--dry-run 与 --yes 不能同时使用/);
     assert.deepEqual(snapshot(), before);
 
+    // --record 落盘计划指纹；--expect last 读取记录，状态漂移时仍在改动前失败。
+    const recordPath = join(root, "release", "rollback", "pre-0.10.76.fingerprint.json");
+    const recorded = run(["--to", "backup/pre-0.10.76", "--dry-run", "--record"]);
+    assert.equal(recorded.status, 0, recorded.output);
+    assert.match(recorded.output, /plan fingerprint recorded: .*pre-0\.10\.76\.fingerprint\.json/);
+    assert.ok(existsSync(recordPath), "应生成计划指纹记录");
+    const saved = JSON.parse(readFileSync(recordPath, "utf8"));
+    assert.equal(saved.fingerprint, fp);
+    assert.equal(saved.point, "backup/pre-0.10.76");
+
+    const viaLast = run(["--to", "backup/pre-0.10.76", "--dry-run", "--expect", "last"]);
+    assert.equal(viaLast.status, 0, viaLast.output);
+    assert.match(viaLast.output, /loaded fingerprint: [0-9a-f]{12}/);
+    assert.match(viaLast.output, /fingerprint match: [0-9a-f]{12}/);
+
+    const versionOriginal = readFileSync(versionPath);
+    writeFileSync(versionPath, "0.10.76-drifted\n");
+    const stale = run(["--to", "backup/pre-0.10.76", "--dry-run", "--expect", "last"]);
+    assert.equal(stale.status, 1, stale.output);
+    assert.match(stale.output, /计划指纹不匹配：--expect [0-9a-f]{64} \/ 当前 [0-9a-f]{12}/);
+    writeFileSync(versionPath, versionOriginal);
+    const reloaded = run(["--to", "backup/pre-0.10.76", "--dry-run", "--expect", "last"]);
+    assert.equal(reloaded.status, 0, reloaded.output);
+
+    const releasedRecord = run(["--to", "0.10.76", "--record"]);
+    assert.equal(releasedRecord.status, 1);
+    assert.match(releasedRecord.output, /--record 仅支持回滚点模式/);
+
     console.log(
-      "ROLLBACK SMOKE OK | dry-run 零改动 | 计划指纹稳定且随文件变化 | --expect 命中/不匹配 | 双远端 tag 计划 | state 保留 | 参数互斥"
+      "ROLLBACK SMOKE OK | dry-run 零改动 | 计划指纹稳定且随文件变化 | 指纹记录/--expect last | --expect 命中/不匹配 | 双远端 tag 计划 | state 保留 | 参数互斥"
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
