@@ -244,7 +244,7 @@ function ensureCombatPack() {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.79";
+const CURRENT_APP_VERSION = "0.10.80";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -504,6 +504,9 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   const previousEntities = state.entities;
   const fromMap = state.currentMapId;
   state.currentMapId = mapId;
+  // 0.10.80：深层祝福行程随地图切换管理；非深层地图立即清空，深层首次进入生成并固定 seed。
+  if (mapId.startsWith(ABYSS_MAP_PREFIX)) state.abyssRun ||= { seed: Date.now() >>> 0 || 1, blessings: [] };
+  else state.abyssRun = null;
   state.player.x = spawnX;
   state.player.y = spawnY;
   // Each map entry starts in a protected buffer so a death never creates an unrecoverable low-health loop.
@@ -2816,6 +2819,7 @@ export async function loadGame() {
     state.bestiary = saved.bestiary || {};
     state.abyssBest = Math.max(0, Math.min(9999, Math.floor(Number(saved.abyssBest) || 0)));
     state.abyssFloor = Math.max(0, Math.min(state.abyssBest, Math.floor(Number(saved.abyssFloor) || 0)));
+    state.abyssRun = saved.abyssRun || null;
     if (saved.quest && saved.currentMapId && !state.mapProgress[saved.currentMapId]) state.mapProgress[saved.currentMapId] = saved.quest;
     syncCampaignGrowth(true);
     // 0.8.33：深层存档恢复——currentMapId 是 abyss-F{n} 时先注册该层再进（必须在三元判定前
@@ -2845,6 +2849,8 @@ export async function loadGame() {
       clearedMaps: MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length
     });
     loadMap(startMap, state.player.x || 480, state.player.y || 780, true);
+    // 0.10.80：停在深层时立刻落一次盘，确保旧档补出的 run seed 刷新后不重 roll。
+    if (startMap.startsWith(ABYSS_MAP_PREFIX)) persistGame();
     // 0.8.43：地面掉落不跨会话保存。若玩家在引导第 3 步刷新，原掉落已消失，
     // 引导会永久卡在“去拾取”。这里在角色附近补一件引导补给，走近自动拾取即完成。
     if (state.player.guideStep === 3 && !state.drops.length) {

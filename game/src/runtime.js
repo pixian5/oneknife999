@@ -159,7 +159,9 @@ export function createState(classId) {
     hoveredEntityId: null,
     // 无尽深层：floor 为当前层（0 表示未进入），best 为历史最高层。
     abyssFloor: 0,
-    abyssBest: 0
+    abyssBest: 0,
+    // 0.10.80：当前深层祝福行程；离开深层置空，死亡同层复活保留。
+    abyssRun: null
   };
 }
 

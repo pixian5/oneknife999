@@ -138,6 +138,7 @@ export function migrateSave(saved) {
     migrated = true;
   }
   saved.saveVersion = CURRENT_SAVE_VERSION;
+  saved.abyssRun = sanitizeAbyssRun(saved.abyssRun);
   return { saved, migrated, fromVersion };
 }
 
@@ -163,7 +164,8 @@ export function serializeGame() {
       difficulty: state.difficulty || "normal",
       bestiary: state.bestiary || {},
       abyssBest: state.abyssBest || 0,
-      abyssFloor: state.abyssFloor || 0
+      abyssFloor: state.abyssFloor || 0,
+      abyssRun: state.abyssRun || null
     });
   } catch (error) {
     logError("save", "serializeFailed", { message: String(error && error.message ? error.message : error) });
@@ -326,6 +328,28 @@ export function clearStorage() {
 // 导入时统一：剥除 HTML 危险字符、截断长度、校验颜色格式、数值字段强制非负整数。
 const cleanText = (value, max = 64) => (typeof value === "string" ? value.replace(/[<>&"']/g, "").slice(0, max) : "");
 
+// 0.10.80：深层祝福行程存档。这里只校验结构与范围，不校验卡牌 id 是否在当前卡池：
+// 卡池定义留给 abyss-blessings.js，避免整套卡牌进入首屏；消费时 sanitizeBlessings() 会丢弃未知 id。
+// seed 必填且为正整数，blessings 最多 10 条、单卡最多 3 层，重复 id 合并。
+export function sanitizeAbyssRun(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const seed = Math.floor(Number(raw.seed));
+  if (!Number.isFinite(seed) || seed <= 0) return null;
+  const merged = new Map();
+  const source = Array.isArray(raw.blessings) ? raw.blessings : [];
+  for (const entry of source.slice(0, 20)) {
+    const id = typeof entry === "string" ? entry : entry?.id;
+    if (typeof id !== "string" || !/^[a-z][a-z0-9_-]{0,23}$/.test(id)) continue;
+    const stacks = Math.min(3, Math.max(0, Math.floor(Number(typeof entry === "string" ? 1 : entry?.stacks) || 0)));
+    if (!stacks) continue;
+    merged.set(id, Math.min(3, (merged.get(id) || 0) + stacks));
+  }
+  return {
+    seed: Math.min(0xffffffff, seed),
+    blessings: [...merged].slice(0, 10).map(([id, stacks]) => ({ id, stacks }))
+  };
+}
+
 // 0.8.31：slot 会拼进 <img src="assets/equip-${slot}.webp">，setKey 会拼进 title，
 // 旧净化没有校验这两个字段，恶意存档可借此注入属性。这里改为白名单 + 严格截断。
 const ITEM_SLOTS = new Set([...EQUIPMENT_SLOT_KEYS, "consumable", "currency", "material"]);
@@ -396,6 +420,7 @@ export function sanitizeSavedGame(saved) {
   // 终局字段净化：防止导入存档把深层层数写成 Infinity / 超大值导致怪物数值溢出。
   cleaned.abyssBest = Math.max(0, Math.min(9999, Math.floor(Number(saved.abyssBest) || 0)));
   cleaned.abyssFloor = Math.max(0, Math.min(cleaned.abyssBest, Math.floor(Number(saved.abyssFloor) || 0)));
+  cleaned.abyssRun = sanitizeAbyssRun(saved.abyssRun);
   const clampInt = (value, min, max, fallback = min) => {
     const numeric = Number(value);
     if (!Number.isFinite(numeric)) return fallback;

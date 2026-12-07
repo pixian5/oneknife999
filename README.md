@@ -6,7 +6,7 @@
 
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
-- **当前版本**：0.10.79（开发中；**线上 Instabox/HF 仍是 0.10.78**；深层祝福卡池已建，未接 UI/战斗；首屏 7 请求 **73,978B / 74,584B，余量 606B**）
+- **当前版本**：0.10.80（开发中；**线上 Instabox/HF 仍是 0.10.78**；深层祝福卡池 + 行程存档已建，未接 UI/战斗；首屏 7 请求 **74,157B / 74,584B，余量 427B**）
 
 ## 快速开始
 
@@ -28,12 +28,12 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 | 端                 | VERSION | commit    | 首屏 7 请求                |
 | ------------------ | ------- | --------- | -------------------------- |
-| 本地 main          | 0.10.79 | 开发中；HEAD 见 `git log -1` | 73,978B / 74,584B，余 606B |
-| GitCode            | 0.10.79 | 开发中    | 73,978B                    |
+| 本地 main          | 0.10.80 | 开发中；HEAD 见 `git log -1` | 74,157B / 74,584B，余 427B |
+| GitCode            | 0.10.80 | 开发中    | 74,157B                    |
 | Hugging Face Space | 0.10.78 | 已追平    | 73,959B                    |
 | Instabox           | 0.10.78 | `6497c87` | 73,959B / 74,584B，余 625B |
 
-本地与 GitCode 是 **0.10.79 开发版**；Instabox/HF 线上仍是 **0.10.78**，本版未部署。0.10.78 发版链在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.78 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)。
+本地与 GitCode 是 **0.10.80 开发版**；Instabox/HF 线上仍是 **0.10.78**，本版未部署。0.10.78 发版链在 `history` 后自动推送 GitCode `main`，`deploy-instabox.sh` 用 `git fetch gitcode main` 校验祖先；0.10.78 全链路无手工补推，Instabox `DEPLOY PASS`、HF 55/55、`postship match y`、三端 strict 相等。详见 [0.10.78 全链路真发](docs/20261207-1655-0.10.78全链路真发-豆包.md)。
 
 ## 发版链
 
@@ -118,6 +118,27 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 
 壳工程是仓库外的 Capacitor 工程（默认 `~/oneknife999-apk`），需要 JDK 21 + Android SDK 36 + Node 22；仓库只负责喂 `game/` 与版本号。
 
+## 0.10.80（深层祝福存档）
+
+- `abyssRun = { seed, blessings }` 已写入 v4 存档；`seed` 跨层固定，`blessings` 最多 10 张、单卡结构上限 3 层。
+- 旧深层档无 `abyssRun` 时，读档补 seed 并立即落盘；刷新不重 roll。离开深层清空，死亡同层复活保留。
+- `sanitizeAbyssRun()` 负责 seed 范围、重复合并、非法 id 丢弃；未知合法 id 留给 `sanitizeBlessings()` 在消费时过滤。
+- 新增 6 条纯函数单测与 1 个真实浏览器用例；全量 **329/329**。
+- 首屏 `74,157B / 74,584B`，余 **427B**；`main.js` `31,733B`（+161B）。详见 [深层祝福存档](docs/20261207-1801-深层祝福存档-豆包.md)。
+
+### 【当前开发进度】
+
+0.10.80 深层祝福行程存档已接：`abyssRun` 随存档写入/回读，旧深层档补 seed 且刷新稳定，离开深层清空，死亡同层保留；单测 329/329，真实浏览器用例 PASS；首屏余量 427B。存档 schema 仍为 v4，`abyssRun` 是可选字段，未新建 v5 键。三选一 UI 和战斗消费尚未接入，玩家暂时拿不到祝福。详见 [当前开发进度](docs/20261207-1801-当前开发进度-豆包.md)、[深层祝福存档](docs/20261207-1801-深层祝福存档-豆包.md)。
+
+### 【下一步待实现】
+
+- 0.10.81 接三选一 UI：深层每 5 层触发，面板放 `render-hud-panels` 懒包，选卡写回 `abyssRun.blessings` 并立即保存。
+- 战斗侧只消费 `summarizeBlessings()`；百图不吃祝福，离开深层立即失效。
+- 接 UI 前跑 `audit:boot-delta`，`main.js` 净增 ≤50B；超过先做 C1 首屏回吐 65B。
+- 实机 F5/F10 各弹一次、读档不重 roll、死亡保留、离开清空、三档 UI 与 `npm run balance` 通过后再开技能符文。
+
+详见 [下一步待实现](docs/20261207-1801-下一步待实现-豆包.md)、[玩法排期](docs/20261207-1725-玩法排期-豆包.md)。
+
 ## 0.10.79（深层祝福卡池）
 
 - 新增 `game/src/abyss-blessings.js`：10 张卡（攻/防/功能），支持确定性三选一、叠层上限、存档净化与汇总封顶。
@@ -126,14 +147,14 @@ bash tools/pack-apk.sh          # 产出 dist/oneknife999-<版本>-debug.apk
 - `npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`check` 200 文件通过。
 - 本版只建卡池，未接 UI/战斗/存档；线上仍为 0.10.78。详见 [深层祝福卡池](docs/20261207-1738-深层祝福卡池-豆包.md)。
 
-### 【当前开发进度】
+### 0.10.79 开发快照
 
 0.10.79 深层祝福卡池已建：10 张、三类、确定性抽 3 张、叠层封顶、存档净化、汇总封顶；单测 323/323，verify PASS；首屏 `73,978B / 74,584B`（余 606B）。卡池尚未接入 `main.js`、存档、战斗或 UI，玩家暂时看不到祝福；线上 Instabox/HF 仍为 0.10.78。详见 [当前开发进度](docs/20261207-1738-当前开发进度-豆包.md)、[深层祝福卡池](docs/20261207-1738-深层祝福卡池-豆包.md)。
 
-### 【下一步待实现】
+### 0.10.79 后续
 
-- 0.10.80 接三选一 UI 与 `abyssRun` 存档：深层每 5 层触发，UI 放 `render-hud-panels` 懒包。
-- 战斗侧只消费 `summarizeBlessings()`；离开深层/死亡/回城清空，百图不吃祝福。
+- 0.10.80 已完成 `abyssRun` 存档；0.10.81 接三选一 UI，深层每 5 层触发，UI 放 `render-hud-panels` 懒包。
+- 战斗侧只消费 `summarizeBlessings()`；死亡同层保留，离开深层/回城清空，百图不吃祝福。
 - 接 UI 前跑 `audit:boot-delta`，`main.js` 净增 ≤50B；超过先做 C1 首屏回吐 65B。
 - 实机 F5/F10 各弹一次、读档不重 roll、三档 UI 与 `npm run balance` 通过后再开技能符文。
 
