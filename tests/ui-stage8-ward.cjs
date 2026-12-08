@@ -1,8 +1,8 @@
-// 0.11.3 第 8 关禁门力场 UI 回归：
+// 0.11.4 第 8 关禁门力场 UI 回归：
 // 1) Boss 实体必须带 rangeWard 配置；
-// 2) 玩家距 Boss 220px 时目标栏出现“禁门力场 -25%”；
+// 2) 玩家距 Boss 220px 时目标栏出现“禁门力场 -45%”；
 // 3) 玩家走到 195px 时提示消失，避免 200px 边界显示错位；
-// 4) 真实普攻 220px 伤害必须是 195px 的 0.75 倍，防止只改 HUD 没改结算。
+// 4) 真实普攻 220px 伤害必须是 195px 的 0.55 倍，防止只改 HUD 没改结算。
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -70,7 +70,7 @@ function stage8Save() {
       inside: await readAt(195)
     };
 
-    // 真实普攻：同一套 Boss 配置下，220px 的伤害必须正好是 195px 的 0.75 倍。
+    // 真实普攻：同一套 Boss 配置下，220px 的伤害必须正好是 195px 的 0.55 倍。
     const hitAt = async (gap) => {
       const before = await page.evaluate(
         ({ gap }) => {
@@ -108,14 +108,14 @@ function stage8Save() {
     const outsideDamage = await hitAt(220);
     const insideDamage = await hitAt(195);
 
-    assert.deepEqual(result.ward, { maxDistance: 200, damageMult: 0.75 }, `Boss 未带禁门力场：${JSON.stringify(result)}`);
-    assert.match(result.outside, /禁门力场 -25%/, `220px 应显示禁门力场：${result.outside}`);
+    assert.deepEqual(result.ward, { maxDistance: 200, damageMult: 0.55 }, `Boss 未带禁门力场：${JSON.stringify(result)}`);
+    assert.match(result.outside, /禁门力场 -45%/, `220px 应显示禁门力场：${result.outside}`);
     assert.doesNotMatch(result.inside, /禁门力场/, `195px 不应显示禁门力场：${result.inside}`);
     assert.ok(insideDamage > 0, `195px 普攻未造成伤害：${insideDamage}`);
-    assert.equal(outsideDamage, Math.round(insideDamage * 0.75), `220px 伤害 ${outsideDamage} 不是 195px ${insideDamage} 的 0.75 倍`);
+    assert.equal(outsideDamage, Math.round(insideDamage * 0.55), `220px 伤害 ${outsideDamage} 不是 195px ${insideDamage} 的 0.55 倍`);
     assert.deepEqual(errors, [], `页面异常：${errors.join(" | ")}`);
     console.log(
-      `0.11.3 第8关禁门力场 UI 通过：220px="${result.outside}" 伤害 ${outsideDamage} / 195px="${result.inside}" 伤害 ${insideDamage}`
+      `0.11.4 第8关禁门力场 UI 通过：220px="${result.outside}" 伤害 ${outsideDamage} / 195px="${result.inside}" 伤害 ${insideDamage}`
     );
     await context.close();
   } finally {

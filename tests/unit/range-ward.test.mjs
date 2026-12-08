@@ -1,20 +1,20 @@
-// 0.11.3 第 8 关「禁门力场」距离衰减自检。
+// 0.11.4 第 8 关「禁门力场」距离衰减自检。
 // 锁住三个边界：200px 整吃满、>200px 才衰减、任何衰减后至少 1 点伤害。
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyRangeWard } from "../../game/src/combat.js";
 
-const WARD = { maxDistance: 200, damageMult: 0.75 };
+const WARD = { maxDistance: 200, damageMult: 0.55 };
 
 test("禁门力场：距离正好 200px 不衰减", () => {
   assert.equal(applyRangeWard(100, 200, WARD), 100);
   assert.equal(applyRangeWard(101, 199, WARD), 101);
 });
 
-test("禁门力场：距离超过 200px 按 0.75 结算并四舍五入", () => {
-  assert.equal(applyRangeWard(100, 201, WARD), 75);
-  assert.equal(applyRangeWard(101, 201, WARD), 76);
-  assert.equal(applyRangeWard(220, 220, WARD), 165);
+test("禁门力场：距离超过 200px 按 0.55 结算并四舍五入", () => {
+  assert.equal(applyRangeWard(100, 201, WARD), 55);
+  assert.equal(applyRangeWard(101, 201, WARD), 56);
+  assert.equal(applyRangeWard(220, 220, WARD), 121);
 });
 
 test("禁门力场：衰减后至少保留 1 点伤害", () => {

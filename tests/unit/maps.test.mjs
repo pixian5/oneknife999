@@ -269,10 +269,10 @@ test("关卡局部难度修正：只作用于登记过的关卡，且不误伤�
   // 0.11.1：第 8 关是唯一主动加压关；第 7/9 关必须保持 1.0，不能误伤邻关。
   assert.equal(mapDifficultyOverride(8)?.attackMult, 1.3, "第 8 关应 ×1.3");
   assert.equal(mapDifficultyOverride(8)?.pressure, true, "第 8 关应标记为主动加压");
-  // 0.11.3：第 8 关禁门力场只在 >200px 时把对 Boss 伤害降到 75%，且必须透传到实体配置。
-  assert.deepEqual(mapDifficultyOverride(8)?.rangeWard, { maxDistance: 200, damageMult: 0.75 }, "第 8 关应登记禁门力场");
-  assert.deepEqual(MAPS.stage_008.boss.rangeWard, { maxDistance: 200, damageMult: 0.75 }, "第 8 关 Boss 应带禁门力场");
-  assert.deepEqual(MAPS.stage_008.difficulty.rangeWard, { maxDistance: 200, damageMult: 0.75 }, "第 8 关难度应记录禁门力场");
+  // 0.11.4：第 8 关禁门力场只在 >200px 时把对 Boss 伤害降到 55%，且必须透传到实体配置。
+  assert.deepEqual(mapDifficultyOverride(8)?.rangeWard, { maxDistance: 200, damageMult: 0.55 }, "第 8 关应登记禁门力场");
+  assert.deepEqual(MAPS.stage_008.boss.rangeWard, { maxDistance: 200, damageMult: 0.55 }, "第 8 关 Boss 应带禁门力场");
+  assert.deepEqual(MAPS.stage_008.difficulty.rangeWard, { maxDistance: 200, damageMult: 0.55 }, "第 8 关难度应记录禁门力场");
   assert.equal(MAPS.stage_007.boss.rangeWard, null, "第 7 关不应带禁门力场");
   assert.equal(MAPS.stage_009.boss.rangeWard, null, "第 9 关不应带禁门力场");
   assert.equal(mapDifficultyOverride(7), null, "第 7 关不应被加压");
