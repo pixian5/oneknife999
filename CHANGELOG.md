@@ -9,7 +9,7 @@
 - **默认 v3 30 种子**：战士仍 **10 死、全部第 4 关红沙**；法师/道士 0；第 8 关 0 死，前期节奏未变。
 - **回归**：`tests/unit/maps.test.mjs` **23/23 PASS**，新增第 8 关 1.3、第 7/9 关 1.0、第 8 关最强普通怪高于第 9 关的断言；新增 `tests/ui-stage8-pressure.cjs`，浏览器实体攻击 Boss **113/148/114**、普通怪峰值 **88/118/91** PASS；第 7 关武器保底、入口补药两条 UI 回归仍 PASS。
 - **验证**：`npm run check` PASS；`npm run verify` PASS，单测 **351/351**，首屏 **75,827B / 76,584B（余 757B）**，三包 **51,136B**，素材 942 个 / 19.6MB。
-- **版本与发布**：0.11.1；提交 `56b9554`、tag `v0.11.1`；GitCode `56b9554`、GitHub orphan 镜像 `425fde2` 且 tag 已同步；腾讯云已部署，部署前备份 0.11.0（`/var/backups/yidao-0.11.0-20261208-101034.tar.gz`）。公网回读 `/VERSION=0.11.1`、`/asset-packs.json=0.11.1`、`/healthz=ok`、SW `oneknife999-v0.11.1`、首屏 gzip 16,020B、8 资源 200、`main.js` 109,626B 与本地逐字节一致。
+- **版本与发布**：0.11.1；提交 `56b9554`、tag `v0.11.1`；GitCode `56b9554`、GitHub orphan 镜像已同步且 tag 已补推（SHA 随文档提交变化）；腾讯云已部署，部署前备份 0.11.0（`/var/backups/yidao-0.11.0-20261208-101034.tar.gz`）。公网回读 `/VERSION=0.11.1`、`/asset-packs.json=0.11.1`、`/healthz=ok`、SW `oneknife999-v0.11.1`、首屏 gzip 16,020B、8 资源 200、`main.js` 109,626B 与本地逐字节一致。
 
 ## 0.11.0 — 待发布
 
