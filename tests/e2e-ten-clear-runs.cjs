@@ -11,7 +11,7 @@ let RESOURCE_POINTS = {};
 let MAP_BOSS_PHASES = {};
 const VALID_CLASSES = ["warrior", "mage", "taoist"];
 const DEFAULT_CLASS_SEQUENCE = VALID_CLASSES;
-const BASE_HP = { warrior: 350, mage: 235, taoist: 280 };
+const BASE_HP = { warrior: 350, mage: 90, taoist: 280 };
 const requestedClasses = (process.env.ONEKNIFE_CLASSES || "")
   .split(",")
   .map((value) => value.trim())
@@ -232,7 +232,7 @@ async function defeatEntity(page, entityId, mapId) {
       const bossActions = ["x", "1", "2", "4", "r"];
       await page.keyboard.press(bossActions[guard % bossActions.length]);
     } else await page.keyboard.press("x");
-    const baseHp = { warrior: 350, mage: 235, taoist: 280 }[snap.classId] || 280;
+    const baseHp = { warrior: 350, mage: 90, taoist: 280 }[snap.classId] || 280;
     if (current.boss && guard % 12 === 0 && snap.player.hp < baseHp + snap.player.level * 18 * 0.75) await page.keyboard.press("q");
     await page.keyboard.press("f");
     const attackRange = { warrior: 70, mage: 220, taoist: 185 }[snap.classId] || 160;

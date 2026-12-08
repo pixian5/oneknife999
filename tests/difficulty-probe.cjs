@@ -52,7 +52,7 @@ const SAVE_KEY = "oneknife999-prototype-save-v4";
 const PROBE_SEED = process.env.ONEKNIFE_PROBE_SEED ? Number(process.env.ONEKNIFE_PROBE_SEED) : null;
 if (PROBE_SEED !== null && !Number.isInteger(PROBE_SEED)) throw new Error("ONEKNIFE_PROBE_SEED 必须是整数");
 const DEFENSE_AFFIX_ARM = process.env.ONEKNIFE_PROBE_DEFENSE_AFFIX === "1";
-const BASE_HP = { warrior: 350, mage: 235, taoist: 280 };
+const BASE_HP = { warrior: 350, mage: 90, taoist: 280 };
 const BASE_ATTACK = { warrior: 33, mage: 41, taoist: 30 };
 // 与 config.js 的职业普攻距离保持一致：决定「贴脸」还是「停在射程边缘」。
 const ATTACK_RANGE = { warrior: 70, mage: 220, taoist: 185 };

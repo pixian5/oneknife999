@@ -41,7 +41,7 @@ export const CLASSES = {
     glyph: "焰",
     color: "#78b6ec",
     subtitle: "远程群攻 · 区域控制 · 清怪",
-    statLabel: "生命 235 · 法力 240"
+    statLabel: "生命 90 · 法力 240"
   },
   taoist: {
     name: "道士",
