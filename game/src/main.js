@@ -119,6 +119,7 @@ import {
 import {
   rollDropItem,
   rollDropCount,
+  rollAffixes,
   computePickup,
   computeSiteEffect,
   stackMaterial,
@@ -273,7 +274,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.98";
+const CURRENT_APP_VERSION = "0.10.99";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -508,6 +509,55 @@ export function createEntities(map) {
   return result;
 }
 
+// 第 7 关武器保底：进关时武器槽有效战力低于该值，就在营地补一把本图武器。
+// 只补武器、不改掉落表；已在装备/背包/地面上有保底武器时不重复生成。
+const STAGE7_WEAPON_GUARANTEE = 30;
+
+function bestInventoryWeaponPower() {
+  const equipped = state.player?.equipment?.weapon;
+  const carried = (state.inventory || []).filter((item) => item?.slot === "weapon");
+  return [equipped, ...carried].reduce((best, item) => Math.max(best, effectiveItemPower(item)), 0);
+}
+
+function hasStage7GuaranteeItem() {
+  const inEquipment = Object.values(state.player?.equipment || {}).some((item) => String(item?.id || "").startsWith("stage7-guarantee-"));
+  const inInventory = (state.inventory || []).some((item) => String(item?.id || "").startsWith("stage7-guarantee-"));
+  const onGround = (state.drops || []).some((item) => String(item?.id || "").startsWith("stage7-guarantee-"));
+  return inEquipment || inInventory || onGround;
+}
+
+function maybeStage7WeaponGuarantee(map) {
+  if (!map || map.stageNumber !== 7) return false;
+  if (bestInventoryWeaponPower() >= STAGE7_WEAPON_GUARANTEE) return false;
+  if (hasStage7GuaranteeItem()) return false;
+  const template = (map.drops || []).find((entry) => entry.slot === "weapon");
+  if (!template) return false;
+  const town = map.townRect;
+  const item = {
+    ...template,
+    id: `stage7-guarantee-${map.id}-${Date.now()}`,
+    x: town.x + town.w / 2 + 48,
+    y: town.y + town.h / 2,
+    source: "第7关军需保底"
+  };
+  const affixes = rollAffixes({ level: Math.max(1, map.levelMin || 1), random: Math.random });
+  if (affixes.length) item.affixes = affixes;
+  state.drops.push(item);
+  log(
+    `<b>第7关武器保底</b>：武器战力低于 ${STAGE7_WEAPON_GUARANTEE}，营地已放置 <b style="color:${item.color}">${item.name}</b>，按 F 拾取。`,
+    "loot"
+  );
+  showToast("第7关武器保底：营地已放置一把本图武器");
+  logInfo("map", "stage7WeaponGuarantee", {
+    item: item.name,
+    power: effectiveItemPower(item),
+    weaponPower: bestInventoryWeaponPower(),
+    x: Math.round(item.x),
+    y: Math.round(item.y)
+  });
+  return true;
+}
+
 export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   // 0.10.34：换图后的第一帧只画地面/玩家，实体与铭牌下一帧补齐，避免换图长任务。
   gameplayFrame = 0;
@@ -581,6 +631,8 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
     state.entities = keep.concat(trash.slice(-respawnTrashLimit));
   }
   state.drops = [];
+  // 0.10.99：第 7 关进关武器保底。只在真正进新图时生成，死亡复活不重复补。
+  if (!keepBossHp) maybeStage7WeaponGuarantee(map);
   state.particles = [];
   state.texts = [];
   state.hazards = [];
