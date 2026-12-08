@@ -43,6 +43,7 @@ import {
 } from "../game/src/monster-abilities.js";
 import { rollAffixes, rollDropItem, rollDropCount } from "../game/src/drops.js";
 import { buyShopItem, reforgeQuote, reforgeAffix } from "../game/src/shop.js";
+import { computeHazardDamage } from "./lib/hazard-damage.mjs";
 import { clamp, distance } from "../game/src/util.js";
 import { writeFileSync } from "node:fs";
 
@@ -887,8 +888,19 @@ function simulateMap(player, map, rule, stats, logLine) {
         hazardTimer = Math.max(2, bossBase.specialInterval - boss.phase * 0.8);
         const dodge = hero.range > 100 ? 0.8 : 0.4;
         if (RNG() > dodge) {
+          // 0.11.2：危险区口径对齐 main.js 的 spawnHazard：
+          // 先乘关卡 hazardMult 与单层 hazardDamageMult，再按最大生命 capRatio（默认 70%）封顶，
+          // 最后才走 computeIncomingDamage 的防御减免。此前只算 boss.attack*1.4，
+          // 导致 hazardMult / hazardDamageMult / 封顶在模拟器里全部失效。
+          const cappedHazardDamage = computeHazardDamage({
+            bossAttack: boss.attack,
+            hazardMult: map.difficulty?.hazardMult || 1,
+            hazardDamageMult: Number(bossBase.hazardDamageMult) || 1,
+            capRatio: Number(bossBase.hazardCapRatio) || 0.7,
+            playerMaxHp: maxHp(player)
+          });
           const amount = computeIncomingDamage({
-            attack: Math.round(boss.attack * 1.4),
+            attack: cappedHazardDamage,
             attackerLevel: boss.level,
             defense: playerDefense(player)
           });
