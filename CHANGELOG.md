@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.2 — 危险区口径对齐（只修模拟器）
+## 0.11.2 — 危险区口径对齐（只修模拟器，已发布）
 
 - **问题**：`tests/balance-sim.mjs` 的 Boss 危险区只算 `boss.attack * 1.4`，没有接 `map.difficulty.hazardMult`、`boss.hazardDamageMult` 和 70% 最大生命封顶；此前第 8 关 `STAGE8_HAZARD` 四档结果完全相同，是模拟器漏字段，不是危险区加压无效。
 - **修复**：新增 `tests/lib/hazard-damage.mjs`，按 `main.js` 的 `spawnHazard` 顺序计算：攻击 ×1.4 → ×关卡 `hazardMult` → ×单层 `hazardDamageMult` → 按最大生命 `capRatio`（默认 0.7）封顶 → 防御减免。`tests/balance-sim.mjs` 已接入。
@@ -9,6 +9,7 @@
 - **入库基线重生成**：旧 `tests/balance-out.csv` 早于 0.11.1，本轮按默认种子重跑覆盖；96 行变化里 92 行只是战士药水累计 +1，默认基线封套 **PASS**（**35.8/45.0/38.0 分钟，1/0/0 死，极差 1.26×**）。
 - **封顶验证**：法师 30 种子、攻击 1.3，`hazardMult=1/3/10` 时第 8 关 Boss 最大承伤 **194/356/356**；3 与 10 都停在 356（约 509 最大生命的 70%），0 死。
 - **验证**：危险区口径单测 **5/5 PASS**；全量单测 **356/356 PASS**；`npm run check`、`format:check`、`check:boot-budget` 均 PASS，首屏 **75,874B / 76,584B（余 710B）**；开局三包 **51,183B br**。
+- **发布**：commit `5ae3830`、tag `v0.11.2`；GitCode `5ae3830`；GitHub orphan `2c0a728`；`check:three-end` **version ok | tags ok | drift 0**；腾讯云已部署，`/VERSION=0.11.2`、`/healthz=ok`、`/asset-packs.json=0.11.2`、SW `oneknife999-v0.11.2`、首屏 gzip **16,020B**、8 资源 200、`main.js` 与本地逐字节一致；备份 `/var/backups/yidao-0.11.1-20261208-111352.tar.gz`。
 - **边界**：只改测量工具，不改游戏运行时；第 8 关仍 `attackMult=1.3`，要压法师仍需评估 `crack` 落点/半径/预警或远程命中半径。
 
 ## 0.11.1 — 已发布（腾讯云）
