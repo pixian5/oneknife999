@@ -227,9 +227,11 @@ test("关卡局部难度修正：只作用于登记过的关卡，且不误伤�
     assert.ok(Number.isInteger(stage) && stage >= 5 && stage <= 100, `修正关号 ${stage} 越界`);
     assert.ok(String(override.reason || "").length > 0, `第 ${stage} 关必须写明登记理由`);
     // 两个系数正交：可以只登记其中一个，但登记了就必须落在合理区间。
+    // 0.11.1：pressure=true 是主动加压（>1），其余削峰仍必须 <1；两类都要落在安全区间。
     assert.ok(
-      override.attackMult === undefined || (override.attackMult > 0.8 && override.attackMult < 1),
-      `第 ${stage} 关 attackMult 应落在 (0.8, 1)`
+      override.attackMult === undefined ||
+        (override.pressure ? override.attackMult > 1 && override.attackMult <= 1.5 : override.attackMult > 0.8 && override.attackMult < 1),
+      `第 ${stage} 关 attackMult 区间不合法`
     );
     assert.ok(
       override.hazardMult === undefined || (override.hazardMult > 0.5 && override.hazardMult < 1),
@@ -264,6 +266,14 @@ test("关卡局部难度修正：只作用于登记过的关卡，且不误伤�
   assert.equal(mapDifficultyOverride(51), null, "烬火章之后的相邻关不应被修正");
   assert.equal(mapDifficultyOverride(29), null, "相邻关不应被修正");
   assert.equal(mapDifficultyOverride(31), null, "相邻关不应被修正");
+  // 0.11.1：第 8 关是唯一主动加压关；第 7/9 关必须保持 1.0，不能误伤邻关。
+  assert.equal(mapDifficultyOverride(8)?.attackMult, 1.3, "第 8 关应 ×1.3");
+  assert.equal(mapDifficultyOverride(8)?.pressure, true, "第 8 关应标记为主动加压");
+  assert.equal(mapDifficultyOverride(7), null, "第 7 关不应被加压");
+  assert.equal(mapDifficultyOverride(9), null, "第 9 关不应被加压");
+  assert.equal(MAPS.stage_007.difficulty.attackMult, 1, "第 7 关攻击倍率应保持 1.0");
+  assert.equal(MAPS.stage_009.difficulty.attackMult, 1, "第 9 关攻击倍率应保持 1.0");
+  assert.ok(maxAttack(MAPS.stage_008) > maxAttack(MAPS.stage_009), "第 8 关加压后最强普通怪应高于第 9 关");
   assert.equal(mapDifficultyOverride(74), null, "相邻关不应被修正");
   assert.equal(mapDifficultyOverride(76), null, "相邻关不应被修正");
 });

@@ -85,6 +85,9 @@ saves/abyss-floor-deaths.jsonl
 # 本地临时目录（测试中间产物，不入库）
 tmp/
 
+# 平衡模拟的局部种子输出（--out 生成，不入库；全量 tests/balance-out.csv 仍跟踪）
+tests/balance-out-partial.csv
+
 # Trae 误入的分享包目录（历史上出现过，忽略）
 .trae-html-share-packages/
 
