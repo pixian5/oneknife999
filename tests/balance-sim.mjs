@@ -44,6 +44,7 @@ import {
 import { rollAffixes, rollDropItem, rollDropCount } from "../game/src/drops.js";
 import { buyShopItem, reforgeQuote, reforgeAffix } from "../game/src/shop.js";
 import { computeHazardDamage } from "./lib/hazard-damage.mjs";
+import { engageRange } from "./lib/engage-range.mjs";
 import { clamp, distance } from "../game/src/util.js";
 import { writeFileSync } from "node:fs";
 
@@ -199,8 +200,8 @@ function attackTarget(player, target, multiplier, kind, entities = []) {
     fastForward: false,
     random: RNG
   });
-  // 0.11.3：与 main.js 同源的距离衰减。模拟器必须接这一层，否则第 8 关
-  // 法师仍会站在 220 射程边缘吃满伤害，跑出来的 Boss 战时长与实机不符。
+  // 0.11.3：与 main.js 同源的距离衰减。0.11.5 起模拟玩家会按力场边界走到 195，
+  // 但这一层仍必须接：防止未来站位逻辑回退，也让非法/边界距离按真实规则结算。
   damage = applyRangeWard(damage, distance(player, target), target.rangeWard);
   if (NO_ABILITIES) {
     damage = applyAffixDefense(player, target, damage, entities);
@@ -709,6 +710,9 @@ function simulateMap(player, map, rule, stats, logLine) {
     };
   });
   const bossBase = map.boss;
+  // 0.11.5：模拟玩家看到「禁门力场」会主动走进 200 内再打，而不是永远停在 220。
+  // 只改模拟站位，不改游戏运行时的射程、力场倍率或 Boss 数值。
+  const bossEngageRange = engageRange(hero.range, bossBase);
   const boss = {
     id: bossBase.id,
     name: bossBase.name,
@@ -919,8 +923,8 @@ function simulateMap(player, map, rule, stats, logLine) {
         }
       }
     }
-    // 移动与攻击。
-    if (distance(player, boss) > hero.range) {
+    // 移动与攻击：带力场的 Boss 走到边界内侧（0.11.5），其余仍按职业射程。
+    if (distance(player, boss) > bossEngageRange) {
       const dx = boss.x - player.x;
       const dy = boss.y - player.y;
       const length = Math.hypot(dx, dy) || 1;

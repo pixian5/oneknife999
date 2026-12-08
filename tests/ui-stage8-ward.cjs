@@ -1,4 +1,4 @@
-// 0.11.4 第 8 关禁门力场 UI 回归：
+// 0.11.5 第 8 关禁门力场 UI 回归：
 // 1) Boss 实体必须带 rangeWard 配置；
 // 2) 玩家距 Boss 220px 时目标栏出现“禁门力场 -45%”；
 // 3) 玩家走到 195px 时提示消失，避免 200px 边界显示错位；
@@ -115,7 +115,7 @@ function stage8Save() {
     assert.equal(outsideDamage, Math.round(insideDamage * 0.55), `220px 伤害 ${outsideDamage} 不是 195px ${insideDamage} 的 0.55 倍`);
     assert.deepEqual(errors, [], `页面异常：${errors.join(" | ")}`);
     console.log(
-      `0.11.4 第8关禁门力场 UI 通过：220px="${result.outside}" 伤害 ${outsideDamage} / 195px="${result.inside}" 伤害 ${insideDamage}`
+      `0.11.5 第8关禁门力场 UI 通过：220px="${result.outside}" 伤害 ${outsideDamage} / 195px="${result.inside}" 伤害 ${insideDamage}`
     );
     await context.close();
   } finally {

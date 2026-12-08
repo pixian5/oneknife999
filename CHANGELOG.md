@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.11.5 — 待发布
+
 ## 0.11.4 — 第 8 关禁门力场定口径 0.55
 
 - **口径**：第 8 关 Boss `rangeWard` 从 `damageMult: 0.75` 改为 **`0.55`**；玩家距 Boss **严格 >200px** 对 Boss 伤害 **×0.55（-45%）**，正好 200px 或更近吃满。`crack`、`hazardMult`、`attackMult=1.3` 均未改；只改配置与测试断言，`applyRangeWard` 纯函数、`resolveDamage` 顺序、HUD 动态百分比和 200px 虚线环均未改。
