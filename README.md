@@ -31,12 +31,12 @@ npm run serve      # 打开 http://127.0.0.1:4174
 | ------------------ | ------- | --------- | ------------------------------------------ |
 | 本地 main          | 0.11.0 | `v0.11.0` | 第 7 关入口补药，提交 `88db9cd`             |
 | GitCode            | 0.11.0 | `v0.11.0` | 已推送 `88db9cd`                          |
-| GitHub 镜像        | 0.11.0 | orphan    | `0140ec1`；不含 workflow                   |
+| GitHub 镜像        | 0.11.0 | orphan    | 不含 workflow，SHA 随文档提交变化           |
 | 腾讯云             | 0.11.0 | `v0.11.0` | 首屏 gzip 16,020B；8 资源 200；已备份 0.10.99 |
 | Hugging Face Space | 0.10.89 | `4fa59e8` | 74,495B（历史归档）                        |
 | Instabox           | 0.10.87 | `8f1e721` | 已退役，不补部署                           |
 
-0.11.0 代码提交 `88db9cd`、tag `v0.11.0`，GitCode 已推送；GitHub 只读镜像为 orphan `0140ec1`、不含 workflow。腾讯云 `https://tx.xbz.app` 已部署并回读：`/VERSION=0.11.0`、`/healthz=ok`、`/asset-packs.json=0.11.0`、SW 缓存 `oneknife999-v0.11.0`、首屏 gzip **16,020B**、8 个关键资源全 200、公网 `main.js` 与本地 **109,626B 逐字节一致**、HTTPS 证书剩余 ≥14 天、HTTP 301；远端备份 `/var/backups/yidao-0.10.99-20261208-085304.tar.gz`。详见 [第7关入口补药](docs/20261208-0847-第7关入口补药-豆包.md)。
+0.11.0 代码提交 `88db9cd`、tag `v0.11.0`，GitCode 已推送；GitHub 只读镜像为 orphan、不含 workflow（SHA 随文档提交变化）。腾讯云 `https://tx.xbz.app` 已部署并回读：`/VERSION=0.11.0`、`/healthz=ok`、`/asset-packs.json=0.11.0`、SW 缓存 `oneknife999-v0.11.0`、首屏 gzip **16,020B**、8 个关键资源全 200、公网 `main.js` 与本地 **109,626B 逐字节一致**、HTTPS 证书剩余 ≥14 天、HTTP 301；远端备份 `/var/backups/yidao-0.10.99-20261208-085304.tar.gz`。详见 [第7关入口补药](docs/20261208-0847-第7关入口补药-豆包.md)。
 
 ## 0.11.0（第 7 关入口补药）
 
@@ -45,7 +45,7 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **默认 v3 不变**：30 种子仍 **10 死、全部第 4 关**，第 7 关 0 死。
 - **验证**：新增 `tests/ui-stage7-potions.cjs`（首访 +2、重复进图不补、死亡复活不补）PASS；0.10.99 武器保底回归仍 PASS；`npm run check` PASS；`npm run verify` PASS，单测 **351/351**，首屏 **75,759B / 76,584B（余 825B）**，三包 **51,068B**，素材 942 个 / 19.6MB。
 - **边界**：0.10.99 及更早存档里已访问过第 7 关的玩家不会补发；新档首次到第 7 关正常发。
-- **发布**：提交 `88db9cd`、tag `v0.11.0`；GitCode `88db9cd`、GitHub 镜像 `0140ec1`；腾讯云已部署，备份 `/var/backups/yidao-0.10.99-20261208-085304.tar.gz`。
+- **发布**：提交 `88db9cd`、tag `v0.11.0`；GitCode `88db9cd`、GitHub orphan 镜像已同步；腾讯云已部署，备份 `/var/backups/yidao-0.10.99-20261208-085304.tar.gz`。
 - 详见 [第7关入口补药](docs/20261208-0847-第7关入口补药-豆包.md)。
 
 ### 【当前开发进度】
