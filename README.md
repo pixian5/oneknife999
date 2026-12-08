@@ -30,8 +30,8 @@ npm run serve      # 打开 http://127.0.0.1:4174
 | 端                 | VERSION | 发布提交  | 首屏                                       |
 | ------------------ | ------- | --------- | ------------------------------------------ |
 | 本地 main          | 0.11.7 | `69f02af` | 法师 235/10→90/0；200 种子 9 死               |
-| GitCode            | 0.11.7 | `v0.11.7` | main `dfd131a` 与 tag 已推送                  |
-| GitHub 镜像        | 0.11.7 | `v0.11.7` | orphan `0953391`，workflow 0 文件             |
+| GitCode            | 0.11.7 | `v0.11.7` | main 与 tag 已推送                            |
+| GitHub 镜像        | 0.11.7 | `v0.11.7` | orphan 镜像已同步，workflow 0 文件           |
 | 腾讯云             | 0.11.7 | `v0.11.7` | 已部署；首屏 gzip 16,019B                      |
 | Hugging Face Space | 0.10.89 | `4fa59e8` | 74,495B（历史归档）                        |
 | Instabox           | 0.10.87 | `8f1e721` | 已退役，不补部署                           |
@@ -45,7 +45,7 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **回归**：战士 50 种子 **192 死**、道士 **0 死**，与 0.11.6 完全一致；只改法师配置，未误伤。
 - **未采用**：`potionPower` 0.5/0.2/0.1 分别 0/2/3 死，且商店仍写“恢复 32%”，属于隐藏削弱，放弃。
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 890 文件 / 1,860 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
-- **发布**：代码提交 `69f02af`、tag `v0.11.7`、文档 `dfd131a`；GitCode main + tag 已推送，GitHub orphan 镜像 HEAD `0953391`，腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
+- **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
 ### 【当前开发进度】
 
