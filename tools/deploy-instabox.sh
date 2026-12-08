@@ -10,9 +10,10 @@
 # 依赖：node、curl、base64、git、python3；远端命令通过 INSTABOX_RUN 指定的辅助脚本执行。
 # 注意：INSTABOX_RUN 内含 API key，本脚本不保存任何密钥。
 #
-# 【已退役】自 0.10.89 起，用户要求一刀999只在腾讯云部署测试（43.142.248.245）。
-# 本脚本默认拒绝执行，避免误把版本发到 Instabox；确需临时回退旧通道时显式设置
-# ALLOW_INSTABOX_DEPLOY=1。新通道：bash tools/deploy-tencent.sh
+# 【主通道】2026-12-09 起恢复 Instabox 为主部署通道（用户确认：测试阶段以 Instabox 为主，
+# 首屏 1.3s、免费箱冷却、无玩家存档都不是当前阶段的问题）。
+# 腾讯云 tools/deploy-tencent.sh 降为备用/异地对照。
+# 历史：0.10.89–0.11.7 期间曾退役、只在腾讯云部署，旧脚本默认 exit 3 需 ALLOW_INSTABOX_DEPLOY=1。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -55,16 +56,8 @@ if [[ "$DRY_RUN" != "1" ]]; then
   fi
 fi
 
-# 【已退役】自 0.10.89 起只在腾讯云部署测试；源分支/工作区检查之后才拦截，
-# 保证发布流水线的「未推送/脏工作区」守卫仍能先给出正确报错。
-if [[ "$DRY_RUN" != "1" && "${ALLOW_INSTABOX_DEPLOY:-0}" != "1" ]]; then
-  cat >&2 <<'WARN'
-[deploy-instabox] 已停用：自 0.10.89 起只在腾讯云部署测试。
-  新命令：bash tools/deploy-tencent.sh [--no-build] [--version X]
-  如确需临时回退旧通道：ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh
-WARN
-  exit 3
-fi
+# 主通道守卫：源分支/工作区检查之后即可部署，不再需要显式放行变量。
+# 需要临时改用腾讯云时执行 bash tools/deploy-tencent.sh。
 
 # 固定 7 个首屏请求；render-hud 与 panels 的 hash 每次构建都会变，按模式解析。
 RENDER_HUD="$(find game/chunks -maxdepth 1 -name 'render-hud-*.js' ! -name 'render-hud-panels-*' -print -quit)"

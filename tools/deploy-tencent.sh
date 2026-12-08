@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 一刀999 · 腾讯云唯一部署通道（仓库内版本，0.10.89 起）
+# 一刀999 · 腾讯云部署通道（0.10.89 起；2026-12-09 起降为备用/异地对照）
 # 用法：
 #   bash tools/deploy-tencent.sh                 # 构建 + 部署当前 VERSION
 #   bash tools/deploy-tencent.sh --no-build      # 用现有 game/ 产物部署
 #   bash tools/deploy-tencent.sh --version 0.10.89
 # 判定：远端 VERSION 一致 + /healthz ok + 首屏 gzip ≤ 20KB + 8 资源 200 + 公网 HTTPS 200 + 证书 ≥14 天
-# 说明：Instabox 自 0.10.89 起退役，本脚本是唯一测试环境入口。
+# 说明：主通道自 2026-12-09 起为 tools/deploy-instabox.sh；本脚本保留作备用与异地对照。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

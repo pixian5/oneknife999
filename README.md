@@ -7,14 +7,14 @@
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
 - **接手开发**：先读 [交接文档](docs/HANDOFF.md)，内含当前版本、未完成项、已否决方案、关键路径、环境依赖与验证/发布/回滚命令。
-- **当前版本**：0.11.7（法师降身板：生命 235→90、防御 10→0；200 种子 9 死 / 4.5%；腾讯云已上线）
+- **当前版本**：0.11.8（部署口径：Instabox 为主通道；游戏内容同 0.11.7 法师降身板）
 
 ## 快速开始
 
 **在线游玩**：
 
-- **腾讯云公网（主入口）**：https://tx.xbz.app （**0.11.7 已上线**）
-- **Instabox**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （**0.11.7，2026-12-09 00:49 恢复部署**）
+- **Instabox（主入口 / 测试）**：https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech （主部署通道，`bash tools/deploy-instabox.sh`）
+- 腾讯云（备用 / 异地对照）：https://tx.xbz.app
 - Hugging Face Space（历史归档，当前 **0.10.89**）：https://xbzsb-oneknife999.static.hf.space
 
 本地运行：
