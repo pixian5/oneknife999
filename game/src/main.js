@@ -274,7 +274,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.10.99";
+const CURRENT_APP_VERSION = "0.11.0";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -512,6 +512,20 @@ export function createEntities(map) {
 // 第 7 关武器保底：进关时武器槽有效战力低于该值，就在营地补一把本图武器。
 // 只补武器、不改掉落表；已在装备/背包/地面上有保底武器时不重复生成。
 const STAGE7_WEAPON_GUARANTEE = 30;
+// 第 7 关入口补给：首次进关补 2 瓶生命药水，只发一次，死亡复活/重复进图不再发。
+const STAGE7_ENTRY_POTIONS = 2;
+
+function maybeStage7EntryPotions(map, firstVisit) {
+  if (!map || map.stageNumber !== 7 || !firstVisit) return false;
+  state.player.potion = (state.player.potion || 0) + STAGE7_ENTRY_POTIONS;
+  log(`<b>第7关军需补给</b>：生命药水 +${STAGE7_ENTRY_POTIONS}（当前 ${state.player.potion} 瓶）。`, "loot");
+  showToast(`第7关军需补给：生命药水 +${STAGE7_ENTRY_POTIONS}`);
+  logInfo("map", "stage7EntryPotions", {
+    gain: STAGE7_ENTRY_POTIONS,
+    total: state.player.potion
+  });
+  return true;
+}
 
 function bestInventoryWeaponPower() {
   const equipped = state.player?.equipment?.weapon;
@@ -658,6 +672,8 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   // 0.8.81：深层每层入口一次性补给。必须在写 visitedMaps 之前判断首访；
   // 死亡复活（keepBossHp=true）不会重新领，刷新 / 重进也不重复领。
   const abyssEntryFirstVisit = map.id.startsWith(ABYSS_MAP_PREFIX) && !keepBossHp && !state.player.visitedMaps[mapId];
+  const stage7EntryFirstVisit = map.stageNumber === 7 && !keepBossHp && !state.player.visitedMaps[mapId];
+  if (stage7EntryFirstVisit) maybeStage7EntryPotions(map, true);
   state.player.visitedMaps[mapId] = true;
   if (abyssEntryFirstVisit) {
     const supply = abyssEntrySupplyGain(mapId, map.abyssFloor, true);

@@ -76,7 +76,7 @@ function stage7Save() {
     assert.equal(result.secondCount, 1, `重复进图不应重复生成：${result.secondCount}`);
     assert.equal(result.strongCount, 0, `已有强武器不应生成：${result.strongCount}`);
     assert.deepEqual(errors, [], `页面异常：${errors.join(" | ")}`);
-    console.log("0.10.99 第7关武器保底通过：无武器生成 1 把、重复进图不重复、强武器不生成");
+    console.log("第7关武器保底通过：无武器生成 1 把、重复进图不重复、强武器不生成");
     await context.close();
   } finally {
     await browser.close();

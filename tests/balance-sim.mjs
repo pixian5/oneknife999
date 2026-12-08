@@ -90,6 +90,7 @@ function createPlayer(classId) {
     lastSkillAge: 99,
     burstStrikes: 0,
     guaranteedWeaponPending: false,
+    stage7PotionsGranted: false,
     equipment,
     inventory: [],
     skillPoints: 0,
@@ -746,6 +747,12 @@ function simulateMap(player, map, rule, stats, logLine) {
   // 第 7 关（completedMaps=6）进关战力不足时，首杀补一把本图武器；由 --stage7-guarantee=N 开启。
   player.stage7GuaranteePending =
     !LEGACY && STAGE7_GUARANTEE > 0 && player.completedMaps === 6 && weaponSlotPower(player) < STAGE7_GUARANTEE;
+  // 第 7 关入口补药：只在第一次进第 7 关时发，和正式版 visitedMaps 一次性标记对齐。
+  if (!LEGACY && STAGE7_POTIONS > 0 && player.completedMaps === 6 && !player.stage7PotionsGranted) {
+    player.potion += STAGE7_POTIONS;
+    player.stage7PotionsGranted = true;
+    stats.stage7EntryPotions = (stats.stage7EntryPotions || 0) + STAGE7_POTIONS;
+  }
   if (TRACE_STRIKES && map.id === "stage_007") {
     console.log(
       `[stage7] completedMaps=${player.completedMaps} weaponPower=${weaponSlotPower(player)} threshold=${STAGE7_GUARANTEE} pending=${player.stage7GuaranteePending}`
@@ -1084,6 +1091,9 @@ const NO_GUARANTEE = LEGACY || args.includes("--no-guarantee");
 const stage7Arg = Number(argValue("stage7-guarantee", "0"));
 // 说明：--no-guarantee 只关“前 3 图空手保底”，第 7 关保底是显式 opt-in，不受它影响。
 const STAGE7_GUARANTEE = LEGACY ? 0 : Number.isFinite(stage7Arg) ? Math.max(0, Math.floor(stage7Arg)) : 0;
+// 第 7 关入口补药试验：--stage7-potions=2 表示首次进第 7 关补 2 瓶；默认关。
+const stage7PotionsArg = Number(argValue("stage7-potions", "0"));
+const STAGE7_POTIONS = LEGACY ? 0 : Number.isFinite(stage7PotionsArg) ? Math.max(0, Math.floor(stage7PotionsArg)) : 0;
 // main.js 当前 readyToWindup 没有检查 attackCooldown；--no-cooldown 用于对齐线上现状，
 // 默认仍按 combat.js 注释的「前摇 + 冷却」设计口径。
 const NO_COOLDOWN = args.includes("--no-cooldown");
@@ -1113,7 +1123,8 @@ function runClass(classId) {
     materialsUsed: 0,
     potionsBought: 0,
     guaranteedWeapons: 0,
-    stage7GuaranteedWeapons: 0
+    stage7GuaranteedWeapons: 0,
+    stage7EntryPotions: 0
   };
   const rows = [];
   const details = [];
@@ -1135,7 +1146,7 @@ function runClass(classId) {
     `${CLASSES[classId].name}: 总死亡 ${stats.deaths}，卡关 ${stats.stuckMaps}，` +
       `拾取 ${stats.itemsPicked} 件装备、换装 ${stats.itemsEquipped} 次、强化成功 ${stats.enhanceCount} 次，` +
       `用药 ${player.potionUsed} 瓶（其中补货 ${stats.potionsBought} 瓶）、买货 ${stats.shopPurchases} 次、重铸 ${stats.reforgeCount} 次，` +
-      `武器保底 ${stats.guaranteedWeapons} 把（其中第7关 ${stats.stage7GuaranteedWeapons || 0} 把），异常连击 ${player.burstStrikes} 次，` +
+      `武器保底 ${stats.guaranteedWeapons} 把（其中第7关 ${stats.stage7GuaranteedWeapons || 0} 把），第7关入口药 ${stats.stage7EntryPotions || 0} 瓶，异常连击 ${player.burstStrikes} 次，` +
       `累计金币消耗 ${Math.round(stats.goldSpent)}（强化+商店+重铸），最终 Lv.${player.level} 金币 ${Math.round(player.gold)}`
   );
   return { classId, stats, player, rows, details };
@@ -1149,7 +1160,8 @@ function main() {
         : `v3-hardgate（精英${NO_ELITE ? "关" : "开"} / 技能${NO_ABILITIES ? "关" : "开"} / ` +
           `前摇+全局闸门开 / 冷却${NO_COOLDOWN ? "关（对齐 main 现状）" : "开"} / ` +
           `补给${NO_SUPPLY ? "关" : `到${SUPPLY_TARGET}瓶`} / 武器保底${NO_GUARANTEE ? "关" : "开"}` +
-          ` / 第7关武器保底${STAGE7_GUARANTEE ? `到${STAGE7_GUARANTEE}战力` : "关"}）`
+          ` / 第7关武器保底${STAGE7_GUARANTEE ? `到${STAGE7_GUARANTEE}战力` : "关"}` +
+          ` / 第7关入口补药${STAGE7_POTIONS ? `+${STAGE7_POTIONS}` : "关"}）`
     }`
   );
   const results = classes.map(runClass);
