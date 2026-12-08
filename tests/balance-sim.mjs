@@ -17,7 +17,7 @@
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth } from "../game/src/maps.js";
 import { COMMON_DROPS, EQUIPMENT_SLOTS, effectiveItemPower, equipmentHpBonus, equipmentDefenseBonus } from "../game/src/config.js";
 import { CLASSES } from "../game/src/class-data.js";
-import { advanceMonsterAttack, computeDamage, computeIncomingDamage, MONSTER_ATTACK_RULES } from "../game/src/combat.js";
+import { advanceMonsterAttack, applyRangeWard, computeDamage, computeIncomingDamage, MONSTER_ATTACK_RULES } from "../game/src/combat.js";
 import {
   ELITE_TUNING,
   GUARDIAN_RANGE,
@@ -199,6 +199,9 @@ function attackTarget(player, target, multiplier, kind, entities = []) {
     fastForward: false,
     random: RNG
   });
+  // 0.11.3：与 main.js 同源的距离衰减。模拟器必须接这一层，否则第 8 关
+  // 法师仍会站在 220 射程边缘吃满伤害，跑出来的 Boss 战时长与实机不符。
+  damage = applyRangeWard(damage, distance(player, target), target.rangeWard);
   if (NO_ABILITIES) {
     damage = applyAffixDefense(player, target, damage, entities);
     target.hp = Math.max(0, target.hp - damage);
@@ -727,7 +730,9 @@ function simulateMap(player, map, rule, stats, logLine) {
     windupTotal: 0,
     specialKind: bossBase.specialKind,
     poisonStacks: bossBase.poisonStacks || false,
-    specialTimer: bossBase.specialInterval
+    specialTimer: bossBase.specialInterval,
+    // 0.11.3：把第 8 关禁门力场带到模拟 Boss 实体，attackTarget 才能按距离结算。
+    rangeWard: bossBase.rangeWard || null
   };
   entities.push(boss);
 

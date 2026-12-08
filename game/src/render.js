@@ -1506,6 +1506,16 @@ export function drawEntity(entity) {
       ctx.arc(entity.x, entity.y, ringR + 14, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // 0.11.3：第 8 关禁门力场边界。只画在 Boss 附近视野内，避免整张图出现一个巨大的淡圈。
+    if (entity.rangeWard && distance(state.player, entity) < 320) {
+      ctx.strokeStyle = "rgba(120, 182, 236, .32)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([7, 9]);
+      ctx.beginPath();
+      ctx.arc(entity.x, entity.y, Number(entity.rangeWard.maxDistance) || 200, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
   }
   // 0.3.4 攻击前摇：红色蓄力环随前摇收拢，收拢到底即出手；玩家可据此走位躲开（落空）。
   if (entity.windup > 0 && entity.windupTotal > 0) {

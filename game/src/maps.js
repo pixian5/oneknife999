@@ -2089,6 +2089,8 @@ export function generatedMap(stageNumber) {
   const difficulty = mapDifficultyOverride(stageNumber);
   const attackMult = difficulty?.attackMult || 1;
   const hazardMult = difficulty?.hazardMult || 1;
+  // 0.11.3：第 8 关「禁门力场」只作用远程距离，和 attackMult / hazardMult 正交。
+  const rangeWard = difficulty?.rangeWard || null;
   const monsterRoster = generatedMonsterRoster(stageNumber);
   const eliteSlotIndex = EXCLUSIVE_ELITE_SLOTS.indexOf(slot);
   // 本图专属精英：固定落在本图最高刷怪档位（同图确定性），由 createEntities 强制标记。
@@ -2169,7 +2171,7 @@ export function generatedMap(stageNumber) {
     exclusiveElite,
     monsterSpawns: layout.monsterSpawns,
     // 0.7.7：局部难度修正记录在关卡对象上，单测据此确认「只作用于登记过的关卡」。
-    difficulty: { attackMult, hazardMult, aggroMult: difficulty?.aggroMult || 1, reason: difficulty?.reason || null },
+    difficulty: { attackMult, hazardMult, aggroMult: difficulty?.aggroMult || 1, rangeWard, reason: difficulty?.reason || null },
     boss: {
       id: `boss-${id}`,
       name: bossName,
@@ -2187,7 +2189,8 @@ export function generatedMap(stageNumber) {
       phase2Trigger: stageNumber % 10 === 0 ? 0.34 : undefined,
       specialInterval: Math.max(3.2, 6.5 - stageNumber * 0.025),
       specialKind: ["crack", "logs", "devour", "sting"][stageNumber % 4],
-      poisonStacks: stageNumber % 4 === 3
+      poisonStacks: stageNumber % 4 === 3,
+      rangeWard
     },
     drops: [
       {

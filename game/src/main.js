@@ -102,6 +102,7 @@ import {
   computeIncomingDamage,
   applyExperience,
   advanceMonsterAttack,
+  applyRangeWard,
   MONSTER_ATTACK_RULES
 } from "./combat.js";
 import {
@@ -274,7 +275,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.2";
+const CURRENT_APP_VERSION = "0.11.3";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -463,7 +464,9 @@ export function createEntities(map) {
     windupTotal: MONSTER_ATTACK_RULES.boss.windup,
     armorBreakTimer: 0,
     specialTimer: FAST_FORWARD ? 0.25 : b.specialInterval,
-    summonTimer: b.summonInterval || 0
+    summonTimer: b.summonInterval || 0,
+    // 0.11.3：第 8 关「禁门力场」；其他 Boss 为 null，不产生任何分支开销。
+    rangeWard: b.rangeWard || null
   });
   // PK 单机演示（docs/05）：危险/绝地地图固定刷 1 名白名流浪武者；
   // 20 级前不能主动攻击，被攻击后会反击，击杀会累积罪恶值。
@@ -859,7 +862,7 @@ export function resolveDamage(target, multiplier, skillName, kind, fxKey = null)
     return 0;
   }
   const {
-    damage: rawDamage,
+    damage: computedDamage,
     critical,
     chargeGain
   } = computeDamage({
@@ -873,6 +876,17 @@ export function resolveDamage(target, multiplier, skillName, kind, fxKey = null)
     fastForward: FAST_FORWARD,
     setAttack: setBonuses().attack
   });
+  // 0.11.3：第 8 关「禁门力场」在防御被动之前按真实距离削伤害。
+  // 只对带 rangeWard 的 Boss 生效；200px 边界吃满，>200px 才衰减。
+  const wardGap = target.rangeWard ? distance(state.player, target) : 0;
+  const rawDamage = applyRangeWard(computedDamage, wardGap, target.rangeWard);
+  if (rawDamage !== computedDamage) {
+    logThrottled("range-ward", 4000, "debug", "combat", "rangeWard", {
+      gap: Math.round(wardGap),
+      from: computedDamage,
+      to: rawDamage
+    });
+  }
   if (target.npc) target.hostile = true;
   sfx.hit();
   // 防御被动结算：firstHit 只在第一次受击生效，lowHpReduce 按目标当前生命比判定。

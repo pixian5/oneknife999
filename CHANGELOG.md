@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.3 — 第 8 关禁门力场（已发布）
+
+- **机制**：只给第 8 关 Boss 增加 `rangeWard { maxDistance: 200, damageMult: 0.75 }`；玩家距 Boss **>200px** 时对其伤害 **×0.75**，≤200px 吃满。`crack`、`hazardMult`、`attackMult=1.3` 均未改；战士 70 / 道士 185 射程不受影响。
+- **实现**：`combat.js` 新增 `applyRangeWard` 纯函数；`maps-core.js` 第 8 关登记；`maps.js` 透传到 `map.difficulty` / `map.boss`；`main.js` 的 `resolveDamage` 在 `computeDamage` 后、防御被动前结算，并写 4 秒节流 debug 日志；`balance-sim.mjs` 接同一函数（补上 Boss 实体漏复制 `rangeWard` 的关键 bug）。
+- **可读性**：目标栏在 >200px 时显示「禁门力场 -25%」，跨 200px 刷新；Boss 周围画 200px 蓝色虚线环，只在玩家距 Boss <320px 时绘制。
+- **100 种子（10 关、v3-hardgate、无补给/无保底/无冷却）**：法师第 8 关 **0 死**、Boss 战中位 **17→22s（+29%）**、P25/P75 16/19→21/25；战士第 8 关 **5 死**、总 **360**、Boss 战中位 **12s**，逐 seed 与 0.11.2 一致；道士 **0 死**、中位 **14s**。封套 PASS（35.8/45.0/38.0 分钟，1/0/0 死，极差 1.26×）。
+- **验收线冲突**：原方案 28–36s 基于 seed1 的 24s，真实 100 种子基线中位 17s；0.75 后 22s，**未达 28–36s**。试算 `damageMult=0.60` 中位 27s、`0.55` 中位 29s，均 0 死；0.55 是 -45% 惩罚，未擅自替换。
+- **UI 回归**：`tests/ui-stage8-ward.cjs` 验证 Boss 配置、220/195 HUD、真实普攻伤害 **123/164=0.75**、页面无异常；截图确认 200px 虚线环可见。
+- **验证**：单测 **361/361 PASS**；`npm run verify` PASS；`npm run check` PASS（233 文件、版本一致性 0.11.3、文档链接 1,821）；`check:boot-budget` **76,146B / 76,584B（余 438B）**；开局三包 **51,269B br**；素材 942 个 / 19.6MB。
+- **发布**：commit、tag `v0.11.3`、GitCode、GitHub orphan 镜像、腾讯云部署见 README 部署表；发布前线上为 0.11.2。
+- **边界**：力场只压“站 220 不动”的 DPS，玩家走到 200px 内即吃满但进入 `crack` 80–200 落点范围；不改变危险区本身。
+
 ## 0.11.2 — 危险区口径对齐（只修模拟器，已发布）
 
 - **问题**：`tests/balance-sim.mjs` 的 Boss 危险区只算 `boss.attack * 1.4`，没有接 `map.difficulty.hazardMult`、`boss.hazardDamageMult` 和 70% 最大生命封顶；此前第 8 关 `STAGE8_HAZARD` 四档结果完全相同，是模拟器漏字段，不是危险区加压无效。

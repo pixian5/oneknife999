@@ -50,6 +50,22 @@ export function computeDamage({ target, hero, player, multiplier, kind, fastForw
   return { damage, critical, chargeGain: target.boss ? 7 : 10 };
 }
 
+// 0.11.3：第 8 关「禁门力场」距离衰减的纯函数。
+// 只有玩家距 Boss 严格超过 maxDistance 时，才把这次伤害乘以 damageMult；
+// 边界上正好 200px 仍吃满伤害，避免玩家在 200 附近来回抖动时伤害跳变。
+// 返回整数且至少 1 点，防止高防御/低伤害时出现 0 伤害的“打不动”假象。
+export function applyRangeWard(damage, distanceToBoss, ward) {
+  const value = Math.max(0, Number(damage) || 0);
+  if (!ward || value <= 0) return value;
+  const maxDistance = Number(ward.maxDistance);
+  const damageMult = Number(ward.damageMult);
+  const gap = Number(distanceToBoss);
+  if (!Number.isFinite(maxDistance) || !Number.isFinite(damageMult) || !Number.isFinite(gap)) return value;
+  if (damageMult >= 1 || gap <= maxDistance) return value;
+  const clamped = Math.max(0, damageMult);
+  return Math.max(1, Math.round(value * clamped));
+}
+
 // 推进一次怪物的攻击节奏：前摇递减到 0 的那一帧返回 strike=true。
 // 返回 { windup, windupTotal, cooldown, strike }：
 // - windup > 0 表示正在蓄力，渲染层据此画红色蓄力环；

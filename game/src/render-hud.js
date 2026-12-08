@@ -208,7 +208,8 @@ function setClassName(element, className) {
 export function renderTarget() {
   const target = state?.entities.find((entity) => entity.id === state.player.targetId && entity.alive);
   const range = activeHero().range;
-  const dist = target ? Math.round(distance(state.player, target)) : null;
+  const rawDist = target ? distance(state.player, target) : null;
+  const dist = rawDist === null ? null : Math.round(rawDist);
   // 0.8.67：深层清层后场上已没有敌怪，目标栏若继续写“未锁定目标 / 靠近怪物后按 X 攻击”，
   // 会把“本层已通关、按 T 深入”的下一步藏起来。这里优先切成清层态提示。
   const map = activeMap();
@@ -216,11 +217,16 @@ export function renderTarget() {
   const nextFloor = abyssCleared ? Number(map.abyssFloor) + 1 : null;
   // 0.8.43：目标栏补“距离 / 是否在射程内”。此前只显示血条，玩家看不出为什么按 X 不掉血。
   const autoApproach = Boolean(target && state.player.autoAttackId === target.id);
+  // 0.11.3：第 8 关禁门力场。只有锁定的 Boss 带 rangeWard 且距离超过阈值时才提示，
+  // 让玩家能看懂“为什么同样一发火球伤害变低”，而不是暗改数值。
+  const ward = target?.rangeWard || null;
+  const wardActive = Boolean(ward && rawDist > ward.maxDistance);
+  const wardText = wardActive ? ` · 禁门力场 -${Math.round((1 - ward.damageMult) * 100)}%` : "";
   if (
     state &&
     !panelChanged(
       $("targetText"),
-      `${state.player.targetId}|${target ? Math.ceil(target.hp) : 0}|${dist}|${autoApproach ? 1 : 0}|${abyssCleared ? nextFloor : 0}`
+      `${state.player.targetId}|${target ? Math.ceil(target.hp) : 0}|${dist}|${autoApproach ? 1 : 0}|${abyssCleared ? nextFloor : 0}|${wardActive ? 1 : 0}`
     )
   )
     return;
@@ -233,9 +239,9 @@ export function renderTarget() {
     const inRange = dist <= range;
     setText(
       $("targetHint"),
-      `${Math.max(0, Math.round(target.hp))}/${target.maxHp} · 距 ${dist} · ${inRange ? "射程内" : `超射程 ${range}`}${autoApproach && !inRange ? " · 自动接近中" : ""}`
+      `${Math.max(0, Math.round(target.hp))}/${target.maxHp} · 距 ${dist} · ${inRange ? "射程内" : `超射程 ${range}`}${autoApproach && !inRange ? " · 自动接近中" : ""}${wardText}`
     );
-    setStyle($("targetHint"), "color", inRange ? "var(--muted)" : "#e08a72");
+    setStyle($("targetHint"), "color", wardActive ? "#e7b36b" : inRange ? "var(--muted)" : "#e08a72");
   } else {
     setText($("targetHint"), "靠近怪物后按 X 攻击");
     setStyle($("targetHint"), "color", "var(--muted)");
