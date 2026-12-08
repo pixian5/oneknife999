@@ -6,8 +6,8 @@
 - **修复**：新增 `tests/lib/engage-range.mjs`（`WARD_STANDOFF=5`、`engageRange`）；`tests/balance-sim.mjs` 的 Boss 战移动条件改为 `bossEngageRange`，带力场的 Boss 走到 195px 再输出；清怪阶段与游戏运行时不改。新增 4 条单测。
 - **100 种子（法师，同口径）**：第 8 关 P25/中位/P75 **16/18/19s**、最小/最大 **11/28s**、0 死、>30s 为 0；0.11.2 基线 16/17/19s、11/28s；0.11.4 旧站位 28/29/33s、22/50s。
 - **结论**：0.55 对会走到 195 的法师只多 1s 中位，不再构成 DPS 压制；它只惩罚站 220 不动的玩家。0.11.4 的 28–36s 验收带建立在错误站位上，不能再用作 0.55 的效果证据；不要继续下调 `damageMult` 补时长。
-- **验证**：单测 **365/365 PASS**；`npm run verify` PASS；`npm run check` PASS（235 文件、版本 0.11.5、文档 880 文件 / 1,840 链接）；`check:boot-budget` **76,186B / 76,584B（余 398B）**；开局三包 **51,309B br / 3 请求**；`tests/ui-stage8-ward.cjs` 220/195 伤害 **90/164**、HUD `-45%`，PASS。
-- **发布**：代码提交 `078a297`、tag `v0.11.5`；GitCode / GitHub 镜像 / 腾讯云待收口。
+- **验证**：单测 **365/365 PASS**；`npm run verify` PASS；`npm run check` PASS（235 文件、版本 0.11.5、文档 883 文件 / 1,840 链接）；`check:boot-budget` **76,186B / 76,584B（余 398B）**；开局三包 **51,309B br / 3 请求**；`tests/ui-stage8-ward.cjs` 220/195 伤害 **90/164**、HUD `-45%`，PASS。
+- **发布**：代码提交 `078a297`、文档 `9458080`、tag `v0.11.5`；GitCode 已推送 main 与 tag `v0.11.5`（发布时 HEAD `9458080`）；GitHub orphan `e4854a0`；腾讯云已部署，`/VERSION=0.11.5`、`/healthz=ok`、`/asset-packs.json=0.11.5`、SW `oneknife999-v0.11.5`、首屏 gzip **16,020B**、8 资源 200、`main.js` 109,803B 且 SHA-256 `4d794c58…b940` 与本地一致；备份 `/var/backups/yidao-0.11.4-20261208-130742.tar.gz`。
 
 ## 0.11.4 — 第 8 关禁门力场定口径 0.55
 
