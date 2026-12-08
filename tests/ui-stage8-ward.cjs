@@ -1,4 +1,4 @@
-// 0.11.5 第 8 关禁门力场 UI 回归：
+// 0.11.6 第 8 关禁门力场 UI 回归：
 // 1) Boss 实体必须带 rangeWard 配置；
 // 2) 玩家距 Boss 220px 时目标栏出现“禁门力场 -45%”；
 // 3) 玩家走到 195px 时提示消失，避免 200px 边界显示错位；
@@ -30,10 +30,11 @@ function stage8Save() {
     await page.evaluate(
       ({ key, save }) => {
         localStorage.setItem(key, JSON.stringify(save));
-        location.reload();
       },
       { key: SAVE_KEY, save: stage8Save() }
     );
+    // 0.11.6：不要在同一次 evaluate 里 location.reload()，否则 waitForFunction 可能挂在被销毁的旧文档上。
+    await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "stage_008");
     await page.waitForTimeout(260);
 
@@ -115,7 +116,7 @@ function stage8Save() {
     assert.equal(outsideDamage, Math.round(insideDamage * 0.55), `220px 伤害 ${outsideDamage} 不是 195px ${insideDamage} 的 0.55 倍`);
     assert.deepEqual(errors, [], `页面异常：${errors.join(" | ")}`);
     console.log(
-      `0.11.5 第8关禁门力场 UI 通过：220px="${result.outside}" 伤害 ${outsideDamage} / 195px="${result.inside}" 伤害 ${insideDamage}`
+      `0.11.6 第8关禁门力场 UI 通过：220px="${result.outside}" 伤害 ${outsideDamage} / 195px="${result.inside}" 伤害 ${insideDamage}`
     );
     await context.close();
   } finally {

@@ -14,7 +14,7 @@
 // - `--legacy` 回退到 0.10.95 的旧口径（无精英、无技能、随机承伤、无补给/保底），用于 A/B。
 // 随机数用 mulberry32 种子注入，输出可复现。
 
-import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth } from "../game/src/maps.js";
+import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth, aggroRangeFor } from "../game/src/maps.js";
 import { COMMON_DROPS, EQUIPMENT_SLOTS, effectiveItemPower, equipmentHpBonus, equipmentDefenseBonus } from "../game/src/config.js";
 import { CLASSES } from "../game/src/class-data.js";
 import { advanceMonsterAttack, applyRangeWard, computeDamage, computeIncomingDamage, MONSTER_ATTACK_RULES } from "../game/src/combat.js";
@@ -313,7 +313,7 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
   return player.hp <= 0;
 }
 
-function takeHits(player, entities, dt) {
+function takeHits(player, entities, dt, aggroRange = 190) {
   if (LEGACY) return takeHitsLegacy(player, entities, dt);
   // 全局闸门只在这一处递减；takeHits 每帧调用一次，与 main.js 的 update 节奏一致。
   player.attackGate = Math.max(0, (player.attackGate || 0) - dt);
@@ -335,7 +335,7 @@ function takeHits(player, entities, dt) {
       rageStacks: entity.rageStacks || 0
     });
     const reach = (entity.radius + 70) * shape.rangeMult;
-    if (distance(player, entity) <= 190) entity.aggro = true;
+    if (distance(player, entity) <= aggroRange) entity.aggro = true;
     const inRange = distance(player, entity) <= reach;
     if (step.strike) {
       // 出手即锁全局闸门，不论命中还是落空；狂怒精英在 20% 血以下闸门 ×0.75。
@@ -710,6 +710,9 @@ function simulateMap(player, map, rule, stats, logLine) {
     };
   });
   const bossBase = map.boss;
+  // 0.11.6：模拟器不再硬编码 190，按关卡 difficulty.aggroMult 读取，
+  // 与 main.js 的 createEntities/aggroRangeFor 保持同一事实源。
+  const aggroRange = aggroRangeFor(map.difficulty);
   // 0.11.5：模拟玩家看到「禁门力场」会主动走进 200 内再打，而不是永远停在 220。
   // 只改模拟站位，不改游戏运行时的射程、力场倍率或 Boss 数值。
   const bossEngageRange = engageRange(hero.range, bossBase);
@@ -805,32 +808,37 @@ function simulateMap(player, map, rule, stats, logLine) {
   while (kills < rule.kills && elapsed < MAX_TIME) {
     const target = nearestMob();
     if (!target) break;
-    // 移动：超出攻击距离则靠近（玩家速度 hero.speed）。
+    // 玩家移动：超出攻击距离则靠近（玩家速度 hero.speed）。
     if (distance(player, target) > hero.range) {
       const dx = target.x - player.x;
       const dy = target.y - player.y;
       const length = Math.hypot(dx, dy) || 1;
       player.x = clamp(player.x + (dx / length) * hero.speed * DT, 55, map.width - 55);
       player.y = clamp(player.y + (dy / length) * hero.speed * DT, 55, map.height - 55);
-      // 目标怪进入 190 距离后追击玩家（132 速度，与 updateMonsterAI 一致）。
-      if (!target.aggro && distance(player, target) < 190) target.aggro = true;
-      if (target.aggro) {
-        // 0.10.98 追猎：常驻 +15%，玩家半血以下 +30%，与 main.js 的 huntSpeedMult 同源。
-        // 模拟器只移动当前目标，不移动全场怪；这是既有简化，不是本轮新增假设。
-        const chaseSpeed =
-          !NO_AFFIXES && hasAffix(target, "hunt") ? 132 * huntSpeedMult(target, player.hp / Math.max(1, maxHp(player))) : 132;
-        // 距玩家 46 处停住（与 updateMonsterAI 一致）。
-        const stopAt = Math.max(0, distance(player, target) - 46);
-        if (stopAt > 4) {
-          const tdx = player.x - target.x;
-          const tdy = player.y - target.y;
-          const tlen = Math.hypot(tdx, tdy) || 1;
-          target.x = clamp(target.x + (tdx / tlen) * chaseSpeed * DT, 55, map.width - 55);
-          target.y = clamp(target.y + (tdy / tlen) * chaseSpeed * DT, 55, map.height - 55);
-        }
+    }
+    // 0.11.6：仇恨判定与追击从「玩家移动分支」里拆出来，并按真实 AI 移动所有已仇恨的普通怪。
+    // 旧写法只有玩家还在赶路时才让「当前目标」追；法师停在 220 射程边缘后，
+    // 目标即使已仇恨也永远不前压，仇恨倍率因此完全失效。
+    // 注意：这里仍不做全场绕障/分散，只复刻 main.js 的直线前压与 46px 停步。
+    for (const entity of entities) {
+      if (entity.boss || !entity.alive) continue;
+      if (!entity.aggro && distance(player, entity) < aggroRange) entity.aggro = true;
+      if (!entity.aggro) continue;
+      // 0.10.98 追猎：常驻 +15%，玩家半血以下 +30%，与 main.js 的 huntSpeedMult 同源。
+      const chaseSpeed =
+        !NO_AFFIXES && hasAffix(entity, "hunt") ? 132 * huntSpeedMult(entity, player.hp / Math.max(1, maxHp(player))) : 132;
+      // 距玩家 46 处停住（与 updateMonsterAI 一致）。
+      const stopAt = Math.max(0, distance(player, entity) - 46);
+      if (stopAt > 4) {
+        const tdx = player.x - entity.x;
+        const tdy = player.y - entity.y;
+        const tlen = Math.hypot(tdx, tdy) || 1;
+        entity.x = clamp(entity.x + (tdx / tlen) * chaseSpeed * DT, 55, map.width - 55);
+        entity.y = clamp(entity.y + (tdy / tlen) * chaseSpeed * DT, 55, map.height - 55);
       }
-    } else {
-      // 攻击循环：一刀时刻 → 技能 → 普攻。
+    }
+    // 攻击循环：一刀时刻 → 技能 → 普攻。目标可能刚追进射程，同一帧即可出手。
+    if (distance(player, target) <= hero.range) {
       if (player.charge >= 100) {
         const mult = player.classId === "warrior" ? 3.2 : player.classId === "mage" ? 2.7 : 2.35;
         player.charge = 0;
@@ -856,7 +864,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     }
     // 玩家承伤 / 毒 / 药水 / 死亡。
     player.elapsed = elapsed;
-    const died = takeHits(player, entities, DT) || tickPoison(player, DT);
+    const died = takeHits(player, entities, DT, aggroRange) || tickPoison(player, DT);
     if (died) {
       handleDeath(player, map, stats0, stats);
       continue;
@@ -951,7 +959,7 @@ function simulateMap(player, map, rule, stats, logLine) {
       handleDrops(player, boss, map, stats);
     }
     player.elapsed = elapsed;
-    const died = takeHits(player, entities, DT) || tickPoison(player, DT);
+    const died = takeHits(player, entities, DT, aggroRange) || tickPoison(player, DT);
     if (died) {
       handleDeath(player, map, stats0, stats);
       continue;

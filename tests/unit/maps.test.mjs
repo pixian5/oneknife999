@@ -275,10 +275,18 @@ test("关卡局部难度修正：只作用于登记过的关卡，且不误伤�
   assert.deepEqual(MAPS.stage_008.difficulty.rangeWard, { maxDistance: 200, damageMult: 0.55 }, "第 8 关难度应记录禁门力场");
   assert.equal(MAPS.stage_007.boss.rangeWard, null, "第 7 关不应带禁门力场");
   assert.equal(MAPS.stage_009.boss.rangeWard, null, "第 9 关不应带禁门力场");
-  assert.equal(mapDifficultyOverride(7), null, "第 7 关不应被加压");
-  assert.equal(mapDifficultyOverride(9), null, "第 9 关不应被加压");
+  // 0.11.6：法师零死——第 5–10 关仇恨 190→228，覆盖法师 220 射程；
+  // 只动仇恨，攻击倍率仍为 1，第 8 关的 1.3 与禁门力场不能被覆盖。
+  for (let stage = 5; stage <= 10; stage += 1) {
+    assert.equal(mapDifficultyOverride(stage)?.aggroMult, 1.2, `第 ${stage} 关应登记 aggroMult 1.2`);
+    assert.equal(MAPS[`stage_${String(stage).padStart(3, "0")}`].difficulty.aggroMult, 1.2, `第 ${stage} 关地图应透传 aggroMult`);
+  }
+  assert.equal(mapDifficultyOverride(4), null, "第 4 关不应被仇恨加压");
+  assert.equal(mapDifficultyOverride(11), null, "第 11 关不应被仇恨加压");
   assert.equal(MAPS.stage_007.difficulty.attackMult, 1, "第 7 关攻击倍率应保持 1.0");
   assert.equal(MAPS.stage_009.difficulty.attackMult, 1, "第 9 关攻击倍率应保持 1.0");
+  assert.equal(MAPS.stage_008.difficulty.aggroMult, 1.2, "第 8 关仇恨倍率应与 5–10 关一致");
+  assert.equal(MAPS.stage_008.difficulty.attackMult, 1.3, "第 8 关攻击加压不能被仇恨合并覆盖");
   assert.ok(maxAttack(MAPS.stage_008) > maxAttack(MAPS.stage_009), "第 8 关加压后最强普通怪应高于第 9 关");
   assert.equal(mapDifficultyOverride(74), null, "相邻关不应被修正");
   assert.equal(mapDifficultyOverride(76), null, "相邻关不应被修正");
@@ -308,6 +316,8 @@ test("0.8.11：100 张地图的首领战区填充必须是半透明，避免整�
 
 test("aggroRangeFor：烬火章仇恨半径 190→120，未登记关卡保持 190", () => {
   assert.equal(aggroRangeFor(mapDifficultyOverride(41)), 120, "第 41 关应按 aggroMult 0.63 缩到 120");
+  assert.equal(aggroRangeFor(mapDifficultyOverride(5)), 228, "第 5 关应按 aggroMult 1.2 扩到 228");
+  assert.equal(aggroRangeFor(mapDifficultyOverride(10)), 228, "第 10 关应按 aggroMult 1.2 扩到 228");
   assert.equal(aggroRangeFor(undefined), 190, "未登记关卡保持基准 190");
   assert.equal(aggroRangeFor({ aggroMult: 1 }), 190);
 });

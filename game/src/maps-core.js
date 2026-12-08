@@ -43,6 +43,19 @@ export const MAP_DIFFICULTY_OVERRIDES = {
   }
 };
 
+// 0.11.6：法师零死归因——第 5–10 关法师射程 220 比基础仇恨 190 多 30px，
+// 清怪阶段站在射程边缘时近战怪永远进不了仇恨圈。只把这 6 关的仇恨半径抬到 228，
+// 让 220 射程也会被锁定；不动攻击/生命，避免误伤战士（70）与道士（185）。
+// 第 8 关原有 attackMult 1.3 与禁门力场保留，用展开合并而不是覆盖。
+for (let stage = 5; stage <= 10; stage += 1) {
+  const previous = MAP_DIFFICULTY_OVERRIDES[stage] || {};
+  MAP_DIFFICULTY_OVERRIDES[stage] = {
+    ...previous,
+    aggroMult: 1.2,
+    ...(previous.reason ? {} : { reason: "0.11.6 法师零死：仇恨 190→228，覆盖 220 射程；只动仇恨，不动攻击与生命" })
+  };
+}
+
 // 0.8.34 烬火章 42-50：与 41 同款仇恨半径下调（方案②，0.8.22 归因的入场爆发带覆盖全章）。
 for (let stage = 42; stage <= 50; stage += 1) {
   MAP_DIFFICULTY_OVERRIDES[stage] = { aggroMult: 0.63, reason: "烬火章入场爆发带（0.8.22 归因）：仇恨半径 190→120，保留数值与布局" };
