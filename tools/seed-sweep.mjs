@@ -38,14 +38,19 @@ function sweepSeed(seed) {
       deaths: Number(cells[idx.deaths]),
       taken:
         Number(cells[idx.normalDamage]) + Number(cells[idx.eliteDamage]) + Number(cells[idx.bossDamage]),
-      maxHp: Number(cells[idx.maxHp]) || 1
+      maxHp: Number(cells[idx.maxHp]) || 1,
+      // 0.11.12：关内最低血量（%），旧 CSV 可能没有这两列，取 NaN 时跳过。
+      minHp: idx.minHpPct === undefined ? NaN : Number(cells[idx.minHpPct])
     };
   });
   return rows;
 }
 
 const stats = Object.fromEntries(
-  CLASSES.map((c) => [c, { deaths: 0, lateDeaths: 0, stages: 0, worst: 0, worstAt: "", hurt: 0 }])
+  CLASSES.map((c) => [
+    c,
+    { deaths: 0, lateDeaths: 0, stages: 0, worst: 0, worstAt: "", hurt: 0, below25: 0, below50: 0, lowHp: 100, lowHpAt: "" }
+  ])
 );
 
 for (let seed = 1; seed <= SEEDS; seed += 1) {
@@ -62,12 +67,27 @@ for (let seed = 1; seed <= SEEDS; seed += 1) {
         slot.worstAt = `F${row.index}`;
       }
       if (ratio >= 0.8) slot.hurt += 1;
+      if (Number.isFinite(row.minHp)) {
+        if (row.minHp < 25) slot.below25 += 1;
+        if (row.minHp < 50) slot.below50 += 1;
+        if (row.minHp < slot.lowHp) {
+          slot.lowHp = row.minHp;
+          slot.lowHpAt = `F${row.index}`;
+        }
+      }
     }
   }
 }
 
 console.log(`多种子巡检：seed 1–${SEEDS}，统计 F${FROM}+`);
-console.log("职业\t总死亡\t后段死亡\t后段关次\t峰值承伤/生命\t峰值关\t≥80%关次");
+console.log("职业\t总死亡\t后段死亡\t后段关次\t峰值承伤/生命\t峰值关\t≥80%关次\t跌破25%\t跌破50%\t最低血量");
+for (const [classId, s] of Object.entries(stats)) {
+  console.log(
+    `${classId}\t${s.deaths}\t${s.lateDeaths}\t${s.stages}\t${fmt(s.worst * 100)}%\t${s.worstAt || "-"}\t${s.hurt}\t` +
+      `${s.below25}\t${s.below50}\t${Number.isFinite(s.lowHp) ? s.lowHp.toFixed(1) + "%" : "-"}(${s.lowHpAt || "-"})`
+  );
+}
+if (false)
 for (const [classId, s] of Object.entries(stats)) {
   console.log(
     `${classId}\t${s.deaths}\t${s.lateDeaths}\t${s.stages}\t${fmt(s.worst * 100)}%\t${s.worstAt || "-"}\t${s.hurt}`

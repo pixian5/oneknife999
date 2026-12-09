@@ -811,6 +811,17 @@ function simulateMap(player, map, rule, stats, logLine) {
   };
 
   // ---------- 阶段一：清怪（need 只） ----------
+  // 0.11.12 关内最低血量探针：记录本关 hp 最低点（占最大生命比例）及发生时刻，
+  // 用于判断「后段 0 死」到底是伤害不够，还是踩到危险区后被回血/满血重开抹平。
+  let minHpRatio = 1;
+  let minHpAt = 0;
+  const sampleHp = () => {
+    const ratio = player.hp / Math.max(1, maxHp(player));
+    if (ratio < minHpRatio) {
+      minHpRatio = ratio;
+      minHpAt = elapsed;
+    }
+  };
   let clearTime = 0;
   const clearStart = elapsed;
   while (kills < rule.kills && elapsed < MAX_TIME) {
@@ -873,6 +884,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     // 玩家承伤 / 毒 / 药水 / 死亡。
     player.elapsed = elapsed;
     const died = takeHits(player, entities, DT, aggroRange) || tickPoison(player, DT);
+    sampleHp();
     if (died) {
       handleDeath(player, map, stats0, stats);
       continue;
@@ -968,6 +980,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     }
     player.elapsed = elapsed;
     const died = takeHits(player, entities, DT, aggroRange) || tickPoison(player, DT);
+    sampleHp();
     if (died) {
       handleDeath(player, map, stats0, stats);
       continue;
@@ -1065,7 +1078,10 @@ function simulateMap(player, map, rule, stats, logLine) {
     hits,
     // 0.11.9：补最大生命与关末血量，避免再用「裸装生命」误判承伤占比。
     maxHp: Math.round(maxHp(player)),
-    endHp: Math.round(player.hp)
+    endHp: Math.round(player.hp),
+    // 0.11.12：关内最低血量（占最大生命比例，0~1）与发生时刻（秒）。
+    minHpRatio: Math.round(minHpRatio * 1000) / 1000,
+    minHpAt: Math.round(minHpAt)
   };
 }
 
@@ -1267,10 +1283,22 @@ function main() {
       `${CLASSES[classId].name}: 普通 ${normal}（${pct(normal)}%）/ 精英 ${elite}（${pct(elite)}%）/ 首领 ${boss}（${pct(boss)}%）`
     );
   }
+  console.log("\n===== D 段（61–100）关内最低血量（跌破 25% 视为真正危险） =====");
+  for (const { classId, details } of results) {
+    const part = details.filter((d) => d.index >= 60);
+    const below25 = part.filter((d) => d.minHpRatio < 0.25).length;
+    const below50 = part.filter((d) => d.minHpRatio < 0.5).length;
+    const worst = part.reduce((a, b) => (b.minHpRatio < a.minHpRatio ? b : a), part[0]);
+    console.log(
+      `${CLASSES[classId].name}: 跌破25% ${below25}/${part.length} 关，跌破50% ${below50}/${part.length} 关，` +
+        `最低 ${(worst ? worst.minHpRatio * 100 : 0).toFixed(1)}%（${worst ? MAP_ORDER[worst.index] : "-"} @${worst ? worst.minHpAt : 0}s）`
+    );
+  }
+
   // 总耗时与 CSV 导出。
   const csvPath = CSV_PATH;
   const lines = [
-    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,normalHits,eliteHits,bossHits,maxHp,endHp",
+    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,normalHits,eliteHits,bossHits,maxHp,endHp,minHpPct,minHpAt",
     ...results.flatMap(({ classId, details }) =>
       details.map((d) =>
         [
@@ -1293,7 +1321,9 @@ function main() {
           d.hits.elite,
           d.hits.boss,
           d.maxHp,
-          d.endHp
+          d.endHp,
+          (d.minHpRatio * 100).toFixed(1),
+          d.minHpAt
         ].join(",")
       )
     )
