@@ -275,9 +275,20 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.18";
+const CURRENT_APP_VERSION = "0.11.19";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
+
+// 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
+// 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
+// 打开后首领朝玩家走，走到「自己普攻可及距离的 92%」就停，不会叠到玩家身上。
+// 用法：浏览器地址后加 ?bossChase=1.15（1.0 = 与玩家基础移速同速，慢于玩家等于没改）。
+// 默认 0 时下面 updateBoss 的追击段完全不执行，逻辑与 0.11.18 一致。
+const BOSS_CHASE = (() => {
+  if (typeof location === "undefined") return 0;
+  const n = Number(new URLSearchParams(location.search).get("bossChase"));
+  return Number.isFinite(n) && n > 0 ? Math.min(2, n) : 0;
+})();
 
 // 主循环计时与出口确认的模块内状态
 let lastTime = 0;
@@ -2670,6 +2681,26 @@ export function updateBoss(boss, dt) {
   }
   const hpRatio = boss.hp / boss.maxHp;
   const def = map.boss;
+  // 0.11.19 首领追击（仅 ?bossChase 打开时执行）：与普攻判定同源算 reach，
+  // 走到 reach 的 92% 处停住 —— 既进得了自己的攻击范围，又不会和玩家重叠。
+  if (BOSS_CHASE > 0 && boss.alive && state.player && state.player.hp > 0) {
+    const chaseShape = attackShapeConfig(boss.abilities?.attack || "normal", {
+      hpRatio,
+      rageStacks: boss.rageStacks || 0
+    });
+    const chaseStop = (boss.radius + 70) * chaseShape.rangeMult * 0.92;
+    const cdx = state.player.x - boss.x;
+    const cdy = state.player.y - boss.y;
+    const clen = Math.hypot(cdx, cdy) || 1;
+    if (clen > chaseStop) {
+      const stepDist = Math.min(activeHero().speed * BOSS_CHASE * dt, clen - chaseStop);
+      boss.x = clamp(boss.x + (cdx / clen) * stepDist, 55, map.width - 55);
+      boss.y = clamp(boss.y + (cdy / clen) * stepDist, 55, map.height - 55);
+      boss.moving = true;
+    } else {
+      boss.moving = false;
+    }
+  }
   let newPhase = 1;
   if (def.phases >= 3) {
     newPhase = hpRatio > def.phase1Trigger ? 1 : hpRatio > def.phase2Trigger ? 2 : 3;
