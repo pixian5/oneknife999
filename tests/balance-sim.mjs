@@ -326,6 +326,35 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
   return player.hp <= 0;
 }
 
+// 0.11.17 章节规则解析：把 "51:3,71:2" 解析成 [{at:51,value:3},{at:71,value:2}]（按关卡升序）。
+function parseChapterRules(raw) {
+  return (raw || "")
+    .split(",")
+    .map((pair) => pair.trim())
+    .filter(Boolean)
+    .map((pair) => {
+      const [at, value] = pair.split(":").map(Number);
+      return { at, value };
+    })
+    .filter((rule) => Number.isFinite(rule.at) && Number.isFinite(rule.value))
+    .sort((a, b) => a.at - b.at);
+}
+
+// 0.11.17 首领可及距离按章节放开（只测方案，不改线上数值）：
+// 线上 Boss reach=(radius+70)*形状倍数≈110，法师 220 / 道士 185 永远在范围外。
+// BOSS_REACH_BY_CHAPTER="51:2.4" → 第 51 关起 ×2.4（≈264，覆盖法师射程），前 50 关保持线上口径；
+// BOSS_REACH 仍是全局倍率，两者相乘。这样测出来的才是「只改后段」的方案，而不是把前期也一起改坏。
+const BOSS_REACH_GLOBAL = Math.max(1, Number(process.env.BOSS_REACH) || 1);
+const BOSS_REACH_BY_CHAPTER = parseChapterRules(process.env.BOSS_REACH_BY_CHAPTER);
+
+function bossReachMultiplier(completedMaps) {
+  let mult = BOSS_REACH_GLOBAL;
+  for (const rule of BOSS_REACH_BY_CHAPTER) {
+    if (completedMaps + 1 >= rule.at) mult = BOSS_REACH_GLOBAL * Math.max(1, rule.value);
+  }
+  return Math.max(1, mult);
+}
+
 function takeHits(player, entities, dt, aggroRange = 190) {
   if (LEGACY) return takeHitsLegacy(player, entities, dt);
   // 全局闸门只在这一处递减；takeHits 每帧调用一次，与 main.js 的 update 节奏一致。
@@ -347,11 +376,9 @@ function takeHits(player, entities, dt, aggroRange = 190) {
       hpRatio: entity.hp / Math.max(1, entity.maxHp),
       rageStacks: entity.rageStacks || 0
     });
-    // 0.11.16 Boss 远程威胁诊断：BOSS_REACH 放大首领普攻可及距离（默认 1 = 线上口径），
-    // 用于验证「法师 220 / 道士 185 打 Boss，而 Boss reach≈110 根本够不着」这一结构性零威胁。
-    const BOSS_REACH = Math.max(1, Number(process.env.BOSS_REACH) || 1);
-    const reachBase = entity.boss && BOSS_REACH > 1 ? (entity.radius + 70) * BOSS_REACH : entity.radius + 70;
-    const reach = reachBase * shape.rangeMult;
+    // 0.11.16/0.11.17 Boss 远程威胁诊断：bossReachMultiplier 放大首领普攻可及距离
+    // （默认 1 = 线上口径），用于验证「法师 220 / 道士 185 打 Boss，而 Boss reach≈110 根本够不着」。
+    const reach = (entity.radius + 70) * (entity.boss ? bossReachMultiplier(player.completedMaps) : 1) * shape.rangeMult;
     if (distance(player, entity) <= aggroRange) entity.aggro = true;
     const inRange = distance(player, entity) <= reach;
     if (step.strike) {
@@ -428,21 +455,12 @@ function maybeUsePotion(player) {
 // 0.11.16 章节递减补给（只测方案，不改线上）：
 //   SUPPLY_BY_CHAPTER="51:3,71:2" → 第 51 关起补给上限 3 瓶、第 71 关起 2 瓶。
 // 用来把「按章节递减」这个提案原样跑一遍，而不是拿一个全局 --supply 近似。
-const SUPPLY_BY_CHAPTER = (process.env.SUPPLY_BY_CHAPTER || "")
-  .split(",")
-  .map((pair) => pair.trim())
-  .filter(Boolean)
-  .map((pair) => {
-    const [at, count] = pair.split(":").map(Number);
-    return { at, count };
-  })
-  .filter((rule) => Number.isFinite(rule.at) && Number.isFinite(rule.count))
-  .sort((a, b) => a.at - b.at);
+const SUPPLY_BY_CHAPTER = parseChapterRules(process.env.SUPPLY_BY_CHAPTER);
 
 function supplyTargetFor(completedMaps) {
   let target = SUPPLY_TARGET;
   for (const rule of SUPPLY_BY_CHAPTER) {
-    if (completedMaps + 1 >= rule.at) target = rule.count;
+    if (completedMaps + 1 >= rule.at) target = rule.value;
   }
   return target;
 }
@@ -1009,6 +1027,14 @@ function simulateMap(player, map, rule, stats, logLine) {
           if (actual > 0) {
             player.damageBuckets.boss += actual;
             player.hitBuckets.boss += 1;
+          }
+          // 0.11.17 修正：危险区把血打到 0 必须算死亡（线上 main.js 每帧 `if (hp<=0) die()`）。
+          // 之前这里只扣血不判死，血量停在 0 还能继续输出、下一关又回满，等于白送一条命；
+          // 这也是 HP ACCOUNT FAIL 的唯一来源（seed 6 法师 stage_091：伤 2353 > 起血 1201 + 药回 1092）。
+          if (player.hp <= 0) {
+            player.lastKiller = "地面危险区";
+            handleDeath(player, map, stats0, stats);
+            continue;
           }
         }
       }
