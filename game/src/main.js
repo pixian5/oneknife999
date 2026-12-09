@@ -275,7 +275,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.14";
+const CURRENT_APP_VERSION = "0.11.15";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -948,6 +948,12 @@ export function resolveDamage(target, multiplier, skillName, kind, fxKey = null)
   }
   target.hp = Math.max(0, lethal.hp);
   target.hitFlash = 0.12;
+  // 0.11.15 受击仇恨：此前全代码只有 updateMonsterAI 里「玩家进入 aggroRange(190)」一条仇恨路径，
+  // 怪物挨了远程攻击也不会还手；法师射程 220 > 190，于是站在射程边缘把怪当靶子打（模拟器实测 95% 的怪
+  // 直到被打死都没仇恨）。这里补上「挨了实伤即仇恨」，只对普通怪/精英生效，首领本来常驻战斗。
+  if (damage > 0 && target.alive && !target.friendly && !target.npc && !target.boss && !target.aggro) {
+    target.aggro = true;
+  }
   state.player.charge = clamp(state.player.charge + chargeGain, 0, 100);
   // 近战反伤：只有普通 / 破甲 / 冲锋等近战命中才反噬，远程与范围技能不触发。
   const meleeHit = kind === "普通" || kind === "破甲" || kind === "冲锋";

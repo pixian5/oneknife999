@@ -244,6 +244,8 @@ function attackTarget(player, target, multiplier, kind, entities = []) {
     target.hp = Math.max(0, saved.hp);
     if (saved.saved) target.usedLethalSave = true;
   }
+  // 0.11.15 与 main.js 同源：普通怪/精英挨了实伤立刻仇恨（补上「远程打靶不还手」的漏洞）。
+  if (damage > 0 && !target.boss && target.hp > 0) target.aggro = true;
   player.charge = clamp(player.charge + (target.boss ? 7 : 10), 0, 100);
   if (target.hp <= 0) target.alive = false; // 血量归零即死亡，与主循环 defeat 一致
   return target.hp <= 0;

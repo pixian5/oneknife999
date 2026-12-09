@@ -111,6 +111,21 @@ function main() {
       fail(`远端镜像仍含 workflow：${remoteWorkflowFiles.join(", ")}`);
     }
 
+    // 0.11.15：镜像此前只同步 main、不推 tag，导致 `check-three-end` 永久报「GitHub 缺少 tag」drift≥1。
+    // 镜像 commit 是重写过的 orphan（sha 与本地不同），所以 tag 只能指向镜像 commit；
+    // 校验器按 tag 名比对，不比对 sha，因此这样能把 drift 归零。
+    const versionLine = git(["show", `${head}:VERSION`]).stdout.trim();
+    if (/^\d+\.\d+\.\d+$/.test(versionLine)) {
+      const tagName = `v${versionLine}`;
+      const tagPushed = spawnSync("git", ["push", "--no-verify", "--force", REMOTE, `${commit}:refs/tags/${tagName}`], {
+        cwd: ROOT,
+        stdio: "inherit",
+        env: process.env
+      });
+      if (tagPushed.error || tagPushed.status !== 0) fail(`push ${REMOTE} tag ${tagName} 失败`);
+      console.log(`MIRROR TAG | github ${tagName} -> ${short(commit)}`);
+    }
+
     console.log(`MIRROR SYNC | github main ${short(commit)} | workflow files 0 | auto yes`);
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
