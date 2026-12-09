@@ -115,6 +115,9 @@ function createPlayer(classId) {
     // 0.11.13 回血口径：道士治疗技能等非药水回血单列，承伤口径自检必须把它算进去，
     // 否则「伤 > 起血 + 药回」会误报（seed 4 道士黑岩矿洞即为此类假警报）。
     healBySkill: 0,
+    // 0.11.14 仇恨诊断：被击杀时从未进入仇恨的怪计为「打靶击杀」（远程站射程边缘的典型症状）。
+    passiveKills: 0,
+    mobKills: 0,
     itemsPicked: 0,
     itemsEquipped: 0,
     enhanceCount: 0,
@@ -720,7 +723,10 @@ function simulateMap(player, map, rule, stats, logLine) {
   const bossBase = map.boss;
   // 0.11.6：模拟器不再硬编码 190，按关卡 difficulty.aggroMult 读取，
   // 与 main.js 的 createEntities/aggroRangeFor 保持同一事实源。
-  const aggroRange = aggroRangeFor(map.difficulty);
+  // 0.11.14 仇恨诊断开关：AGGRO_MULT 放大/缩小仇恨半径（默认 1 = 线上口径），
+  // 用于验证「法师射程 220 > 仇恨 190 是否导致站桩打靶不还手」。
+  const AGGRO_MULT = Math.max(0.1, Number(process.env.AGGRO_MULT) || 1);
+  const aggroRange = aggroRangeFor(map.difficulty) * AGGRO_MULT;
   // 0.11.5：模拟玩家看到「禁门力场」会主动走进 200 内再打，而不是永远停在 220。
   // 只改模拟站位，不改游戏运行时的射程、力场倍率或 Boss 数值。
   const bossEngageRange = engageRange(hero.range, bossBase);
@@ -893,6 +899,9 @@ function simulateMap(player, map, rule, stats, logLine) {
         }
       }
       if (!target.alive) {
+        // 0.11.14：记录击杀瞬间的仇恨状态，统计「直到被打死都没还手」的比例。
+        player.mobKills = (player.mobKills || 0) + 1;
+        if (!target.aggro) player.passiveKills = (player.passiveKills || 0) + 1;
         // 击杀结算：金币与进度。
         player.gold += target.gold;
         player.totalKills += 1;
@@ -1241,7 +1250,8 @@ function runClass(classId) {
       `拾取 ${stats.itemsPicked} 件装备、换装 ${stats.itemsEquipped} 次、强化成功 ${stats.enhanceCount} 次，` +
       `用药 ${player.potionUsed} 瓶（其中补货 ${stats.potionsBought} 瓶）、买货 ${stats.shopPurchases} 次、重铸 ${stats.reforgeCount} 次，` +
       `武器保底 ${stats.guaranteedWeapons} 把（其中第7关 ${stats.stage7GuaranteedWeapons || 0} 把），第7关入口药 ${stats.stage7EntryPotions || 0} 瓶，异常连击 ${player.burstStrikes} 次，` +
-      `累计金币消耗 ${Math.round(stats.goldSpent)}（强化+商店+重铸），最终 Lv.${player.level} 金币 ${Math.round(player.gold)}`
+      `累计金币消耗 ${Math.round(stats.goldSpent)}（强化+商店+重铸），最终 Lv.${player.level} 金币 ${Math.round(player.gold)}，` +
+      `打靶击杀 ${player.passiveKills}/${player.mobKills}（${player.mobKills ? ((player.passiveKills / player.mobKills) * 100).toFixed(1) : "0.0"}% 未还手）`
   );
   return { classId, stats, player, rows, details };
 }
