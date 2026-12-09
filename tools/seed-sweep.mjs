@@ -22,7 +22,8 @@ const fmt = (n) => (Number.isFinite(n) ? n.toFixed(1) : "-");
 
 function sweepSeed(seed) {
   const out = join(tmpdir(), `oneknife-seed-${seed}.csv`);
-  execFileSync("node", ["tests/balance-sim.mjs", `--seed=${seed}`, `--out=${out}`], {
+  const extra = (process.env.SIM_ARGS || "").split(/\s+/).filter(Boolean);
+  execFileSync("node", ["tests/balance-sim.mjs", `--seed=${seed}`, `--out=${out}`, ...extra], {
     cwd: ROOT,
     stdio: "ignore"
   });

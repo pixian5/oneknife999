@@ -112,6 +112,9 @@ function createPlayer(classId) {
     hitBuckets: { normal: 0, elite: 0, boss: 0 },
     // 统计
     potionUsed: 0,
+    // 0.11.13 回血口径：道士治疗技能等非药水回血单列，承伤口径自检必须把它算进去，
+    // 否则「伤 > 起血 + 药回」会误报（seed 4 道士黑岩矿洞即为此类假警报）。
+    healBySkill: 0,
     itemsPicked: 0,
     itemsEquipped: 0,
     enhanceCount: 0,
@@ -751,10 +754,20 @@ function simulateMap(player, map, rule, stats, logLine) {
   // 玩家从安全营地出发：进新图前先在营地站桩回满血（真实玩家行为）。
   player.x = map.townRect.x + map.townRect.w / 2;
   player.y = map.townRect.y + map.townRect.h / 2;
-  player.hp = maxHp(player);
+  // 0.11.13 实验开关（仅模拟器，不改线上玩法）：
+  //   HP_ENTRY_CAP=0.6  进关血量上限 = 最大生命 × 60%
+  //   HP_CARRY=1        额外沿用上一关结束时的血量（与上限取小），模拟「按比例保留」
+  // 默认 cap=1 且不沿用 → 满血重开，与线上 main.js:616 现状一致。
+  {
+    const cap = Math.min(1, Math.max(0.05, Number(process.env.HP_ENTRY_CAP) || 1));
+    const entryCap = Math.max(1, Math.round(maxHp(player) * cap));
+    const carried = process.env.HP_CARRY === "1" ? Math.max(1, player.hp) : entryCap;
+    player.hp = Math.min(entryCap, carried);
+  }
   // 0.11.11 承伤口径自检：记录本关起始血量与喝药次数，关末核对「承伤是否被消化掉」。
   const __hpStart = player.hp;
   const __potStart = player.potionUsed;
+  const __skillHealStart = player.healBySkill || 0;
   player.invulnerable = 3;
   player.poison = 0;
   player.poisonTimer = 0;
@@ -780,6 +793,12 @@ function simulateMap(player, map, rule, stats, logLine) {
     );
   }
   restockPotions(player, stats);
+  // 0.11.13 修正：LATE_POTION_CAP 原来只在 createPlayer 里生效一次，后段等于没开。
+  // 现在每关进关都按上限封顶（F51+），用于「后段一瓶药都没有」的极限对照。
+  {
+    const lateCap = Number(process.env.LATE_POTION_CAP || -1);
+    if (lateCap >= 0 && player.completedMaps >= 50) player.potion = Math.min(player.potion || 0, lateCap);
+  }
 
   const startHp = player.hp;
   const stats0 = { ...stats, deaths: 0 };
@@ -1044,13 +1063,15 @@ function simulateMap(player, map, rule, stats, logLine) {
   {
     const __dmgSum = damage.normal + damage.elite + damage.boss;
     const __healByPotion = (player.potionUsed - __potStart) * maxHp(player) * 0.32;
-    if (__dmgSum > __hpStart + __healByPotion + 1 && stats0.deaths === 0) {
+    const __healBySkill = (player.healBySkill || 0) - __skillHealStart;
+    if (__dmgSum > __hpStart + __healByPotion + __healBySkill + 1 && stats0.deaths === 0) {
       HP_ACCOUNT_MISMATCHES.push({
         classId: player.classId,
         mapId: map.id,
         damage: Math.round(__dmgSum),
         hpStart: Math.round(__hpStart),
         potionHeal: Math.round(__healByPotion),
+        skillHeal: Math.round(__healBySkill),
         endHp: Math.round(player.hp)
       });
     }
@@ -1096,7 +1117,9 @@ function trySkills(player, target, entities) {
       if (player.hp < maxHp(player) * 0.6 && distance(player, target) <= Math.max(skill.range, 120)) {
         player.resource -= skill.cost;
         player.cooldowns[index] = skill.cd;
+        const __beforeHeal = player.hp;
         player.hp = clamp(player.hp + Math.round(hero.hp * 0.28), 0, maxHp(player));
+        player.healBySkill = (player.healBySkill || 0) + (player.hp - __beforeHeal);
         player.charge = clamp(player.charge + 18, 0, 100);
         player.lastSkillAge = 0;
         return true;
