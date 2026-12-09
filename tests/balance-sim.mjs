@@ -1039,7 +1039,10 @@ function simulateMap(player, map, rule, stats, logLine) {
     gold: Math.round(player.gold),
     eliteCount,
     damage,
-    hits
+    hits,
+    // 0.11.9：补最大生命与关末血量，避免再用「裸装生命」误判承伤占比。
+    maxHp: Math.round(maxHp(player)),
+    endHp: Math.round(player.hp)
   };
 }
 
@@ -1244,7 +1247,7 @@ function main() {
   // 总耗时与 CSV 导出。
   const csvPath = CSV_PATH;
   const lines = [
-    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,normalHits,eliteHits,bossHits",
+    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,normalHits,eliteHits,bossHits,maxHp,endHp",
     ...results.flatMap(({ classId, details }) =>
       details.map((d) =>
         [
@@ -1265,7 +1268,9 @@ function main() {
           Math.round(d.damage.boss),
           d.hits.normal,
           d.hits.elite,
-          d.hits.boss
+          d.hits.boss,
+          d.maxHp,
+          d.endHp
         ].join(",")
       )
     )
