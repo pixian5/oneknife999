@@ -48,6 +48,9 @@ import { engageRange } from "./lib/engage-range.mjs";
 import { clamp, distance } from "../game/src/util.js";
 import { writeFileSync } from "node:fs";
 
+// 0.11.11 承伤口径自检的收集器：关末核对不通过时记录，跑完统一报错。
+const HP_ACCOUNT_MISMATCHES = [];
+
 // ---------- 可复现随机 ----------
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -121,6 +124,8 @@ function createPlayer(classId) {
     reforgeCost: 0
   };
   player.hp = maxHp(player);
+  const __CAP = Number(process.env.LATE_POTION_CAP || -1);
+  if (__CAP >= 0 && player.completedMaps >= 50) player.potion = Math.min(player.potion, __CAP);
   return player;
 }
 
@@ -508,7 +513,7 @@ function handleDrops(player, source, map, stats) {
   grantStage7Guarantee(player, source, map, stats);
   const rolls = rollDropCount(source, RNG);
   for (let roll = 0; roll < rolls; roll += 1) {
-    const item = rollDropItem({ source, mapDrops: map.drops, commonDrops: COMMON_DROPS, random: RNG, now: Date.now(), roll });
+    const item = rollDropItem({ source, mapDrops: map.drops, commonDrops: COMMON_DROPS, random: RNG, now: Date.now(), roll, potionDropMult: Number(process.env.LATE_POTION_DROP || 1) });
     if (item.kind === "gold") {
       player.gold += item.amount || 0;
     } else if (item.kind === "health_potion") {
@@ -747,6 +752,9 @@ function simulateMap(player, map, rule, stats, logLine) {
   player.x = map.townRect.x + map.townRect.w / 2;
   player.y = map.townRect.y + map.townRect.h / 2;
   player.hp = maxHp(player);
+  // 0.11.11 承伤口径自检：记录本关起始血量与喝药次数，关末核对「承伤是否被消化掉」。
+  const __hpStart = player.hp;
+  const __potStart = player.potionUsed;
   player.invulnerable = 3;
   player.poison = 0;
   player.poisonTimer = 0;
@@ -1019,6 +1027,21 @@ function simulateMap(player, map, rule, stats, logLine) {
     elite: player.hitBuckets.elite - hitStart.elite,
     boss: player.hitBuckets.boss - hitStart.boss
   };
+  // 0.11.11：单关承伤若超过「起始血量 + 本关药水回复」，却没有死亡，说明统计或回复路径有漏记。
+  {
+    const __dmgSum = damage.normal + damage.elite + damage.boss;
+    const __healByPotion = (player.potionUsed - __potStart) * maxHp(player) * 0.32;
+    if (__dmgSum > __hpStart + __healByPotion + 1 && stats0.deaths === 0) {
+      HP_ACCOUNT_MISMATCHES.push({
+        classId: player.classId,
+        mapId: map.id,
+        damage: Math.round(__dmgSum),
+        hpStart: Math.round(__hpStart),
+        potionHeal: Math.round(__healByPotion),
+        endHp: Math.round(player.hp)
+      });
+    }
+  }
   logLine(
     `${String(player.completedMaps).padStart(3, "0")} ${map.id} Lv.${player.level} 死亡+${stats0.deaths} ` +
       `清${clearTime.toFixed(0)}s Boss${bossTime.toFixed(0)}s 总${elapsed.toFixed(0)}s ` +
@@ -1285,6 +1308,14 @@ function main() {
   const gateFailures = results.filter(({ player }) => !LEGACY && player.burstStrikes > 0);
   if (gateFailures.length) {
     console.error(`\nGATE FAIL：${gateFailures.map(({ classId, player }) => `${classId}=${player.burstStrikes}`).join(" ")}`);
+    process.exitCode = 1;
+  }
+  // 0.11.11 承伤口径自检：承伤被消化却不死，说明统计或回复路径漏记。
+  if (HP_ACCOUNT_MISMATCHES.length) {
+    const sample = HP_ACCOUNT_MISMATCHES.slice(0, 6)
+      .map((m) => `${m.classId}/${m.mapId} 伤${m.damage} 起血${m.hpStart} 药回${m.potionHeal} 末血${m.endHp}`)
+      .join(" | ");
+    console.error(`\nHP ACCOUNT FAIL：${HP_ACCOUNT_MISMATCHES.length} 关承伤超过可用生命却没有死亡。${sample}`);
     process.exitCode = 1;
   }
 }

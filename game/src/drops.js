@@ -51,7 +51,8 @@ export function rollDropItem({
   goldMult = 1
 }) {
   const mapItem = mapDrops[Math.floor(random() * mapDrops.length)];
-  const potionMult = Math.max(1, Number(potionDropMult) || 1);
+  // 0.11.11：下限从 1 放开到 0.01，负向倍率才能生效（供后段药水掉落实验与平衡探针使用）。
+  const potionMult = Math.max(0.01, Number(potionDropMult) || 1);
   const pool = commonDrops.map((item) => ({
     item,
     weight: item.weight * (item.kind === "health_potion" || item.kind === "resource_potion" ? potionMult : 1)
