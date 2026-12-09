@@ -345,6 +345,10 @@ function parseChapterRules(raw) {
 // BOSS_REACH_BY_CHAPTER="51:2.4" → 第 51 关起 ×2.4（≈264，覆盖法师射程），前 50 关保持线上口径；
 // BOSS_REACH 仍是全局倍率，两者相乘。这样测出来的才是「只改后段」的方案，而不是把前期也一起改坏。
 const BOSS_REACH_GLOBAL = Math.max(1, Number(process.env.BOSS_REACH) || 1);
+// 0.11.18 首领追击诊断：BOSS_CHASE = 首领移动速度相对玩家速度的倍率（0 = 线上口径，首领完全静止）。
+// 线上 updateBoss 没有任何移动逻辑，远程站 220/185 永远不会被贴脸；
+// "让首领走过去"比"把手臂拉长到 242"手感自然，这里把两种改法放在同一口径下对比。
+const BOSS_CHASE = Math.max(0, Number(process.env.BOSS_CHASE) || 0);
 const BOSS_REACH_BY_CHAPTER = parseChapterRules(process.env.BOSS_REACH_BY_CHAPTER);
 
 function bossReachMultiplier(completedMaps) {
@@ -1037,6 +1041,19 @@ function simulateMap(player, map, rule, stats, logLine) {
             continue;
           }
         }
+      }
+    }
+    // 0.11.18 首领追击：走到刚好进入普攻可及距离就停，避免站到玩家身上。
+    if (BOSS_CHASE > 0) {
+      const stopAt = (boss.radius + 70) * bossReachMultiplier(player.completedMaps);
+      const gap = distance(player, boss);
+      if (gap > stopAt) {
+        const dx = player.x - boss.x;
+        const dy = player.y - boss.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const move = Math.min(hero.speed * BOSS_CHASE * DT, gap - stopAt);
+        boss.x = clamp(boss.x + (dx / len) * move, 55, map.width - 55);
+        boss.y = clamp(boss.y + (dy / len) * move, 55, map.height - 55);
       }
     }
     // 移动与攻击：带力场的 Boss 走到边界内侧（0.11.5），其余仍按职业射程。
