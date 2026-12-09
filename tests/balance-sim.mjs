@@ -347,7 +347,11 @@ function takeHits(player, entities, dt, aggroRange = 190) {
       hpRatio: entity.hp / Math.max(1, entity.maxHp),
       rageStacks: entity.rageStacks || 0
     });
-    const reach = (entity.radius + 70) * shape.rangeMult;
+    // 0.11.16 Boss 远程威胁诊断：BOSS_REACH 放大首领普攻可及距离（默认 1 = 线上口径），
+    // 用于验证「法师 220 / 道士 185 打 Boss，而 Boss reach≈110 根本够不着」这一结构性零威胁。
+    const BOSS_REACH = Math.max(1, Number(process.env.BOSS_REACH) || 1);
+    const reachBase = entity.boss && BOSS_REACH > 1 ? (entity.radius + 70) * BOSS_REACH : entity.radius + 70;
+    const reach = reachBase * shape.rangeMult;
     if (distance(player, entity) <= aggroRange) entity.aggro = true;
     const inRange = distance(player, entity) <= reach;
     if (step.strike) {
@@ -421,7 +425,29 @@ function maybeUsePotion(player) {
 
 // 0.10.97 战前/回城补给：真实玩家不会带着 1 瓶药反复冲红沙。
 // 只在城镇补到目标瓶数；金币不足时买得起几瓶买几瓶，并计入商店支出。
-function restockPotions(player, stats, target = SUPPLY_TARGET) {
+// 0.11.16 章节递减补给（只测方案，不改线上）：
+//   SUPPLY_BY_CHAPTER="51:3,71:2" → 第 51 关起补给上限 3 瓶、第 71 关起 2 瓶。
+// 用来把「按章节递减」这个提案原样跑一遍，而不是拿一个全局 --supply 近似。
+const SUPPLY_BY_CHAPTER = (process.env.SUPPLY_BY_CHAPTER || "")
+  .split(",")
+  .map((pair) => pair.trim())
+  .filter(Boolean)
+  .map((pair) => {
+    const [at, count] = pair.split(":").map(Number);
+    return { at, count };
+  })
+  .filter((rule) => Number.isFinite(rule.at) && Number.isFinite(rule.count))
+  .sort((a, b) => a.at - b.at);
+
+function supplyTargetFor(completedMaps) {
+  let target = SUPPLY_TARGET;
+  for (const rule of SUPPLY_BY_CHAPTER) {
+    if (completedMaps + 1 >= rule.at) target = rule.count;
+  }
+  return target;
+}
+
+function restockPotions(player, stats, target = supplyTargetFor(player.completedMaps)) {
   if (LEGACY || NO_SUPPLY || target <= 0) return 0;
   let bought = 0;
   while ((player.potion || 0) < target) {
@@ -799,6 +825,12 @@ function simulateMap(player, map, rule, stats, logLine) {
     console.log(
       `[stage7] completedMaps=${player.completedMaps} weaponPower=${weaponSlotPower(player)} threshold=${STAGE7_GUARANTEE} pending=${player.stage7GuaranteePending}`
     );
+  }
+  // 0.11.16 章节递减补给的关键：先按本章上限封顶携带量，再补货。
+  // 只改补货目标没用——药水主要靠掉落积累，背包早就顶到 5 瓶，补货逻辑根本不会触发。
+  if (SUPPLY_BY_CHAPTER.length > 0) {
+    const chapterTarget = supplyTargetFor(player.completedMaps);
+    if ((player.potion || 0) > chapterTarget) player.potion = chapterTarget;
   }
   restockPotions(player, stats);
   // 0.11.13 修正：LATE_POTION_CAP 原来只在 createPlayer 里生效一次，后段等于没开。
