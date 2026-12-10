@@ -381,6 +381,7 @@ export function resolveOnDeath(onDeathId, { entity, params = PASSIVE_PARAMS }) {
         r: p.radius,
         damage: p.damage,
         life: p.delay ?? 1.2,
+        telegraph: p.delay ?? 1.2,
         snap: false,
         fade: 0.5,
         attackerLevel: entity.level

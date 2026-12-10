@@ -275,7 +275,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.27";
+const CURRENT_APP_VERSION = "0.11.28";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -1432,6 +1432,7 @@ function handleEliteDeath(target) {
       r: 80,
       damage: Math.max(6, Math.round(target.attack * 0.35)),
       life: 1.2,
+      telegraph: 1.2,
       snap: false,
       fade: 0.5,
       attackerLevel: target.level
@@ -2815,6 +2816,8 @@ export function spawnHazard(boss) {
   }
   target.r = radius;
   target.life = Number(def.hazardTelegraph) || 1.2;
+  // 0.11.28：预警总时长随危险区一并保存，渲染读数用它，不再假设 1.2 秒。
+  target.telegraph = target.life;
   target.snap = false;
   target.fade = 0.5;
   target.damage = damage;
@@ -2869,6 +2872,7 @@ export function updateThreat(dt) {
         r: event.radius,
         damage: event.damage,
         life: 1.2,
+        telegraph: 1.2,
         snap: false,
         fade: 0.5,
         attackerLevel: state.player.level,
