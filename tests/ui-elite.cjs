@@ -88,7 +88,7 @@ async function openMap(page, mapId, safePoint) {
     await page.goto(`${ROOT}/?e2e=1`, { waitUntil: "load" });
     await page.waitForSelector('[data-class="warrior"]', { timeout: 20000 });
     await page.locator('[data-class="warrior"]').click();
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 20000 });
+    await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 20000 });
     await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
     const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
 

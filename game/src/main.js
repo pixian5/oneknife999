@@ -275,7 +275,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.28";
+const CURRENT_APP_VERSION = "0.11.29";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -3391,9 +3391,12 @@ export function enterAbyss() {
     // 非首领层可以一路按 T 跳过全部普通怪。这里统一按“本层已通关”校验，
     // 与目标卡、区域导航和任务链三处文案保持一致。
     if (!currentProgress?.completed) {
-      const bossState = currentProgress?.bossDefeated ? "已击破" : "未击破";
+      const bossState = currentProgress?.bossDefeated ? "已击破" : "尚未击破";
+      // 0.11.29：0.10.85 换火球时把这段文案改成了「F10 未完成：…」，与 0.8.58 统一的
+      // 「第 N 层尚未完成：普通怪 x/y，首领未击破」脱钩，HUD 用「第 N 层」、提示用「F N」两种叫法。
+      // 这里改回统一口径，两条深层锁层回归（abyss-hud / abyss-terrain）重新成立。
       showToast(
-        `F${state.abyssFloor} 未完成：${currentProgress?.kills || 0}/${currentRule?.kills || 5} 小怪，${currentRule?.boss || "回响"}${bossState}`
+        `第 ${state.abyssFloor} 层尚未完成：普通怪 ${currentProgress?.kills || 0}/${currentRule?.kills || 5}，${currentRule?.boss || "回响"}${bossState}`
       );
       logInfo("abyss", "gateLocked", {
         reason: "floorIncomplete",

@@ -14,7 +14,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
   await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
   await page.locator('[data-class="taoist"]').click();
-  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
 
   await page.keyboard.press("k");
   await page.locator('[data-summon-rune="twin"]').waitFor({ state: "visible", timeout: 15000 });

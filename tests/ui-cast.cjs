@@ -14,7 +14,7 @@ const ROOT = (process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1").split(
   // ===== 场景 A：realcast 模式——起手窗口可观测、结算正常 =====
   await page.goto(`${ROOT}/?e2e=1&realcast=1&fast=1`, { waitUntil: "load" });
   await page.locator('[data-class="warrior"]').click();
-  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
   const snap = () => page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot());
 
   // 找怪接近，锁定后放技能 1（破甲斩 cd 3 → 起手 0.25s）
@@ -57,7 +57,7 @@ const ROOT = (process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1").split(
 
   // ===== 场景 B：默认 fastcast——castWindup 恒 0（探针/既有回归路径零影响） =====
   await page.goto(`${ROOT}/?e2e=1&fast=1`, { waitUntil: "load" });
-  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
   await page.keyboard.press("1");
   await page.waitForTimeout(80);
   const s = await snap();

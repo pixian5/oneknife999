@@ -156,6 +156,9 @@ async function inject(page, save) {
     });
     assert.equal(reloaded.completed, true, "已完成 F90 读档后 completed 丢失");
     assert.equal(reloaded.boss, false, "已完成 F90 读档不应生成回响");
+    // 0.11.29：headless 刷新后页面可能处于 hidden，线上按「后台暂停」拦下 T（toast 会说游戏已暂停）。
+    // 这里显式恢复再按 T，验的是深层入口门禁，不是浏览器的可见性差异。
+    await page.evaluate(() => window.__ONEKNIFE_E2E__?.testApi?.setPaused?.(false));
     await page.keyboard.press("t");
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F91");
     await page.waitForTimeout(300);

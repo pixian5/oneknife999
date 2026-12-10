@@ -69,7 +69,7 @@ function makeSave(classId, extra = {}) {
     await page.goto(`${ROOT}/?e2e=1`, { waitUntil: "load" });
     await page.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: STORAGE_KEY, value: save });
     await page.goto(`${ROOT}/?e2e=1`, { waitUntil: "load" });
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+    await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
   };
 
   // A. 技能升级后按钮 Lv 必须刷新（此前骨架签名不含 skillLevels）

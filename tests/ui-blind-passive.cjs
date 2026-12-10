@@ -77,7 +77,7 @@ function makeSavedRun({ mapId, x, y }) {
     // 必须先进入游戏（未存档时职业弹窗会挡住场景），再从 E2E 目录里挑一张含致盲怪的地图。
     await page.waitForSelector('[data-class="warrior"]', { timeout: 15000 });
     await page.locator('[data-class="warrior"]').click();
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+    await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
 
     await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
     const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());

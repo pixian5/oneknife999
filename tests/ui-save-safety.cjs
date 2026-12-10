@@ -135,7 +135,7 @@ async function state(page) {
     await disabled.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     await disabled.waitForSelector('[data-class="warrior"]', { timeout: 15000 });
     await disabled.locator('[data-class="warrior"]').click();
-    await disabled.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.() !== null, null, { timeout: 15000 });
+    await disabled.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), null, { timeout: 15000 });
     // 选职业时的首次写入失败会被启动提示挤掉；等 5 秒提示节流窗口后再手动保存，验证玩家能看到失败提示。
     await disabled.waitForTimeout(5200);
     await disabled.locator("#saveBtn").click();

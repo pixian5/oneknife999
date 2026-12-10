@@ -112,7 +112,7 @@ function assertOnlyDimension(fallback, armName, baseline, arm, dimension) {
     await page.goto(`${ROOT}/?e2e=1`, { waitUntil: "load" });
     await page.waitForSelector('[data-class="warrior"]', { timeout: 15000 });
     await page.locator('[data-class="warrior"]').click();
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+    await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
     await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
     const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
     const map = catalog.find((entry) => entry.id === MAP_ID);

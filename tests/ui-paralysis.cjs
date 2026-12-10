@@ -11,7 +11,7 @@ async function enterMage(page) {
   await page.goto(`${ROOT}/?e2e=1`, { waitUntil: "load", timeout: 20000 });
   await page.waitForSelector('[data-class="mage"]', { timeout: 15000 });
   await page.evaluate(() => document.querySelector('[data-class="mage"]')?.click());
-  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
   await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
 }
 

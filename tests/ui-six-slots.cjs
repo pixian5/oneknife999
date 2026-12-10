@@ -10,7 +10,7 @@ async function enterMage(page) {
   await page.goto(`${ROOT}/?e2e=1`, { waitUntil: "load", timeout: 20000 });
   await page.waitForSelector('[data-class="mage"]', { timeout: 15000 });
   await page.evaluate(() => document.querySelector('[data-class="mage"]')?.click());
-  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
   // game-deferred.css 在首帧后才加载；等技能栏从无样式 block 变成 flex 再断言布局。
   await page.waitForFunction(() => getComputedStyle(document.querySelector("#skillBar")).display !== "block", { timeout: 5000 });
 }

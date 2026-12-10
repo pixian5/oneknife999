@@ -36,7 +36,7 @@ async function enterGame(page) {
         return Boolean(card && !document.querySelector("#classModal")?.classList.contains("hidden"));
       });
       if (needClass) await page.evaluate(() => document.querySelector('[data-class="warrior"]')?.click());
-      await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+      await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
       // 0.10.28：真实战斗用例要直接 loadMap 后面的关卡，先等懒地图包落地。
       await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
       return;

@@ -29,7 +29,7 @@ const emptySlots = () => ({
 
   await page.goto(`${ROOT}/?e2e=1`, { waitUntil: "load" });
   await page.locator('[data-class="warrior"]').click();
-  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
 
   // 用 catalog 生成「百图已通关」存档：enterAbyss 要求 clearedMaps >= 100。
   await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
@@ -78,7 +78,7 @@ const emptySlots = () => ({
 
   await page.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: STORAGE_KEY, value: save });
   await page.goto(`${ROOT}/?e2e=1`, { waitUntil: "load" });
-  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot() !== null, { timeout: 15000 });
+  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
 
   // snapshot 不暴露 abyssFloor，改为直接读存档里的层数与当前地图。
   const before = await page.evaluate(() => {

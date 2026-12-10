@@ -3,6 +3,7 @@
 // 旧标签拒绝写入并提示，避免“挂机标签一存就把新进度盖回去”。进度合并只覆盖可比较的
 // 地图/深层/图鉴字段，玩家当前画面不被强制切走；需要完整同步时刷新页面。
 import { STORAGE_KEY } from "./config.js";
+import { progressScore } from "./save-score.js";
 import { state } from "./runtime.js";
 import { logInfo, logWarn } from "./logger.js";
 
@@ -13,13 +14,6 @@ let setBeforeSaveWrite = null;
 let lastNoticeAt = 0;
 let notifyExternalAhead = null;
 const NOTICE_INTERVAL_MS = 4000;
-
-// 进度评分：等级 > 已通关地图数 > 深层最高层 > 当前深层。金币/装备不参与，避免正常消费被误判为倒退。
-function progressScore(save) {
-  const player = save?.player || {};
-  const cleared = Object.values(save?.mapProgress || {}).filter((item) => item && item.completed).length;
-  return (Number(player.level) || 1) * 1e9 + cleared * 1e6 + (Number(save?.abyssBest) || 0) * 1e3 + (Number(save?.abyssFloor) || 0);
-}
 
 function safeParse(raw) {
   if (!raw) return null;
@@ -41,8 +35,12 @@ function readLatest() {
 
 // 从实时 state 算本地分数；storage 事件不需要再序列化整份存档。
 function stateScore() {
-  const cleared = Object.values(state.mapProgress || {}).filter((item) => item && item.completed).length;
-  return (Number(state.player?.level) || 1) * 1e9 + cleared * 1e6 + (Number(state.abyssBest) || 0) * 1e3 + (Number(state.abyssFloor) || 0);
+  return progressScore({
+    player: state.player,
+    mapProgress: state.mapProgress,
+    abyssBest: state.abyssBest,
+    abyssFloor: state.abyssFloor
+  });
 }
 
 function maxNumber(a, b) {
