@@ -37,6 +37,7 @@ import {
   lowHpDamageMultiplier,
   packHuntMultiplier,
   packHuntRange,
+  reflectDamage,
   resolveAbilities,
   resolveLethalSave,
   rollPassive
@@ -247,6 +248,29 @@ function attackTarget(player, target, multiplier, kind, entities = []) {
   // 0.11.15 与 main.js 同源：普通怪/精英挨了实伤立刻仇恨（补上「远程打靶不还手」的漏洞）。
   if (damage > 0 && !target.boss && target.hp > 0) target.aggro = true;
   player.charge = clamp(player.charge + (target.boss ? 7 : 10), 0, 100);
+  // 0.11.23 反伤补全：此前模拟器只算「怪掉血」，完全没算「带 meleeReflect 的怪把伤害反噬给玩家」
+  // （main.js resolveDamage 的 reflectDamage 分支）。带反伤的怪分布在苍月群岛 / 龙脉地宫 /
+  // 烬火魔域 / 神魔战场四章，战士道士每关都在近战砍，等于长期少记一块承伤。
+  // 口径完全照线上：只对 kind 为 普通/破甲/冲锋 的命中结算（法师普攻线上走火球 kind="火球"，不触发），
+  // 入场无敌期间不反（reflectDamage 内部判断），单次封顶 35% 最大生命。
+  if (damage > 0 && !NO_REFLECT) {
+    const meleeKind = kind === "普通" || kind === "破甲" || kind === "冲锋";
+    if (meleeKind) {
+      const reflected = reflectDamage(target.abilities?.passives || [], damage, {
+        invulnerable: player.invulnerable,
+        maxHp: maxHp(player)
+      });
+      if (reflected > 0) {
+        player.hp = Math.max(0, player.hp - reflected);
+        // 反伤记到「反你的那只怪」的桶里，保证 CSV 三列之和仍等于本关真实承伤（自检才不会误报）。
+        const reflectBucket = damageBucket(target);
+        player.damageBuckets[reflectBucket] += reflected;
+        player.hitBuckets[reflectBucket] += 1;
+        player.reflectTaken = (player.reflectTaken || 0) + reflected;
+        if (player.hp <= 0) player.lastKiller = `${target.name}·反伤`;
+      }
+    }
+  }
   if (target.hp <= 0) target.alive = false; // 血量归零即死亡，与主循环 defeat 一致
   return target.hp <= 0;
 }
@@ -349,6 +373,9 @@ const BOSS_REACH_GLOBAL = Math.max(1, Number(process.env.BOSS_REACH) || 1);
 // 线上 updateBoss 没有任何移动逻辑，远程站 220/185 永远不会被贴脸；
 // "让首领走过去"比"把手臂拉长到 242"手感自然，这里把两种改法放在同一口径下对比。
 const BOSS_CHASE = Math.max(0, Number(process.env.BOSS_CHASE) || 0);
+// 0.11.23 反伤诊断开关：NO_REFLECT=1 回到 0.11.22 口径（模拟器完全不结算 meleeReflect 反噬），
+// 用来做「加反伤前 / 后」的干净对照，也方便未来怀疑反伤记账时一键关掉。
+const NO_REFLECT = process.env.NO_REFLECT === "1";
 const BOSS_REACH_BY_CHAPTER = parseChapterRules(process.env.BOSS_REACH_BY_CHAPTER);
 
 function bossReachMultiplier(completedMaps) {
@@ -361,6 +388,8 @@ function bossReachMultiplier(completedMaps) {
 
 function takeHits(player, entities, dt, aggroRange = 190) {
   if (LEGACY) return takeHitsLegacy(player, entities, dt);
+  // 0.11.23：已经死透就不再推进怪物前摇，避免死后继续记账把承伤抬高。
+  if (player.hp <= 0) return true;
   // 全局闸门只在这一处递减；takeHits 每帧调用一次，与 main.js 的 update 节奏一致。
   player.attackGate = Math.max(0, (player.attackGate || 0) - dt);
   let windingUp = 0;
@@ -569,7 +598,15 @@ function handleDrops(player, source, map, stats) {
   grantStage7Guarantee(player, source, map, stats);
   const rolls = rollDropCount(source, RNG);
   for (let roll = 0; roll < rolls; roll += 1) {
-    const item = rollDropItem({ source, mapDrops: map.drops, commonDrops: COMMON_DROPS, random: RNG, now: Date.now(), roll, potionDropMult: Number(process.env.LATE_POTION_DROP || 1) });
+    const item = rollDropItem({
+      source,
+      mapDrops: map.drops,
+      commonDrops: COMMON_DROPS,
+      random: RNG,
+      now: Date.now(),
+      roll,
+      potionDropMult: Number(process.env.LATE_POTION_DROP || 1)
+    });
     if (item.kind === "gold") {
       player.gold += item.amount || 0;
     } else if (item.kind === "health_potion") {
@@ -963,7 +1000,9 @@ function simulateMap(player, map, rule, stats, logLine) {
             0,
             hero.resource
           );
-          attackTarget(player, target, 1, "普通", entities);
+          // 0.11.23：与线上对齐——法师普攻走 launchFireball（kind="火球"），
+          // 只有战士/道士是 kind="普通"。此前一律传 "普通"，补反伤后会把法师也算成近战挨反噬。
+          attackTarget(player, target, 1, player.classId === "mage" ? "火球" : "普通", entities);
         }
       }
       if (!target.alive) {
@@ -979,7 +1018,9 @@ function simulateMap(player, map, rule, stats, logLine) {
     }
     // 玩家承伤 / 毒 / 药水 / 死亡。
     player.elapsed = elapsed;
-    const died = takeHits(player, entities, DT, aggroRange) || tickPoison(player, DT);
+    // 0.11.23：死亡判定前置。反伤在 attackTarget 里就可能把玩家打到 0，
+    // 若只靠 takeHits/tickPoison 的返回值，hp=0 会继续打到本关结束（和 0.11.17 红圈漏判同一类问题）。
+    const died = player.hp <= 0 || takeHits(player, entities, DT, aggroRange) || tickPoison(player, DT);
     sampleHp();
     if (died) {
       handleDeath(player, map, stats0, stats);
@@ -1087,7 +1128,7 @@ function simulateMap(player, map, rule, stats, logLine) {
           0,
           hero.resource
         );
-        attackTarget(player, boss, 1, "普通", entities);
+        attackTarget(player, boss, 1, player.classId === "mage" ? "火球" : "普通", entities);
       }
     }
     if (!boss.alive) {
@@ -1096,7 +1137,9 @@ function simulateMap(player, map, rule, stats, logLine) {
       handleDrops(player, boss, map, stats);
     }
     player.elapsed = elapsed;
-    const died = takeHits(player, entities, DT, aggroRange) || tickPoison(player, DT);
+    // 0.11.23：死亡判定前置。反伤在 attackTarget 里就可能把玩家打到 0，
+    // 若只靠 takeHits/tickPoison 的返回值，hp=0 会继续打到本关结束（和 0.11.17 红圈漏判同一类问题）。
+    const died = player.hp <= 0 || takeHits(player, entities, DT, aggroRange) || tickPoison(player, DT);
     sampleHp();
     if (died) {
       handleDeath(player, map, stats0, stats);
