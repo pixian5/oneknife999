@@ -776,6 +776,18 @@ function simulateMap(player, map, rule, stats, logLine) {
   // 0.11.14 仇恨诊断开关：AGGRO_MULT 放大/缩小仇恨半径（默认 1 = 线上口径），
   // 用于验证「法师射程 220 > 仇恨 190 是否导致站桩打靶不还手」。
   const AGGRO_MULT = Math.max(0.1, Number(process.env.AGGRO_MULT) || 1);
+  // 0.11.22 诊断开关：NO_BOSS_POISON=1 把首领毒叠层关掉，单独看毒对承伤的贡献。
+  // 0.11.21 查明红沙大漠是唯一死亡关、且它是第一个带 poisonStacks 的首领，需要把毒从攻击里拆出来。
+  const NO_BOSS_POISON = process.env.NO_BOSS_POISON === "1";
+  // 0.11.22 诊断开关：BOSS_ATK_BY_STAGE="4:78" 按关覆盖首领普攻，用来单独看「攻击档位跃迁」的贡献。
+  const BOSS_ATK_BY_STAGE = new Map(
+    (process.env.BOSS_ATK_BY_STAGE || "")
+      .split(",")
+      .filter(Boolean)
+      .map((pair) => pair.split(":").map(Number))
+      .filter(([stage, atk]) => Number.isFinite(stage) && Number.isFinite(atk))
+  );
+  const __stageNo = MAP_ORDER.indexOf(map.id) + 1;
   const aggroRange = aggroRangeFor(map.difficulty) * AGGRO_MULT;
   // 0.11.5：模拟玩家看到「禁门力场」会主动走进 200 内再打，而不是永远停在 220。
   // 只改模拟站位，不改游戏运行时的射程、力场倍率或 Boss 数值。
@@ -788,7 +800,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     y: bossBase.y,
     maxHp: bossBase.hp,
     hp: bossBase.hp,
-    attack: bossBase.attack,
+    attack: BOSS_ATK_BY_STAGE.has(__stageNo) ? BOSS_ATK_BY_STAGE.get(__stageNo) : bossBase.attack,
     defense: bossBase.defense,
     radius: bossBase.radius,
     gold: bossBase.gold,
@@ -800,7 +812,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     windup: 0,
     windupTotal: 0,
     specialKind: bossBase.specialKind,
-    poisonStacks: bossBase.poisonStacks || false,
+    poisonStacks: NO_BOSS_POISON ? false : bossBase.poisonStacks || false,
     specialTimer: bossBase.specialInterval,
     // 0.11.3：把第 8 关禁门力场带到模拟 Boss 实体，attackTarget 才能按距离结算。
     rangeWard: bossBase.rangeWard || null
