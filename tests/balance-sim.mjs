@@ -402,6 +402,30 @@ const THREAT_ONLY = process.env.THREAT_ONLY ? new Set(process.env.THREAT_ONLY.sp
 // LEGACY 也要整层关掉，否则 0.10.95 旧口径的对照数字会被 0.8.80 的威胁污染。
 const threatEnabledFor = (threat) => !LEGACY && !NO_THREAT && !(THREAT_ONLY && !THREAT_ONLY.has(threat.id));
 const BOSS_REACH_BY_CHAPTER = parseChapterRules(process.env.BOSS_REACH_BY_CHAPTER);
+// 0.11.27 危险区躲避率参数化：模拟器把「红圈是否命中」抽象成一个固定概率，
+// 默认近战躲 40%（命中 60%）、远程躲 80%（命中 20%）。但线上 spawnHazard 的四种形态
+// 落点完全不同：logs 在玩家附近 ±100 随机落（半径 50）、sting 直接落在玩家脚下、
+// devour/crack 落在首领前方 80–200（半径 70/55）。同一个躲避率不可能同时描述这四种，
+// 所以把它做成可调参数，只用来量「结论对这条假设有多敏感」，不改默认手感。
+const hazardDodge = (raw, fallback) => {
+  if (raw === undefined || raw === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(0.99, Math.max(0, value));
+};
+const HAZARD_DODGE_MELEE = hazardDodge(process.env.HAZARD_DODGE_MELEE, 0.4);
+const HAZARD_DODGE_RANGE = hazardDodge(process.env.HAZARD_DODGE_RANGE, 0.8);
+// 0.11.27 危险区改「几何落点」：线上 spawnHazard 按 specialKind 决定落点与半径——
+// logs 在玩家附近 ±100 随机落（半径 50）、sting 直接落在玩家脚下（半径 55）、
+// devour/crack 落在首领前方随机角度 80–200 处（半径 70/55）。
+// 旧口径用一个固定躲避率同时描述四种形态，等于把「站桩会不会被覆盖」和「看到预警会不会走出圈」
+// 混成一个数；现在把两件事拆开：几何部分按 main.js 逐字重放（零自由参数），
+// 反应部分由 HAZARD_REACT 显式表达，0 = 站桩上界（默认，与「不风筝」假设一致）、1 = 完美走位。
+// 默认 0.8：玩家注意到 1.2s 预警就会走出圈，20% 因贪输出/没注意被覆盖。
+// 这个数没有实测依据，所以它被显式做成参数：HAZARD_REACT=0 是站桩上界、=1 是完美走位下界，
+// 结论必须放在这条区间里读（0.11.27 文档给了 0/0.6/0.8/1 四档）。
+const HAZARD_REACT = hazardDodge(process.env.HAZARD_REACT, 0.8);
+const HAZARD_LEGACY = process.env.HAZARD_LEGACY === "1";
 
 function bossReachMultiplier(completedMaps) {
   let mult = BOSS_REACH_GLOBAL;
@@ -843,6 +867,35 @@ function buildEliteFlags(map) {
   return flags;
 }
 
+// 0.11.27：按 main.js spawnHazard 重放一次危险区落点，回答「玩家站桩会不会被这一圈覆盖」。
+// 返回 true 表示命中。落点全部用与线上相同的 rand 区间：
+//   logs   → 玩家 ±100 的方形内均匀落点，半径 50
+//   sting  → 正好落在玩家坐标上，半径 55（深层有 hazardRadius 覆盖）
+//   其他   → 首领为圆心、随机角度、距离 80–200，半径 70（devour）/55（crack）
+// 覆盖之后再按 (1 - HAZARD_REACT) 决定玩家有没有在预警时间里走出圈。
+function hazardHitsPlayer(boss, player, bossBase) {
+  const kind = bossBase.specialKind || "other";
+  const radius = Number(bossBase.hazardRadius) || (kind === "logs" ? 50 : kind === "devour" ? 70 : 55);
+  let cx;
+  let cy;
+  if (kind === "logs") {
+    cx = player.x + (RNG() * 200 - 100);
+    cy = player.y + (RNG() * 200 - 100);
+  } else if (kind === "sting") {
+    cx = player.x;
+    cy = player.y;
+  } else {
+    const angle = RNG() * Math.PI * 2;
+    const dist = 80 + RNG() * 120;
+    cx = boss.x + Math.cos(angle) * dist;
+    cy = boss.y + Math.sin(angle) * dist;
+  }
+  // 线上引爆判定是 `distance(player, h) < h.r`（严格小于），这里保持一致。
+  const covered = distance(player, { x: cx, y: cy }) < radius;
+  if (!covered) return false;
+  return RNG() >= HAZARD_REACT;
+}
+
 function simulateMap(player, map, rule, stats, logLine) {
   const hero = player.hero;
   const eliteFlags = buildEliteFlags(map);
@@ -1218,8 +1271,11 @@ function simulateMap(player, map, rule, stats, logLine) {
       hazardTimer -= DT;
       if (hazardTimer <= 0) {
         hazardTimer = Math.max(2, bossBase.specialInterval - boss.phase * 0.8);
-        const dodge = hero.range > 100 ? 0.8 : 0.4;
-        if (RNG() > dodge) {
+        // 0.11.27：默认走几何落点；HAZARD_LEGACY=1 回到 0.11.26 的固定躲避率，用于逐位对照。
+        const hit = HAZARD_LEGACY
+          ? RNG() > (hero.range > 100 ? HAZARD_DODGE_RANGE : HAZARD_DODGE_MELEE)
+          : hazardHitsPlayer(boss, player, bossBase);
+        if (hit) {
           // 0.11.2：危险区口径对齐 main.js 的 spawnHazard：
           // 先乘关卡 hazardMult 与单层 hazardDamageMult，再按最大生命 capRatio（默认 70%）封顶，
           // 最后才走 computeIncomingDamage 的防御减免。此前只算 boss.attack*1.4，
