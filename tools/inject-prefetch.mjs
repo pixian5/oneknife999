@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+// 0.10.53：把构建产物的四个动态 chunk 文件名注入 index.html 的标题预取清单。
+//
+// 为什么不在源码里写死 chunk 名：
+// - monster-data / render-hud 带 hash，源码写死会在下一次构建后 404；
+// - 新增独立 manifest 请求会破坏“首屏 0 JS / 7 请求”口径。
+// 因此由 build 读取 bundle-report，在生成阶段替换注释标记后的数组。
+// 只改 index.html 内联 bootstrap，不改 7 个首屏 JS 的字节预算。
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const ROOT = resolve(new URL("..", import.meta.url).pathname);
+const VERSION = readFileSync(resolve(ROOT, "VERSION"), "utf8").trim();
+const REPORT = resolve(ROOT, `dist/bundle-report-${VERSION}.json`);
+const INDEX = resolve(ROOT, "game/index.html");
+
+const report = JSON.parse(readFileSync(REPORT, "utf8"));
+const files = (report.chunks || []).map((chunk) => chunk.file);
+function pick(label, pattern) {
+  const matches = files.filter((file) => pattern.test(file));
+  if (matches.length !== 1) {
+    throw new Error(`[prefetch] ${label} 匹配到 ${matches.length} 个文件，期望 1 个：${matches.join(", ") || "无"}`);
+  }
+  return matches[0];
+}
+
+const critical = [
+  pick("warrior", /^chunks\/warrior-[^/]+\.js$/),
+  pick("mage", /^chunks\/mage-[^/]+\.js$/),
+  pick("taoist", /^chunks\/taoist-[^/]+\.js$/),
+  pick("render", /^chunks\/render\.js$/),
+  pick("monster-data", /^chunks\/monster-data-[^/]+\.js$/)
+];
+const wanted = [
+  pick("render-hud", /^chunks\/render-hud-(?!panels)[^/]+\.js$/),
+  pick("render-hud-panels", /^chunks\/render-hud-panels\.js$/)
+];
+
+const html = readFileSync(INDEX, "utf8");
+const criticalMarker = /\/\* __ONEKNIFE_CRITICAL_CHUNKS__ \*\/\s*\[[^\]]*\]/;
+const marker = /\/\* __ONEKNIFE_PREFETCH_CHUNKS__ \*\/\s*\[[^\]]*\]/;
+if (!criticalMarker.test(html) || !marker.test(html)) {
+  throw new Error("[prefetch] index.html 缺少 __ONEKNIFE_CRITICAL_CHUNKS__ 或 __ONEKNIFE_PREFETCH_CHUNKS__ 注入标记");
+}
+const next = html
+  .replace(criticalMarker, `/* __ONEKNIFE_CRITICAL_CHUNKS__ */ ${JSON.stringify(critical)}`)
+  .replace(marker, `/* __ONEKNIFE_PREFETCH_CHUNKS__ */ ${JSON.stringify(wanted)}`);
+writeFileSync(INDEX, next);
+console.log(`[prefetch] 菜单期并行预取 ${critical.length} 个 chunk：${critical.join(" + ")}`);
+console.log(`[prefetch] 标题 idle 预取 ${wanted.length} 个 chunk：${wanted.join(" + ")}`);
