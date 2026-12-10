@@ -29,15 +29,21 @@ function stage7Save() {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
-    await page.evaluate(
+    // 0.11.30：原来是 domcontentloaded 后写 localStorage 再 location.reload()。
+    // 那时游戏还在异步启动，启动流程的 persistGame() 会把存档覆盖成新档（偶发），
+    // 之后 currentMapId 永远等不到 stage_007，表现为 30s 超时。改成文档前置注入，一次导航搞定。
+    await page.addInitScript(
       ({ key, save }) => {
-        localStorage.setItem(key, JSON.stringify(save));
-        location.reload();
+        try {
+          localStorage.setItem(key, JSON.stringify(save));
+        } catch {
+          // 存储被禁时忽略，等下面的等待超时暴露问题。
+        }
       },
       { key: SAVE_KEY, save: stage7Save() }
     );
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "stage_007");
+    await page.goto(BASE_URL, { waitUntil: "load" });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "stage_007", { timeout: 20000 });
     await page.waitForTimeout(220);
 
     const result = await page.evaluate(() => {
