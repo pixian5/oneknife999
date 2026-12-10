@@ -53,7 +53,17 @@ function sweepSeed(seed) {
       classId: cells[idx.classId],
       index: Number(cells[idx.index]) + 1,
       deaths: Number(cells[idx.deaths]),
-      taken: Number(cells[idx.normalDamage]) + Number(cells[idx.eliteDamage]) + Number(cells[idx.bossDamage]),
+      // 0.11.26 口径修正：峰值承伤必须把全部来源加起来。0.11.24 加了 threat 桶、
+      // 0.11.26 把首领红圈拆成 hazard 桶之后，这里仍在只加「普通+精英+首领」三项，
+      // 导致 heat/storm 的直伤与红圈伤害被漏计，峰值承伤被低估（越到后段越明显）。
+      // 旧 CSV 没有这两列时按 0 处理，保证还能读历史文件。
+      taken:
+        Number(cells[idx.normalDamage]) +
+        Number(cells[idx.eliteDamage]) +
+        Number(cells[idx.bossDamage]) +
+        (idx.summonDamage === undefined ? 0 : Number(cells[idx.summonDamage])) +
+        (idx.hazardDamage === undefined ? 0 : Number(cells[idx.hazardDamage])) +
+        (idx.threatDamage === undefined ? 0 : Number(cells[idx.threatDamage])),
       maxHp: Number(cells[idx.maxHp]) || 1,
       // 0.11.12：关内最低血量（%），旧 CSV 可能没有这两列，取 NaN 时跳过。
       minHp: idx.minHpPct === undefined ? NaN : Number(cells[idx.minHpPct])

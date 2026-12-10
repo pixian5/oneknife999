@@ -114,8 +114,11 @@ function createPlayer(classId) {
     completedMaps: 0,
     mapProgress: {},
     // 0.10.96 承伤归因：普通怪 / 精英 / 首领三个互斥桶，CSV 每关输出增量。
-    damageBuckets: { normal: 0, elite: 0, boss: 0, threat: 0 },
-    hitBuckets: { normal: 0, elite: 0, boss: 0, threat: 0 },
+    // 0.11.26：首领地面危险区（红圈）从「首领普攻」桶拆出来单列 hazard —— 线上
+    // spawnHazard 走的是独立伤害路径（先乘 hazardMult、按 hazardCapRatio 封顶、再减防御），
+    // 与普攻的 attack*形状倍率完全两套算法，混在一个桶里没法区分「被首领打死」和「踩红圈死」。
+    damageBuckets: { normal: 0, elite: 0, boss: 0, summon: 0, hazard: 0, threat: 0 },
+    hitBuckets: { normal: 0, elite: 0, boss: 0, summon: 0, hazard: 0, threat: 0 },
     // 统计
     potionUsed: 0,
     // 0.11.13 回血口径：道士治疗技能等非药水回血单列，承伤口径自检必须把它算进去，
@@ -177,6 +180,9 @@ const WEARABLE_SLOTS = new Set([
 
 // ---------- 战斗结算（与 main.js 同一公式） ----------
 function damageBucket(attacker) {
+  // 0.11.26：首领召唤物单列 summon，避免「首领召出来的小怪」被算进清怪段的普通怪，
+  // 否则 F3 的「普通怪占比」会把召唤伤害也算进去，归因失真。
+  if (attacker.summoned) return "summon";
   return attacker.boss ? "boss" : attacker.elite ? "elite" : "normal";
 }
 
@@ -387,6 +393,9 @@ const NO_REFLECT = process.env.NO_REFLECT === "1";
 // 0.11.24 地图威胁开关：NO_THREAT=1 回到 0.11.23 口径（完全不结算 heat/storm/rot/dust），
 // 用于逐位复现上一版数字、证明本轮变化只来自威胁这一层。
 const NO_THREAT = process.env.NO_THREAT === "1";
+// 0.11.26 首领召唤开关：NO_SUMMON=1 回到 0.11.25 口径（坑道尸皇阶段 1 不召任何小怪）。
+// 坑道尸皇是 100 关里唯一带 summonMob 的首领，这个开关是用来做「建模前/后」干净对照的。
+const NO_SUMMON = process.env.NO_SUMMON === "1";
 // 0.11.24 单类归因：THREAT_ONLY="heat" 只让灼热图生效、其余威胁图当作无威胁，
 // 用来把「战士死亡 9→18」拆到具体机制上，避免只看合计。
 const THREAT_ONLY = process.env.THREAT_ONLY ? new Set(process.env.THREAT_ONLY.split(",").map((s) => s.trim())) : null;
@@ -1127,6 +1136,19 @@ function simulateMap(player, map, rule, stats, logLine) {
   let bossTime = 0;
   const bossStart = elapsed;
   let hazardTimer = bossBase.specialInterval;
+  // 0.11.26：记录首领「阶段 1」实际持续时长。坑道尸皇的召唤只在阶段 1 生效
+  // （线上 updateBoss：`def.summonMob !== undefined && boss.phase === 1`），
+  // 而 summonTimer 初始化就是 summonInterval（8 秒）——阶段 1 撑不到 8 秒就一只都不会出。
+  // 先把「召唤到底会不会发生」用数据钉死，再决定要不要为它建模。
+  let phase1Time = null;
+  // 0.11.26：坑道尸皇阶段 1 召唤（对齐线上 main.js updateBoss 的召唤块）。
+  // 线上口径：summonTimer 初值 = summonInterval（8s），只在 boss.phase === 1 时递减；
+  // 每次召 1 只 map.monsterTypes[summonMob]（黑岩矿工 hp320/atk48/r18），
+  // 落点 boss ± (80,60)，存活非首领实体 < summonMax+8（=12）才召。
+  // 召唤物一旦出生就一直在场（阶段 2/3 只是不再新增），会追人、会占全局前摇闸门。
+  const summons = [];
+  let summonTimer = bossBase.summonInterval || 0;
+  let summonCount = 0;
   while (boss.alive && elapsed < MAX_TIME) {
     // 阶段转换：按血量比例（与 updateBoss 一致）。
     const hpRatio = boss.hp / boss.maxHp;
@@ -1140,7 +1162,56 @@ function simulateMap(player, map, rule, stats, logLine) {
         : hpRatio > bossBase.phase1Trigger
           ? 1
           : 2;
-    if (newPhase !== boss.phase) boss.phase = newPhase;
+    if (newPhase !== boss.phase) {
+      if (phase1Time == null && boss.phase === 1 && newPhase >= 2) phase1Time = elapsed - bossStart;
+      boss.phase = newPhase;
+    }
+    // 0.11.26 召唤：只在阶段 1、按 summonInterval 计时，与线上 updateBoss 完全同源。
+    if (!NO_SUMMON && bossBase.summonMob !== undefined && boss.phase === 1) {
+      summonTimer -= DT;
+      if (summonTimer <= 0) {
+        summonTimer = bossBase.summonInterval;
+        const aliveMobs = entities.filter((entity) => entity.alive && !entity.boss).length;
+        if (aliveMobs < (bossBase.summonMax || 0) + 8) {
+          const type = map.monsterTypes[bossBase.summonMob];
+          const mob = {
+            id: `summon-${summonCount}`,
+            name: type.name,
+            level: map.levelMax,
+            x: clamp(boss.x + (RNG() * 160 - 80), 55, map.width - 55),
+            y: clamp(boss.y + (RNG() * 120 - 60), 55, map.height - 55),
+            maxHp: type.hp,
+            hp: type.hp,
+            attack: type.attack,
+            defense: type.defense,
+            radius: type.radius,
+            alive: true,
+            boss: false,
+            aggro: true,
+            attackCooldown: 0.5,
+            windup: 0,
+            windupTotal: MONSTER_ATTACK_RULES.normal.windup,
+            gold: type.gold,
+            summoned: true
+          };
+          summonCount += 1;
+          summons.push(mob);
+          entities.push(mob);
+        }
+      }
+    }
+    // 召唤物追击：与清怪段的追击同源（132 速度、距玩家 46 停步）。
+    for (const mob of summons) {
+      if (!mob.alive) continue;
+      const stopAt = Math.max(0, distance(player, mob) - 46);
+      if (stopAt > 4) {
+        const sdx = player.x - mob.x;
+        const sdy = player.y - mob.y;
+        const slen = Math.hypot(sdx, sdy) || 1;
+        mob.x = clamp(mob.x + (sdx / slen) * 132 * DT, 55, map.width - 55);
+        mob.y = clamp(mob.y + (sdy / slen) * 132 * DT, 55, map.height - 55);
+      }
+    }
     // 危险区：阶段 2 起按间隔生成；玩家走位躲避（近战 40% / 远程 80% 躲避率，
     // 近战被红圈覆盖率高、需走位回来，远程离得远更易躲，贴近真实走位成本）。
     if (boss.phase >= 2) {
@@ -1169,8 +1240,8 @@ function simulateMap(player, map, rule, stats, logLine) {
           player.hp = Math.max(0, player.hp - amount);
           const actual = Math.max(0, before - player.hp);
           if (actual > 0) {
-            player.damageBuckets.boss += actual;
-            player.hitBuckets.boss += 1;
+            player.damageBuckets.hazard += actual;
+            player.hitBuckets.hazard += 1;
           }
           // 0.11.17 修正：危险区把血打到 0 必须算死亡（线上 main.js 每帧 `if (hp<=0) die()`）。
           // 之前这里只扣血不判死，血量停在 0 还能继续输出、下一关又回满，等于白送一条命；
@@ -1285,6 +1356,10 @@ function simulateMap(player, map, rule, stats, logLine) {
     normal: player.damageBuckets.normal - damageStart.normal,
     elite: player.damageBuckets.elite - damageStart.elite,
     boss: player.damageBuckets.boss - damageStart.boss,
+    // 0.11.26：首领召唤物单列。
+    summon: player.damageBuckets.summon - (damageStart.summon || 0),
+    // 0.11.26：首领地面危险区单列，不再混进 boss 桶。
+    hazard: player.damageBuckets.hazard - (damageStart.hazard || 0),
     // 0.11.24：地图威胁（灼热/雷暴）的承伤单列，不进怪物三桶，避免污染「首领占承伤」归因。
     threat: player.damageBuckets.threat - (damageStart.threat || 0)
   };
@@ -1292,12 +1367,14 @@ function simulateMap(player, map, rule, stats, logLine) {
     normal: player.hitBuckets.normal - hitStart.normal,
     elite: player.hitBuckets.elite - hitStart.elite,
     boss: player.hitBuckets.boss - hitStart.boss,
+    summon: player.hitBuckets.summon - (hitStart.summon || 0),
+    hazard: player.hitBuckets.hazard - (hitStart.hazard || 0),
     threat: player.hitBuckets.threat - (hitStart.threat || 0)
   };
   // 0.11.11：单关承伤若超过「起始血量 + 本关药水回复」，却没有死亡，说明统计或回复路径有漏记。
   {
     // 0.11.24：威胁承伤必须计入总和，否则「三列之和 = 真实承伤」的口径会被雷暴/灼烧打破。
-    const __dmgSum = damage.normal + damage.elite + damage.boss + damage.threat;
+    const __dmgSum = damage.normal + damage.elite + damage.boss + damage.summon + damage.hazard + damage.threat;
     const __healByPotion = (player.potionUsed - __potStart) * maxHp(player) * 0.32;
     const __healBySkill = (player.healBySkill || 0) - __skillHealStart;
     // 0.11.20：容差从 1 提到「2% 生命池」。每次扣血/回血都各自 Math.round，
@@ -1339,6 +1416,9 @@ function simulateMap(player, map, rule, stats, logLine) {
     eliteCount,
     damage,
     hits,
+    // 0.11.26：首领阶段 1 实耗秒数（进入阶段 2/3 或直接击杀时为 null → 记 bossTime）。
+    bossPhase1: Math.round(phase1Time == null ? bossTime : phase1Time),
+    summonCount,
     threatId: player.threatRuntime ? player.threatRuntime.id : "",
     // 0.11.9：补最大生命与关末血量，避免再用「裸装生命」误判承伤占比。
     maxHp: Math.round(maxHp(player)),
@@ -1377,7 +1457,10 @@ function trySkills(player, target, entities) {
         player.resource -= skill.cost;
         player.cooldowns[index] = skill.cd;
         const multiplier = skill.damage * (1 + 0.06 * (player.skillLevels[index] || 0));
-        const targets = target.boss ? [target] : mobsNear.slice(0, 5);
+        // 0.11.26：打首领时，范围技能要顺手清掉贴近的召唤物（线上同一发技能同时命中圈内敌人）。
+        // 只收「召唤物」，不收同场残活的普通怪 —— 否则 NO_SUMMON 对照组会多打几只怪、
+        // 多消耗随机数，整条随机链被改写，就没法做「建模前/后」的干净对照了。
+        const targets = target.boss ? [target, ...mobsNear.filter((entity) => entity.summoned).slice(0, 4)] : mobsNear.slice(0, 5);
         targets.forEach((entity) => attackTarget(player, entity, multiplier, "范围", entities));
         player.lastSkillAge = 0;
         return true;
@@ -1565,7 +1648,7 @@ function main() {
   // 总耗时与 CSV 导出。
   const csvPath = CSV_PATH;
   const lines = [
-    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,normalHits,eliteHits,bossHits,maxHp,endHp,minHpPct,minHpAt,threatId,threatDamage",
+    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,summonDamage,hazardDamage,normalHits,eliteHits,bossHits,summonHits,hazardHits,maxHp,endHp,minHpPct,minHpAt,threatId,threatDamage,bossPhase1,summonCount",
     ...results.flatMap(({ classId, details }) =>
       details.map((d) =>
         [
@@ -1584,15 +1667,21 @@ function main() {
           Math.round(d.damage.normal),
           Math.round(d.damage.elite),
           Math.round(d.damage.boss),
+          Math.round(d.damage.summon || 0),
+          Math.round(d.damage.hazard || 0),
           d.hits.normal,
           d.hits.elite,
           d.hits.boss,
+          d.hits.summon || 0,
+          d.hits.hazard || 0,
           d.maxHp,
           d.endHp,
           (d.minHpRatio * 100).toFixed(1),
           d.minHpAt,
           d.threatId || "",
-          Math.round(d.damage.threat || 0)
+          Math.round(d.damage.threat || 0),
+          d.bossPhase1,
+          d.summonCount || 0
         ].join(",")
       )
     )

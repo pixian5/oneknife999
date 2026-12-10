@@ -35,7 +35,8 @@ test("灼热在模拟器里同样夹到 1 血：线上 heat 用 Math.max(1, ...)
 test("威胁承伤必须进桶并计入自检总和，否则 HP ACCOUNT 会把雷暴/灼烧当成漏记", () => {
   assert.match(sim, /player\.damageBuckets\.threat \+= actual;/);
   assert.match(sim, /player\.hitBuckets\.threat \+= 1;/);
-  assert.match(sim, /const __dmgSum = damage\.normal \+ damage\.elite \+ damage\.boss \+ damage\.threat;/);
+  // 0.11.26 起承伤桶扩到五类（summon / hazard 拆出来后），总和口径同步扩展。
+  assert.match(sim, /damage\.normal \+ damage\.elite \+ damage\.boss \+ damage\.summon \+ damage\.hazard \+ damage\.threat/);
   assert.match(sim, /threat: player\.damageBuckets\.threat - \(damageStart\.threat \|\| 0\)/);
 });
 
