@@ -45,6 +45,11 @@ import {
 import { rollAffixes, rollDropItem, rollDropCount } from "../game/src/drops.js";
 import { buyShopItem, reforgeQuote, reforgeAffix } from "../game/src/shop.js";
 import { computeHazardDamage } from "./lib/hazard-damage.mjs";
+// 0.11.24：地图威胁（0.8.80 上线的 heat/storm/rot/dust/tide）此前模拟器整块没建模，
+// 而它按 mapThreatFor(stageNo) 均匀铺满 100 关（每类各 20 关）。这里直接复用线上纯函数，
+// 保证「5 秒灼烧 / 8 秒雷暴 / 腐雾压低药水回复 / 矿尘压低输出」的口径不是手抄的。
+import { THREAT_RULES, advanceThreat, createThreatRuntime, threatDamageMultiplier, threatPotionMultiplier } from "../game/src/threat.js";
+import { mapThreatFor } from "../game/src/maps.js";
 import { engageRange } from "./lib/engage-range.mjs";
 import { clamp, distance } from "../game/src/util.js";
 import { writeFileSync } from "node:fs";
@@ -109,8 +114,8 @@ function createPlayer(classId) {
     completedMaps: 0,
     mapProgress: {},
     // 0.10.96 承伤归因：普通怪 / 精英 / 首领三个互斥桶，CSV 每关输出增量。
-    damageBuckets: { normal: 0, elite: 0, boss: 0 },
-    hitBuckets: { normal: 0, elite: 0, boss: 0 },
+    damageBuckets: { normal: 0, elite: 0, boss: 0, threat: 0 },
+    hitBuckets: { normal: 0, elite: 0, boss: 0, threat: 0 },
     // 统计
     potionUsed: 0,
     // 0.11.13 回血口径：道士治疗技能等非药水回血单列，承伤口径自检必须把它算进去，
@@ -212,6 +217,9 @@ function attackTarget(player, target, multiplier, kind, entities = []) {
     fastForward: false,
     random: RNG
   });
+  // 0.11.24：矿尘（dust）图玩家造成的伤害 ×0.92（线上 threatDamageMultiplier，安全区内不压）。
+  // 效果不是直接扣血，而是清怪变慢 → 怪物出手窗口变长 → 承伤上升，必须乘在伤害上才算得对。
+  damage *= player.threatDamageMult || 1;
   // 0.11.3：与 main.js 同源的距离衰减。0.11.5 起模拟玩家会按力场边界走到 195，
   // 但这一层仍必须接：防止未来站位逻辑回退，也让非法/边界距离按真实规则结算。
   damage = applyRangeWard(damage, distance(player, target), target.rangeWard);
@@ -376,6 +384,14 @@ const BOSS_CHASE = Math.max(0, Number(process.env.BOSS_CHASE) || 0);
 // 0.11.23 反伤诊断开关：NO_REFLECT=1 回到 0.11.22 口径（模拟器完全不结算 meleeReflect 反噬），
 // 用来做「加反伤前 / 后」的干净对照，也方便未来怀疑反伤记账时一键关掉。
 const NO_REFLECT = process.env.NO_REFLECT === "1";
+// 0.11.24 地图威胁开关：NO_THREAT=1 回到 0.11.23 口径（完全不结算 heat/storm/rot/dust），
+// 用于逐位复现上一版数字、证明本轮变化只来自威胁这一层。
+const NO_THREAT = process.env.NO_THREAT === "1";
+// 0.11.24 单类归因：THREAT_ONLY="heat" 只让灼热图生效、其余威胁图当作无威胁，
+// 用来把「战士死亡 9→18」拆到具体机制上，避免只看合计。
+const THREAT_ONLY = process.env.THREAT_ONLY ? new Set(process.env.THREAT_ONLY.split(",").map((s) => s.trim())) : null;
+// LEGACY 也要整层关掉，否则 0.10.95 旧口径的对照数字会被 0.8.80 的威胁污染。
+const threatEnabledFor = (threat) => !LEGACY && !NO_THREAT && !(THREAT_ONLY && !THREAT_ONLY.has(threat.id));
 const BOSS_REACH_BY_CHAPTER = parseChapterRules(process.env.BOSS_REACH_BY_CHAPTER);
 
 function bossReachMultiplier(completedMaps) {
@@ -480,7 +496,60 @@ function maybeUsePotion(player) {
   if (player.potion <= 0 || player.hp >= maxHp(player) * 0.45) return;
   player.potion -= 1;
   player.potionUsed += 1;
-  player.hp = clamp(player.hp + Math.round(maxHp(player) * 0.32), 0, maxHp(player));
+  // 0.11.24：腐雾（rot）图药水回复 ×0.72（线上 threatPotionMultiplier，安全区内不压）。
+  // 模拟器全程按野外处理，所以腐雾 20 关的药水实际回血低于 32% 生命池。
+  const potionMult = player.potionMult || 1;
+  player.hp = clamp(player.hp + Math.round(maxHp(player) * 0.32 * potionMult), 0, maxHp(player));
+}
+
+// 0.11.24 地图威胁结算：与 main.js 的 updateThreat 同源（advanceThreat 推进计时）。
+// - heat：每 5 秒扣 2% 最大生命，线上 main.js 用 Math.max(1, ...) 夹到 1 血，永不直接致死；
+// - storm：每 8 秒在玩家脚下落预警圈（7% 最大生命，走 computeIncomingDamage 防御减免），可致死；
+// - tide：只减速不改结算数值，模拟器不建模（会拉长走位时间，属手感层，已在文档标注）；
+// - dust / rot 不是事件，分别在 attackTarget（输出 ×0.92）与 maybeUsePotion（回复 ×0.72）里生效。
+// safe 恒为 false：清怪/首领段玩家都在野外，回城买药在关间、不占用关内计时。
+function tickThreat(player, threatRuntime, dt, hero) {
+  if (!threatRuntime) return false;
+  const events = advanceThreat(threatRuntime, dt, {
+    safe: false,
+    maxHp: maxHp(player),
+    playerX: player.x,
+    playerY: player.y
+  });
+  for (const event of events) {
+    if (event.kind === "heat") {
+      const before = player.hp;
+      player.hp = Math.max(1, player.hp - event.amount); // 线上保底 1 血：灼热只把人烤到残血，收尾还得靠怪
+      const actual = Math.max(0, Math.round(before - player.hp));
+      if (actual > 0) {
+        player.damageBuckets.threat += actual;
+        player.hitBuckets.threat += 1;
+      }
+      continue;
+    }
+    if (event.kind === "storm") {
+      // 线上先 push 一个 1.2s 预警的危险区，再走通用危险区结算；模拟器按一步结算 + 躲避率近似。
+      // 躲避率沿用首领红圈同一套假设（近战 40% / 远程 80%），脚下落圈比首领红圈更难躲。
+      const dodge = hero.range > 100 ? 0.8 : 0.4;
+      if (RNG() <= dodge) continue;
+      const amount = computeIncomingDamage({
+        attack: event.damage,
+        attackerLevel: player.level,
+        defense: playerDefense(player)
+      });
+      const before = player.hp;
+      player.hp = Math.max(0, player.hp - amount);
+      const actual = Math.max(0, before - player.hp);
+      if (actual > 0) {
+        player.damageBuckets.threat += actual;
+        player.hitBuckets.threat += 1;
+      }
+      if (player.hp <= 0) player.lastKiller = "雷暴";
+      continue;
+    }
+    // tide：减速 1.6s 到 65%，只影响走位不产生伤害，这里不建模。
+  }
+  return player.hp <= 0;
 }
 
 // 0.10.97 战前/回城补给：真实玩家不会带着 1 瓶药反复冲红沙。
@@ -523,6 +592,11 @@ function handleDeath(player, map, stats, totals = stats) {
   player.invulnerable = 3;
   player.poison = 0;
   player.poisonTimer = 0;
+  // 0.11.24：死亡回城等于重新进关，威胁计时也重来（线上 loadMap 会重建 state.threat）。
+  {
+    const __threat = mapThreatFor(player.completedMaps + 1);
+    player.threatRuntime = threatEnabledFor(__threat) ? createThreatRuntime(__threat) : null;
+  }
   player.x = map.townRect.x + map.townRect.w / 2;
   player.y = map.townRect.y + map.townRect.h / 2;
   // 死亡回城也是一次补给窗口；不补的话死亡循环会被“没药”无限放大。
@@ -873,6 +947,15 @@ function simulateMap(player, map, rule, stats, logLine) {
   const __hpStart = player.hp;
   const __potStart = player.potionUsed;
   const __skillHealStart = player.healBySkill || 0;
+  // 0.11.24：本关地图威胁（mapThreatFor 按关号均匀铺满 100 关，每类 20 关）。
+  // 直接复用线上 createThreatRuntime / threatPotionMultiplier / threatDamageMultiplier，
+  // 常数不手抄；NO_THREAT=1 时整层关闭（回到 0.11.23 口径）。
+  {
+    const __threat = mapThreatFor(player.completedMaps + 1);
+    player.threatRuntime = threatEnabledFor(__threat) ? createThreatRuntime(__threat) : null;
+  }
+  player.potionMult = NO_THREAT ? 1 : threatPotionMultiplier(player.threatRuntime, false);
+  player.threatDamageMult = NO_THREAT ? 1 : threatDamageMultiplier(player.threatRuntime, false);
   player.invulnerable = 3;
   player.poison = 0;
   player.poisonTimer = 0;
@@ -1020,7 +1103,11 @@ function simulateMap(player, map, rule, stats, logLine) {
     player.elapsed = elapsed;
     // 0.11.23：死亡判定前置。反伤在 attackTarget 里就可能把玩家打到 0，
     // 若只靠 takeHits/tickPoison 的返回值，hp=0 会继续打到本关结束（和 0.11.17 红圈漏判同一类问题）。
-    const died = player.hp <= 0 || takeHits(player, entities, DT, aggroRange) || tickPoison(player, DT);
+    const died =
+      tickThreat(player, player.threatRuntime, DT, hero) ||
+      player.hp <= 0 ||
+      takeHits(player, entities, DT, aggroRange) ||
+      tickPoison(player, DT);
     sampleHp();
     if (died) {
       handleDeath(player, map, stats0, stats);
@@ -1139,7 +1226,11 @@ function simulateMap(player, map, rule, stats, logLine) {
     player.elapsed = elapsed;
     // 0.11.23：死亡判定前置。反伤在 attackTarget 里就可能把玩家打到 0，
     // 若只靠 takeHits/tickPoison 的返回值，hp=0 会继续打到本关结束（和 0.11.17 红圈漏判同一类问题）。
-    const died = player.hp <= 0 || takeHits(player, entities, DT, aggroRange) || tickPoison(player, DT);
+    const died =
+      tickThreat(player, player.threatRuntime, DT, hero) ||
+      player.hp <= 0 ||
+      takeHits(player, entities, DT, aggroRange) ||
+      tickPoison(player, DT);
     sampleHp();
     if (died) {
       handleDeath(player, map, stats0, stats);
@@ -1193,16 +1284,20 @@ function simulateMap(player, map, rule, stats, logLine) {
   const damage = {
     normal: player.damageBuckets.normal - damageStart.normal,
     elite: player.damageBuckets.elite - damageStart.elite,
-    boss: player.damageBuckets.boss - damageStart.boss
+    boss: player.damageBuckets.boss - damageStart.boss,
+    // 0.11.24：地图威胁（灼热/雷暴）的承伤单列，不进怪物三桶，避免污染「首领占承伤」归因。
+    threat: player.damageBuckets.threat - (damageStart.threat || 0)
   };
   const hits = {
     normal: player.hitBuckets.normal - hitStart.normal,
     elite: player.hitBuckets.elite - hitStart.elite,
-    boss: player.hitBuckets.boss - hitStart.boss
+    boss: player.hitBuckets.boss - hitStart.boss,
+    threat: player.hitBuckets.threat - (hitStart.threat || 0)
   };
   // 0.11.11：单关承伤若超过「起始血量 + 本关药水回复」，却没有死亡，说明统计或回复路径有漏记。
   {
-    const __dmgSum = damage.normal + damage.elite + damage.boss;
+    // 0.11.24：威胁承伤必须计入总和，否则「三列之和 = 真实承伤」的口径会被雷暴/灼烧打破。
+    const __dmgSum = damage.normal + damage.elite + damage.boss + damage.threat;
     const __healByPotion = (player.potionUsed - __potStart) * maxHp(player) * 0.32;
     const __healBySkill = (player.healBySkill || 0) - __skillHealStart;
     // 0.11.20：容差从 1 提到「2% 生命池」。每次扣血/回血都各自 Math.round，
@@ -1227,7 +1322,8 @@ function simulateMap(player, map, rule, stats, logLine) {
       `清${clearTime.toFixed(0)}s Boss${bossTime.toFixed(0)}s 总${elapsed.toFixed(0)}s ` +
       `药${player.potionUsed} 装${stats.itemsEquipped} 强+${weapon?.enhance || 0} 武${weaponPower} ` +
       `词缀${weapon?.affixes?.length || 0} 重铸${stats.reforgeCount} 金${player.gold} ` +
-      `精英${eliteCount} 杂伤${damage.normal + damage.elite} Boss伤${damage.boss}`
+      `精英${eliteCount} 杂伤${damage.normal + damage.elite} Boss伤${damage.boss} ` +
+      `威胁${player.threatRuntime ? player.threatRuntime.id : "-"}:${Math.round(damage.threat)}`
   );
   return {
     mapId: map.id,
@@ -1243,6 +1339,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     eliteCount,
     damage,
     hits,
+    threatId: player.threatRuntime ? player.threatRuntime.id : "",
     // 0.11.9：补最大生命与关末血量，避免再用「裸装生命」误判承伤占比。
     maxHp: Math.round(maxHp(player)),
     endHp: Math.round(player.hp),
@@ -1468,7 +1565,7 @@ function main() {
   // 总耗时与 CSV 导出。
   const csvPath = CSV_PATH;
   const lines = [
-    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,normalHits,eliteHits,bossHits,maxHp,endHp,minHpPct,minHpAt",
+    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,normalHits,eliteHits,bossHits,maxHp,endHp,minHpPct,minHpAt,threatId,threatDamage",
     ...results.flatMap(({ classId, details }) =>
       details.map((d) =>
         [
@@ -1493,7 +1590,9 @@ function main() {
           d.maxHp,
           d.endHp,
           (d.minHpRatio * 100).toFixed(1),
-          d.minHpAt
+          d.minHpAt,
+          d.threatId || "",
+          Math.round(d.damage.threat || 0)
         ].join(",")
       )
     )
