@@ -275,7 +275,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.30";
+const CURRENT_APP_VERSION = "0.11.31";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -3091,6 +3091,20 @@ export function saveGame() {
   showToast("进度已保存在本机浏览器");
   log("进度已保存：下次打开可继续当前职业、装备与地图通关状态。", "loot");
 }
+// 0.11.31：启动期资源加载失败与「存档损坏」是两件事。
+// 旧实现把 loadMaps()/职业包的任何异常都当坏档，提示「已回退到新档」并放出职业卡；
+// 玩家一选职业就会把旧档覆盖掉——弱网下动态 import 失败一次，进度就没了。
+let assetLoadFailed = false;
+
+async function loadBootAssets(classId) {
+  try {
+    await Promise.all([ensureCombatPack(), loadMaps(), ensureClassConfig(classId)]);
+  } catch (error) {
+    assetLoadFailed = true;
+    throw error;
+  }
+}
+
 export async function loadGame() {
   try {
     const restored = readSavedGame();
@@ -3107,7 +3121,7 @@ export async function loadGame() {
     }
     // 有档才需要战斗规则与地图；首访新玩家在读档这里不会多下任何字节。
     if (typeof performance !== "undefined" && performance.mark) performance.mark("maps_init_start");
-    await Promise.all([ensureCombatPack(), loadMaps()]);
+    await loadBootAssets(restored.saved?.classId);
     if (typeof performance !== "undefined" && performance.mark) performance.mark("maps_init_end");
     const { saved, migrated, fromVersion } = restored;
     if (restored.backupRecovered) {
@@ -3116,8 +3130,7 @@ export async function loadGame() {
       log(message, "warn");
       logInfo("save", "backupRestored", { fromVersion, level: saved.player?.level ?? null });
     }
-    // 0.10.45：读档只加载存档职业的配置，其余职业不进首屏。
-    await ensureClassConfig(saved.classId);
+    // 0.10.45：读档只加载存档职业的配置，其余职业不进首屏（已随 loadBootAssets 一起加载）。
     setState(createState(saved.classId));
     Object.assign(state.player, saved.player);
     // 0.10.90：旧 v4 档只有 5 项冷却/技能等级；按当前职业槽位补齐到 6（战士/道士仍是 4）。
@@ -3199,6 +3212,12 @@ export async function loadGame() {
     } else log("已恢复本机进度：服务器规则仍以当前版本为准。", "loot");
     return true;
   } catch (error) {
+    if (assetLoadFailed) {
+      // 资源没拉下来：存档一个字都不动，交给启动兜底卡让玩家重试。
+      logWarn("boot", "assetLoadFailed");
+      window.__oneknifeShowBootError?.("资源加载失败，请重试。");
+      return false;
+    }
     // 存档损坏时回退到职业选择，但要留下诊断线索而不是静默吞掉。
     logError("save", "loadFailed", {
       message: String(error && error.message ? error.message : error),
@@ -3890,10 +3909,13 @@ logInfo("boot", "ready", {
 // 0.10.25 冷启动分段：读档判定完成（新档不拉 chunk），用于区分 localStorage/异步开销。
 if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:save-ready");
 const resumedSave = await loadGame();
+// 0.11.31：资源加载失败时不放职业卡，也不派发 boot-ready——否则启动兜底卡会被收起，
+// 玩家仍能在错误提示后面选职业，把原存档覆盖成新档。
+const bootBlocked = !resumedSave && assetLoadFailed;
 // 0.10.39：有档直接续玩时不会走 chooseClass()，必须在这里显式拉起懒绘制层，
 // 否则 0.10.39 的老玩家读档后只有 HUD/实体状态而画布空白（存档回归第 6 条已复现）。
 if (resumedSave) loadRender().catch((error) => console.warn("[oneknife999] 绘制层加载失败：", error));
-if (!resumedSave) {
+if (!resumedSave && !bootBlocked) {
   if (pendingClass && CLASSES[pendingClass]) {
     // 静态卡已由内联脚本标记 boot:choose-start；这里消费一次，避免刷新后重复选职业。
     window.__oneknifePendingClass = null;
@@ -3903,20 +3925,22 @@ if (!resumedSave) {
     logInfo("boot", "chooseClassPrompt");
   }
 }
-requestAnimationFrame(frame);
-// 0.8.36 PWA：移除启动画面（游戏可交互即撤品牌占位）。
-document.getElementById("bootSplash")?.classList.add("hidden");
-// 0.10.37：通知 index.html 的启动兜底收起；若之前因慢网显示过错误卡片，这里会撤回。
-window.__oneknifeGameBooted = true;
-window.dispatchEvent(new Event("oneknife:boot-ready"));
-// 0.10.67：多标签存档守卫放到 boot 后懒加载，不占首屏预算。
-void import("./save-sync.js").then(({ installSaveSync }) => installSaveSync(setBeforeSaveWrite, showToast)).catch(() => {});
-if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:splash-hidden");
-// 0.8.36 PWA：注册 Service Worker（正式环境才注册；e2e/探针跳过，避免缓存干扰测试断言）。
-// 0.10.29：离线续档回归需在 TEST_MODE 下也注册 SW；只接受显式 ?sw=1，普通 ?e2e=1 仍跳过缓存。
-const forceServiceWorker = TEST_MODE && new URLSearchParams(location.search).get("sw") === "1";
-if ((!TEST_MODE || forceServiceWorker) && "serviceWorker" in navigator && ["https:", "http:"].includes(location.protocol)) {
-  navigator.serviceWorker.register(`sw.js?v=${CURRENT_APP_VERSION.slice(-2)}`).catch((error) => {
-    console.warn("[oneknife999] Service Worker 注册失败（不影响游戏）：", error);
-  });
+if (!bootBlocked) {
+  requestAnimationFrame(frame);
+  // 0.8.36 PWA：移除启动画面（游戏可交互即撤品牌占位）。
+  document.getElementById("bootSplash")?.classList.add("hidden");
+  // 0.10.37：通知 index.html 的启动兜底收起；若之前因慢网显示过错误卡片，这里会撤回。
+  window.__oneknifeGameBooted = true;
+  window.dispatchEvent(new Event("oneknife:boot-ready"));
+  // 0.10.67：多标签存档守卫放到 boot 后懒加载，不占首屏预算。
+  void import("./save-sync.js").then(({ installSaveSync }) => installSaveSync(setBeforeSaveWrite, showToast)).catch(() => {});
+  if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:splash-hidden");
+  // 0.8.36 PWA：注册 Service Worker（正式环境才注册；e2e/探针跳过，避免缓存干扰测试断言）。
+  // 0.10.29：离线续档回归需在 TEST_MODE 下也注册 SW；只接受显式 ?sw=1，普通 ?e2e=1 仍跳过缓存。
+  const forceServiceWorker = TEST_MODE && new URLSearchParams(location.search).get("sw") === "1";
+  if ((!TEST_MODE || forceServiceWorker) && "serviceWorker" in navigator && ["https:", "http:"].includes(location.protocol)) {
+    navigator.serviceWorker.register(`sw.js?v=${CURRENT_APP_VERSION.slice(-2)}`).catch((error) => {
+      console.warn("[oneknife999] Service Worker 注册失败（不影响游戏）：", error);
+    });
+  }
 }

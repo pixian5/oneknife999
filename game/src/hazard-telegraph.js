@@ -24,6 +24,13 @@ export function hazardFadeIn(life, telegraph = DEFAULT_HAZARD_TELEGRAPH) {
   return clamp01(1 - left / total);
 }
 
+// 0.11.31：预警圈实际绘制用的透明度，给渐亮曲线加一个可见地板。
+// 旧实现从 0 开始渐亮：1.2 秒圈的第一帧描边透明度只有 0.013、填充 0.003，
+// 前 0.2 秒描边 < 0.14——预警圈在「刚出现、最需要玩家反应」的窗口里几乎不可见，
+// 玩家实际可用预警被吃掉了约 0.2 秒。地板只抬初始亮度，不改预警时长、伤害与环进度；
+// 引爆前仍严格到 1，深层 1.8 秒圈同样适用。
+export const MIN_HAZARD_ALPHA = 0.4;
+
 // 倒计时环剩余比例：1（满环）→ 0（引爆），用于画弧长。
 export function hazardRingProgress(life, telegraph = DEFAULT_HAZARD_TELEGRAPH) {
   const total = positiveOr(telegraph, DEFAULT_HAZARD_TELEGRAPH);

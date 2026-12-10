@@ -19,8 +19,9 @@ export function mapsLoaded() {
 }
 
 // 地图包只加载一次；并发调用复用同一 Promise。
-// 0.10.34 弱网：动态 import 失败只重试 1 次，第二次仍失败就返回同一个 rejected Promise，
-// 不做无限重试；页面刷新后才会重新尝试，避免弱网下反复请求拖垮首屏。
+// 0.10.34 弱网：动态 import 失败只重试 1 次，不做无限重试，避免弱网下反复请求拖垮首屏。
+// 0.11.31：两次都失败时清空缓存的 rejected Promise——启动层还要再重试一轮；
+// 旧实现会把失败永久缓存到刷新为止，重试调用直接拿到同一个 rejection。
 export function loadMaps() {
   if (mapsPromise) return mapsPromise;
   mapsPromise = import("./maps.js")
@@ -31,6 +32,10 @@ export function loadMaps() {
       Object.assign(MAP_CLEAR_RULES, module.MAP_CLEAR_RULES);
       mapsModule = module;
       return module;
+    })
+    .catch((error) => {
+      mapsPromise = null;
+      throw error;
     });
   return mapsPromise;
 }

@@ -7,7 +7,7 @@ import { abyssProgress } from "./endgame.js";
 import { routePoint } from "./geometry.js";
 import { $, clamp, rand, distance } from "./util.js";
 import { logDebug } from "./logger.js";
-import { hazardTelegraph, hazardFadeIn, hazardRingProgress } from "./hazard-telegraph.js";
+import { hazardTelegraph, hazardFadeIn, hazardRingProgress, MIN_HAZARD_ALPHA } from "./hazard-telegraph.js";
 import {
   state,
   moveTarget,
@@ -1264,8 +1264,9 @@ export function drawHazards() {
   ctx.save();
   state.hazards.forEach((h) => {
     // 0.11.28：预警时长按危险区自带 telegraph 取（深层 sting 1.8s），不再硬编码 1.2。
+    // 0.11.31：透明度带 0.4 可见地板，避免刚出现时几乎看不见。
     const telegraph = hazardTelegraph(h);
-    const alpha = h.snap ? Math.max(0, h.fade * 2) : hazardFadeIn(h.life, telegraph);
+    const alpha = h.snap ? Math.max(0, h.fade * 2) : MIN_HAZARD_ALPHA + (1 - MIN_HAZARD_ALPHA) * hazardFadeIn(h.life, telegraph);
     if (h.snap) {
       // 爆发瞬间
       ctx.fillStyle = `rgba(241, 109, 102, ${alpha * 0.7})`;

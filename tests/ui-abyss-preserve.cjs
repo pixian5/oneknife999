@@ -39,14 +39,20 @@ async function runCase(browser, url) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(url, { waitUntil: "domcontentloaded" });
-  await page.evaluate(
+  // 0.11.31：存档必须在文档脚本之前注入，不能再「先 goto 再写 localStorage + reload」。
+  // 旧写法会在首屏懒加载 chunks/maps.js 尚未完成时刷新，请求被中断后浏览器缓存的半截响应
+  // 配上 304 会让动态 import 失败；现在这种失败会被启动兜底卡拦住（不再回退新档），
+  // 但用例会因此拿不到 abyss-F91。addInitScript 只导航一次，绕开整个竞态。
+  await page.addInitScript(
     ({ key, save }) => {
-      localStorage.setItem(key, JSON.stringify(save));
-      location.reload();
+      if (!sessionStorage.getItem("__oneknife_preserve_injected")) {
+        localStorage.setItem(key, JSON.stringify(save));
+        sessionStorage.setItem("__oneknife_preserve_injected", "1");
+      }
     },
     { key: SAVE_KEY, save: f91Save() }
   );
+  await page.goto(url, { waitUntil: "load" });
   await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F91");
   await page.waitForTimeout(220);
   const result = await page.evaluate(() => {

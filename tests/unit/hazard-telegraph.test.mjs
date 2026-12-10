@@ -5,7 +5,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEFAULT_HAZARD_TELEGRAPH, hazardTelegraph, hazardFadeIn, hazardRingProgress } from "../../game/src/hazard-telegraph.js";
+import {
+  DEFAULT_HAZARD_TELEGRAPH,
+  MIN_HAZARD_ALPHA,
+  hazardTelegraph,
+  hazardFadeIn,
+  hazardRingProgress
+} from "../../game/src/hazard-telegraph.js";
 
 const mainSrc = readFileSync(new URL("../../game/src/main.js", import.meta.url), "utf8");
 const renderSrc = readFileSync(new URL("../../game/src/render.js", import.meta.url), "utf8");
@@ -34,6 +40,30 @@ test("1.8 秒预警不出现负透明度，且首帧为 0、引爆前为 1", () 
     const alpha = hazardFadeIn(life, 1.8);
     assert.ok(alpha >= 0 && alpha <= 1, `alpha 越界：life=${life.toFixed(2)} α=${alpha}`);
   }
+});
+
+test("0.11.31 预警首帧即可见：透明度地板 0.4，引爆前仍到 1", () => {
+  // 渲染层公式：地板 + (1 - 地板) × hazardFadeIn；与 game/src/render.js 保持一致。
+  const warn = (life, telegraph) => MIN_HAZARD_ALPHA + (1 - MIN_HAZARD_ALPHA) * hazardFadeIn(life, telegraph);
+  assert.equal(MIN_HAZARD_ALPHA, 0.4);
+  // 首帧：旧实现 0，现在 0.4；1.2 秒与 1.8 秒一致。
+  assert.equal(warn(1.2, 1.2), 0.4);
+  assert.equal(warn(1.8, 1.8), 0.4);
+  // 中点：地板 + 0.6 × 进度。
+  assert.ok(Math.abs(warn(0.6, 1.2) - 0.7) < 1e-12);
+  // 引爆前仍严格到 1，不会因为地板压低最终亮度。
+  assert.equal(warn(0, 1.2), 1);
+  assert.equal(warn(0, 1.8), 1);
+  // 单调不降。
+  let last = 0;
+  for (let life = 1.2; life >= 0; life -= 0.1) {
+    const alpha = warn(life, 1.2);
+    assert.ok(alpha >= last - 1e-9, "预警透明度必须单调不降");
+    assert.ok(alpha >= 0.4 && alpha <= 1, `透明度越界：${alpha}`);
+    last = alpha;
+  }
+  // 异常入参不把 NaN 送进 canvas。
+  for (const bad of [NaN, undefined, "x", Infinity]) assert.ok(Number.isFinite(warn(bad, 1.2)));
 });
 
 test("1.8 秒倒计时环从满环单调降到 0，不会扫过 1.5 圈", () => {
@@ -76,6 +106,6 @@ test("drawHazards 不再出现硬编码 1.2 的换算", () => {
   assert.ok(!/\/\s*1\.2\b/.test(block), "drawHazards 里仍有 /1.2 硬编码");
   assert.ok(!/1\.2\s*-\s*h\.life/.test(block), "drawHazards 里仍有 (1.2 - life) 硬编码");
   assert.match(block, /const telegraph = hazardTelegraph\(h\);/);
-  assert.match(block, /hazardFadeIn\(h\.life, telegraph\)/);
+  assert.match(block, /MIN_HAZARD_ALPHA \+ \(1 - MIN_HAZARD_ALPHA\) \* hazardFadeIn\(h\.life, telegraph\)/);
   assert.match(block, /hazardRingProgress\(h\.life, telegraph\)/);
 });

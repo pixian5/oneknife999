@@ -140,17 +140,11 @@ class Handler(SimpleHTTPRequestHandler):
             # 侧车必须不旧于源文件，否则视为过期，回退未压缩原文件。
             if side_stat.st_mtime < src_stat.st_mtime - 1:
                 return None
-            if self._not_modified(src_stat.st_mtime):
-                # 0.10.29：304 也必须带 Content-Type / Vary。Chrome 在 Page.reload 后
-                # 复用内存缓存时会发条件请求，若 304 缺 Content-Type，动态 import()
-                # 会把 chunks/maps.js 判成“Failed to fetch dynamically imported module”。
-                self.send_response(HTTPStatus.NOT_MODIFIED)
-                self.send_header("Content-Type", self.guess_type(path))
-                self.send_header("Content-Encoding", coding)
-                self.send_header("Last-Modified", self.date_time_string(src_stat.st_mtime))
-                self.send_header("Vary", "Accept-Encoding")
-                self.end_headers()
-                return None
+            # 0.11.31：压缩侧车不做 304 协商，始终 200 全量返回。
+            # 原因：页面在懒加载 chunk 尚未下完时 reload，浏览器会留下半截缓存；
+            # 下次带 If-Modified-Since 的条件请求如果拿到 304，就会复用这份坏缓存，
+            # 动态 import() 直接报 Failed to fetch dynamically imported module。
+            # 本地服务多传几十 KB 无所谓，换来的是测试与真人刷新都不会被 304 坑到。
             f = open(side, "rb")
         except OSError:
             return None

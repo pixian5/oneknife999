@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.31 — 启动资源失败不再当坏档（P0）+ 危险区预警首帧可见
+
+- **P0 数据丢失**：启动期 `loadMaps()` / 职业包动态 import 失败会被 `loadGame()` 当成「存档损坏」，提示回退新档并放出职业卡；玩家选职业即 `persistGame()`，用 1 级新档覆盖原档。现改为 `loadBootAssets()` 打标，资源失败走启动兜底卡：不派发 `boot-ready`、不放出职业卡、存档不动；`loadMaps()` 最终失败清空 `mapsPromise`，允许重试。
+- **本地服务**：`tools/serve_static.py` 的压缩侧车不再做 304 协商（始终 200），避免「刷新打断懒加载 → 半截缓存 → 304 复用 → 动态 import 失败」。生产 Instabox/Cloudflare 不受影响。
+- **预警可读性**：危险区预警第一帧透明度从 0 抬到 `MIN_HAZARD_ALPHA=0.4`（`地板 + (1-地板) × hazardFadeIn`），不改预警时长、伤害、倒计时环；1.2 秒与深层 1.8 秒圈通用。真机 canvas 采样：环上红通道差值中位 19、峰值 111，旧曲线同刻 < 2。
+- **测试**：`ui-abyss-preserve` 改 `addInitScript` 一次导航；新增第 46 条 `test:ui:asset-failure`，拦截 `maps.js` 断言兜底卡盖住职业卡、存档字段原样、重试恢复 abyss-F91。
+- **首屏预算重校**：版本号本身让 brotli 波动 +128B，原门限只剩 50B；`tools/boot-budget.json` 按实测重校为 76,576B / 77,000B（余 424B）。
+- **验证**：单测 **409/0**；全量 UI **46/46（238s，0 FLAKY）**；`npm run check` PASS（247 文件 / 918 文件 1,895 链接）；开局三包 **51,597B br**。
+- **发布**：tag `v0.11.31`，GitCode main + tag，GitHub orphan 镜像同步。
+
+
+
 ## 0.11.8 — 部署口径翻转：Instabox 恢复为主通道
 
 - **改动**：`tools/deploy-instabox.sh` 去掉退役拦截，默认放行（不再需要 `ALLOW_INSTABOX_DEPLOY=1`），守卫只保留「commit 已推到源分支 + 工作区干净」；`tools/deploy-tencent.sh` 头部降为备用/异地对照。README 在线入口把 Instabox 提到主位。
