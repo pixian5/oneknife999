@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 多种子巡检：批量跑 balance-sim，统计三职业死亡与「后段承伤/最大生命」峰值。
-// 用法：node tools/seed-sweep.mjs --seeds=20 [--from=51] [--classes=warrior,mage,taoist]
+// 用法：node tools/seed-sweep.mjs --seeds=20 [--seed-from=1] [--from=51] [--classes=warrior,mage,taoist]
 // 说明：只读分析工具，不改游戏数值；每次调用 balance-sim 会写临时 CSV 到系统临时目录。
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync, unlinkSync } from "node:fs";
@@ -15,8 +15,13 @@ const argValue = (name, fallback = null) => {
 };
 
 const SEEDS = Math.max(1, Number(argValue("seeds", "20")) || 20);
+// 0.11.25：新增 --seed-from，支持「接着上一批继续跑」扩大样本量。
+// 之前只能从 1 开始，想拿种子 21–100 复核「后段 0 死」只能重跑前 20 个。
+const SEED_FROM = Math.max(1, Number(argValue("seed-from", "1")) || 1);
 const FROM = Math.max(1, Number(argValue("from", "51")) || 51);
-const CLASSES = argValue("classes", "warrior,mage,taoist").split(",").map((s) => s.trim());
+const CLASSES = argValue("classes", "warrior,mage,taoist")
+  .split(",")
+  .map((s) => s.trim());
 
 const fmt = (n) => (Number.isFinite(n) ? n.toFixed(1) : "-");
 // 0.11.21：把「死在哪几关」压成一行，最多列 3 个主力关卡，其余合并成「其他」。
@@ -48,8 +53,7 @@ function sweepSeed(seed) {
       classId: cells[idx.classId],
       index: Number(cells[idx.index]) + 1,
       deaths: Number(cells[idx.deaths]),
-      taken:
-        Number(cells[idx.normalDamage]) + Number(cells[idx.eliteDamage]) + Number(cells[idx.bossDamage]),
+      taken: Number(cells[idx.normalDamage]) + Number(cells[idx.eliteDamage]) + Number(cells[idx.bossDamage]),
       maxHp: Number(cells[idx.maxHp]) || 1,
       // 0.11.12：关内最低血量（%），旧 CSV 可能没有这两列，取 NaN 时跳过。
       minHp: idx.minHpPct === undefined ? NaN : Number(cells[idx.minHpPct])
@@ -79,7 +83,7 @@ const stats = Object.fromEntries(
   ])
 );
 
-for (let seed = 1; seed <= SEEDS; seed += 1) {
+for (let seed = SEED_FROM; seed < SEED_FROM + SEEDS; seed += 1) {
   for (const row of sweepSeed(seed)) {
     const slot = stats[row.classId];
     if (!slot) continue;
@@ -106,15 +110,13 @@ for (let seed = 1; seed <= SEEDS; seed += 1) {
   }
 }
 
-console.log(`多种子巡检：seed 1–${SEEDS}，统计 F${FROM}+`);
-console.log(
-  "职业\t总死亡\t死亡关分布\t后段死亡\t后段关次\t峰值承伤/生命\t峰值关\t≥80%关次\t跌破25%\t跌破50%\t最低血量"
-);
+const seedLabel = SEED_FROM === 1 ? `1–${SEEDS}` : `${SEED_FROM}–${SEED_FROM + SEEDS - 1}`;
+console.log(`多种子巡检：seed ${seedLabel}（${SEEDS} 个种子），统计 F${FROM}+`);
+console.log("职业\t总死亡\t死亡关分布\t后段死亡\t后段关次\t峰值承伤/生命\t峰值关\t≥80%关次\t跌破25%\t跌破50%\t最低血量");
 for (const [classId, s] of Object.entries(stats)) {
   console.log(
     `${classId}\t${s.deaths}\t${stageBreakdown(s.byStage)}\t${s.lateDeaths}\t${s.stages}\t${fmt(s.worst * 100)}%\t${
       s.worstAt || "-"
-    }\t${s.hurt}\t` +
-      `${s.below25}\t${s.below50}\t${Number.isFinite(s.lowHp) ? s.lowHp.toFixed(1) + "%" : "-"}(${s.lowHpAt || "-"})`
+    }\t${s.hurt}\t` + `${s.below25}\t${s.below50}\t${Number.isFinite(s.lowHp) ? s.lowHp.toFixed(1) + "%" : "-"}(${s.lowHpAt || "-"})`
   );
 }
