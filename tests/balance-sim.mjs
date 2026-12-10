@@ -1150,7 +1150,12 @@ function simulateMap(player, map, rule, stats, logLine) {
     const __dmgSum = damage.normal + damage.elite + damage.boss;
     const __healByPotion = (player.potionUsed - __potStart) * maxHp(player) * 0.32;
     const __healBySkill = (player.healBySkill || 0) - __skillHealStart;
-    if (__dmgSum > __hpStart + __healByPotion + __healBySkill + 1 && stats0.deaths === 0) {
+    // 0.11.20：容差从 1 提到「2% 生命池」。每次扣血/回血都各自 Math.round，
+    // 一关几十刀累积下来会出现十几点级别的取整漂移（实测 seed8 法师 stage_091：
+    // 伤 1604 vs 起血 1216 + 药回 368 = 1584，末血 1 却没死——20 点全是取整）。
+    // 只放宽容差、不放宽判定方向：真漏判（末血 0 却记 0 死）差距远大于 2% 生命池。
+    const __hpTolerance = Math.max(1, Math.round(player.maxHp * 0.02));
+    if (__dmgSum > __hpStart + __healByPotion + __healBySkill + __hpTolerance && stats0.deaths === 0) {
       HP_ACCOUNT_MISMATCHES.push({
         classId: player.classId,
         mapId: map.id,
