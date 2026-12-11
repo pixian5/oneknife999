@@ -137,7 +137,7 @@ node tools/check-three-end.mjs      # 必须 drift 0
 cd /home/user/repo-local && ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh
 ```
 
-只改文档：不升版；`docs/`、`README.md`、`文档索引.md` 的提交会命中 pre-push 的「纯文档跳过」分支。
+只改文档：不升版。pre-push 的「纯文档跳过」只认 `docs/`、`经验/`、`README.md`、`文档索引.md`、`.gitignore`；**`CHANGELOG.md` 不在名单里**，带它的提交仍会跑一遍 `release:e2e`（约 40s），属正常。
 
 ## 10. 回滚
 
