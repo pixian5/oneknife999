@@ -340,7 +340,8 @@ const GUIDE_TEXTS_LANDSCAPE = {
   2: "靠近怪物，按 X 普攻击败 1 只",
   3: "靠近光柱，按 F 拾取装备"
 };
-const LANDSCAPE_GUIDE_QUERY = "(max-width:760px) and (max-height:520px) and (orientation:landscape)";
+// 与 game.css / main.js 同一条查询，见 tests/unit/compact-landscape-query.test.mjs 的逐字契约。
+const LANDSCAPE_GUIDE_QUERY = "(max-width:1000px) and (max-height:520px) and (orientation:landscape)";
 
 function guideTextFor(step) {
   const compact = typeof window !== "undefined" && window.matchMedia?.(LANDSCAPE_GUIDE_QUERY).matches;

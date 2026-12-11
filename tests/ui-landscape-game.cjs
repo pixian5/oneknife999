@@ -2,6 +2,8 @@
 // 568×320 / 640×360 / 480×320 进游戏后，顶栏与动作条之间必须真的留给画布，
 // canvas 不能是 0 高；动作条压成单行、侧栏只保留 58px 玩家条，四个技能与摇杆都要可点。
 // 0.11.37：首访引导 Toast 不再与顶部引导条重复；普通 Toast 移到地图栏右侧，不压玩家条。
+// 0.11.43：宽度上限由 760 放到 1000——844×390（iPhone 12–15 横屏）与 892×412（主流安卓横屏）
+//           原先落在桌面布局里，画布只有 450×148、引导条吃掉 36%，现在一并纳入矩阵断言。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -10,7 +12,9 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const VIEWPORTS = [
   { name: "landscape-568x320", width: 568, height: 320 },
   { name: "landscape-640x360", width: 640, height: 360 },
-  { name: "landscape-480x320", width: 480, height: 320 }
+  { name: "landscape-480x320", width: 480, height: 320 },
+  { name: "landscape-844x390", width: 844, height: 390 },
+  { name: "landscape-892x412", width: 892, height: 412 }
 ];
 
 async function enterGame(page) {
