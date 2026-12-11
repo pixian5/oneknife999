@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { gotoWithSave } = require("./seed-save.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -41,14 +42,7 @@ function abyssSave() {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
-    await page.evaluate(
-      ({ key, save }) => {
-        localStorage.setItem(key, JSON.stringify(save));
-        location.reload();
-      },
-      { key: SAVE_KEY, save: abyssSave() }
-    );
+    await gotoWithSave(page, BASE_URL, SAVE_KEY, abyssSave());
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F5");
     await page.waitForTimeout(200);
 
@@ -101,16 +95,9 @@ function abyssSave() {
     const legacyContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const legacyPage = await legacyContext.newPage();
     legacyPage.on("pageerror", (error) => errors.push(error.message));
-    await legacyPage.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     const legacySave = abyssSave();
     delete legacySave.abyssRun;
-    await legacyPage.evaluate(
-      ({ key, save }) => {
-        localStorage.setItem(key, JSON.stringify(save));
-        location.reload();
-      },
-      { key: SAVE_KEY, save: legacySave }
-    );
+    await gotoWithSave(legacyPage, BASE_URL, SAVE_KEY, legacySave);
     await legacyPage.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F5");
     await legacyPage.waitForTimeout(200);
     const legacySeed = await legacyPage.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().abyssRun?.seed);

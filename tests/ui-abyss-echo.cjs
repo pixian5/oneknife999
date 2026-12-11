@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { gotoWithSave } = require("./seed-save.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -38,18 +39,6 @@ function f90Save(potion = 2) {
   return save;
 }
 
-async function inject(page, save) {
-  await page.evaluate(
-    ({ key, save }) => {
-      localStorage.setItem(key, JSON.stringify(save));
-      location.reload();
-    },
-    { key: SAVE_KEY, save }
-  );
-  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F90");
-  await page.waitForTimeout(220);
-}
-
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -57,8 +46,9 @@ async function inject(page, save) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   try {
-    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
-    await inject(page, f90Save(2));
+    await gotoWithSave(page, BASE_URL, SAVE_KEY, f90Save(2));
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F90");
+    await page.waitForTimeout(220);
 
     const loaded = await page.evaluate(() => {
       const s = window.__ONEKNIFE_E2E__.snapshot();

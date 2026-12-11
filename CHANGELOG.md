@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.39 — 九个 UI 用例改启动前注入
+
+- **背景**：9 个用例仍在「先 `goto` → 写 `localStorage` → `reload`」；首屏 `persistGame()` 可能先落盘覆盖测试档，高负载下表现为等不到 `currentMapId` 或 30s 超时。
+- **改法**：新增 `tests/seed-save.cjs`，用 `page.addInitScript` 在应用脚本前注入；`sessionStorage` 标记保证普通 reload 不重复写档，`reseedAndReload` 通过 pending 槽实现同页换档一次。
+- **迁移**：`ui-abyss-echo`、`ui-abyss-hud-gate`、`ui-abyss-run-save`、`ui-abyss-stats`、`ui-abyss-trash`、`ui-boss-alert-clear`、`ui-stage7-potions`、`ui-stage8-pressure`、`ui-stage8-ward` 全部改用新入口，共 9 个文件。
+- **验证**：9 条逐条 PASS（含 hud-gate 三次换档、run-save legacy 补 seed、echo 两次 reload）；单测 **411/0**；全量 UI **50/50（369s、0 FLAKY）**；`check` 252 文件 / 927 文档 / 1,903 链接；首屏 **76,649B/77,000B（余 351B）**；开局三包 **51,695B br**。
+
 ## 0.11.38 — 六槽横屏补真解锁断言
 
 - **缺口**：0.11.35 把横屏六技能槽压到 `38×54`，但 `ui-six-slots` 的 8 个宽度全部固定 844 高，实际只测竖屏；480×320 横屏六槽规则没有真实解锁用例。

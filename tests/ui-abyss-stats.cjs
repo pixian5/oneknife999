@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { gotoWithSave } = require("./seed-save.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -53,14 +54,7 @@ async function bootCase(browser, blessings) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
-  await page.evaluate(
-    ({ key, save }) => {
-      localStorage.setItem(key, JSON.stringify(save));
-      location.reload();
-    },
-    { key: SAVE_KEY, save: abyssSave(blessings) }
-  );
+  await gotoWithSave(page, BASE_URL, SAVE_KEY, abyssSave(blessings));
   await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F5");
   if (blessings.length) {
     await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.testApi.state()?.abyssRun?.stats));

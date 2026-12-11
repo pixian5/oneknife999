@@ -8,6 +8,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { gotoWithSave } = require("./seed-save.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -26,15 +27,7 @@ function stage8Save() {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
-    await page.evaluate(
-      ({ key, save }) => {
-        localStorage.setItem(key, JSON.stringify(save));
-      },
-      { key: SAVE_KEY, save: stage8Save() }
-    );
-    // 0.11.6：不要在同一次 evaluate 里 location.reload()，否则 waitForFunction 可能挂在被销毁的旧文档上。
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await gotoWithSave(page, BASE_URL, SAVE_KEY, stage8Save());
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "stage_008");
     await page.waitForTimeout(260);
 

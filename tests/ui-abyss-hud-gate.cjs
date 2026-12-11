@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { gotoWithSave, reseedAndReload } = require("./seed-save.cjs");
 const { waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
@@ -41,14 +42,7 @@ function abyssSave(completed = false) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   try {
-    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
-    await page.evaluate(
-      ({ key, save }) => {
-        localStorage.setItem(key, JSON.stringify(save));
-        location.reload();
-      },
-      { key: SAVE_KEY, save: abyssSave(false) }
-    );
+    await gotoWithSave(page, BASE_URL, SAVE_KEY, abyssSave(false));
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
     // HUD 是首帧后的懒包；等区域导航真正写成深层文案再断言，避免读到 index.html 的默认占位。
     await page.waitForFunction(() => document.querySelector(".region-tip")?.textContent.includes("第 2 层"), null, { timeout: 8000 });
@@ -123,13 +117,7 @@ function abyssSave(completed = false) {
     const afterReload = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.progress["abyss-F2"]);
     assert.equal(afterReload?.completed, true, "刷新后当前深层进度丢失");
 
-    await page.evaluate(
-      ({ key, save }) => {
-        localStorage.setItem(key, JSON.stringify(save));
-        location.reload();
-      },
-      { key: SAVE_KEY, save: abyssSave(true) }
-    );
+    await reseedAndReload(page, SAVE_KEY, abyssSave(true));
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
     // 等 HUD 懒包把“已通关”状态写进首领卡与目标卡，而不是读 180ms 时的旧 DOM。
     await page.waitForFunction(() => document.querySelector("#bossAlert")?.classList.contains("hidden"), null, { timeout: 8000 });
@@ -174,13 +162,7 @@ function abyssSave(completed = false) {
     milestoneSave.abyssFloor = 10;
     milestoneSave.abyssBest = 10;
     milestoneSave.mapProgress["abyss-F10"] = { ...milestoneSave.mapProgress["abyss-F2"] };
-    await page.evaluate(
-      ({ key, save }) => {
-        localStorage.setItem(key, JSON.stringify(save));
-        location.reload();
-      },
-      { key: SAVE_KEY, save: milestoneSave }
-    );
+    await reseedAndReload(page, SAVE_KEY, milestoneSave);
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F10");
     await page.waitForTimeout(180);
     const milestone = await page.evaluate(() => ({
@@ -205,21 +187,10 @@ function abyssSave(completed = false) {
 
     // 0.8.58 深层 HUD 在窄屏同样不能把页面撑出纵向滚动条。
     const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    // 0.10.63：在页面脚本启动前写入存档，避免先载入再 reload 时旧页面自动存档覆盖测试档。
-    await mobile.addInitScript(
-      ({ key, save }) => {
-        try {
-          localStorage.setItem(key, JSON.stringify(save));
-        } catch {
-          // about:blank 等无存储权限的早期文档忽略；目标页会再次执行。
-        }
-      },
-      { key: SAVE_KEY, save: abyssSave(false) }
-    );
     const mobilePage = await mobile.newPage();
     const mobileErrors = [];
     mobilePage.on("pageerror", (error) => mobileErrors.push(error.message));
-    await mobilePage.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await gotoWithSave(mobilePage, BASE_URL, SAVE_KEY, abyssSave(false));
     await mobilePage.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2", null, { timeout: 30000 });
     // 0.10.63：原 180ms 兼作等 deferred CSS；改等样式表、哨兵与两帧几何稳定。
     await waitForDeferredCss(mobilePage);
