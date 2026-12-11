@@ -3275,6 +3275,288 @@ body.paused .action-bar {
   z-index: 2;
 }
 
+/* ============ 0.11.35 横屏矮视口：战斗布局真正给画布留高度 ============ */
+/* 背景：568×320 / 640×360 同时命中 0.8.11 的 max-height:480 与 0.8.14 的 max-width:760。
+   后者在文件更后面，把侧栏写回 140px、动作条写成 122px 两行；顶栏 43 + 动作条 150 之后
+   game-layout 只剩 127px，grid 第一行 minmax(0,1fr) 被压成 0，canvas-wrap 仅 2px、canvas 0。
+   这里给「手机横屏且高度 ≤520」一套单行动作条 + 58px 玩家状态条：顶栏、动作条、侧栏都吃固定
+   小高度，剩余全部给 world-panel / canvas。只隐藏极矮横屏下的非核心面板与画布浮层，不碰桌面。 */
+@media (max-width: 760px) and (max-height: 520px) and (orientation: landscape) {
+  .app-shell {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .topbar {
+    flex: 0 0 36px;
+    height: 36px;
+    min-height: 0;
+    padding: 2px 8px;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .brand-lockup {
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 26px;
+    height: 26px;
+    font-size: 9px;
+  }
+  .brand-lockup strong {
+    font-size: 12px;
+  }
+  .top-actions {
+    gap: 2px;
+    flex-wrap: nowrap;
+  }
+  .top-actions .icon-button {
+    padding: 3px 5px;
+    font-size: 10px;
+  }
+  .top-actions .btn-ico {
+    display: none;
+  }
+  .game-layout {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 58px;
+    gap: 4px;
+    padding: 4px 8px;
+    overflow: hidden;
+  }
+  .world-panel {
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .map-header {
+    min-height: 16px;
+    padding-bottom: 2px;
+  }
+  .map-header .eyebrow,
+  .map-pills {
+    display: none;
+  }
+  .map-header h1 {
+    margin: 0;
+    font-size: 13px;
+    line-height: 16px;
+  }
+  .canvas-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .map-objective {
+    top: 4px;
+    right: 4px;
+    width: auto;
+    max-width: 62%;
+    padding: 3px 6px;
+  }
+  .map-objective .objective-step,
+  .map-objective .objective-checks,
+  .map-objective #mapObjectiveText {
+    display: none;
+  }
+  .map-objective strong {
+    margin: 0;
+    font-size: 10px;
+  }
+  .combat-hint {
+    display: none;
+  }
+  /* 只保留玩家卡：58px 高，头像 + 职业/称号 + 战力 + 生命条。 */
+  .side-panel {
+    height: 58px;
+    min-height: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+  .side-panel > section:not(.player-card) {
+    display: none;
+  }
+  .side-panel > .player-card {
+    display: block;
+    flex: 1 1 100%;
+    width: 100%;
+    height: 58px;
+    padding: 4px 8px;
+    overflow: hidden;
+  }
+  .player-card .player-heading {
+    min-height: 0;
+    gap: 7px;
+  }
+  .player-card .avatar {
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+  }
+  .player-card .player-name .eyebrow {
+    font-size: 8px;
+    line-height: 10px;
+  }
+  .player-card .player-name strong {
+    margin: 1px 4px 0 0;
+    font-size: 12px;
+    line-height: 14px;
+  }
+  .player-card .power-score {
+    padding-left: 7px;
+  }
+  .player-card .power-score span {
+    font-size: 8px;
+    line-height: 10px;
+  }
+  .player-card .power-score b {
+    margin-top: 0;
+    font-size: 13px;
+    line-height: 15px;
+  }
+  .player-card .meter.hp {
+    height: 5px;
+    margin-top: 4px;
+  }
+  .player-card .meter-group,
+  .player-card .stat-row,
+  .player-card .status-strip,
+  .player-card .abyss-blessing-line {
+    display: none;
+  }
+  /* 动作条压成单行：摇杆 / 目标 / 普攻 / 药水 / 技能。 */
+  .action-bar {
+    flex: 0 0 72px;
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) 48px 48px auto;
+    grid-template-rows: 64px;
+    gap: 4px;
+    min-height: 72px;
+    padding: 4px 6px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+    align-items: center;
+  }
+  .movement-controls {
+    grid-area: 1 / 1;
+    width: 52px;
+    flex-basis: 52px;
+  }
+  .joystick {
+    width: 50px;
+    height: 50px;
+  }
+  .joystick-knob {
+    width: 22px;
+    height: 22px;
+    margin: -11px 0 0 -11px;
+  }
+  .target-block {
+    grid-area: 1 / 2;
+    width: auto;
+    min-width: 0;
+  }
+  .target-block .eyebrow {
+    font-size: 8px;
+    line-height: 10px;
+  }
+  .target-block strong {
+    margin-top: 1px;
+    font-size: 10px;
+    line-height: 12px;
+  }
+  .target-block #targetHint {
+    margin-top: 1px;
+    font-size: 8px;
+    line-height: 10px;
+  }
+  .normal-attack-button {
+    grid-area: 1 / 3;
+    width: 48px;
+    height: 58px;
+    padding: 26px 4px 4px;
+  }
+  .normal-attack-button .attack-icon {
+    width: 18px;
+    height: 18px;
+  }
+  .normal-attack-button strong,
+  .normal-attack-button small {
+    font-size: 8px;
+    line-height: 10px;
+  }
+  .potion-button {
+    grid-area: 1 / 4;
+    position: static;
+    width: 48px;
+    height: 34px;
+    gap: 2px;
+    padding: 0 3px;
+  }
+  .potion-button .potion-icon {
+    width: 14px;
+    height: 14px;
+  }
+  .potion-button b {
+    font-size: 10px;
+  }
+  .skill-stack {
+    grid-area: 1 / 5;
+    flex-direction: row;
+    width: auto;
+    min-width: 0;
+    gap: 0;
+  }
+  .skill-stack .action-resource {
+    display: none;
+  }
+  .skill-stack .skill-bar {
+    width: auto;
+    gap: 3px;
+    justify-content: flex-end;
+  }
+  .skill-button {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 54px;
+    padding: 26px 3px 3px;
+  }
+  .skill-button .skill-icon {
+    top: 2px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+  }
+  .skill-button .skill-key {
+    top: 3px;
+    right: 3px;
+    font-size: 8px;
+  }
+  .skill-button strong,
+  .skill-button small {
+    font-size: 8px;
+    line-height: 10px;
+  }
+  .skill-bar.six-slots {
+    display: flex;
+    gap: 2px;
+  }
+  .skill-bar.six-slots .skill-button {
+    flex: 0 0 38px;
+    width: 38px;
+    height: 54px;
+    padding: 24px 2px 2px;
+  }
+  .skill-bar.six-slots .skill-button strong,
+  .skill-bar.six-slots .skill-button small {
+    font-size: 7px;
+  }
+}
+
 /* 0.10.26：启动画面样式从 index.html 内联 <style> 并入唯一 CSS 文件。
    这样首屏只剩 game.css 一个样式请求，CSP 与缓存口径也更简单。 */
 #bootSplash {

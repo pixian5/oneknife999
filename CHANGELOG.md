@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.35 — 横屏进游戏后画布不再为 0
+
+- **现象**：568×320 / 640×360 点职业进入游戏后，`.game-layout` 行高 `0px 140px`，`.canvas-wrap` 2px、`#gameCanvas` 高 0；侧栏 140px 还压住动作条 23px。
+- **根因**：0.8.11 的 `max-height:480px` 短屏规则在前，0.8.14 的 `max-width:760px` 全手机规则在文件更后面，把侧栏写回 140px、动作条写成 122px 两行；320 高的视口里顶栏 43 + 动作条 150 之后游戏区只剩 127px，`minmax(0,1fr)` 的画布行被压成 0。
+- **修复**：新增 `max-width:760px and max-height:520px and orientation:landscape` 紧凑布局：顶栏 36、`.game-layout` 显式铺满宽度并 `margin:0`、行高 `1fr 58px`、侧栏只留 58px 玩家条、动作条压成 72px 单行（摇杆 50、普攻/药水 48、技能 44×54）。
+- **实测**：568×320 canvas **550×0 → 550×122**；640×360 **622×0 → 622×162**；480×320 **462×0 → 462×122**。三档无横向溢出，摇杆/普攻/药水/四技能中心点均命中自身；320×480 竖屏不受影响。
+- **测试**：新增第 50 条 UI `test:ui:landscape-game`，锁三档横屏的 canvas 高度、四边、重叠、动作条高度与控件可点；单测 **411/0**；全量 UI **50/50（251s、0 FLAKY）**。
+- **验证**：`npm run check` PASS（251 文件 / 922 文档 / 1,899 链接）；首屏 **76,512B / 77,000B（余 488B）**；开局三包 **51,558B br**。
+- **发布**：tag `v0.11.35`，GitCode main + tag，GitHub orphan 镜像同步；本轮未部署。
+
+
 ## 0.11.34 — 新档职业页：不再误报坏档，横屏能看全三职业
 
 - **新档误报**：首次进入 localStorage 为空，`persist.js` 却把 `primary.issue === "empty"` 写成 `noValidSave`；`loadGame()` 对任何 issue 都提示「存档读取失败，已回退到新档」，这个 Toast 还盖住第三张职业卡。现改为主档与备份都为空时按正常新档处理：`lastReadIssue = null`、不写坏档副本；主档空但备份损坏时仍报 `backup.issue`（如 `parseFailed`）。
