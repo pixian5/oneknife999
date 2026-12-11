@@ -87,6 +87,21 @@ test("persistGame：成功写入后把上一份有效档放进备份槽", () => 
   assert.equal(JSON.parse(storage.getItem(KEY)).player.gold, 250, "主档应是当前进度");
 });
 
+test("readSavedGame：首次无档是正常状态，不报坏档也不留坏档副本", () => {
+  reset();
+  assert.equal(readSavedGame(), null);
+  assert.equal(takeSaveReadIssue(), null, "没有存档不应提示读取失败");
+  assert.equal(storage.getItem(SAVE_CORRUPT_KEY), null, "没有坏档就不该写坏档副本");
+});
+
+test("readSavedGame：主档缺失但备份损坏时仍返回备份的解析原因", () => {
+  reset();
+  storage.setItem(SAVE_BACKUP_KEY, "not-json");
+  assert.equal(readSavedGame(), null);
+  assert.equal(takeSaveReadIssue(), "parseFailed", "备份损坏应保留明确原因");
+  assert.equal(storage.getItem(SAVE_CORRUPT_KEY), "not-json", "备份坏档应被保留");
+});
+
 test("readSavedGame：主档损坏时自动从备份恢复，并回填主档", () => {
   reset();
   storage.setItem(SAVE_BACKUP_KEY, validSave(888));

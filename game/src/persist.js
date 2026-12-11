@@ -306,8 +306,16 @@ export function readSavedGame() {
 
   // 主档与备份都不可用：优先保留主档坏数据，避免下一次自动保存把它彻底覆盖；
   // 主档为空时才保留备份坏数据，防止后一次写入把前一份坏档覆盖掉。
+  //
+  // 0.11.34：首次进入没有存档是正常状态，不能当成坏档提示。
+  // 旧实现把 primary.issue="empty" 写成 noValidSave，新玩家一进选职业页就看到
+  // 「存档读取失败，已回退到新档」，既吓人又盖住职业卡。
+  if (primary.issue === "empty" && backup.issue === "empty") {
+    lastReadIssue = null;
+    return null;
+  }
   preserveCorruptRaw(raw || backupRaw, raw ? source : SAVE_BACKUP_KEY);
-  lastReadIssue = primary.issue === "empty" ? "noValidSave" : primary.issue;
+  lastReadIssue = primary.issue === "empty" ? backup.issue : primary.issue;
   return null;
 }
 

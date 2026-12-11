@@ -1546,6 +1546,66 @@ p {
     font-size: 12px;
   }
 }
+
+/* 0.11.34：横屏/矮视口职业选择。
+   ≤760 宽时职业卡是单列，568×320 等横屏下「标题 + 三张卡 + 脚注」高约 409px，
+   而弹层居中且 overflow:visible，标题与第三张卡会被上下裁掉，还无法滚动。
+   矮视口先让弹层从顶部排列并可滚动；≥480 宽再把三张卡并回三列、隐藏介绍段，
+   让 568×320 这类横屏首屏就能看全并点选三个职业。 */
+@media (max-width: 760px) and (max-height: 520px) {
+  .class-modal {
+    justify-content: flex-start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px;
+  }
+  .class-intro h2 {
+    margin-top: 4px;
+    font-size: 22px;
+  }
+  .class-intro::after {
+    height: 6px;
+    margin-top: 8px;
+  }
+  .class-intro p {
+    margin-top: 6px;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .class-options {
+    margin-top: 12px;
+  }
+  .class-option {
+    padding: 9px 11px;
+  }
+  .modal-footnote {
+    margin-top: 10px;
+  }
+}
+@media (max-width: 760px) and (max-height: 520px) and (min-width: 480px) {
+  .class-intro p {
+    display: none;
+  }
+  .class-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 620px;
+  }
+  .class-option {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .class-option .class-glyph {
+    width: 32px;
+    height: 32px;
+    margin: 0 0 6px;
+    font-size: 16px;
+  }
+  .class-option .class-stat {
+    margin-top: auto;
+    padding-top: 6px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
