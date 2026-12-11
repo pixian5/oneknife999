@@ -25,9 +25,9 @@ function pick(label, pattern) {
 }
 
 const critical = [
-  pick("warrior", /^chunks\/warrior-[^/]+\.js$/),
-  pick("mage", /^chunks\/mage-[^/]+\.js$/),
-  pick("taoist", /^chunks\/taoist-[^/]+\.js$/),
+  pick("warrior", /^chunks\/class-warrior\.js$/),
+  pick("mage", /^chunks\/class-mage\.js$/),
+  pick("taoist", /^chunks\/class-taoist\.js$/),
   pick("render", /^chunks\/render\.js$/),
   pick("monster-data", /^chunks\/monster-data-[^/]+\.js$/)
 ];

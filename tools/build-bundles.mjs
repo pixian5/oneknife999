@@ -90,6 +90,9 @@ const { output } = await bundle.write({
     if (chunk.name === "save-io") return "chunks/save-io.js";
     // 0.10.67：多标签存档守卫在 boot 后加载，固定名便于 SW 缓存与回归定位。
     if (chunk.name === "save-sync") return "chunks/save-sync.js";
+    // 0.11.32：三个职业包固定名并进 SW 预缓存。旧命名带内容 hash，首次会话在 SW
+    // 接管前就加载了职业包，进不了缓存；之后离线重载会在职业包上 504，卡在兜底卡。
+    if (["warrior", "mage", "taoist"].includes(chunk.name)) return `chunks/class-${chunk.name}.js`;
     return "chunks/[name]-[hash].js";
   },
   manualChunks(id) {

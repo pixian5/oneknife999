@@ -25,7 +25,7 @@ const BOOT_FILES = {
   "main.js.br": CONFIG.baselineFiles.main,
   "vendor.js.br": CONFIG.baselineFiles.vendor,
   "chunks/start-map.js.br": CONFIG.baselineFiles["start-map"],
-  "chunks/warrior-test.js.br": CONFIG.baselineFiles.warrior,
+  "chunks/class-warrior.js.br": CONFIG.baselineFiles.warrior,
   "chunks/render.js.br": CONFIG.baselineFiles.render,
   "chunks/monster-data-test.js.br": CONFIG.baselineFiles["monster-data"],
   "chunks/render-hud-test.js.br": CONFIG.baselineFiles["render-hud"]

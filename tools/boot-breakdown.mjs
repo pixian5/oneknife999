@@ -188,7 +188,7 @@ async function measureRound(url, timeout) {
 
     const has = (name) => data.resources.filter((r) => r.name === name);
     const bundleRows = data.resources.filter((r) => ["main.js", "vendor.js", "start-map.js"].includes(r.name));
-    const classRows = data.resources.filter((r) => /^warrior-.*\.js$/.test(r.name));
+    const classRows = data.resources.filter((r) => r.name === "class-warrior.js");
     const renderRows = data.resources.filter((r) => ["render.js", "monster-data-CSGRIubk.js"].includes(r.name));
 
     return {

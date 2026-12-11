@@ -19,7 +19,7 @@ function makeBuild(dir, sizes = SIZES) {
     ["main.js.br", sizes[0]],
     ["vendor.js.br", sizes[1]],
     ["chunks/start-map.js.br", sizes[2]],
-    ["chunks/warrior-test.js.br", sizes[3]],
+    ["chunks/class-warrior.js.br", sizes[3]],
     ["chunks/render.js.br", sizes[4]],
     ["chunks/monster-data-test.js.br", sizes[5]],
     ["chunks/render-hud-test.js.br", sizes[6]]
@@ -55,7 +55,7 @@ test("boot-request-set：固定 7 个 key，面板 chunk 不计入", () => {
   });
 });
 
-test("boot-request-set：缺文件或重复 warrior 必须抛错", () => {
+test("boot-request-set：缺文件或重复 monster-data 必须抛错", () => {
   withTempBuild((dir) => {
     makeBuild(dir);
     rmSync(join(dir, "main.js.br"));
@@ -63,8 +63,8 @@ test("boot-request-set：缺文件或重复 warrior 必须抛错", () => {
   });
   withTempBuild((dir) => {
     makeBuild(dir);
-    writeFileSync(join(dir, "chunks/warrior-extra.js.br"), Buffer.alloc(10));
-    assert.throws(() => resolveBootRequestFiles(dir), /warrior.*匹配到 2 个/);
+    writeFileSync(join(dir, "chunks/monster-data-extra.js.br"), Buffer.alloc(10));
+    assert.throws(() => resolveBootRequestFiles(dir), /monster-data.*匹配到 2 个/);
   });
 });
 

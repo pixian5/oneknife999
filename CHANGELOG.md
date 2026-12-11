@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.32 — 职业包进 SW 离线壳
+
+- **问题**：三个职业包按内容 hash 命名，`index.html` 菜单期预取与 `chooseClass()` 都发生在 SW 注册之前，SW `SHELL` 里又没有它们；HTTP 缓存一冷（回收/换设备/新会话），断网重载会在 `warrior-*.js` / `render.js` 上 504，卡在启动兜底卡。
+- **修复**：构建把职业包固定为 `chunks/class-warrior.js` / `class-mage.js` / `class-taoist.js`，写进 `game/sw.js` 的 `SHELL` 逐项预缓存；`check-version` 强制校验三条；`inject-prefetch`、`boot-request-set`、`boot-breakdown` 与两个单测夹具同步。
+- **测试**：新增第 47 条 `test:ui:offline-shell`——先断言 CacheStorage 有职业包与 `render.js`，再断网重载续档（职业/地图/等级/金币一致、不落兜底卡），清档后断网选本次没玩过的法师并落盘。
+- **验证**：单测 **409/0**；全量 UI **47/47（245s，0 FLAKY）**；`offline-shell` 3/3；`npm run check` PASS（919 文件 / 1,896 链接）；首屏 **76,566B / 77,000B（余 434B）**；开局三包 **51,587B br**。
+- **发布**：tag `v0.11.32`，GitCode main + tag，GitHub orphan 镜像同步。
+
+
+
 ## 0.11.31 — 启动资源失败不再当坏档（P0）+ 危险区预警首帧可见
 
 - **P0 数据丢失**：启动期 `loadMaps()` / 职业包动态 import 失败会被 `loadGame()` 当成「存档损坏」，提示回退新档并放出职业卡；玩家选职业即 `persistGame()`，用 1 级新档覆盖原档。现改为 `loadBootAssets()` 打标，资源失败走启动兜底卡：不派发 `boot-ready`、不放出职业卡、存档不动；`loadMaps()` 最终失败清空 `mapsPromise`，允许重试。

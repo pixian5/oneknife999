@@ -39,7 +39,15 @@ if (!shellBlock) {
 } else {
   const shellEntries = [...shellBlock.matchAll(/["'](\.\/[^"']*)["']/g)].map((match) => match[1]);
   const shellSet = new Set(shellEntries);
-  for (const required of ["./", "./index.html", "./game-deferred.css", "./manifest.webmanifest", ...FIRST_SCREEN_BUNDLES]) {
+  const CLASS_BUNDLES = new Set(["./chunks/class-warrior.js", "./chunks/class-mage.js", "./chunks/class-taoist.js"]);
+  for (const required of [
+    "./",
+    "./index.html",
+    "./game-deferred.css",
+    "./manifest.webmanifest",
+    ...FIRST_SCREEN_BUNDLES,
+    ...CLASS_BUNDLES
+  ]) {
     if (!shellSet.has(required)) errors.push(`game/sw.js SHELL 缺少 ${required}`);
   }
   for (const entry of shellSet) {

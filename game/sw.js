@@ -10,7 +10,7 @@
 // 更新语义：index.html 里 SW 地址带版本查询串（?v=0.8.78），版本变更触发浏览器重新安装
 // SW → activate 清旧缓存 → 壳与素材按需重取。e2e/探针（?e2e=1）由 main.js 侧不注册，互不影响。
 
-const CACHE_VERSION = "oneknife999-v0.11.31";
+const CACHE_VERSION = "oneknife999-v0.11.32";
 const APP_VERSION = CACHE_VERSION.replace("oneknife999-v", "");
 // 0.8.39：应用壳必须包含全部 ES 模块。此前只缓存 index.html/game.css/manifest，
 // 而 SW 注册发生在整张模块图加载完之后——首次会话的 src/*.js 全绕过缓存，
@@ -31,6 +31,11 @@ const SHELL = [
   "./chunks/render.js",
   // 0.10.67：多标签存档守卫在 boot 后按需加载；预缓存保证离线打开也有冲突保护。
   "./chunks/save-sync.js",
+  // 0.11.32：职业包固定名并进壳。旧实现是内容 hash 命名，首次会话在 SW 接管前
+  // 就加载了职业包，之后离线重载请求该 hash 直接 504，职业卡起不来。
+  "./chunks/class-warrior.js",
+  "./chunks/class-mage.js",
+  "./chunks/class-taoist.js",
   // 0.10.36：章节包清单很小，进壳后离线也能知道下一章该预热哪些图。
   "./asset-packs.json",
   // 0.10.26：manifest 的图标也属于离线壳；不预缓存时离线重载会拿 504，
