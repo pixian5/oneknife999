@@ -58,6 +58,24 @@ import {
 } from "./main.js";
 
 // 《一刀999》输入层：键盘 / 鼠标 / 触屏（虚拟摇杆）与所有 HUD 按钮的事件绑定。
+// 0.11.45：技能升级 / 怪物图鉴是“只读弹层”——打开时玩家看列表不能操作角色，
+// 按 0.8.45 设置面板的同一口径，打开即暂停、关闭再恢复。否则手机上翻技能列表会被怪贴脸打死。
+// 六处开关（按钮、K 键、Esc、两个关闭键、设置入口）统一调这一个派生函数，避免各写一份漏一处。
+const READ_PANEL_IDS = ["skillModal", "bestiaryModal"];
+
+function readPanelOpen() {
+  return READ_PANEL_IDS.some((id) => !$(id).classList.contains("hidden"));
+}
+
+function syncReadPanelPause() {
+  if (!state) return;
+  if (readPanelOpen()) {
+    // 已经是手动/后台暂停时不改 reason，免得关闭弹层把玩家的暂停一起解掉。
+    if (!pauseState.paused) setPaused(true, "panel");
+    return;
+  }
+  if (pauseState.reason === "panel") setPaused(false);
+}
 // 从 main.js 拆出：与 main 的循环引用只发生在事件回调里（函数声明提升后绑定安全）。
 
 // 0.8.43：立绘是“脚在实体坐标、身体向上延伸”的画法。只按 radius 判点击时，
@@ -177,6 +195,7 @@ export function setupInput() {
       $("bestiaryModal").classList.add("hidden");
       // 0.8.45：Esc 既关设置也恢复游戏；设置触发的暂停不能把玩家锁在暂停里。
       if (pauseState.paused) setPaused(false);
+      syncReadPanelPause();
       renderAll();
     }
 
@@ -203,6 +222,7 @@ export function setupInput() {
     if (action === "ultimate") oneMoment();
     if (action === "skillUpgrade") {
       $("skillModal").classList.toggle("hidden");
+      syncReadPanelPause();
       renderAll();
     }
     if (action === "travel") {
@@ -342,6 +362,7 @@ export function setupInput() {
   });
   $("skillBtn").addEventListener("click", () => {
     $("skillModal").classList.toggle("hidden");
+    syncReadPanelPause();
     renderAll();
   });
   // 键位设置弹窗：点击动作进入捕获态，下一次按键即绑定（Esc 取消，校验失败保持捕获）。
@@ -350,17 +371,22 @@ export function setupInput() {
   // 0.6.0 P2：怪物图鉴面板。
   $("bestiaryBtn").addEventListener("click", () => {
     $("bestiaryModal").classList.toggle("hidden");
+    syncReadPanelPause();
     renderAll();
   });
   $("bestiaryModal").addEventListener("click", (event) => {
     if (event.target.closest("[data-close-bestiary]")) {
       $("bestiaryModal").classList.add("hidden");
+      syncReadPanelPause();
       renderAll();
     }
   });
   $("settingsBtn").addEventListener("click", () => {
     keybindCapture.action = null;
     $("skillModal").classList.add("hidden");
+    // 0.11.45：先收掉技能面板造成的暂停，再让设置面板自己接管暂停 reason，
+    // 否则“技能面板暂停中→点设置”会保留 reason=panel，关设置后 sync 把玩家直接解暂停。
+    syncReadPanelPause();
     $("settingsModal").classList.toggle("hidden");
     // 0.8.45：打开设置即暂停，避免玩家看键位/存档时被怪打死；关闭设置再恢复。
     if (state) {
@@ -416,6 +442,7 @@ export function setupInput() {
   $("skillModal").addEventListener("click", (event) => {
     if (event.target.closest("[data-close-modal]")) {
       $("skillModal").classList.add("hidden");
+      syncReadPanelPause();
       renderAll();
       return;
     }

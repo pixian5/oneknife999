@@ -276,7 +276,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.44";
+const CURRENT_APP_VERSION = "0.11.45";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -3035,11 +3035,15 @@ export function update(dt) {
   });
 }
 
+// reason 落在“盖住画面的弹层”里时不显示暂停覆盖层：设置（0.8.45）与只读面板（0.11.45）。
+const PAUSE_OVERLAY_SUPPRESSED_REASONS = new Set(["settings", "panel"]);
+
 // 0.8.45 暂停/继续：清空输入残留，避免恢复后角色继续沿暂停前的方向走。
-// reason=settings 时暂停覆盖层不显示，因为设置弹窗本身已经盖住画面。
+// reason=settings / panel 时暂停覆盖层不显示，因为对应的弹窗本身已经盖住画面。
 export function setPaused(paused, reason = "manual") {
   const next = Boolean(paused);
   if (next === pauseState.paused) return pauseState.paused;
+  const previousReason = pauseState.reason;
   pauseState.paused = next;
   pauseState.reason = next ? reason : "";
   if (next) {
@@ -3053,7 +3057,7 @@ export function setPaused(paused, reason = "manual") {
     if (state?.player) state.player.moving = false;
   }
   const overlay = $("pauseOverlay");
-  if (overlay) overlay.classList.toggle("hidden", !next || reason === "settings");
+  if (overlay) overlay.classList.toggle("hidden", !next || PAUSE_OVERLAY_SUPPRESSED_REASONS.has(reason));
   // 暂停时动作栏整体禁用，避免玩家点攻击/药水却没有任何反应的“假按钮”。
   document.body.classList.toggle("paused", next);
   const button = $("pauseBtn");
@@ -3061,11 +3065,12 @@ export function setPaused(paused, reason = "manual") {
     button.classList.toggle("active", next);
     button.setAttribute("aria-pressed", String(next));
   }
-  logInfo("pause", next ? "paused" : "resumed", { reason: pauseState.reason || reason, frame: frameCount });
+  logInfo("pause", next ? "paused" : "resumed", { reason: next ? reason : previousReason, frame: frameCount });
   if (!next) {
     // 恢复时重置计时基准，避免把暂停期间的真实时间算成一帧超大 dt。
     lastTime = performance.now();
-    showToast("继续游戏");
+    // 0.11.45：只读面板（技能/图鉴）开关频繁，恢复时不弹“继续游戏”，免得盖住玩家刚点的按钮。
+    if (previousReason !== "panel") showToast("继续游戏");
   }
   return pauseState.paused;
 }

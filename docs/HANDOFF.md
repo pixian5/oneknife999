@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-12（0.11.44 轮）
+> 更新时间：2026-12-12（0.11.45 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,15 +8,15 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **0.11.44** |
-| 代码提交 | 见 `git log -1 --oneline`（0.11.44 画布不再露出地图外空地） |
-| Tag | `v0.11.44`（本地 + GitCode + GitHub 镜像同名 tag） |
+| 当前版本 | **0.11.45** |
+| 代码提交 | 见 `git log -1 --oneline`（0.11.45 技能/图鉴只读弹层打开即暂停） |
+| Tag | `v0.11.45`（本地 + GitCode + GitHub 镜像同名 tag） |
 | 线上主入口 | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.8**（0.11.9–0.11.44 均为模拟器/诊断/UI 与工具链，未改玩法未部署） |
+| 线上内容版本 | **0.11.8**（0.11.9–0.11.45 均为模拟器/诊断/UI 与工具链/暂停语义，未改玩法未部署） |
 | GitHub 镜像 | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
 | 三端一致性 | `node tools/check-three-end.mjs` → **drift 0** |
-| 首屏预算 | **76,682B / 77,000B（余 318B）**，口径 7 请求 br 合计 |
-| 开局三包 | **51,650B br**（main + vendor + start-map，3 请求） |
+| 首屏预算 | **76,751B / 77,000B（余 249B）**，口径 7 请求 br 合计 |
+| 开局三包 | **51,719B br**（main + vendor + start-map，3 请求） |
 
 ## 2. 0.11.8 之后发生了什么（一句话版）
 
@@ -65,6 +65,15 @@
 | 怪群密度 2×/3×、临时放宽 2 只前摇 | 全局闸门在第一次出手就锁住后续，密度不增承伤 |
 | 法师生命 75/60 | 21 死 / 1,033 死，断崖，禁止 |
 | 隐藏 `potionPower` 削弱 | UI 仍写 32%，属欺骗，已放弃 |
+
+## 6.5 暂停语义（0.11.45 固化，改前必读）
+
+- 唯一入口是 `main.js` 的 `setPaused(paused, reason)`；`reason` 目前四类：`manual`（暂停键/遮罩）、`settings`（设置面板）、`panel`（0.11.45 新增：技能升级 / 怪物图鉴只读弹层）、`background`（页面隐藏自动暂停）。
+- **规则一：谁暂停谁恢复。** 只有恢复方自己的 `reason` 才解暂停；`panel` 只认 `pauseState.reason === "panel"`，所以「手动暂停中开面板 → 关面板」不会把玩家自己的暂停解掉。
+- **规则二：全屏遮挡必须冻结世界。** 新增任何全屏弹层，要么加进 `input.js` 的 `READ_PANEL_IDS`（走 `syncReadPanelPause()`），要么自己 `setPaused(true, "settings")` 这类弹层 reason；同时把 reason 加进 `main.js` 的 `PAUSE_OVERLAY_SUPPRESSED_REASONS`，否则 `#pauseOverlay` 会在弹层背后叠一层。
+- **规则三：开关入口不要散写。** 目前 `K`、`#skillBtn`、`#skillModal [data-close-modal]`、`#bestiaryBtn`、`#bestiaryModal [data-close-bestiary]`、`Esc`、`#settingsBtn` 七处都是「改 hidden → `syncReadPanelPause()` → `renderAll()`」。
+- **规则四：`panel` 恢复不弹「继续游戏」Toast**（高频开关，Toast 会盖住刚点的按钮）；手动/后台恢复仍弹。
+- 回归用例：`tests/ui-pause.cjs`（`npm run test:ui:pause`）已覆盖五条路径 + 1.2 秒世界冻结断言。改暂停逻辑后必须跑它，别的用例都不碰这条链。
 
 ## 6. 关键路径
 

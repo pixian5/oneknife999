@@ -90,6 +90,56 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     await page.waitForTimeout(120);
     assert.equal((await page.evaluate(() => window.__ONEKNIFE_E2E__.meta())).paused, false, "关闭设置后未恢复游戏");
 
+    // 0.11.45：技能升级 / 怪物图鉴这类“只读弹层”打开也必须暂停——玩家在翻列表时不能同时挨打。
+    // 断言口径与上面的设置面板一致：meta.paused 为真、暂停遮罩不叠一层、世界真的冻结、关闭后恢复。
+    const pausedNow = () => page.evaluate(() => window.__ONEKNIFE_E2E__.meta().paused);
+    const freezeProbe = () =>
+      page.evaluate(() => {
+        const s = window.__ONEKNIFE_E2E__.snapshot();
+        const entity = s.entities.find((item) => item.alive && !item.friendly && !item.npc);
+        return { x: entity?.x, y: entity?.y, playerHp: s.player.hp };
+      });
+
+    await page.locator("#skillBtn").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === true, { timeout: 5000 });
+    assert.equal(await page.locator("#skillModal").isVisible(), true, "技能面板未打开");
+    await page.locator("#pauseOverlay").waitFor({ state: "hidden", timeout: 5000 });
+    assert.equal(await page.locator("#pauseOverlay").isVisible(), false, "技能面板暂停不应再叠一层暂停遮罩");
+    const panelBefore = await freezeProbe();
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await freezeProbe(), panelBefore, "技能面板打开 1.2 秒期间世界仍在推进");
+    await page.keyboard.press("k");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === false, { timeout: 5000 });
+    assert.equal(await page.locator("#skillModal").isVisible(), false, "暂停中的 K 键未能关闭技能面板");
+
+    await page.locator("#skillBtn").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === true, { timeout: 5000 });
+    await page.locator("#skillModal [data-close-modal]").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === false, { timeout: 5000 });
+
+    await page.locator("#bestiaryBtn").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === true, { timeout: 5000 });
+    assert.equal(await page.locator("#bestiaryModal").isVisible(), true, "图鉴未打开");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === false, { timeout: 5000 });
+    assert.equal(await page.locator("#bestiaryModal").isVisible(), false, "Esc 未关闭图鉴");
+    await page.locator("#bestiaryBtn").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === true, { timeout: 5000 });
+    await page.locator("#bestiaryModal [data-close-bestiary]").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === false, { timeout: 5000 });
+
+    // 手动暂停期间开面板、关面板，不能把玩家自己的暂停解掉（reason 守卫）。
+    await page.locator("#pauseBtn").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === true, { timeout: 5000 });
+    await page.keyboard.press("k");
+    await page.waitForFunction(() => !document.querySelector("#skillModal").classList.contains("hidden"), { timeout: 5000 });
+    await page.locator("#skillModal [data-close-modal]").click();
+    await page.waitForTimeout(120);
+    assert.equal(await pausedNow(), true, "手动暂停中开关技能面板不应解除暂停");
+    assert.equal(await page.locator("#pauseOverlay").isVisible(), true, "手动暂停的遮罩应重新露出");
+    await page.locator("#pauseOverlay").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === false, { timeout: 5000 });
+
     assert.deepEqual(errors, [], "暂停测试期间页面异常");
     process.stdout.write("UI pause + view zoom: PASS\n");
   } finally {

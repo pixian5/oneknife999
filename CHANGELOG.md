@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.45 — 技能 / 图鉴只读弹层打开即暂停
+
+- **现象**：`#skillBtn`/`K`（技能升级）与 `#bestiaryBtn`（怪物图鉴）打开时游戏世界照常推进；紧凑横屏 844×390 画布仅 **161px** 高，弹层几乎盖满画面，玩家翻四条技能说明的两三秒里怪照常走过来前摇。设置面板自 0.8.45 起就是「打开即暂停」，两个只读入口一直没跟上。
+- **根因**：没有统一的「谁该暂停」，六个开关各写一遍——`K`、`#skillBtn`、`#skillModal` 关闭键、`#bestiaryBtn`、`#bestiaryModal` 关闭键、`Esc` 只改 `hidden`；`pauseOverlay` 隐藏条件写死 `reason === "settings"`，新 reason 会叠双遮罩。
+- **改法**：`input.js` 新增 `READ_PANEL_IDS` + `syncReadPanelPause()`（「有没有只读面板在开」为唯一判断），六处开关统一改 hidden → sync → `renderAll()`；只认 `reason === "panel"` 才恢复（手动/后台暂停不被弹层解掉）；设置入口先 sync 再 `setPaused(true,"settings")`，避免已暂停时提前 return 把 reason 卡在 panel。`main.js`：`PAUSE_OVERLAY_SUPPRESSED_REASONS = {settings, panel}`；恢复时按 `previousReason` 决定不弹「继续游戏」、日志 reason 不再一律 manual。
+- **验证**：`tests/ui-pause.cjs` 新增五条路径（按钮 / `K` / `Esc` / 两个关闭键 / 手动暂停守卫），并断言面板打开 1.2 秒内敌人坐标与玩家血量逐字段冻结、`#pauseOverlay` 不叠层。负向把 `syncReadPanelPause()` 首行插 `return;` 重新 build，用例立刻 `TimeoutError`；复原 PASS。
+- **数字**：单测 **417/0**；`check` PASS（254 文件 / **933 文档** / **1,911 链接**）；首屏 **76,751B/77,000B（余 249B）**；开局三包 **51,719B br**（main 33,330 + vendor 16,372 + start 2,017）；`test:ui:layout` / `test:ui:landscape-game` 全 PASS；全量 UI **52/52（434s、1 条 `test:ui:nameplate` 首跑失败重试通过）**。
+
 ## 0.11.44 — 画布不再露出地图外的空地（视口 ≤ 地图）
 
 - **现象**：0.11.43 把横屏画布铺满宽度后，844×390 的画布右侧露出 **171px（20.7%）** 纯色竖条 `#1a2c23`，568×320 约 **54px**；条内没有地形与敌人，玩家与怪都只在左侧那块里。
