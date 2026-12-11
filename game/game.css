@@ -3388,6 +3388,20 @@ body.paused .action-bar {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* 0.11.37：底部 Toast 的 bottom:100px 在 320 高横屏正好落在 58px 玩家条上。
+     改到地图栏右侧单行显示：top 36–58 只占地图栏，右对齐不压左侧地图标题。 */
+  .toast {
+    top: 36px;
+    right: 8px;
+    bottom: auto;
+    max-width: 60vw;
+    padding: 3px 8px;
+    font-size: 10px;
+    line-height: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .combat-hint {
     display: none;
   }

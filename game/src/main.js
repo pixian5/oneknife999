@@ -275,7 +275,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.36";
+const CURRENT_APP_VERSION = "0.11.37";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -772,6 +772,17 @@ function releaseClassPending() {
   if (frameCount > 0) revealSide();
   else window.addEventListener("oneknife:first-frame", revealSide, { once: true });
 }
+// 0.11.37：手机横屏矮视口的顶部引导条已经显示当前步骤，底部 Toast 只会重复同一步文案，
+// 还会正好压住 58px 玩家状态条（bottom:100px 落在 186–244 的玩家条上）。
+// 引导类 Toast 在该视口直接不弹，步骤推进仍写战斗日志；派生的普通 Toast 由 CSS 移到地图栏。
+const COMPACT_LANDSCAPE_QUERY = "(max-width:760px) and (max-height:520px) and (orientation:landscape)";
+
+function showGuideToast(message, step) {
+  // 1–3 步由顶部引导条同步显示；完成（99）时引导条已收起，保留 Toast 作为收尾反馈。
+  if (step !== 99 && typeof window !== "undefined" && window.matchMedia?.(COMPACT_LANDSCAPE_QUERY).matches) return;
+  showToast(message);
+}
+
 export async function chooseClass(classId) {
   logInfo("boot", "chooseClass", { classId, name: CLASSES[classId]?.name || null });
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-start");
@@ -802,7 +813,8 @@ export async function chooseClass(classId) {
   log("出城后会自动记录目标，点击怪物即可锁定");
   // 0.4.4 修复：引导 toast 原先弹在中间、被 4 行之后的「自动记录目标」toast 覆盖（单例 toast 后写覆盖前写），
   // 从未真正显示。目标提示降级为日志，让最重要的第一步引导最后弹出。
-  showToast("新手引导 1/3：用 WASD / 摇杆移动，走出营地一段距离");
+  // 0.11.37：横屏矮视口交给顶部引导条，避免底部 Toast 重复并压住玩家条。
+  showGuideToast("新手引导 1/3：用 WASD / 摇杆移动，走出营地一段距离", 1);
   // 0.10.29：同上，首帧绘制交给主循环，避免把 100ms 级 renderAll 算进可交互时间。
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:choose-rendered");
   if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:render-end");
@@ -1799,7 +1811,8 @@ export function advanceGuide(nextStep) {
     3: "战斗完成。第三步：靠近掉落光柱拾取（消耗品自动拾取，装备按 F）。",
     99: "引导完成：清剿普通怪并击败区域首领，前进出口即开启。"
   };
-  if (texts[nextStep]) showToast(texts[nextStep]);
+  // 0.11.37：横屏矮视口由顶部引导条同步步骤，不再弹重复 Toast。
+  if (texts[nextStep]) showGuideToast(texts[nextStep], nextStep);
   log(`<b>新手引导${nextStep === 99 ? "完成" : `第 ${nextStep}/3 步`}</b>：${texts[nextStep]}`, "loot");
   persistGame();
   renderAll();

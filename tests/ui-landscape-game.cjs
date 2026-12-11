@@ -1,6 +1,7 @@
 // 0.11.35 横屏矮视口战斗布局：
 // 568×320 / 640×360 / 480×320 进游戏后，顶栏与动作条之间必须真的留给画布，
 // canvas 不能是 0 高；动作条压成单行、侧栏只保留 58px 玩家条，四个技能与摇杆都要可点。
+// 0.11.37：首访引导 Toast 不再与顶部引导条重复；普通 Toast 移到地图栏右侧，不压玩家条。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -88,6 +89,27 @@ function readLayout(page) {
   });
 }
 
+function readToast(page) {
+  return page.evaluate(() => {
+    const node = document.querySelector("#toast");
+    if (!node) return null;
+    const box = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    return {
+      shown: node.classList.contains("show"),
+      text: node.textContent.trim(),
+      top: Number(box.top.toFixed(1)),
+      bottom: Number(box.bottom.toFixed(1)),
+      left: Number(box.left.toFixed(1)),
+      right: Number(box.right.toFixed(1)),
+      width: Number(box.width.toFixed(1)),
+      height: Number(box.height.toFixed(1)),
+      fontSize: style.fontSize,
+      whiteSpace: style.whiteSpace
+    };
+  });
+}
+
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -99,6 +121,7 @@ function readLayout(page) {
       await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
       await enterGame(page);
       const layout = await readLayout(page);
+      const initialToast = await readToast(page);
       const tag = viewport.name;
       const inViewport = (box) =>
         box.left >= -1 && box.top >= -1 && box.right <= layout.viewport.width + 1 && box.bottom <= layout.viewport.height + 1;
@@ -106,6 +129,7 @@ function readLayout(page) {
       assert.deepEqual(errors, [], `${tag} 页面报错：${errors.join(" | ")}`);
       assert.equal(layout.scrollWidth, layout.viewport.width, `${tag} 页面出现横向溢出：${layout.scrollWidth}`);
       assert.equal(layout.snapshot?.classId, "taoist", `${tag} 未进入游戏`);
+      assert.equal(initialToast?.shown, false, `${tag} 首访不应弹与引导条重复的 Toast：${initialToast?.text || ""}`);
       assert.ok(layout.canvas.bufferWidth >= 300, `${tag} canvas 画布缓冲宽度过小：${layout.canvas.bufferWidth}`);
       assert.ok(layout.canvas.height >= 100, `${tag} canvas 高度不足 100：${layout.canvas.height}`);
       assert.ok(layout.canvas.bufferHeight >= 100, `${tag} canvas 画布缓冲高度过小：${layout.canvas.bufferHeight}`);
@@ -135,6 +159,18 @@ function readLayout(page) {
         assert.ok(skill.centerHits, `${tag} 技能 ${skill.name} 中心被遮挡`);
         assert.ok(skill.width >= 36 && skill.height >= 46, `${tag} 技能 ${skill.name} 过小`);
       }
+      // 0.11.37：普通 Toast 必须落在顶栏与玩家条之间，不能再压 58px 玩家状态条。
+      await page.click("#potionBtn");
+      await page.waitForFunction(() => document.querySelector("#toast")?.classList.contains("show"), { timeout: 3000 });
+      await page.waitForTimeout(300);
+      const toast = await readToast(page);
+      assert.equal(toast?.shown, true, `${tag} 普通 Toast 未出现`);
+      assert.equal(toast?.text, "生命值已满", `${tag} 普通 Toast 文案异常：${toast?.text || ""}`);
+      assert.ok(toast.top >= layout.topbar.bottom - 1, `${tag} Toast 压住顶栏：top ${toast.top}`);
+      assert.ok(toast.bottom <= layout.sidePanel.top - 2, `${tag} Toast 压住玩家条：${toast.bottom}/${layout.sidePanel.top}`);
+      assert.ok(toast.height <= 24, `${tag} 横屏 Toast 过高：${toast.height}`);
+      assert.ok(toast.right <= layout.viewport.width - 7, `${tag} Toast 超出右边界：${toast.right}`);
+      assert.equal(toast.whiteSpace, "nowrap", `${tag} 横屏 Toast 未用单行`);
       console.log(
         `${tag}: OK`,
         JSON.stringify({
@@ -142,6 +178,7 @@ function readLayout(page) {
           guide: `${layout.guide.width}x${layout.guide.height}`,
           sidePanel: layout.sidePanel.height,
           actionBar: layout.actionBar.height,
+          toast: `${toast.width}x${toast.height}@${toast.top}`,
           skills: layout.skills.map((skill) => `${skill.name}:${skill.width}x${skill.height}`)
         })
       );
