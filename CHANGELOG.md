@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.41 — HUD 血量用例改条件等待 + 发布门禁镜像 tag 断言修正
+
+- **背景**：0.11.40 全量首跑 `test:ui:hud-health` 在 360×640 的 25% 血线读到旧文本 `108 / 108`，重试才过（1 FLAKY）。根因是用例用 `waitForTimeout(300)` 等 HUD 重绘，机器忙时 300ms 内可能一帧未跑；同文件还有 `waitForHud()` 的 300ms 与低血立绘的 600ms 两处同类固定等待。
+- **改法**：`waitForHud()` 末尾改为等 `#hpStat` 文本与 `state.player.hp`（与 HUD 同算法 `ceil`/夹取）一致；`setHpAndRead(page, hp, maxHp, expectedLow)` 用 `waitForFunction` 同时卡文本、血条宽度（差 < 0.1）与 `low` 类名，超时抛带实际值的可读错误；低血立绘改 5s 轮询观测数组（`waitForRequest` 抓不到已发出的请求）；`assertHpCase` 改用去千分位数值比较，四位血不再被 `formatNumber` 的逗号卡死。只动测试夹具，产品代码零改动。
+- **顺带修门禁**：`git push gitcode main` 被 pre-push 拦下，报 `E2E FAIL at tag origin.git sha … != …`。根因是 0.11.15 起 `release-mirror` 会把 `v<version>` 强推到 orphan 镜像 commit（sha 必然不同），而 `tools/release-e2e.sh` 仍要求 origin 的 tag sha 等于本地——自 0.11.15 起每次发版都只能 `--no-verify` 绕过。改为 origin 按镜像语义校验（tag 与镜像 main 同点、`VERSION` 相符、树内无 workflow），gitcode 保持 sha 相等。
+- **门禁验证**：`bash tools/release-e2e.sh` 全绿 `E2E OK | 0.11.41 -> 0.11.42 | history OK+ROLLBACK | state cleared | deploy-guard OK`；真实 push 时 pre-push 复跑 E2E 通过，不再需要 `--no-verify`。`release-verify.mjs` 的同款 sha 断言**不能照改**——它排在 mirror 之前，改了立刻报 `origin tag 未指向镜像 main`（本轮试过并回滚）。
+- **验证**：单条改后连跑 **11 次全 PASS**（含 2 核机器压 4 路 CPU 死循环 1 次）；负向把 26% 期望 `low` 改成 `true`，5s 后按预期报「HUD 5s 内未刷到 96 / 368（low=true），实际「96 / 368」width=26.087% low=false」；全量 UI **52/52（263s、0 FLAKY，hud-health 4s）**；单测 **411/0**；`check` PASS（930 文件 / 1,906 链接）；首屏 **76,568B/77,000B（余 432B）**；开局三包 **51,614B br**（main 33,225 + vendor 16,372 + start 2,017）。
+
 ## 0.11.40 — 两个 UI 用例补登记进全量套件
 
 - **背景**：`tools/ui-suite.mjs` 只枚举 `package.json` 的 `test:ui*` 脚本；`ui-abyss-run-save`、`ui-abyss-stats` 在 0.11.39 迁移后仍只能直跑，50 条全量套件不含这两条深层主流程用例。

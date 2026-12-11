@@ -154,7 +154,21 @@ TAG_VERSION="$(git -C "$WORK" show "$TAG:VERSION" | tr -d '\r\n')"
 [ "$TAG_VERSION" = "$TARGET" ] || fail tag "tag VERSION=$TAG_VERSION"
 for remote in origin.git gitcode.git; do
   R_SHA="$(git --git-dir="$TMP/$remote" rev-parse "refs/tags/$TAG" 2>/dev/null)" || fail tag "$remote missing"
-  [ "$R_SHA" = "$TAG_SHA" ] || fail tag "$remote sha $R_SHA != $TAG_SHA"
+  if [ "$remote" = "gitcode.git" ]; then
+    [ "$R_SHA" = "$TAG_SHA" ] || fail tag "$remote sha $R_SHA != $TAG_SHA"
+    continue
+  fi
+  # 0.11.15 起 origin(GitHub) 是 orphan 只读镜像，镜像会把 tag 强制指到自己的镜像 commit，
+  # 所以 origin 的 tag sha 与本地必然不同（旧断言要求相等，导致 pre-push 门禁自 0.11.15 起永远红）。
+  # 这里改为校验：tag 与镜像 main 同点、VERSION 正确、树内不含 workflow。
+  R_COMMIT="$(git --git-dir="$TMP/$remote" rev-parse "refs/tags/$TAG^{commit}" 2>/dev/null)" || fail tag "$remote tag commit missing"
+  R_MAIN="$(git --git-dir="$TMP/$remote" rev-parse refs/heads/main 2>/dev/null)" || fail tag "$remote main missing"
+  [ "$R_COMMIT" = "$R_MAIN" ] || fail tag "$remote tag $R_COMMIT != mirror main $R_MAIN"
+  R_VERSION="$(git --git-dir="$TMP/$remote" show "$R_COMMIT:VERSION" | tr -d '\r\n')"
+  [ "$R_VERSION" = "$TARGET" ] || fail tag "$remote tag VERSION=$R_VERSION"
+  if git --git-dir="$TMP/$remote" ls-tree -r --name-only "$R_COMMIT" | grep -q '^\.github/workflows/'; then
+    fail tag "$remote tag 镜像含 workflow"
+  fi
 done
 
 # 源分支必须追到发版 HEAD（含 history 提交），否则 Instabox 部署机会报 Could not parse object。
