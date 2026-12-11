@@ -62,6 +62,7 @@ import {
   syncCanvasSize,
   scheduleResize,
   getViewScale,
+  worldView,
   getViewZoom,
   getCamera,
   showToast,
@@ -275,7 +276,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.43";
+const CURRENT_APP_VERSION = "0.11.44";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -3724,7 +3725,7 @@ if (TEST_MODE) {
         activeMap,
         mapProgress
       },
-      render: { renderAll, spriteHeight, getCamera, getViewScale },
+      render: { renderAll, spriteHeight, getCamera, getViewScale, worldView },
       persist: { persistGame },
       main: { updateEntities, checkMapCompletion, defeat }
     },

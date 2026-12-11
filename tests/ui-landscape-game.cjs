@@ -88,7 +88,22 @@ function readLayout(page) {
         ...rect(button),
         centerHits: hit(button)
       })),
-      snapshot: window.__ONEKNIFE_E2E__?.snapshot?.() || null
+      snapshot: window.__ONEKNIFE_E2E__?.snapshot?.() || null,
+      // 0.11.44：可见世界不得超出地图，否则画布会出现地图外的纯色空地（#1a2c23）。
+      view: window.__ONEKNIFE_E2E__?.modules?.render?.worldView?.() || null,
+      voidRun: (() => {
+        const ctx = canvas.getContext("2d");
+        const y = Math.floor(canvas.height / 2);
+        let run = 0;
+        let cur = 0;
+        for (let x = 0; x < canvas.width; x += 4) {
+          const data = ctx.getImageData(x, y, 1, 1).data;
+          const isVoid = data[0] === 26 && data[1] === 44 && data[2] === 35;
+          cur = isVoid ? cur + 4 : 0;
+          if (cur > run) run = cur;
+        }
+        return run;
+      })()
     };
   });
 }
@@ -136,6 +151,17 @@ function readToast(page) {
       assert.equal(initialToast?.shown, false, `${tag} 首访不应弹与引导条重复的 Toast：${initialToast?.text || ""}`);
       assert.ok(layout.canvas.bufferWidth >= 300, `${tag} canvas 画布缓冲宽度过小：${layout.canvas.bufferWidth}`);
       assert.ok(layout.canvas.height >= 100, `${tag} canvas 高度不足 100：${layout.canvas.height}`);
+      // 0.11.44：画布最宽只到地图边界，不能露地图外的纯色竖条（844×390 曾占 20.7%）。
+      assert.ok(layout.view, `${tag} 缺少 worldView 探针`);
+      assert.ok(
+        layout.view.visibleW <= layout.view.mapW + 0.5,
+        `${tag} 可见世界宽 ${layout.view.visibleW.toFixed(1)} 超出地图 ${layout.view.mapW}（scale ${layout.view.scale.toFixed(3)}）`
+      );
+      assert.ok(
+        layout.view.visibleH <= layout.view.mapH + 0.5,
+        `${tag} 可见世界高 ${layout.view.visibleH.toFixed(1)} 超出地图 ${layout.view.mapH}`
+      );
+      assert.ok(layout.voidRun <= 12, `${tag} 画布中线上最长空地色竖条 ${layout.voidRun}px（可见世界越界了地图 ${layout.view.mapW}）`);
       assert.ok(layout.canvas.bufferHeight >= 100, `${tag} canvas 画布缓冲高度过小：${layout.canvas.bufferHeight}`);
       assert.ok(layout.canvasWrap.height >= 100, `${tag} canvas-wrap 高度不足 100：${layout.canvasWrap.height}`);
       assert.equal(layout.guide.hidden, false, `${tag} 新档未显示新手引导`);
@@ -179,6 +205,7 @@ function readToast(page) {
         `${tag}: OK`,
         JSON.stringify({
           canvas: `${layout.canvas.width}x${layout.canvas.height}`,
+          world: `${Math.round(layout.view.visibleW)}/${layout.view.mapW} scale ${layout.view.scale.toFixed(3)} void ${layout.voidRun}px`,
           guide: `${layout.guide.width}x${layout.guide.height}`,
           sidePanel: layout.sidePanel.height,
           actionBar: layout.actionBar.height,

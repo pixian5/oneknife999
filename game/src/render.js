@@ -452,7 +452,26 @@ export function setViewZoom(value) {
 }
 
 export function getViewScale() {
-  return Math.min(canvasCssWidth / 940, canvasCssHeight / 590) * viewZoom;
+  const base = Math.min(canvasCssWidth / 940, canvasCssHeight / 590) * viewZoom;
+  // 0.11.44：视口不得大于地图。否则 camera 被钳到 0 之后，画布右侧会露出地图外的纯色空地——
+  // 844×390 实测 171px 宽的 #1a2c23 竖条（占画布 20.7%），568×320 也有 60px。
+  // 只在「视口比地图大」时才抬高缩放，正常视口（桌面/竖屏）的数字一位不变。
+  const map = activeMap();
+  if (!map || !map.width || !map.height) return base;
+  return Math.max(base, canvasCssWidth / map.width, canvasCssHeight / map.height);
+}
+
+// 0.11.44：给 UI 回归用的只读探针，用来断言「可见世界不超出地图」。
+export function worldView() {
+  const map = activeMap();
+  const scale = getViewScale();
+  return {
+    scale,
+    visibleW: canvasCssWidth / scale,
+    visibleH: canvasCssHeight / scale,
+    mapW: map?.width ?? 0,
+    mapH: map?.height ?? 0
+  };
 }
 
 export function getCamera(scale = getViewScale()) {

@@ -156,6 +156,11 @@ export function getViewScale() {
   return ready ? renderModule.getViewScale() : 1;
 }
 
+// 0.11.44：视口只读探针（可见世界宽高 vs 地图宽高），供 UI 回归断言不露地图外空地。
+export function worldView() {
+  return ready ? renderModule.worldView() : { scale: 1, visibleW: 0, visibleH: 0, mapW: 0, mapH: 0 };
+}
+
 export function getCamera(scale = getViewScale()) {
   return ready ? renderModule.getCamera(scale) : { x: 0, y: 0, scale };
 }
