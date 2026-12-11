@@ -1,0 +1,456 @@
+// 0.10.49：HUD 面板懒加载 chunk（装备 / 背包 / 商店 / 图鉴 / 技能 / 指南 / 键位 / 旅行确认）。
+// 由 render-hud.js 在首帧后空闲时预取；本模块只做 DOM 渲染，不改玩法与数值。
+import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, MARKS_SET, MARKS_SET_PRICE, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
+import { bestiaryChapterProgress, bestiaryStats, nextSetTier, setCounts } from "./endgame.js";
+import { MAPS, MAP_ORDER } from "./maps-store.js";
+import { $, formatNumber } from "./util.js";
+import { SHOP_GOODS, reforgeQuote, MARKS_SET_ID } from "./shop.js";
+import { resolveBossUiPortrait } from "./assets.js";
+import { equipmentSlotCount } from "./drops.js";
+import { KEYBIND_ACTIONS, keyLabel } from "./keybinds.js";
+import { state, activeMap, activeHero, equipmentItemStats, keybindCapture, mapProgress, previewEquipStats } from "./runtime.js";
+import { panelChanged, setClass, setHtml, setText } from "./render-hud.js";
+
+export function renderStatusIcons() {
+  if (!state?.player) return;
+  const player = state.player;
+  const poison = Math.max(0, Number(player.poison) || 0);
+  const slow = Math.max(0, Number(player.slowTimer) || 0);
+  const stun = Math.max(0, Number(player.stunTimer) || 0);
+  const blind = Math.max(0, Number(player.blindTimer) || 0);
+  const hasPlayerStatus = poison > 0 || slow > 0 || stun > 0 || blind > 0;
+
+  const toggle = (id, active, count = "") => {
+    const el = $(id);
+    if (!el) return;
+    el.classList.toggle("hidden", !active);
+    if (active && count) setText($(`${id}Count`), count);
+  };
+
+  toggle("statusPoison", poison > 0, poison > 0 ? `×${poison}` : "");
+  // 秒数向上取整，和破甲铭牌文字保持同一口径；0.1 秒内立即隐藏。
+  toggle("statusSlow", slow > 0, slow > 0 ? `${Math.ceil(slow)}s` : "");
+  toggle("statusStun", stun > 0);
+  toggle("statusBlind", blind > 0, blind > 0 ? `${Math.ceil(blind)}s` : "");
+  $("playerStatusStrip")?.classList.toggle("hidden", !hasPlayerStatus);
+
+  // 破甲挂在当前目标身上，不是玩家自身状态；目标切走后立即收起。
+  const target = state.entities?.find((entity) => entity.id === player.targetId && entity.alive);
+  const armorBreak = Math.max(0, Number(target?.armorBreakTimer) || 0);
+  const armorStacks = Math.max(1, Number(target?.armorBreakStacks) || 1);
+  const burn = Math.max(0, Number(target?.burnTimer) || 0);
+  // 0.10.91：麻痹是目标身上的硬控；和破甲/灼烧共用一个目标状态条。
+  const paralysis = Math.max(0, Number(target?.paralyzedTimer) || 0);
+  $("targetStatus")?.classList.toggle("hidden", armorBreak <= 0 && burn <= 0 && paralysis <= 0);
+  toggle("statusArmorBreak", armorBreak > 0);
+  if (armorBreak > 0) setText($("statusArmorBreakCount"), `×${armorStacks} · ${Math.ceil(armorBreak)}s`);
+  $("statusBurn")?.classList.toggle("hidden", burn <= 0);
+  if (burn > 0) setText($("statusBurnCount"), `${Math.ceil(burn)}s`);
+  toggle("statusParalysis", paralysis > 0, paralysis > 0 ? `${Math.ceil(paralysis)}s` : "");
+  // 0.10.82：祝福条借 renderStatusIcons 的每帧调用刷新；签名相同不会重写 DOM。
+  renderAbyssBlessings();
+}
+
+// 0.8.42：装备图标统一入口。左右手镯共用 equip-bracelet.webp、左右戒指共用 equip-ring.webp；
+// 此前装备面板做了映射，但商店/重铸/背包各写各的，ringL/braceletL 会去请求不存在的 equip-ringL.png（实玩 404）。
+function equipIconKey(slot) {
+  if (slot === "braceletL" || slot === "braceletR") return "bracelet";
+  if (slot === "ringL" || slot === "ringR") return "ring";
+  return slot || "weapon";
+}
+
+export function renderEquipment() {
+  // 12 部位（docs/03）；点击已穿戴的槽位 = 尝试强化。
+  // 签名必须覆盖「本件贡献」展示的所有输入：词缀变化（重铸）也要重建，否则标题一直显示旧数值。
+  const signature = EQUIPMENT_SLOT_KEYS.map((slotKey) => {
+    const item = state.player.equipment?.[slotKey];
+    return item
+      ? `${item.id}:${item.enhance || 0}:${item.blessing || 0}:${(item.affixes || []).map((affix) => `${affix.key}${affix.value}`).join("&")}`
+      : "-";
+  }).join("|");
+  if (!panelChanged($("equipmentGrid"), signature)) return;
+  setHtml(
+    $("equipmentGrid"),
+    EQUIPMENT_SLOT_KEYS.map((slotKey) => {
+      const item = state.player.equipment?.[slotKey];
+      const label = EQUIPMENT_SLOTS[slotKey].label;
+      // 装备图标：左右手镯/左右戒指共用一张图
+      const iconKey = equipIconKey(slotKey);
+      const icon = `<img class="slot-icon" src="assets/equip-${iconKey}.webp" alt="">`;
+      if (!item)
+        return `<button class="equipment-slot" data-equip-slot="${slotKey}" title="${label}空位：拾取对应部位装备后自动穿戴位">${icon}<span class="slot-name">${label}</span></button>`;
+      const affixText = (item.affixes || []).map((affix) => `${affix.label} +${affix.value}${affix.percent ? "%" : ""}`).join("、");
+      const powerValue = effectiveItemPower(item);
+      const maxed = (item.enhance || 0) >= 15;
+      // 0.4.0：已穿戴装备直接标出本件贡献，方便判断哪件在「拖后腿」。
+      const own = equipmentItemStats(item);
+      const title = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}：${item.desc}${affixText ? `；词缀：${affixText}` : ""}\n有效战力 ${powerValue}；本件贡献：攻击 +${own.attack} · 生命 +${own.hp} · 防御 +${own.defense}\n点击强化（+8 起需材料，失败不降级）`;
+      return `<button class="equipment-slot filled${maxed ? " maxed" : ""}" data-equip-slot="${slotKey}" title="${title}">${icon}<span class="slot-name">${label}</span>${item.enhance ? `<span class="slot-enhance">+${item.enhance}</span>` : ""}${maxed ? `<span class="slot-max">MAX</span>` : ""}<span class="slot-power">${powerValue}</span>${item.blessing ? `<span class="slot-bless">${item.blessing}%</span>` : ""}</button>`;
+    }).join("")
+  );
+}
+// 0.6.0 P2：某件装备的套装进度提示（无 setKey 返回空串）。
+function setHintFor(item) {
+  if (!item?.setKey) return "";
+  const counts = setCounts(state.player.equipment || {});
+  // 背包装备尚未穿戴，按「穿上后」的件数计算。
+  const pieces = (counts[item.setKey] || 0) + 1;
+  const next = nextSetTier(pieces);
+  return `套装「${item.setKey}」· 穿上后 ${pieces} 件${next ? `（再 ${next.missing} 件触发 ${next.tier} 件套）` : "（满套）"}`;
+}
+
+export function renderInventory() {
+  const inventory = state.inventory || [];
+  // 签名含 id 与 count：材料堆叠数量变化（count）也触发背包重渲染。
+  // 0.4.0：预览依赖「同部位当前穿戴」，所以已穿戴装备的词缀 / 强化也要进签名，
+  // 否则换装或重铸后背包里的「装备后：旧→新」会停留在旧对比值。
+  const equippedSignature = EQUIPMENT_SLOT_KEYS.map((slotKey) => {
+    const item = state.player.equipment?.[slotKey];
+    return item ? `${item.id}:${item.enhance || 0}:${(item.affixes || []).map((affix) => `${affix.key}${affix.value}`).join("&")}` : "-";
+  }).join("|");
+  const signature = `${equippedSignature}||${inventory.map((item) => `${item.id}:${item.count || 1}:${item.enhance || 0}`).join(",")}`;
+  if (!panelChanged($("inventoryGrid"), signature)) return;
+  // 0.8.56：材料不占装备容量，但旧渲染仍按原数组取前 12 件——12 种材料会把新装备挤到
+  // 不可见的第 13 格。现在先排装备、再排材料，并把计数改为“装备 N/12 · 材料 M 种”。
+  const gearSlots = equipmentSlotCount(inventory);
+  const materialKinds = inventory.length - gearSlots;
+  setText($("inventoryCount"), materialKinds ? `${gearSlots}/12 装 · 材料 ${materialKinds} 种` : `${gearSlots}/12`);
+  const visibleEntries = [
+    ...inventory.map((item, index) => ({ item, index })).filter((entry) => entry.item.slot !== "material"),
+    ...inventory.map((item, index) => ({ item, index })).filter((entry) => entry.item.slot === "material")
+  ].slice(0, 12);
+  setHtml(
+    $("inventoryGrid"),
+    Array.from({ length: 12 }, (_, slotIndex) => {
+      const entry = visibleEntries[slotIndex];
+      if (!entry) return `<div class="inventory-slot empty" data-item-index="${slotIndex}" data-slot-index="${slotIndex}"></div>`;
+      const { item, index } = entry;
+      if (item.slot === "material") {
+        // 材料格：只显示数量（×N）与品质点，不显示战力（材料 power 0 无意义）。
+        const count = item.count || 1;
+        return `<div class="inventory-slot" data-item-index="${index}" title="${item.name}：${item.desc}；持有 ×${count}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-material.webp" alt=""><span class="slot-power">×${count}</span></div>`;
+      }
+      const affixText = (item.affixes || []).map((affix) => `${affix.label} +${affix.value}${affix.percent ? "%" : ""}`).join("、");
+      const powerValue = effectiveItemPower(item);
+      // 0.4.0 装备预览：拾取 / 背包里就能看到「穿上后三围变成多少」，
+      // 已穿同部位时显示 旧→新，让换装决策有数字依据（公式与 renderPlayer 同源）。
+      const preview = previewEquipStats(item);
+      const delta = (before, after) => (before === after ? `${after}` : `${before}→${after}`);
+      const previewText = preview
+        ? `装备后：攻击 ${delta(preview.before.attack, preview.after.attack)} · 生命 ${delta(preview.before.hp, preview.after.hp)} · 防御 ${delta(preview.before.defense, preview.after.defense)}`
+        : "";
+      // 0.6.0 P2 套装提示：带 setKey 的装备显示「套装 X · 已穿 N 件 · 再 M 件触发 T 件套」。
+      const setHint = setHintFor(item);
+      const title = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}：${item.desc}${affixText ? `；词缀：${affixText}` : ""}；有效战力 ${powerValue}${setHint ? `\n${setHint}` : ""}${previewText ? `\n${previewText}` : ""}`;
+      // 背包格图标按物品类型映射（消耗品/货币/材料用各自图，装备用部位图，左右手镯/戒指共用）
+      const invIcon = equipIconKey(item.slot || "weapon");
+      return `<div class="inventory-slot" data-item-index="${index}" title="${title}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-${invIcon}.webp" alt="">${item.enhance ? `<span class="enhance">+${item.enhance}</span>` : ""}<span class="slot-power">${powerValue}</span><button class="salvage-btn" data-salvage-id="${item.id}" title="拆解：返还 1 黑铁矿石与 10% 价值金币">拆</button></div>`;
+    }).join("")
+  );
+}
+
+// 城镇杂货商面板（0.3.5）：只在城镇内展示。
+// 价格与购买资格来自 shop.js；写回金币 / 背包由 main.js 的 buyGoods / reforgeEquipped 负责。
+export function renderShopPanel() {
+  const card = $("shopCard");
+  if (!card || !state) return;
+  setClass(card, "hidden", !state.shopOpen);
+  if (!state.shopOpen) return;
+  const gold = state.player.gold;
+  const scrolls = state.player.reforgeScroll || 0;
+  const marks = state.player.marks || 0;
+  setText($("shopTip"), `金币 ${formatNumber(gold)} · 词缀重铸卷 ×${scrolls} · 首领印记 ${formatNumber(marks)}（按 F 关闭）`);
+  // 签名包含金币、卷轴与已穿戴装备的词缀状态：任一变化都重建商品 / 重铸列表。
+  // 0.8.7：重铸后的 2 秒高亮不再进签名——此前它每帧都变，导致高亮期内整个重铸列表每帧重建，
+  // 按钮在 pointerdown 与 pointerup 之间被替换，真实点击与自动化点击都会丢事件。
+  // 高亮只需切 class，所以到期时只在原节点上移除 pulse。
+  const pulse = state.reforgePulse && performance.now() < state.reforgePulse.until ? state.reforgePulse.slotKey : "";
+  const reforgeList = $("shopReforge");
+  if (!pulse && reforgeList?.querySelector(".shop-reforge-row.pulse"))
+    reforgeList.querySelectorAll(".shop-reforge-row.pulse").forEach((row) => setClass(row, "pulse", false));
+  const equipmentSignature = EQUIPMENT_SLOT_KEYS.map((slotKey) => {
+    const item = state.player.equipment?.[slotKey];
+    return item ? `${item.id}:${item.enhance || 0}:${(item.affixes || []).map((affix) => `${affix.key}${affix.value}`).join("&")}` : "-";
+  }).join("|");
+  // 0.4.2：词缀锁定状态也进签名，锁定 / 解锁后面板价格与芯片立即刷新。
+  const lockSignature = JSON.stringify(state.reforgeLocks || {});
+  // 0.8.25 印记兑换行：已兑换部位从背包 + 穿戴按 setId 派生；签名带上印记余额与已兑集合。
+  const ownedMarksSlots = [...Object.values(state.player.equipment || {}), ...(state.inventory || [])]
+    .filter((item) => item && item.setId === MARKS_SET_ID)
+    .map((item) => item.slot);
+  const marksRows = MARKS_SET.map((def) => {
+    const owned = ownedMarksSlots.includes(def.slot);
+    const affordable = !owned && marks >= MARKS_SET_PRICE;
+    return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}</small></div><button class="link-button" data-buy-marks="${def.slot}" ${affordable ? "" : "disabled"}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
+  }).join("");
+  if (!panelChanged($("shopGoods"), `v4|${gold}|${scrolls}|${marks}|${ownedMarksSlots.join(",")}|${lockSignature}|${equipmentSignature}`))
+    return;
+  setHtml(
+    $("shopGoods"),
+    [
+      ...SHOP_GOODS.map((good) => {
+        const affordable = gold >= good.price;
+        // 0.4.8 商品用美术图标（material 商品对应黑铁矿石图）
+        const icon = good.id === "material" ? "ore" : good.id;
+        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}</small></div><button class="link-button" data-buy="${good.id}" ${affordable ? "" : "disabled"}>${good.price} 金币</button></div>`;
+      }),
+      marksRows
+    ].join("")
+  );
+  const rows = EQUIPMENT_SLOT_KEYS.map((slotKey) => {
+    const item = state.player.equipment?.[slotKey];
+    if (!item) return "";
+    const lockIndex = state.reforgeLocks?.[slotKey];
+    const lockActive = Number.isInteger(lockIndex) && lockIndex >= 0 && lockIndex < (item.affixes?.length || 0);
+    const quote = reforgeQuote(item, { gold, scrolls, lockIndex: lockActive ? lockIndex : null });
+    // 0.4.2 词缀锁定（P1-4）：≥2 条词缀时可点击芯片锁定 1 条，锁定后重铸不重掷它、报价 ×1.8。
+    const affixChips = (item.affixes || []).map((affix, affixIndex) => {
+      const locked = lockActive && lockIndex === affixIndex;
+      const chip = `${affix.label} +${affix.value}${affix.percent ? "%" : ""}`;
+      const lockable = (item.affixes?.length || 0) >= 2;
+      return lockable
+        ? `<span class="affix-chip${locked ? " locked" : ""}" data-reforge-lock="${slotKey}:${affixIndex}" title="${locked ? "已锁定：重铸不会重掷（报价 ×1.8），点击解锁" : "点击锁定：重铸保留此词缀，报价 ×1.8"}">${locked ? "🔒 " : ""}${chip}</span>`
+        : `<span class="affix-chip static">${chip}</span>`;
+    });
+    const owned = equipmentItemStats(item);
+    // 重铸行同时给出「本件贡献」，让玩家知道这条词缀值多少，再决定是否花卷重掷。
+    // 融合：装备图标用美术线贴图（equip-{slot}.webp），词缀锁定芯片保留 0.4.2 逻辑（≥2 条可锁 1 条、报价 ×1.8）。
+    return `<div class="shop-reforge-row${pulse === slotKey ? " pulse" : ""}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(slotKey)}.webp" alt=""><div class="shop-good-info"><strong>${EQUIPMENT_SLOTS[slotKey].label}：${item.name}${item.enhance ? ` +${item.enhance}` : ""}</strong><small>词缀 ${item.affixes?.length || 0} 条 · ${affixChips.join(" ") || "无词缀"}<br>本件贡献：攻击 +${owned.attack} · 生命 +${owned.hp} · 防御 +${owned.defense}</small></div><button class="link-button" data-reforge="${slotKey}" ${quote.canReforge ? "" : "disabled"} title="${quote.reason || `消耗 ${quote.cost} 金币 + ${quote.scrollNeeded} 张词缀重铸卷${lockActive ? "（已锁定 ×1.8）" : ""}`}">重铸 ${quote.cost} 金${lockActive ? " 🔒" : ""}</button></div>`;
+  }).join("");
+  setHtml($("shopReforge"), rows || `<p class="shop-empty">没有穿戴装备可重铸：先拾取并穿戴一件装备。</p>`);
+}
+
+// 0.8.27：按章节分组全部怪物名（图鉴面板与称号共用）。
+function collectChapterGroups() {
+  const byChapter = new Map();
+  for (const id of MAP_ORDER) {
+    const map = MAPS[id];
+    if (!byChapter.has(map.chapter)) byChapter.set(map.chapter, { name: map.story.chapterTitle, names: [] });
+    for (const type of map.monsterTypes) {
+      if (byChapter.get(map.chapter).names.includes(type.name)) continue;
+      byChapter.get(map.chapter).names.push(type.name);
+    }
+  }
+  return [...byChapter.entries()].map(([chapter, group]) => ({ chapter, ...group }));
+}
+
+export function renderBestiary() {
+  // 0.8.27 图鉴称号徽章：零数值收集反馈，集齐章节授予。
+  const badgeProgress = bestiaryChapterProgress(collectChapterGroups(), state.bestiary || {});
+  const badge = $("bestiaryBadge");
+  if (badge) {
+    setClass(badge, "hidden", !badgeProgress.title);
+    setText(badge, badgeProgress.title);
+  }
+  const modal = $("bestiaryModal");
+  if (!modal || modal.classList.contains("hidden")) return;
+  const bestiary = state.bestiary || {};
+  const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
+  const chapterGroups = collectChapterGroups();
+  const allNames = chapterGroups.flatMap((g) => g.names);
+  const progress = bestiaryChapterProgress(chapterGroups, bestiary);
+  const stats = bestiaryStats(bestiary, allNames);
+  setText($("bestiaryStats"), `${stats.seen} / ${stats.total}（${Math.round(stats.ratio * 100)}%）`);
+  const signature = `${stats.seen}|${stats.total}|${progress.title}|${Object.values(bestiary).reduce((a, b) => a + b, 0)}`;
+  if (!panelChanged($("bestiaryList"), signature)) return;
+  setHtml(
+    $("bestiaryList"),
+    chapterGroups
+      .map((group) => {
+        const entries = group.names
+          .map((name) => {
+            const count = bestiary[name] || 0;
+            return count > 0
+              ? `<div class="bestiary-entry">${name}<span class="count">×${count}</span></div>`
+              : `<div class="bestiary-entry unknown">???（未收集）</div>`;
+          })
+          .join("");
+        const per = progress.perChapter.find((p) => p.name === group.name) || { seen: 0, total: group.names.length, done: false };
+        return `<div class="bestiary-chapter${per.done ? " done" : ""}"><strong>${group.name}<span class="chapter-count">${per.seen}/${per.total}${per.done ? " ✓" : ""}</span></strong><div class="bestiary-grid">${entries}</div></div>`;
+      })
+      .join("")
+  );
+}
+
+// 技能升级弹窗：每行展示旧值 → 新值与升级按钮（docs/02：面板展示旧/新值）。
+export function renderSkillModal() {
+  const modal = $("skillModal");
+  if (modal.classList.contains("hidden")) return;
+  const hero = activeHero();
+  const points = state.player.skillPoints || 0;
+  setText($("skillModalPoints"), `可用技能点：${points}`);
+  const rune = state.player.runes?.summon === "twin" ? "twin" : "single";
+  // 0.10.86：道士召唤二选一。原型放在技能面板，避免再找一个城镇 NPC。
+  const summonRune =
+    state.classId === "taoist"
+      ? `<div class="skill-row"><div class="skill-row-info"><strong>召唤形态</strong><small>${rune === "twin" ? "当前：双弱" : "当前：单强"}</small><span>单强：1 只，40% 伤害，12 秒；双弱：2 只，各 22%，10 秒。</span></div>` +
+        `<div style="display:flex;gap:8px;align-items:center"><button class="link-button" data-summon-rune="single" style="padding:4px 10px;border:1px solid ${rune === "single" ? "var(--teal)" : "var(--line)"};border-radius:999px;background:${rune === "single" ? "rgba(98,213,198,.12)" : "transparent"};color:${rune === "single" ? "var(--teal)" : "var(--muted)"}">单强</button>` +
+        `<button class="link-button" data-summon-rune="twin" style="padding:4px 10px;border:1px solid ${rune === "twin" ? "var(--teal)" : "var(--line)"};border-radius:999px;background:${rune === "twin" ? "rgba(98,213,198,.12)" : "transparent"};color:${rune === "twin" ? "var(--teal)" : "var(--muted)"}">双弱</button></div></div>`
+      : "";
+  setHtml(
+    $("skillModalList"),
+    summonRune +
+      hero.skills
+        .map((skill, index) => {
+          const level = state.player.skillLevels?.[index] || 0;
+          const nextMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * (level + 1)) * 100);
+          const nowMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * level) * 100);
+          const maxed = level >= SKILL_UPGRADE.maxLevel;
+          return (
+            `<div class="skill-row">` +
+            `<div class="skill-row-info"><strong>${skill.name}</strong><small>Lv.${level} · 倍率 ${nowMultiplier}%${maxed ? "" : ` → ${nextMultiplier}%`}</small><span>${skill.desc}</span></div>` +
+            `<button class="link-button" data-upgrade-skill="${index}" ${maxed || points < 1 ? "disabled" : ""}>${maxed ? "已满级" : "升级（1 点）"}</button>` +
+            `</div>`
+          );
+        })
+        .join("")
+  );
+}
+
+// 低等级进图确认弹层（替代 window.confirm；传 null / 空对象隐藏）。
+export function renderTravelConfirm(pending = null) {
+  const overlay = $("travelConfirm");
+  const { exit, target } = pending || {};
+  if (!exit || !target) {
+    overlay.classList.add("hidden");
+    return;
+  }
+  overlay.classList.remove("hidden");
+  // 章节氛围图作弹层背景（chapter-0N.webp），增强跨章征途的视觉记忆
+  const chapterNo = target.chapter ? String(target.chapter).padStart(2, "0") : "";
+  if (chapterNo) {
+    overlay.style.setProperty("--travel-bg", `url(assets/chapter-${chapterNo}.webp)`);
+  }
+  setText(
+    $("travelConfirmText"),
+    `即将进入 ${target.name}（推荐 Lv.${target.levelMin}-${target.levelMax}），你当前 Lv.${state.player.level}。危险等级：${target.dangerLabel}`
+  );
+}
+
+// 0.4.3 新手引导横幅：三步状态 + 文案；完成或旧档隐藏。
+const GUIDE_TEXTS = {
+  1: "第一步：WASD / 方向键 / 摇杆 移动，走出营地一段距离",
+  2: "第二步：靠近怪物按 X 普攻（或点击怪物锁定），击败 1 只",
+  3: "第三步：靠近掉落光柱拾取（消耗品自动拾取，装备按 F）"
+};
+// 0.11.36：手机横屏矮视口画布只有约 122px 高，完整文案会折成两行占掉近半画布。
+// 只在该视口改用单行短文案；竖屏/桌面继续保留完整操作说明。
+const GUIDE_TEXTS_LANDSCAPE = {
+  1: "移动：WASD / 摇杆，走出营地",
+  2: "靠近怪物，按 X 普攻击败 1 只",
+  3: "靠近光柱，按 F 拾取装备"
+};
+const LANDSCAPE_GUIDE_QUERY = "(max-width:760px) and (max-height:520px) and (orientation:landscape)";
+
+function guideTextFor(step) {
+  const compact = typeof window !== "undefined" && window.matchMedia?.(LANDSCAPE_GUIDE_QUERY).matches;
+  return (compact ? GUIDE_TEXTS_LANDSCAPE : GUIDE_TEXTS)[step];
+}
+
+export function renderGuide() {
+  const banner = $("guideBanner");
+  if (!banner) return;
+  const step = state?.player?.guideStep;
+  if (!step || step >= 99 || !GUIDE_TEXTS[step]) {
+    banner.classList.add("hidden");
+    return;
+  }
+  banner.classList.remove("hidden");
+  setText($("guideStep"), `${step}/3`);
+  setText($("guideText"), guideTextFor(step));
+}
+
+export function renderKeybindPanel() {
+  const capturing = keybindCapture.action;
+  setHtml(
+    $("keybindList"),
+    KEYBIND_ACTIONS.map((action) => {
+      const isCapturing = capturing === action.id;
+      return (
+        `<div class="keybind-row"><div class="keybind-row-info"><strong>${action.label}</strong><span>${action.hint}</span></div>` +
+        `<button class="keybind-key${isCapturing ? " capturing" : ""}" data-keybind-action="${action.id}">${isCapturing ? "按任意键…" : keyLabel(action.id)}</button></div>`
+      );
+    }).join("")
+  );
+  setText($("settingsHint"), capturing ? "等待新的按键（Esc 取消）" : "点击右侧按键后再按新键");
+}
+
+// 0.10.51：首领情报卡懒加载；内容与 0.10.50 一致。
+export function renderBoss() {
+  const boss = state.entities.find((entity) => entity.boss);
+  const map = activeMap();
+  // 0.8.66：深层刚清层时死亡首领实体仍留在场景里，但已不再重生；
+  // 必须同步收起首领情报卡，否则会显示“已击破 · 0 秒后刷新”，和“本层已通关、不再重生”矛盾。
+  const abyssCleared = Boolean(map?.abyssFloor) && mapProgress(map.id).completed;
+  // 0.8.60：已通关深层读档后没有首领实体，必须收起首领情报卡；
+  // 否则静态占位会留下“裂碑领主正在苏醒”，和“本层已通关”互相矛盾。
+  const alert = $("bossAlert");
+  if (!boss || abyssCleared) {
+    alert?.classList.add("hidden");
+    return;
+  }
+  alert?.classList.remove("hidden");
+  // 首领立绘按 Boss 名映射（assets/boss-{名字}.webp）；无对应美术时保留默认裂碑领主图
+  const portrait = $("bossPortrait");
+  if (portrait) {
+    const portraitName = resolveBossUiPortrait(activeMap());
+    if (portrait.dataset.boss !== portraitName) {
+      portrait.dataset.boss = portraitName;
+      portrait.src = `assets/${portraitName}`;
+      portrait.onerror = () => {
+        portrait.src = "assets/boss-liebei.webp";
+        portrait.onerror = null;
+      };
+    }
+  }
+  if (
+    !panelChanged(
+      $("bossAlertText"),
+      `${boss.alive ? 1 : 0}|${Math.ceil(boss.alive ? (boss.hp / boss.maxHp) * 100 : boss.respawn)}|${boss.phase}`
+    )
+  )
+    return;
+  setText(
+    $("bossAlertText"),
+    boss.alive
+      ? `${boss.name} · ${Math.ceil((boss.hp / boss.maxHp) * 100)}% 生命 · 阶段 ${boss.phase}/${activeMap().boss.phases}`
+      : `已击破 · ${Math.ceil(boss.respawn)} 秒后刷新`
+  );
+}
+
+// 0.10.82 深层祝福：只读 refreshAbyssRunStats() 产出的 active 明细，不再加载卡池。
+// 同时在这里检查“已清层但还没选卡”，把三选一触发完全留在懒包，主包零增量。
+let abyssOfferPending = false;
+export function renderAbyssBlessings() {
+  const lines = [$("abyssBlessingLine"), $("abyssBlessingLineMobile")].filter(Boolean);
+  if (!lines.length) return;
+  const run = state?.abyssRun;
+  const floor = Math.max(0, Number(state?.abyssFloor) || 0);
+  if (
+    run &&
+    floor &&
+    floor % 5 === 0 &&
+    Number(run.offerFloor) !== floor &&
+    state.mapProgress?.[state.currentMapId]?.completed &&
+    !abyssOfferPending
+  ) {
+    abyssOfferPending = true;
+    import("./abyss-blessing-panel.js")
+      .then((module) => module.offer(state))
+      .catch(console.error)
+      .finally(() => {
+        abyssOfferPending = false;
+      });
+  }
+  const active = run?.stats?.active || [];
+  const signature = active.map((entry) => `${entry.id}:${entry.stacks}`).join("|");
+  const html = active.length
+    ? `<span class="abyss-blessing-label">深层祝福</span>` +
+      active.map((entry) => `<span class="abyss-blessing-chip" title="${entry.desc} / 层">${entry.name} ×${entry.stacks}</span>`).join("")
+    : "";
+  for (const line of lines) {
+    if (!panelChanged(line, signature)) continue;
+    line.classList.toggle("hidden", !active.length);
+    line.innerHTML = html;
+  }
+}
