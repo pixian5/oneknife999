@@ -1747,6 +1747,14 @@ body {
     width: 36px;
     height: 36px;
   }
+  /* 0.11.33：窄屏称号只留标题本身；仍加单行省略兜底，避免以后更长的称号把末字挤到第二行。 */
+  .player-card .player-name strong {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
   .player-card #statsLine,
   .player-card #damageEstimate {
     display: none;

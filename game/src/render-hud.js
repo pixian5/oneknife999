@@ -292,7 +292,8 @@ export function renderPlayer() {
   // 0.4.8 头像改用职业头像贴图（0.4.4 已生成 player-{class}.webp，此前一直显示文字字形）
   avatar.innerHTML = `<img class="avatar-img" src="assets/player-${state.classId}.webp" alt="">`;
   setText($("className"), hero.name);
-  setText($("playerName"), `${hero.name} · 灰烬旅人`);
+  // 0.11.33：职业名已由上方 eyebrow 显示；再拼「战士 · 灰烬旅人」在 390px 会把「人」挤成孤行。
+  setText($("playerName"), "灰烬旅人");
   setText($("powerText"), formatNumber(power));
   // 0.8.51：显示“当前 / 最大”，并让血条随受伤实时缩短；低于 25% 变亮红。
   setText($("hpStat"), `${formatNumber(hpNow)} / ${formatNumber(hpMax)}`);
