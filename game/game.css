@@ -3368,6 +3368,26 @@ body.paused .action-bar {
     margin: 0;
     font-size: 10px;
   }
+  /* 0.11.36：首访引导压成顶部单行，避免 122px 画布被折行横幅占掉近半。 */
+  .guide-banner {
+    top: 4px;
+    max-width: calc(100% - 140px);
+    gap: 6px;
+    padding: 3px 7px;
+    font-size: 10px;
+    line-height: 14px;
+    white-space: nowrap;
+  }
+  .guide-banner .guide-step {
+    padding: 1px 5px;
+    font-size: 9px;
+    line-height: 12px;
+  }
+  .guide-banner span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .combat-hint {
     display: none;
   }

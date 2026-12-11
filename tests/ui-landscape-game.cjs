@@ -49,6 +49,10 @@ function readLayout(page) {
     };
     const canvas = document.querySelector("#gameCanvas");
     const skills = [...document.querySelectorAll(".skill-stack .skill-button")];
+    const guide = document.querySelector("#guideBanner");
+    const guideText = document.querySelector("#guideText");
+    const guideRange = document.createRange();
+    guideRange.selectNodeContents(guideText);
     return {
       viewport: { width: innerWidth, height: innerHeight },
       scrollWidth: document.documentElement.scrollWidth,
@@ -56,6 +60,16 @@ function readLayout(page) {
       layout: rect(document.querySelector(".game-layout")),
       canvasWrap: rect(document.querySelector(".canvas-wrap")),
       canvas: { ...rect(canvas), bufferWidth: canvas.width, bufferHeight: canvas.height },
+      objective: rect(document.querySelector("#mapObjective")),
+      guide: {
+        ...rect(guide),
+        hidden: guide.classList.contains("hidden"),
+        text: guideText.textContent.trim(),
+        fontSize: getComputedStyle(guide).fontSize,
+        textClientWidth: guideText.clientWidth,
+        textScrollWidth: guideText.scrollWidth,
+        lineRects: guideRange.getClientRects().length
+      },
       sidePanel: rect(document.querySelector(".side-panel")),
       actionBar: rect(document.querySelector(".action-bar")),
       joystick: { ...rect(document.querySelector(".joystick")), centerHits: hit(document.querySelector(".joystick")) },
@@ -96,6 +110,16 @@ function readLayout(page) {
       assert.ok(layout.canvas.height >= 100, `${tag} canvas 高度不足 100：${layout.canvas.height}`);
       assert.ok(layout.canvas.bufferHeight >= 100, `${tag} canvas 画布缓冲高度过小：${layout.canvas.bufferHeight}`);
       assert.ok(layout.canvasWrap.height >= 100, `${tag} canvas-wrap 高度不足 100：${layout.canvasWrap.height}`);
+      assert.equal(layout.guide.hidden, false, `${tag} 新档未显示新手引导`);
+      assert.equal(layout.guide.text, "移动：WASD / 摇杆，走出营地", `${tag} 横屏引导未用单行短文案`);
+      assert.ok(layout.guide.height <= 26, `${tag} 横屏引导条过高：${layout.guide.height}`);
+      assert.ok(layout.guide.height / layout.canvas.height <= 0.25, `${tag} 引导条占画布超过 25%`);
+      assert.equal(layout.guide.lineRects, 1, `${tag} 引导文案折成多行：${layout.guide.lineRects}`);
+      assert.ok(
+        layout.guide.textScrollWidth <= layout.guide.textClientWidth + 1,
+        `${tag} 引导文案被截断：${layout.guide.textScrollWidth}/${layout.guide.textClientWidth}`
+      );
+      assert.ok(layout.guide.right <= layout.objective.left - 2, `${tag} 引导条压住目标卡`);
       assert.ok(layout.canvas.bottom <= layout.sidePanel.top + 1, `${tag} canvas 与玩家条重叠`);
       assert.ok(layout.sidePanel.bottom <= layout.actionBar.top + 1, `${tag} 玩家条与动作条重叠`);
       assert.ok(layout.actionBar.height <= 76, `${tag} 动作条未压成单行：${layout.actionBar.height}`);
@@ -115,6 +139,7 @@ function readLayout(page) {
         `${tag}: OK`,
         JSON.stringify({
           canvas: `${layout.canvas.width}x${layout.canvas.height}`,
+          guide: `${layout.guide.width}x${layout.guide.height}`,
           sidePanel: layout.sidePanel.height,
           actionBar: layout.actionBar.height,
           skills: layout.skills.map((skill) => `${skill.name}:${skill.width}x${skill.height}`)

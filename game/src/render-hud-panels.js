@@ -333,6 +333,19 @@ const GUIDE_TEXTS = {
   2: "第二步：靠近怪物按 X 普攻（或点击怪物锁定），击败 1 只",
   3: "第三步：靠近掉落光柱拾取（消耗品自动拾取，装备按 F）"
 };
+// 0.11.36：手机横屏矮视口画布只有约 122px 高，完整文案会折成两行占掉近半画布。
+// 只在该视口改用单行短文案；竖屏/桌面继续保留完整操作说明。
+const GUIDE_TEXTS_LANDSCAPE = {
+  1: "移动：WASD / 摇杆，走出营地",
+  2: "靠近怪物，按 X 普攻击败 1 只",
+  3: "靠近光柱，按 F 拾取装备"
+};
+const LANDSCAPE_GUIDE_QUERY = "(max-width:760px) and (max-height:520px) and (orientation:landscape)";
+
+function guideTextFor(step) {
+  const compact = typeof window !== "undefined" && window.matchMedia?.(LANDSCAPE_GUIDE_QUERY).matches;
+  return (compact ? GUIDE_TEXTS_LANDSCAPE : GUIDE_TEXTS)[step];
+}
 
 export function renderGuide() {
   const banner = $("guideBanner");
@@ -344,7 +357,7 @@ export function renderGuide() {
   }
   banner.classList.remove("hidden");
   setText($("guideStep"), `${step}/3`);
-  setText($("guideText"), GUIDE_TEXTS[step]);
+  setText($("guideText"), guideTextFor(step));
 }
 
 export function renderKeybindPanel() {
