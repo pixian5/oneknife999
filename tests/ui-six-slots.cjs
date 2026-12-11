@@ -48,6 +48,67 @@ async function measure(page) {
   });
 }
 
+// 0.11.38：六槽在横屏矮视口只有 CSS（38×54），此前没有真实解锁后的 UI 断言。
+// 480×320 是「手机横屏 + 六槽同时成立」的最窄常见档，必须单行、不溢出、中心可点。
+async function assertLandscapeFits(page, width, height) {
+  await page.setViewportSize({ width, height });
+  await page.waitForTimeout(250);
+  const data = await page.evaluate(() => {
+    const rect = (node) => {
+      const box = node.getBoundingClientRect();
+      return {
+        left: Math.round(box.left),
+        right: Math.round(box.right),
+        top: Math.round(box.top),
+        bottom: Math.round(box.bottom),
+        width: Math.round(box.width),
+        height: Math.round(box.height)
+      };
+    };
+    const hit = (node) => {
+      const box = node.getBoundingClientRect();
+      const target = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+      return Boolean(target && node.contains(target));
+    };
+    const bar = document.querySelector("#skillBar");
+    const actionBar = document.querySelector(".action-bar");
+    return {
+      viewport: { width: innerWidth, height: innerHeight },
+      display: getComputedStyle(bar).display,
+      bar: rect(bar),
+      actionBar: rect(actionBar),
+      children: [...bar.querySelectorAll("[data-skill]")].map((button) => ({
+        index: Number(button.dataset.skill),
+        empty: button.classList.contains("skill-empty"),
+        text: button.innerText.replace(/\s+/g, " ").trim(),
+        ...rect(button),
+        centerHits: hit(button)
+      })),
+      cooldowns: window.__ONEKNIFE_E2E__.testApi.state().player.cooldowns.length,
+      skillLevels: window.__ONEKNIFE_E2E__.testApi.state().player.skillLevels.length
+    };
+  });
+  const tag = `${width}x${height}`;
+  assert.equal(data.children.length, 6, `${tag} 应渲染 6 个技能槽，实际 ${data.children.length}`);
+  assert.equal(data.cooldowns, 6, `${tag} 冷却数组应为 6 项`);
+  assert.equal(data.skillLevels, 6, `${tag} 技能等级数组应为 6 项`);
+  assert.equal(data.children[5].empty, false, `${tag} 第 6 槽应为已实现技能`);
+  assert.equal(data.children[5].text.includes("雷狱"), true, `${tag} 第 6 槽应显示雷狱`);
+  assert.equal(data.display, "flex", `${tag} 横屏六槽应为 flex 单行，实际 ${data.display}`);
+  assert.equal(new Set(data.children.map((child) => child.top)).size, 1, `${tag} 六槽应排成一行`);
+  assert.ok(data.bar.height <= 58, `${tag} 技能栏高度 ${data.bar.height}px，超过动作条 72px 的可用高度`);
+  assert.ok(data.bar.bottom <= data.viewport.height + 1, `${tag} 技能栏超出视口底部`);
+  assert.ok(data.actionBar.bottom <= data.viewport.height + 1, `${tag} 动作条超出视口底部`);
+  for (const child of data.children) {
+    assert.ok(child.left >= data.bar.left - 1, `${tag} 第 ${child.index + 1} 槽左侧溢出：${child.left} < ${data.bar.left}`);
+    assert.ok(child.right <= data.bar.right + 1, `${tag} 第 ${child.index + 1} 槽右侧溢出：${child.right} > ${data.bar.right}`);
+    assert.ok(child.width >= 36, `${tag} 第 ${child.index + 1} 槽宽 ${child.width}px，低于 36px 最小可点宽度`);
+    assert.ok(child.height >= 46, `${tag} 第 ${child.index + 1} 槽高 ${child.height}px，低于 46px 最小可点高度`);
+    assert.equal(child.centerHits, true, `${tag} 第 ${child.index + 1} 槽中心被遮挡`);
+  }
+  return data;
+}
+
 async function assertFits(page, width, expectedDisplay) {
   await page.setViewportSize({ width, height: 844 });
   await page.waitForTimeout(250);
@@ -91,6 +152,7 @@ async function assertFits(page, width, expectedDisplay) {
     const narrow = await assertFits(page, 360, "grid");
     assert.ok(narrow.children[5].width >= 100, `360px 三列第 6 槽宽度应 >=100px，实际 ${narrow.children[5].width}px`);
     await assertFits(page, 320, "grid");
+    const landscape = await assertLandscapeFits(page, 480, 320);
 
     // 第 6 槽已启用：没有锁定目标时按 6 应提示先锁定，不扣法力、不进冷却。
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -113,7 +175,9 @@ async function assertFits(page, width, expectedDisplay) {
     assert.equal(after.cooldown6, 0, "无目标时按雷狱不应进入冷却");
     assert.match(after.toast, /先锁定一个目标/, `无目标应提示先锁定，实际 "${after.toast}"`);
 
-    console.log(`SIX-SLOTS PASS：桌面/900/800/390/381 一排，380/360/320 三列两行，均无溢出；第6槽为雷狱`);
+    console.log(
+      `SIX-SLOTS PASS：桌面/900/800/390/381 一排，380/360/320 三列两行，均无溢出；480×320 横屏六槽单行 ${landscape.children[0].width}×${landscape.children[0].height}、中心可点；第6槽为雷狱`
+    );
   } finally {
     await browser.close();
   }
