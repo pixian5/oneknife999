@@ -1,0 +1,99 @@
+// 0.10.85 回归：法师普攻是真实火球弹道，不是即时伤害。
+// 覆盖「飞行延迟 → 命中扣血 → 挂 3 秒灼烧 → HUD 倒计时 → 三跳后消失」完整链路。
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("./browser-options.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+const ROOT = BASE_URL.split("?")[0];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function enterMage(page) {
+  await page.goto(`${ROOT}/?e2e=1`, { waitUntil: "load", timeout: 20000 });
+  await page.waitForSelector('[data-class="mage"]', { timeout: 15000 });
+  await page.evaluate(() => document.querySelector('[data-class="mage"]')?.click());
+  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
+  // 0.10.28：100 图在选职业后懒加载；真实地图用例先等包落地。
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
+}
+
+async function prepare(page) {
+  return page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__.testApi;
+    const state = api.state();
+    api.loadMap("ash_outskirts", 100, 100, true);
+    api.setPaused(false, "fireball");
+    state.player.level = 30;
+    state.player.invulnerable = 999; // 只测火球，不让怪物反打干扰采样
+    state.player.attackTimer = 0;
+    state.player.resource = 240;
+    state.player.autoAttackId = null;
+    const target = state.entities.find((entity) => entity.alive && !entity.boss && !entity.npc && !entity.friendly);
+    if (!target) throw new Error("灰烬村外没有可用测试怪");
+    // 拉高血量，保证三跳灼烧完整跑完，不会中途死亡跳过计时。
+    target.hp = target.maxHp = 100000;
+    target.attackTimer = 999;
+    target.aggro = false;
+    // 射程 220，摆在 215：弹道约 0.38 秒，足以区分「按下瞬间」和「命中之后」。
+    state.player.x = target.x - 215;
+    state.player.y = target.y;
+    state.player.targetId = target.id;
+    return { id: target.id, hp: target.hp, name: target.name };
+  });
+}
+
+async function read(page, id) {
+  return page.evaluate((targetId) => {
+    const state = window.__ONEKNIFE_E2E__.testApi.state();
+    const target = state.entities.find((entity) => entity.id === targetId);
+    const chip = document.querySelector("#statusBurn");
+    return {
+      hp: target.hp,
+      burn: target.burnTimer || 0,
+      burnDamage: target.burnDamage || 0,
+      resource: state.player.resource,
+      chipVisible: Boolean(chip && !chip.classList.contains("hidden")),
+      chipText: document.querySelector("#statusBurnCount")?.textContent || "",
+      armorChipVisible: Boolean(
+        document.querySelector("#statusArmorBreak") && !document.querySelector("#statusArmorBreak").classList.contains("hidden")
+      )
+    };
+  }, id);
+}
+
+(async () => {
+  const browser = await chromium.launch(browserLaunchOptions());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await enterMage(page);
+    const target = await prepare(page);
+    await page.click("#normalAttackBtn");
+
+    const pressed = await read(page, target.id);
+    assert.equal(pressed.hp, target.hp, "火球按下瞬间不应立即扣血，必须先飞");
+    assert.ok(Math.abs(pressed.resource - 232) <= 1, `法师普攻应消耗 8 法力，实际 ${pressed.resource}`);
+
+    await sleep(700);
+    const hit = await read(page, target.id);
+    const dealt = target.hp - hit.hp;
+    assert.ok(dealt > 0, "火球飞行后必须命中并扣血");
+    assert.ok(hit.burn > 0 && hit.burn <= 3, `命中后应挂 3 秒灼烧，实际 ${hit.burn}`);
+    assert.ok(hit.chipVisible, "目标状态条应显示灼烧 chip");
+    assert.ok(!hit.armorChipVisible, "没有破甲的目标不应残留破甲 chip");
+    assert.match(hit.chipText, /^[123]s$/, `灼烧倒计时应为 1–3s，实际 ${hit.chipText}`);
+
+    await sleep(3500);
+    const ended = await read(page, target.id);
+    const burnTotal = hit.hp - ended.hp;
+    const expectedBurn = 3 * Math.max(1, Math.round(dealt * 0.08));
+    assert.equal(burnTotal, expectedBurn, `灼烧三跳应共 ${expectedBurn}，实际 ${burnTotal}`);
+    assert.ok(ended.burn <= 0, `灼烧应已结束，实际剩余 ${ended.burn}`);
+    assert.ok(!ended.chipVisible, "灼烧结束后 HUD chip 应隐藏");
+    console.log(`FIREBALL PASS：${target.name} 命中 ${dealt}，灼烧 ${burnTotal}（${expectedBurn}），法力 ${pressed.resource}`);
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
