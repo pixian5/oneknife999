@@ -1,242 +1,160 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-08  
-> 适用仓库：`/home/user/repo-local`（Linux 云主机）；macOS 本机目录 `/Users/x/code/oneknife999` 不要与 VM 混用。  
-> 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】。
+> 更新时间：2026-12-11（0.11.41 轮）
+> 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
+> 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
 ## 1. 当前版本与状态
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **0.11.7** |
-| 代码提交 | `69f02af`（0.11.7 法师降身板） |
-| 最新文档提交 | 以 `git log -1 --oneline` 为准（本文件提交后即最新） |
-| Tag | `v0.11.7` |
-| 线上入口 | https://tx.xbz.app |
-| 线上版本 | **0.11.7** |
-| 线上回读 | `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7` |
-| 首屏 gzip | **16,019B** |
-| `main.js` | **109,803B**，SHA-256 `db5fe3dbcadbd8ac1309383a501369f0091f079cc318ba9b32901fd02ac41058` |
-| 线上 0.11.6 备份 | `/var/backups/yidao-0.11.6-20261208-143410.tar.gz` |
-| 三端状态 | GitCode HEAD = 本地；GitHub orphan 镜像已同步；`check:three-end` drift 0 |
+| 当前版本 | **0.11.41** |
+| 代码提交 | `9433541`（0.11.41 HUD 等待改条件等待 + 修发布门禁） |
+| Tag | `v0.11.41`（本地 + GitCode + GitHub 镜像同名 tag） |
+| 线上主入口 | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
+| 线上内容版本 | **0.11.8**（0.11.9–0.11.41 均为模拟器/诊断/UI 与工具链，未改玩法未部署） |
+| GitHub 镜像 | orphan 只读镜像，commit `a207fbe`；sha 与本地不同属正常，tag 按名字比对 |
+| 三端一致性 | `node tools/check-three-end.mjs` → **drift 0** |
+| 首屏预算 | **76,568B / 77,000B（余 432B）**，口径 7 请求 br 合计 |
+| 开局三包 | **51,614B br**（main + vendor + start-map，3 请求） |
 
-## 2. 0.11.7 本轮改了什么
+## 2. 0.11.8 之后发生了什么（一句话版）
 
-只改法师，不动战士、道士、怪物、地图、技能、掉落和药水规则。
+0.11.9–0.11.41 没改玩法数值，主线是**把「为什么后段零死」查到底 + 把测试基建补齐**：
 
-| 项 | 0.11.6 | 0.11.7 |
-|---|---:|---:|
-| 法师基础生命 | 235 | **90** |
-| 法师基础防御 | 10 | **0** |
-| 等级生命成长 | 每级 +18 | 不变 |
-| 装备生命/防御 | 正常计入 | 不变 |
-| 药水回复 | 32% 最大生命 | 不变 |
+- **病因定死**：后 92 关三职业 0 死是结构必然——进图满血 + 入场 3s 无敌（`main.js` 的 `invulnerable`）+ 全局同时只允许 1 只怪前摇（`MAX_WINDUP_ATTACKERS=1`）+ 单关中位 20s ⇒ 单关承伤封顶约 690，低于裸装最大生命 1088。
+- **已撤回的假设**：药水经济不是瓶颈（掉落权重降到 0.02、补给清零仍 0 死）；受击禁药 2.35s 的「44 死」是 `player.elapsed` 跨关重置污染，作废。
+- **已上线的唯一线上改动**：0.11.15 受击即仇恨（`resolveDamage` 扣血后普通怪/精英置 `aggro`）；0.11.19 加了 `?bossChase=<倍率>` 开关（默认 0，整段不执行）。
+- **模拟器补齐口径**：地图五类威胁（heat/storm/rot/dust/tide）、近战反伤、危险区几何落点 + `HAZARD_REACT`、首领召唤、`seed-sweep` 100 种子、CSV 承伤口径自检。
+- **测试基建**：UI 全量 `npm run test:ui:all` **52 条**（`tools/ui-suite.mjs` 只认 `package.json` 的 `test:ui*`）；单测 **411 条**；`seed-sweep` 可 `--seed-from` 接力。
+- **工具链**：0.11.41 修掉 pre-push 的 `release:e2e` 过期断言（镜像 tag sha 必然不等于本地），门禁恢复真绿，不再需要 `--no-verify`。
 
-同步修改：
+## 3. 当前数值基线（100 种子，seed 1–100）
 
-- `game/src/classes/mage.js`：`hp: 90`、`defense: 0`，带中文注释。
-- `game/src/config.js`：职业卡文案改为 `生命 90 · 法力 240`。
-- 三份测试的 `BASE_HP.mage` 改为 90：`tests/difficulty-probe.cjs`、`tests/e2e-100-shots.cjs`、`tests/e2e-ten-clear-runs.cjs`。
+| 职业 | 总死 | 死亡集中 | F51+ 后段 | 峰值承伤/生命 |
+|---|---:|---|---|---:|
+| 战士 | 57 | F4 赤砂大漠 48 | **0 / 5,000 关次** | 144.3% |
+| 法师 | 192 | F4 152、F3 17 | **0 / 5,000 关次** | 85.2% |
+| 道士 | 1 | F4 | **0 / 5,000 关次** | 60.3% |
 
-结果：
+- F4 是前中期唯一硬墙：沙蝎王攻击 30→52→78→**112** 的台阶 + 满 5 层毒（20/1.2s）；战士吃首领，法师吃杂兵与红圈。
+- 后段不是「怪不痛」，而是 5 瓶药全额兑付：战士 F90 平均承伤 119.8% 生命池、峰值 171%。
+- 结论：想让后段出死亡，只有「后段药水硬上限 + Boss 可及/追击」组合能同时压三职业，单点改动都已实测无效。
 
-- seed 1–100：**7 死 / 7 个种子**。
-- seed 101–200：**2 死 / 2 个种子**。
-- 合并：**9 死 / 200 种子 = 4.5%**。
-- 死亡分布：第 5 关 1 次、第 6 关 5 次、第 8 关 3 次；第 1–4 关 0 死。
-- 战士 50 种子：**192 死**，与 0.11.6 完全一致。
-- 道士 50 种子：**0 死**，与 0.11.6 完全一致。
+## 4. 待拍板（未拍板只出数据，不动线上）
 
-## 3. 未完成项
+1. F4 首领攻击 112 是否拉回 78–90；
+2. 毒叠层是否压到 3 层；
+3. 后段药水硬上限：`51 起 2 瓶 / 71 起 1 瓶` 还是一刀切 1 瓶（模拟：法师 6.4% / 道士 0.5% / 战士 0.4% 后段死）；
+4. `BOSS_CHASE` 1.15 是否只对 F51+ 生效、是否上线；
+5. 道士普攻 `kind="普通"` 导致 185 射程却吃近战反伤，是否改专属 kind；
+6. 真机 `diagnostics.hazards[kind].spawned/hit` 回填 `HAZARD_REACT`（目前 0.8 是假设值，站桩上界与默认值差 286 倍）。
 
-### P0：真人试玩
+## 5. 已否决方案（别再试一遍）
 
-模拟 AI 会稳定走位、按 45% 自动喝药；真人可能明显更脆。重点试玩第 5、6、8 关，记录：
+| 方案 | 结果 |
+|---|---|
+| 前摇名额 1→2 | 承伤仅 +3%，且触发模拟器 `burstStrikes` GATE FAIL |
+| 药水回复量砍到 5% / 掉落降到 0.02 / 补给清零 | 后段仍 0 死；药水不是瓶颈 |
+| 进关血量砍到 45% | 死亡只转移到前中期，后段仍 0 死 |
+| 关间继承血量 `HP_CARRY` | 与满血重开几乎一字未变 |
+| 按章节递减补给（不动硬上限） | 法师一瓶不给也死不了（每关只掉 25% 生命池） |
+| 怪群密度 2×/3×、临时放宽 2 只前摇 | 全局闸门在第一次出手就锁住后续，密度不增承伤 |
+| 法师生命 75/60 | 21 死 / 1,033 死，断崖，禁止 |
+| 隐藏 `potionPower` 削弱 | UI 仍写 32%，属欺骗，已放弃 |
 
-- 死亡次数、死亡时等级/装备/药水数量；
-- 死亡来源（普通怪/精英/Boss/危险区）；
-- 第 1–4 关是否因为 90 基础生命频繁回城。
-
-### P1：决定是否回调
-
-- 如果真人觉得太脆：按 **90 → 100 或 105** 回调，保持防御 0，重跑 200 种子，目标死亡回到 **2–5 死 / 200 种子**。
-- 不要直接回到 120 以上：120/10 在模拟里只有 1 死，等于接近零死。
-
-### P2：如果真人仍觉得太硬
-
-不要再砍生命。75/0 是 **21 死 / 100 种子**，60/0 是 **1,033 死 / 100 种子**，再往下是断崖。下一步改：
-
-1. 第 5–10 关怪物命中/攻击闸门，让高威胁单位能绕过 `attackGate=3.1s` 或 `MAX_WINDUP_ATTACKERS=1`；
-2. 第 5–10 关药水掉落或自动喝阈值；
-3. 远程/冲锋怪，给法师制造必须走位的压力。
-
-任何全局改动必须先过战士红线：战士 50 种子 192 死，已经是主要死亡职业。
-
-### P3：发布收尾
-
-0.11.7 已部署，无需重复发版。后续若只改文档，不升版本；若改源码，按规则 **+0.0.1**，并同步 `VERSION`、`package.json`、`package-lock.json`、`game/src/main.js`、`game/sw.js`、`game/asset-packs.json`、README、CHANGELOG、文档索引、经验文档。
-
-## 4. 已否决方案
-
-| 方案 | 结果 | 结论 |
-|---|---|---|
-| 第 5–10 关 `aggroMult` 1.5 / 2.0 | 50/30 种子仍 0 死 | 目标怪 1.3s 才能从 220 跑到 46px，法师 0.76s 一发，通常 2–3 发击杀；不要再加仇恨 |
-| 怪群密度 2 倍 / 3 倍 | 法师 100 种子仍 0 死 | 全局攻击闸门 3.1s + 同时前摇 1 只，密度只增加目标数，不增加承伤 |
-| 2 倍密度 + 清怪 5→8 | 法师仍 0 死 | 多打几个营位也突破不了单次伤害与回复 |
-| 临时允许 2 只同时前摇 | 法师仍 0 死 | 闸门在第一次出手时就锁住后续起手，临时放宽不够 |
-| 隐藏 `potionPower` 0.5 / 0.2 / 0.1 | 0 / 2 / 3 死 | 商店仍写“恢复 32%”，UI 与实际不一致，属于隐藏削弱；已放弃 |
-| 继续降法师生命到 75 / 60 | 21 死 / 1,033 死 | 90/0 已是窄带膝点，再降是断崖，不允许 |
-| 全局 `attackMult` 加压 | 先打穿战士 | 战士 192 死是红线，任何全局攻击加压先过战士回归 |
-
-## 5. 关键路径
+## 6. 关键路径
 
 ### 游戏源码
 
-- `game/src/classes/mage.js`：法师完整配置（生命、防御、技能、射程、攻速）。
-- `game/src/config.js`：职业元数据与职业卡 `statLabel`。
-- `game/src/runtime.js`：`playerMaxHp()`，包含 `hero.hp + level*18 + 装备生命 + 套装生命`。
-- `game/src/combat.js`：承伤公式、攻击闸门 `attackGate=3.1s`、`MAX_WINDUP_ATTACKERS=1`。
-- `game/src/maps-core.js` / `game/src/maps.js`：关卡难度、`aggroMult`、第 8 关禁门力场。
-- `game/src/main.js`：战斗主循环、药水使用、死亡/复活。
-- `game/sw.js`、`game/asset-packs.json`、`game/index.html`、`game/main.js`、`game/vendor.js`：构建产物，不要手改。
+- `game/src/main.js`：主循环、`update()`（暂停分支仍 `renderAll()`）、`updateBoss`（阶段/召唤/红圈/`BOSS_CHASE`）、`spawnHazard`、`resolveDamage`（无敌、反伤、受击仇恨）。
+- `game/src/combat.js`：承伤公式、`attackGate=3.1s`、`MAX_WINDUP_ATTACKERS=1`。
+- `game/src/runtime.js`：`playerMaxHp()`、`diagnostics.hazards`（`sting/logs/devour/other` 的 `spawned/hit`）。
+- `game/src/render-hud.js`：侧栏血量（`hpStat`/`hpBar`/`low`）、签名短路 `panelChanged`。
+- `game/src/hazard-telegraph.js`：危险区预警时长/淡入/环进度（0.11.28 修 1.2 秒写死）。
+- `game/src/maps.js` / `maps-core.js`：关卡与地图威胁、`campaignGrowth` 覆盖 `levelMin`。
+- `game/src/save-score.js`：`progressScore` 口径（只数主线 completed，夹负值）。
+- 构建产物不要手改：`game/main.js`、`game/vendor.js`、`game/index.html`、`game/sw.js`、`game/asset-packs.json`。
 
 ### 模拟与测试
 
-- `tests/balance-sim.mjs`：三职业 10 关平衡模拟器。
-- `tests/unit/`：365 条单测。
-- `tests/difficulty-probe.cjs`：难度探针，内含 `BASE_HP.mage`。
-- `tests/e2e-100-shots.cjs`、`tests/e2e-ten-clear-runs.cjs`：端到端跑图，内含 `BASE_HP.mage`。
-- `tests/ui-smoke.cjs`、`tests/ui-lazy-render-race.cjs`：UI 冒烟与懒加载回归。
+- `tests/balance-sim.mjs`：平衡模拟器（`NO_THREAT`/`NO_REFLECT`/`NO_SUMMON`/`HAZARD_LEGACY`/`BOSS_REACH_BY_CHAPTER`/`SUPPLY_BY_CHAPTER`/`HP_ENTRY_CAP`/`BOSS_CHASE` 等开关）。
+- `tools/seed-sweep.mjs`：多种子汇总（`--seed-from` 接力、峰值承伤、死亡关分布）。
+- `tests/ui-*.cjs` + `tools/ui-suite.mjs`：UI 全量 52 条，`--only/--list/--json/--retries/--keep`。
+- `tests/seed-save.cjs`：`gotoWithSave()` / `reseedAndReload()`，UI 用例统一用启动前注入。
+- `tests/unit/`：411 条单测。
 
-### 文档
+### 发布与校验工具
 
-- `README.md`：版本、部署表、【当前开发进度】【下一步待实现】。
-- `CHANGELOG.md`：版本变更。
-- `文档索引.md`：docs 全量索引。
-- `docs/20261208-1428-法师降身板-豆包.md`：0.11.7 完整实验记录。
-- `docs/20261208-1428-当前开发进度-豆包.md`：0.11.7 进度与数字。
-- `docs/20261208-1428-下一步待实现-豆包.md`：后续方案与边界。
-- `docs/20261208-1400-怪群密度试验-豆包.md`：密度试验否决记录。
-- `docs/11-数值配置基线.md`：数值单一事实源；0.6.6 的 235/10 表已标注为历史。
-- `经验/02-战斗与数值经验.md`：战斗/数值避坑经验。
+- `tools/release-bump.mjs`：版本 + 构建产物 + CHANGELOG 占位。
+- `tools/release-tag.mjs`：三端校验后打 annotated tag（`--push` 才推双远端）。
+- `tools/release-mirror.mjs`：GitHub orphan 镜像同步（过滤 `.github/workflows`，并把 tag 强指镜像 commit）。
+- `tools/release-e2e.sh`：pre-push 门禁（临时克隆 + 两个裸仓库跑 `release:all` + rollback + deploy-guard）。
+- `tools/check-three-end.mjs`：三端版本/tag 校验，目标 drift 0。
+- `tools/deploy-instabox.sh`：Instabox 部署（唯一发布通道）。
 
-### 发布脚本
+## 7. 环境依赖
 
-- `tools/deploy-tencent.sh`：腾讯云部署，自动备份上一版。
-- `tools/release-mirror.mjs`：GitHub orphan 镜像同步（过滤 workflow 文件）。
-- `tools/check-three-end.mjs`：本地/GitCode/GitHub 版本与 tag 校验。
-- `tools/release-bump.mjs`：版本号与构建产物版本同步。
-
-## 6. 环境依赖
-
-- 执行环境：Linux 云主机，仓库 `/home/user/repo-local`。
-- Node.js **v22.23.4**，npm **10.9.9**，Python **3.12.11**。
+- Linux 云主机，仓库 `/home/user/repo-local`；Node **v22.23.4**、npm **10.9.9**、Python **3.12.11**。
 - 无头浏览器：`/usr/local/bin/chromium`；跑浏览器测试必须带 `ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`。
-- 本项目是纯前端 + Node 工具链，不需要 MySQL/Docker。
-- 腾讯云：`tx.xbz.app`（`43.142.248.245`），SSH 凭据已配置在环境外，不要写进仓库。
-- Git 远端：
-  - `gitcode`：GitCode 主仓库，`main` + tag；
-  - `github`：GitHub orphan 镜像，只同步 `main`，不推 workflow。
-- 部署/发布凭据、SSH key、GitCode token 均不在仓库内；换机器时需单独注入。
+- 纯前端 + Node 工具链，不需要 MySQL/Docker。
+- 远端：`gitcode`（主仓库，main + tag）、`origin`/`github`（同一个 GitHub orphan 镜像）。
+- 凭据（GitCode token、GitHub SSH key、Instabox）都在环境外注入，不写进仓库与文档。
 
-## 7. 验证命令
-
-### 日常全量验证
+## 8. 验证命令
 
 ```bash
 cd /home/user/repo-local
-ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium npm run verify
+npm run check                 # 语法/版本/素材包/内联 CSS/文档链接
+npm run check:boot-budget     # 首屏 br 预算（当前余 432B）
+npm run test:unit             # 411 条
+ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium npm run test:ui:all   # 52 条，约 260–460s
 ```
 
-覆盖：maps seed 校验、构建、`check`、首屏预算、格式、365 单测、素材预算、UI 懒加载回归。
+- 动首屏代码前必须先 `check:boot-budget`；动战斗/数值要跑 `tools/seed-sweep.mjs`（至少 20 种子）。
+- UI 失败现场：`.test-artifacts/ui-suite/<ts>/logs/`，加 `--keep` 采截图与 console。
 
-### 分项检查
-
-```bash
-npm run check
-npm run check:boot-budget
-npm run test:unit
-npm run test:assets
-ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium npm run test:ui
-```
-
-### 法师 100 种子模拟
-
-```bash
-rm -f /tmp/mage-*.csv
-seq 1 100 | xargs -P 8 -I{} sh -c 'node tests/balance-sim.mjs \
-  --classes=mage --maps=10 --seed={} --out=/tmp/mage-{}.csv \
-  --no-supply --no-guarantee --no-cooldown \
-  --stage7-guarantee=30 --stage7-potions=2 >/tmp/mage-{}.log 2>&1'
-```
-
-聚合死亡与伤害：
-
-```bash
-python3 - <<'PY'
-import csv, glob
-rows = [r for f in glob.glob('/tmp/mage-*.csv') for r in csv.DictReader(open(f))]
-print('runs', len(rows), 'deaths', sum(int(r['deaths']) for r in rows))
-PY
-```
-
-### 线上回读
-
-```bash
-curl -fsS https://tx.xbz.app/VERSION
-curl -fsS https://tx.xbz.app/healthz
-curl -fsS https://tx.xbz.app/asset-packs.json
-curl -fsS https://tx.xbz.app/sw.js | grep -o 'oneknife999-v[0-9.]*' | head -1
-```
-
-## 8. 发布顺序
+## 9. 发布顺序（源码改动）
 
 ```bash
 cd /home/user/repo-local
-# 1. 源码改动后先升版（当前 0.11.7，下一版 0.11.8）
-npm run release:bump -- 0.11.8
-
-# 2. 构建与验证
+npm run release:bump -- 0.11.42     # 版本 +0.0.1，同步六处 + CHANGELOG 占位
 npm run build
-ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium npm run verify
-
-# 3. 提交代码与文档，打 tag
-git add -A
-git commit -m "0.11.8 ..."
-git tag -a v0.11.8 -m "0.11.8 ..."
-
-# 4. 推 GitCode
-git push gitcode main
-git push gitcode v0.11.8
-
-# 5. 同步 GitHub orphan 镜像并推 tag
-npm run release:mirror
-git push github v0.11.8
-
-# 6. 部署腾讯云
-npm run deploy:tencent
-
-# 7. 三端校验
-npm run check:three-end
+npm run check && npm run check:boot-budget && npm run test:unit
+ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium npm run test:ui:all
+# 写 docs、README 进度、文档索引、经验
+git add -A && git commit -m "0.11.42 ..."
+npm run release:tag                 # 本地 tag（三端校验先跑）
+git push gitcode main               # pre-push 自动跑 release:e2e，约 25–60s
+git push gitcode refs/tags/v0.11.42
+npm run release:mirror              # GitHub orphan 镜像 + 镜像 tag
+node tools/check-three-end.mjs      # 必须 drift 0
 ```
 
-注意：`git push` 会触发 pre-push 的 `release:e2e`，它会临时升到下一版做 dry-run/rollback，不要在工作区有未提交的已跟踪改动时推送。
+部署（只有玩法/资源改动才需要）：
 
-## 9. 回滚
+```bash
+cd /home/user/repo-local && ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh
+```
+
+只改文档：不升版；`docs/`、`README.md`、`文档索引.md` 的提交会命中 pre-push 的「纯文档跳过」分支。
+
+## 10. 回滚
 
 ```bash
 cd /home/user/repo-local
 npm run release:rollback -- --help
+npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 ```
 
-线上 0.11.6 备份：`/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。回滚前先确认备份存在，回滚后回读 `/VERSION`、`/healthz`、`/asset-packs.json` 和 SW 版本。
+回滚后回读 Instabox 的 `/VERSION`、`/healthz`、`/asset-packs.json` 与 SW `oneknife999-v<版本>`。
 
-## 10. 接手注意事项
+## 11. 接手注意事项
 
-1. **不要混用 macOS 本机与 VM**：VM 仓库是 `/home/user/repo-local`；本机 `/Users/x/code/oneknife999` 不参与本次部署。
-2. **不要手改构建产物**：`game/main.js`、`game/vendor.js`、`game/index.html`、`game/sw.js`、`game/asset-packs.json` 由 `npm run build` 生成。
-3. **改源码必须升版**：+0.0.1，满十进一；只改文档不升版。
-4. **每轮必须验证后再停**：至少 `npm run check`；改战斗/数值必须跑 200 种子 + 战士/道士回归。
-5. **法师 90/0 是刻意砍到窄带膝点**：不要因为“看起来太低”直接改回 235；先看真人试玩。
-6. **任何加压先过战士红线**：战士 50 种子 192 死，是当前最脆弱的职业基线。
-7. **文档必须同步**：README 的【当前开发进度】【下一步待实现】、`CHANGELOG.md`、`文档索引.md`、`经验/` 对应分类。
+1. **构建产物不要手改**：`game/main.js`、`vendor.js`、`index.html`、`sw.js`、`asset-packs.json` 由 `npm run build` 生成。
+2. **改源码必须 +0.0.1**，同步 VERSION / package / lock / main.js / sw.js / asset-packs / README / CHANGELOG / 文档索引 / 经验；只改文档不升版。
+3. **别用 `--no-verify` 绕过 pre-push**：门禁 0.11.41 已修好；红就是真红。
+4. **镜像只能按名比 tag**：GitHub tag 指向 orphan commit，sha 与本地必然不同（`check-three-end` 也只比名字）。
+5. **UI 套件靠 `package.json` 枚举**：新增 `tests/ui-*.cjs` 必须同时加 `test:ui:*` 脚本，否则全量看不到。
+6. **任何全局加压先过战士红线**：战士后段仍 0 死但峰值已 144%，140% 以上要先看 100 种子。
+7. **`docs/HANDOFF.md`（本文件）与仓库外的逐轮巡检流水分开维护**：前者给人读，后者每轮追加一条。
