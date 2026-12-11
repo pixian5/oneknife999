@@ -1,0 +1,93 @@
+{
+  "version": "0.11.43",
+  "boot": [
+    "assets/hero-warrior.webp",
+    "assets/hero-mage.webp",
+    "assets/hero-taoist.webp",
+    "assets/logo-word.webp",
+    "assets/icon-192.png",
+    "assets/icon-512.png"
+  ],
+  "chapters": {
+    "1": [
+      "assets/chapter-01.webp",
+      "assets/map-c01-01.webp",
+      "assets/map-c01-02.webp",
+      "assets/map-c01-03.webp",
+      "assets/map-c01-04.webp",
+      "assets/map-c01-05.webp"
+    ],
+    "2": [
+      "assets/chapter-02.webp",
+      "assets/map-c02-01.webp",
+      "assets/map-c02-02.webp",
+      "assets/map-c02-03.webp",
+      "assets/map-c02-04.webp",
+      "assets/map-c02-05.webp"
+    ],
+    "3": [
+      "assets/chapter-03.webp",
+      "assets/map-c03-01.webp",
+      "assets/map-c03-02.webp",
+      "assets/map-c03-03.webp",
+      "assets/map-c03-04.webp",
+      "assets/map-c03-05.webp"
+    ],
+    "4": [
+      "assets/chapter-04.webp",
+      "assets/map-c04-01.webp",
+      "assets/map-c04-02.webp",
+      "assets/map-c04-03.webp",
+      "assets/map-c04-04.webp",
+      "assets/map-c04-05.webp"
+    ],
+    "5": [
+      "assets/chapter-05.webp",
+      "assets/map-c05-01.webp",
+      "assets/map-c05-02.webp",
+      "assets/map-c05-03.webp",
+      "assets/map-c05-04.webp",
+      "assets/map-c05-05.webp"
+    ],
+    "6": [
+      "assets/chapter-06.webp",
+      "assets/map-c06-01.webp",
+      "assets/map-c06-02.webp",
+      "assets/map-c06-03.webp",
+      "assets/map-c06-04.webp",
+      "assets/map-c06-05.webp"
+    ],
+    "7": [
+      "assets/chapter-07.webp",
+      "assets/map-c07-01.webp",
+      "assets/map-c07-02.webp",
+      "assets/map-c07-03.webp",
+      "assets/map-c07-04.webp",
+      "assets/map-c07-05.webp"
+    ],
+    "8": [
+      "assets/chapter-08.webp",
+      "assets/map-c08-01.webp",
+      "assets/map-c08-02.webp",
+      "assets/map-c08-03.webp",
+      "assets/map-c08-04.webp",
+      "assets/map-c08-05.webp"
+    ],
+    "9": [
+      "assets/chapter-09.webp",
+      "assets/map-c09-01.webp",
+      "assets/map-c09-02.webp",
+      "assets/map-c09-03.webp",
+      "assets/map-c09-04.webp",
+      "assets/map-c09-05.webp"
+    ],
+    "10": [
+      "assets/chapter-10.webp",
+      "assets/map-c10-01.webp",
+      "assets/map-c10-02.webp",
+      "assets/map-c10-03.webp",
+      "assets/map-c10-04.webp",
+      "assets/map-c10-05.webp"
+    ]
+  }
+}
