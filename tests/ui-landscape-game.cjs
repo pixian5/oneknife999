@@ -1,0 +1,156 @@
+// 0.11.35 横屏矮视口战斗布局：
+// 568×320 / 640×360 / 480×320 进游戏后，顶栏与动作条之间必须真的留给画布，
+// canvas 不能是 0 高；动作条压成单行、侧栏只保留 58px 玩家条，四个技能与摇杆都要可点。
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("./browser-options.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+const VIEWPORTS = [
+  { name: "landscape-568x320", width: 568, height: 320 },
+  { name: "landscape-640x360", width: 640, height: 360 },
+  { name: "landscape-480x320", width: 480, height: 320 }
+];
+
+async function enterGame(page) {
+  await page.waitForFunction(
+    () => {
+      const modal = document.querySelector("#classModal");
+      return modal && !modal.classList.contains("hidden") && document.querySelectorAll("#classOptions .class-option").length === 3;
+    },
+    { timeout: 30000 }
+  );
+  await page.evaluate(() => document.querySelector('[data-class="taoist"]')?.click());
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.classId === "taoist", {
+    timeout: 20000
+  });
+  // 等职业揭示动画结束，避免量到 body.class-revealing 的过渡态。
+  await page.waitForFunction(() => !document.body.classList.contains("class-revealing"), { timeout: 8000 });
+  await page.waitForTimeout(250);
+}
+
+function readLayout(page) {
+  return page.evaluate(() => {
+    const rect = (node) => {
+      const box = node.getBoundingClientRect();
+      return {
+        left: Number(box.left.toFixed(1)),
+        top: Number(box.top.toFixed(1)),
+        right: Number(box.right.toFixed(1)),
+        bottom: Number(box.bottom.toFixed(1)),
+        width: Number(box.width.toFixed(1)),
+        height: Number(box.height.toFixed(1))
+      };
+    };
+    const hit = (node) => {
+      const box = node.getBoundingClientRect();
+      const target = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+      return Boolean(target && node.contains(target));
+    };
+    const canvas = document.querySelector("#gameCanvas");
+    const skills = [...document.querySelectorAll(".skill-stack .skill-button")];
+    const guide = document.querySelector("#guideBanner");
+    const guideText = document.querySelector("#guideText");
+    const guideRange = document.createRange();
+    guideRange.selectNodeContents(guideText);
+    return {
+      viewport: { width: innerWidth, height: innerHeight },
+      scrollWidth: document.documentElement.scrollWidth,
+      topbar: rect(document.querySelector(".topbar")),
+      layout: rect(document.querySelector(".game-layout")),
+      canvasWrap: rect(document.querySelector(".canvas-wrap")),
+      canvas: { ...rect(canvas), bufferWidth: canvas.width, bufferHeight: canvas.height },
+      objective: rect(document.querySelector("#mapObjective")),
+      guide: {
+        ...rect(guide),
+        hidden: guide.classList.contains("hidden"),
+        text: guideText.textContent.trim(),
+        fontSize: getComputedStyle(guide).fontSize,
+        textClientWidth: guideText.clientWidth,
+        textScrollWidth: guideText.scrollWidth,
+        lineRects: guideRange.getClientRects().length
+      },
+      sidePanel: rect(document.querySelector(".side-panel")),
+      actionBar: rect(document.querySelector(".action-bar")),
+      joystick: { ...rect(document.querySelector(".joystick")), centerHits: hit(document.querySelector(".joystick")) },
+      normalAttack: {
+        ...rect(document.querySelector("#normalAttackBtn")),
+        centerHits: hit(document.querySelector("#normalAttackBtn"))
+      },
+      potion: { ...rect(document.querySelector("#potionBtn")), centerHits: hit(document.querySelector("#potionBtn")) },
+      skills: skills.map((button) => ({
+        name: button.querySelector("strong")?.textContent?.trim() || "",
+        ...rect(button),
+        centerHits: hit(button)
+      })),
+      snapshot: window.__ONEKNIFE_E2E__?.snapshot?.() || null
+    };
+  });
+}
+
+(async () => {
+  const browser = await chromium.launch(browserLaunchOptions());
+  try {
+    for (const viewport of VIEWPORTS) {
+      const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+      await enterGame(page);
+      const layout = await readLayout(page);
+      const tag = viewport.name;
+      const inViewport = (box) =>
+        box.left >= -1 && box.top >= -1 && box.right <= layout.viewport.width + 1 && box.bottom <= layout.viewport.height + 1;
+
+      assert.deepEqual(errors, [], `${tag} 页面报错：${errors.join(" | ")}`);
+      assert.equal(layout.scrollWidth, layout.viewport.width, `${tag} 页面出现横向溢出：${layout.scrollWidth}`);
+      assert.equal(layout.snapshot?.classId, "taoist", `${tag} 未进入游戏`);
+      assert.ok(layout.canvas.bufferWidth >= 300, `${tag} canvas 画布缓冲宽度过小：${layout.canvas.bufferWidth}`);
+      assert.ok(layout.canvas.height >= 100, `${tag} canvas 高度不足 100：${layout.canvas.height}`);
+      assert.ok(layout.canvas.bufferHeight >= 100, `${tag} canvas 画布缓冲高度过小：${layout.canvas.bufferHeight}`);
+      assert.ok(layout.canvasWrap.height >= 100, `${tag} canvas-wrap 高度不足 100：${layout.canvasWrap.height}`);
+      assert.equal(layout.guide.hidden, false, `${tag} 新档未显示新手引导`);
+      assert.equal(layout.guide.text, "移动：WASD / 摇杆，走出营地", `${tag} 横屏引导未用单行短文案`);
+      assert.ok(layout.guide.height <= 26, `${tag} 横屏引导条过高：${layout.guide.height}`);
+      assert.ok(layout.guide.height / layout.canvas.height <= 0.25, `${tag} 引导条占画布超过 25%`);
+      assert.equal(layout.guide.lineRects, 1, `${tag} 引导文案折成多行：${layout.guide.lineRects}`);
+      assert.ok(
+        layout.guide.textScrollWidth <= layout.guide.textClientWidth + 1,
+        `${tag} 引导文案被截断：${layout.guide.textScrollWidth}/${layout.guide.textClientWidth}`
+      );
+      assert.ok(layout.guide.right <= layout.objective.left - 2, `${tag} 引导条压住目标卡`);
+      assert.ok(layout.canvas.bottom <= layout.sidePanel.top + 1, `${tag} canvas 与玩家条重叠`);
+      assert.ok(layout.sidePanel.bottom <= layout.actionBar.top + 1, `${tag} 玩家条与动作条重叠`);
+      assert.ok(layout.actionBar.height <= 76, `${tag} 动作条未压成单行：${layout.actionBar.height}`);
+      assert.ok(layout.actionBar.bottom === layout.viewport.height, `${tag} 动作条未贴底`);
+      assert.ok(layout.topbar.bottom <= layout.layout.top + 1, `${tag} 顶栏与主布局重叠`);
+      assert.ok(inViewport(layout.canvas), `${tag} canvas 超出视口：${JSON.stringify(layout.canvas)}`);
+      assert.ok(inViewport(layout.joystick) && layout.joystick.centerHits, `${tag} 摇杆不可点`);
+      assert.ok(inViewport(layout.normalAttack) && layout.normalAttack.centerHits, `${tag} 普攻不可点`);
+      assert.ok(inViewport(layout.potion) && layout.potion.centerHits, `${tag} 药水不可点`);
+      assert.ok(layout.skills.length >= 4, `${tag} 技能按钮不足 4 个`);
+      for (const skill of layout.skills) {
+        assert.ok(inViewport(skill), `${tag} 技能 ${skill.name} 超出视口：${JSON.stringify(skill)}`);
+        assert.ok(skill.centerHits, `${tag} 技能 ${skill.name} 中心被遮挡`);
+        assert.ok(skill.width >= 36 && skill.height >= 46, `${tag} 技能 ${skill.name} 过小`);
+      }
+      console.log(
+        `${tag}: OK`,
+        JSON.stringify({
+          canvas: `${layout.canvas.width}x${layout.canvas.height}`,
+          guide: `${layout.guide.width}x${layout.guide.height}`,
+          sidePanel: layout.sidePanel.height,
+          actionBar: layout.actionBar.height,
+          skills: layout.skills.map((skill) => `${skill.name}:${skill.width}x${skill.height}`)
+        })
+      );
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
