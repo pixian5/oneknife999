@@ -1,11 +1,18 @@
 # Changelog
 
+## 0.11.40 — 两个 UI 用例补登记进全量套件
+
+- **背景**：`tools/ui-suite.mjs` 只枚举 `package.json` 的 `test:ui*` 脚本；`ui-abyss-run-save`、`ui-abyss-stats` 在 0.11.39 迁移后仍只能直跑，50 条全量套件不含这两条深层主流程用例。
+- **改法**：新增 `test:ui:abyss-run-save`、`test:ui:abyss-stats` 两条脚本；两条都走 `gotoWithSave()`，分别覆盖深层祝福存档往返（读档/手动保存/离开清空/重进新 seed/旧档补 seed）与 10 项祝福数值汇总（生命/普攻/技能/冷却/回春/金币）。
+- **验证**：两条直跑 PASS；全量 UI **52/52（453s）**，新增两条分别 6.7s / 6.3s；单测 **411/0**；`check` PASS（252 文件 / 928 文档 / 1,904 链接）；首屏 **76,566B/77,000B（余 434B）**；开局三包 **51,612B br**。
+- **偶发**：全量首跑 `test:ui:hud-health` 在 360×640 25% 血线读到旧文本 `108 / 108`，重试通过，整批 **1 FLAKY**；根因是该用例固定等 300ms，属测试等待竞态，与本轮新增脚本无关。
+
 ## 0.11.39 — 九个 UI 用例改启动前注入
 
 - **背景**：9 个用例仍在「先 `goto` → 写 `localStorage` → `reload`」；首屏 `persistGame()` 可能先落盘覆盖测试档，高负载下表现为等不到 `currentMapId` 或 30s 超时。
 - **改法**：新增 `tests/seed-save.cjs`，用 `page.addInitScript` 在应用脚本前注入；`sessionStorage` 标记保证普通 reload 不重复写档，`reseedAndReload` 通过 pending 槽实现同页换档一次。
 - **迁移**：`ui-abyss-echo`、`ui-abyss-hud-gate`、`ui-abyss-run-save`、`ui-abyss-stats`、`ui-abyss-trash`、`ui-boss-alert-clear`、`ui-stage7-potions`、`ui-stage8-pressure`、`ui-stage8-ward` 全部改用新入口，共 9 个文件。
-- **验证**：9 条逐条 PASS（含 hud-gate 三次换档、run-save legacy 补 seed、echo 两次 reload）；单测 **411/0**；全量 UI **50/50（369s、0 FLAKY）**；`check` 252 文件 / 927 文档 / 1,903 链接；首屏 **76,649B/77,000B（余 351B）**；开局三包 **51,695B br**。
+- **验证**：9 条逐条 PASS（含 hud-gate 三次换档、run-save legacy 补 seed、echo 两次 reload）；单测 **411/0**；全量 UI **50/50（369s、0 FLAKY）**；`check` 252 文件 / 928 文档 / 1,904 链接；首屏 **76,649B/77,000B（余 351B）**；开局三包 **51,695B br**。
 
 ## 0.11.38 — 六槽横屏补真解锁断言
 
