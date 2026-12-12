@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-12（0.11.52 轮）
+> 更新时间：2026-12-12（0.11.53 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,14 +8,14 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **0.11.52** |
-| 代码提交 | 见 `git log -1 --oneline`（0.11.52 320×568 玩家卡整卡完整） |
-| Tag | `v0.11.52`（本地 + GitCode + GitHub 镜像同名 tag） |
+| 当前版本 | **0.11.53** |
+| 代码提交 | 见 `git log -1 --oneline`（0.11.53 紧凑横屏药水按钮不再裁数量） |
+| Tag | `v0.11.53`（本地 + GitCode + GitHub 镜像同名 tag） |
 | 线上主入口 | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
 | 线上内容版本 | **0.11.8**（0.11.9–0.11.46 均为模拟器/诊断/UI、暂停语义与测试夹具，未改玩法未部署） |
 | GitHub 镜像 | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
 | 三端一致性 | `node tools/check-three-end.mjs` → **drift 0** |
-| 首屏预算 | **76,784B / 77,000B（余 216B）**，口径 7 请求 br 合计 |
+| 首屏预算 | **76,747B / 77,000B（余 253B）**，口径 7 请求 br 合计 |
 | 开局三包 | **51,749B br**（main + vendor + start-map，3 请求） |
 
 ## 2. 0.11.8 之后发生了什么（一句话版）
@@ -147,7 +147,7 @@
 - **≤560 宽**：目标块 `display: none`，列变 `52px 48px 48px minmax(0,1fr)`，普攻/药水/技能各左移一列——否则 480×320 的 66px 目标块会把六槽挤回 38px。
 - 五档实测（末槽右边界须 ≤ 视口宽）：480 末槽 440/480、568 562/568、640 634/640、844 838/844、892 886/892。
 - `tests/ui-six-slots.cjs` 横屏断言下限是 **44px**，并显式断言 480×320 目标块隐藏；`tests/ui-landscape-game.cjs` 走四槽职业，四档 44×54。
-- 药水按钮 48px 有 3px `scrollWidth` 溢出（图标 + 数字可见，未截字），`pointer: coarse` 下另有 `min-height: 44px` 兜底。
+- 药水按钮 48px：图标 12 / 间距 1 / 内边 2，`scrollWidth 46 = clientWidth 46` 零溢出（0.11.53 修）；`pointer: coarse` 下另有 `min-height: 44px` 兜底。
 
 ## 8. 验证命令
 
