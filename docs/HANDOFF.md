@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-12（0.11.45 轮）
+> 更新时间：2026-12-12（0.11.46 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,15 +8,15 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **0.11.45** |
-| 代码提交 | 见 `git log -1 --oneline`（0.11.45 技能/图鉴只读弹层打开即暂停） |
-| Tag | `v0.11.45`（本地 + GitCode + GitHub 镜像同名 tag） |
+| 当前版本 | **0.11.46** |
+| 代码提交 | 见 `git log -1 --oneline`（0.11.46 铭牌用例改确定性放位 + 条件采样） |
+| Tag | `v0.11.46`（本地 + GitCode + GitHub 镜像同名 tag） |
 | 线上主入口 | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.8**（0.11.9–0.11.45 均为模拟器/诊断/UI 与工具链/暂停语义，未改玩法未部署） |
+| 线上内容版本 | **0.11.8**（0.11.9–0.11.46 均为模拟器/诊断/UI、暂停语义与测试夹具，未改玩法未部署） |
 | GitHub 镜像 | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
 | 三端一致性 | `node tools/check-three-end.mjs` → **drift 0** |
-| 首屏预算 | **76,751B / 77,000B（余 249B）**，口径 7 请求 br 合计 |
-| 开局三包 | **51,719B br**（main + vendor + start-map，3 请求） |
+| 首屏预算 | **76,781B / 77,000B（余 219B）**，口径 7 请求 br 合计 |
+| 开局三包 | **51,749B br**（main + vendor + start-map，3 请求） |
 
 ## 2. 0.11.8 之后发生了什么（一句话版）
 
@@ -112,6 +112,14 @@
 - 纯前端 + Node 工具链，不需要 MySQL/Docker。
 - 远端：`gitcode`（主仓库，main + tag）、`origin`/`github`（同一个 GitHub orphan 镜像）。
 - 凭据（GitCode token、GitHub SSH key、Instabox）都在环境外注入，不写进仓库与文档。
+
+## 7.5 测试夹具约定（0.11.46 起）
+
+- 进场一律 `enterGame(page, BASE_URL)` + `waitForDeferredCss(page)`（`tests/game-entry.cjs`），不要手写 `goto + sleep` 猜首帧。
+- 需要「在战斗里」的用例不要靠按住方向键走过去：读 `runtime.state` 放位（找最近/最密的怪，把 `player.x/y` 挪到它旁边并设 `autoAttackId`），一帧内进战斗。
+- 采样窗口用三段式：下限（覆盖有意义的时间）+ 条件收工（关键计数达标提前结束）+ 上限（防挂死）。断言消息要带场景现场（怪数、目标、采样秒数）。
+- 验收要能复现故障负载：连跑 N 次看余量 + `yes`×N 压满 CPU 再跑一次。只在空负载下绿一次不算修好。
+- 0.11.45 全量里 `test:ui:nameplate` 的首跑失败就是被判定的假红，0.11.46 按上述口径重写（顺次连跑 5 次 + 压测 1 次全 PASS）。
 
 ## 8. 验证命令
 
