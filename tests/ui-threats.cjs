@@ -140,7 +140,12 @@ async function loadOutside(page, mapId) {
     return { before: state.player.hp, maxHp: state.player.maxHp };
   });
   await page.click("#potionBtn");
-  await page.waitForTimeout(80);
+  // 0.11.50：点击后等药水次数真正扣减，不再固定睡 80ms 猜事件处理是否完成。
+  await page.waitForFunction(
+    (expected) => window.__ONEKNIFE_E2E__.testApi.state().player.potion === expected,
+    potion.before < potion.maxHp ? 2 : 3,
+    { timeout: 2000 }
+  );
   const potionAfter = await page.evaluate(() => {
     const state = window.__ONEKNIFE_E2E__.testApi.state();
     return { hp: state.player.hp, potion: state.player.potion };
@@ -167,7 +172,14 @@ async function loadOutside(page, mapId) {
     },
     { mapId: MAPS.heat }
   );
-  await page.waitForTimeout(400);
+  // 0.11.50：等计时器真的走完一轮（0.01 → 补 5 秒回到区间上限），证明本次结算已发生；安全区只免疫伤害，计时照常循环。
+  await page.waitForFunction(
+    () => {
+      const state = window.__ONEKNIFE_E2E__.testApi.state();
+      return Boolean(state.threat) && state.threat.heatTimer > 1;
+    },
+    { timeout: 2000 }
+  );
   const safeAfter = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.hp);
   assert.equal(safeAfter, safe.hp, "安全区内不应结算灼热伤害");
 

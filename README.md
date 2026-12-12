@@ -49,6 +49,14 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.50 当前开发进度
+
+`tests/ui-threats.cjs` 里最后两处固定等待改成条件等待，只动夹具。喝药水原本 `waitForTimeout(80)` 后读血量，压满 2 核时点击派发或 rAF 慢于 80ms 就会读到「药水没扣」的旧状态（假红）；现改为等 `player.potion` 扣到期望值（2s 上限）。安全区灼热原本 `waitForTimeout(400)`，赌 5 秒间隔的计时器已在 400ms 内结算——机器忙时一帧都没跑、事件没发生，「血量未变」这条负向断言反而假绿；现改为等 `threat.heatTimer > 1`（0.01 被推进后补 5 秒复位，大于 1 即证明本轮结算已发生），再断言血量未变。验证：空载 3/3 PASS；负向把期望药水数改成 3 立刻 `Timeout 2000ms exceeded`；`check` PASS（938 文档 / 1,915 链接）；单测 **417/0**；首屏 **13,316B br / 0 JS 请求**；开局三包 **51,718B br / 3 请求**。详见 [威胁用例两处固定等待改条件等待](docs/20261212-2035-威胁用例两处固定等待改条件等待-豆包.md)。
+
+### 0.11.50 下一步待实现
+
+① 继续按「等状态、不等时间」口径扫 `ui-boss-adds-hint`、`ui-echo` 等带战斗时序的用例；② 药水按钮 48px 的 3px `scrollWidth` 溢出待定；③ 480×320 目标块隐藏后的真机识别反馈；④ 320×568 玩家卡仍滚 17px（容器 127 抬不动，画布门槛 190）；⑤ 真机 `diagnostics.hazards[kind].spawned/hit` 回填 `HAZARD_REACT`；⑥ 六项线上玩法等拍板；⑦ 下轮动首屏代码前先跑 `check:boot-budget`。
+
 ### 0.11.49 当前开发进度
 
 `yes`×4 压满 2 核连跑 `test:ui:boss-alert-clear` 三次，改前 **2/3 假红**（`afterHidden` 为 false），空载却一直是绿的——靠全量重试掩盖。根因是两段固定 sleep 赌时序：打完第一下等 120ms 赌「残星复起」复原帧、打完第二下等 320ms 赌渲染帧把 `#bossAlert` 置 hidden；压满时任一帧慢于阈值，断言就读到上一状态（`progress.bossDefeated` 其实是同步写入的，空载实测打 1 次就为 true，短板全在「等渲染」）。改法：击破改条件循环（每轮等一帧 rAF，直到 `bossDefeated` 为 true，最多 8 次，断言带实际尝试次数）；显隐改 `waitForFunction(#bossAlert hidden, 8s)` 后再读文案，全程零固定 sleep。验证：压满 2 核 3/3 PASS、空载 PASS；同类 `ui-threats` 压满 2/2 PASS 暂不动。单测 **417/0**；首屏 **76,751B/77,000B（余 249B）**。详见 [首领情报卡清层用例压测假红](docs/20261212-1637-首领情报卡清层用例压测假红-豆包.md)。
