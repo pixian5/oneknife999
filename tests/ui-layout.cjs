@@ -42,11 +42,20 @@ async function audit(browser, viewport) {
     const buttons = [...document.querySelectorAll(".top-actions .icon-button")].filter(visible);
     const side = document.querySelector(".side-panel");
     const slots = [...document.querySelectorAll(".equipment-slot")].map((slot) => slot.getBoundingClientRect());
-    const sections = [...side.querySelectorAll(":scope > section")].filter(visible).map((section) => ({
-      name: (section.className || "").split(" ")[0],
-      overflow: section.scrollHeight - section.clientHeight,
-      height: Math.round(section.getBoundingClientRect().height)
-    }));
+    const sideRect = side.getBoundingClientRect();
+    const sections = [...side.querySelectorAll(":scope > section")].filter(visible).map((section) => {
+      const rect = section.getBoundingClientRect();
+      const style = getComputedStyle(section);
+      return {
+        name: (section.className || "").split(" ")[0],
+        overflow: section.scrollHeight - section.clientHeight,
+        height: Math.round(rect.height),
+        // 0.11.47：卡片比容器高时，卡片底部会被 .side-panel 的 overflow 直接切掉——
+        // 只比较 section 自身 scrollHeight 量不到这一层，必须量卡片底边相对容器底边的距离。
+        below: Math.round(rect.bottom - sideRect.bottom),
+        overflowY: style.overflowY
+      };
+    });
     return {
       doc: {
         scrollWidth: document.documentElement.scrollWidth,
@@ -118,11 +127,24 @@ async function audit(browser, viewport) {
     });
   }
   // 3.1 手机横滑卡片：玩家卡必须完整可见（0.8.32 之前固定 96/106px，内容 225px 被裁 60%）。
-  // 矮屏（≤620px 高）保留 96px 精简高度作为兜底，不在此断言内。
-  if (viewport.width <= 760 && viewport.height > 620) {
+  // 0.11.47：卡片之前固定 172px、容器只有 140px，底边 32px 被容器直接切开
+  // （金币/印记、任务 meta、日志末两行都被切），而旧断言只量 section 自身滚动量。
+  // 现在的硬口径：任何卡片都不能探出容器；内容放得下就完整显示，放不下就必须能滚（不能再静默裁切）。
+  if (viewport.width <= 760) {
+    for (const section of data.sections) {
+      assert.ok(section.below <= 1, `${tag} 卡片 ${section.name} 探出容器 ${section.below}px（容器裁切，底部内容不可滚到）`);
+      const scrollable = section.overflowY === "auto" || section.overflowY === "scroll";
+      assert.ok(
+        section.overflow <= 2 || scrollable,
+        `${tag} 卡片 ${section.name} 内容超出 ${section.overflow}px 且不可滚动（overflow-y=${section.overflowY}）`
+      );
+    }
     const playerCard = data.sections.find((section) => section.name === "player-card");
     assert.ok(playerCard, `${tag} 未找到玩家卡`);
-    assert.ok(playerCard.overflow <= 2, `${tag} 玩家卡仍被裁切 ${playerCard.overflow}px（可视 ${playerCard.height}px）`);
+    assert.ok(
+      playerCard.overflow <= 2 || playerCard.overflowY === "auto",
+      `${tag} 玩家卡仍被裁切 ${playerCard.overflow}px（可视 ${playerCard.height}px，overflow-y=${playerCard.overflowY}）`
+    );
   }
   assert.equal(data.slotCount, 12, `${tag} 装备格数量异常：${data.slotCount}`);
   // 手机横滑卡片只有 198px 宽，6 列均分后单格约 26px；桌面必须留出可点面积。

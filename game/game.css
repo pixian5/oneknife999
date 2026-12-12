@@ -3593,6 +3593,84 @@ body.paused .action-bar {
   }
 }
 
+/* 0.11.47：竖屏容器与横滑卡片一直不同高——卡片 172px、容器 140px，
+   每张卡底部 32px 被容器边直接切掉（玩家卡的「金币/印记」与「难度·图鉴」、
+   任务卡 meta、日志末两行都只剩半行字）。0.8.32 写的「玩家卡完整可见」从未成立：
+   ui-layout 只比较 section 自身 scrollHeight/clientHeight，量不到「卡片比容器高」。
+   按屏高分档让容器与卡片同高；矮屏保留画布高度，改用卡片内滚动兜底。
+   位置注意：本块写在首屏 critical 段之外（#bootSplash 之前），首屏只带启动/选职业样式；
+   若写进 critical，会被后加载的 deferred 里 140px 旧规则反压。 */
+@media (max-width: 760px) and (min-height: 661px) and (orientation: portrait) {
+  .game-layout {
+    grid-template-rows: minmax(0, 1fr) 172px;
+  }
+  .side-panel {
+    height: 172px;
+  }
+  .side-panel > section {
+    height: 172px;
+  }
+}
+@media (max-width: 760px) and (max-height: 660px) and (orientation: portrait) {
+  .game-layout {
+    grid-template-rows: minmax(0, 1fr) 144px;
+  }
+  .side-panel {
+    height: 144px;
+  }
+  .side-panel > section {
+    height: 144px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* 0.11.47：140px 装不下 152px 的玩家卡，只靠滚动仍会看到半行——
+     在矮屏把卡内自身压 14px（头 44→36、头像 36→32、行距 3→2、内边 8→6），
+     实测 360×640 内容 133 ≤ 138，整卡完整；320×568 仅余 10px 可滚。 */
+  /* 行距必须打到 section 层：1418 行附近的 `.side-panel > section { row-gap: 3px }`
+     特异性高于 .player-card，只写 .player-card 会被压回去。 */
+  .side-panel > section.player-card {
+    padding: 5px 10px;
+    row-gap: 1px;
+  }
+  .player-card .player-heading {
+    min-height: 36px;
+  }
+  .player-card .avatar {
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+  }
+  /* 任务卡描述是纯背景文案（宽屏 760 高以下本来就整段隐去），矮屏优先露出
+     「进度 / Boss / 奖励」：整段隐去比截 2 行省 38px，meta 行不会再被容器切掉。 */
+  .side-panel > section.quest-card p {
+    display: none;
+  }
+  /* 任务链卡：换行排布在 214px 宽里堆成 99px，撑破 34px；矮屏改单行横滑。 */
+  .side-panel > section.quest-chain-card .quest-chain-list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .side-panel > section.quest-chain-card .quest-chain-list::-webkit-scrollbar {
+    display: none;
+  }
+}
+@media (max-width: 360px) and (max-height: 600px) and (orientation: portrait) {
+  .game-layout {
+    grid-template-rows: minmax(0, 1fr) 127px;
+  }
+  .side-panel {
+    height: 127px;
+  }
+  .side-panel > section {
+    height: 127px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
 /* 0.10.26：启动画面样式从 index.html 内联 <style> 并入唯一 CSS 文件。
    这样首屏只剩 game.css 一个样式请求，CSP 与缓存口径也更简单。 */
 #bootSplash {
