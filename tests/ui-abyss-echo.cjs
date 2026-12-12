@@ -48,7 +48,12 @@ function f90Save(potion = 2) {
   try {
     await gotoWithSave(page, BASE_URL, SAVE_KEY, f90Save(2));
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F90");
-    await page.waitForTimeout(220);
+    // 0.11.51：原来固定等 220ms 就读成长文案；压满 2 核时区域面板还没渲染完，
+    // 读到空列表直接假红。改为等「基础生命」文案真的出现（上限 8s）。
+    await page.waitForFunction(
+      () => [...document.querySelectorAll(".region-node .region-level")].some((node) => (node.textContent || "").includes("基础生命")),
+      { timeout: 8000 }
+    );
 
     const loaded = await page.evaluate(() => {
       const s = window.__ONEKNIFE_E2E__.snapshot();
@@ -105,8 +110,10 @@ function f90Save(potion = 2) {
     assert.equal(cleared.kills, 5, `清怪计数错误：${cleared.kills}/5`);
 
     // 0.10.39：软件渲染/共享 runner 上帧间隔会被拉长，0.3s 重生在 700ms 墙钟内可能只推进几帧。
-    // 放宽到 1500ms，仍远小于真实重生周期；断言本身不变。
-    await page.waitForTimeout(1500);
+    // 0.11.51：不再靠「等 1500ms」赌重生，直接等回响真的活着（上限 8s），断言本身不变。
+    await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.entities.find((entity) => entity.boss)?.alive), {
+      timeout: 8000
+    });
     const respawned = await page.evaluate(() => {
       const s = window.__ONEKNIFE_E2E__.snapshot();
       return { bossAlive: Boolean(s.entities.find((entity) => entity.boss)?.alive), progress: s.progress["abyss-F90"] };
@@ -135,7 +142,8 @@ function f90Save(potion = 2) {
     // 3) 已完成 F90 刷新后不生成敌人，按 T 进 F91；首次进层只补 1 瓶。
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F90");
-    await page.waitForTimeout(200);
+    // 0.11.51：刷新后进度恢复是异步读档，等 completed 真的恢复（上限 8s），不再固定等 200ms。
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.progress?.["abyss-F90"]?.completed === true, { timeout: 8000 });
     const reloaded = await page.evaluate(() => {
       const s = window.__ONEKNIFE_E2E__.snapshot();
       return {
@@ -151,7 +159,10 @@ function f90Save(potion = 2) {
     await page.evaluate(() => window.__ONEKNIFE_E2E__?.testApi?.setPaused?.(false));
     await page.keyboard.press("t");
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F91");
-    await page.waitForTimeout(300);
+    // 0.11.51：入口补给写 visitedMaps 与 +1 药水在同一入口流程里；等 visited 真的写进去再断言数值。
+    await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.testApi?.state()?.player?.visitedMaps?.["abyss-F91"]), {
+      timeout: 8000
+    });
     const f91 = await page.evaluate(() => {
       const s = window.__ONEKNIFE_E2E__.snapshot();
       const st = window.__ONEKNIFE_E2E__.testApi.state();
@@ -161,7 +172,10 @@ function f90Save(potion = 2) {
     assert.equal(f91.visited, true, "F91 未写 visitedMaps");
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F91");
-    await page.waitForTimeout(200);
+    // 0.11.51：刷新后读档完成才读药水数，否则可能读到 0 而误判「重复领取/丢失」。
+    await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.testApi?.state()?.player?.visitedMaps?.["abyss-F91"]), {
+      timeout: 8000
+    });
     const f91Reload = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player.potion);
     assert.equal(f91Reload, f91.potion, "刷新后重复领取了 F91 入口补给");
 

@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-12（0.11.49 轮）
+> 更新时间：2026-12-12（0.11.51 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,14 +8,14 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **0.11.49** |
-| 代码提交 | 见 `git log -1 --oneline`（0.11.49 首领情报卡清层用例改条件等待） |
-| Tag | `v0.11.49`（本地 + GitCode + GitHub 镜像同名 tag） |
+| 当前版本 | **0.11.51** |
+| 代码提交 | 见 `git log -1 --oneline`（0.11.51 深层回响用例五处固定 sleep 改条件等待） |
+| Tag | `v0.11.51`（本地 + GitCode + GitHub 镜像同名 tag） |
 | 线上主入口 | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
 | 线上内容版本 | **0.11.8**（0.11.9–0.11.46 均为模拟器/诊断/UI、暂停语义与测试夹具，未改玩法未部署） |
 | GitHub 镜像 | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
 | 三端一致性 | `node tools/check-three-end.mjs` → **drift 0** |
-| 首屏预算 | **76,751B / 77,000B（余 249B）**，口径 7 请求 br 合计 |
+| 首屏预算 | **76,766B / 77,000B（余 234B）**，口径 7 请求 br 合计 |
 | 开局三包 | **51,749B br**（main + vendor + start-map，3 请求） |
 
 ## 2. 0.11.8 之后发生了什么（一句话版）
@@ -122,6 +122,7 @@
 - 0.11.45 全量里 `test:ui:nameplate` 的首跑失败就是被判定的假红，0.11.46 按上述口径重写（顺次连跑 5 次 + 压测 1 次全 PASS）。
 - 「改状态 → 刷新 → 断言恢复」的用例（如 `ui-abyss-terrain`）：刷新前 `waitSavedMap(mapId)` 等 localStorage 落盘，刷新后 `load(expectTitle)` 等两帧 rAF + 等标题文案，别写固定 `sleep`（0.11.48）。
 - 「脚本改状态 → UI 元素跟着变」的断言（如 `ui-boss-alert-clear` 的 `#bossAlert.hidden`）：一律 `waitForFunction(期望状态出现, 8s)`；击破/复活类机制写成「循环打到进度写入为止，最多 N 次」并把次数打进消息（0.11.49，压测 2/3 假红 → 3/3 PASS）。
+- 单文件 `waitForTimeout` ≥3 处就要当成必炸：`ui-abyss-echo` 曾有 5 处（220/1500/200/300/200ms），压满 2 核 0/3；改条件等待后 5→0，压满 3/3（0.11.51）。`reload` 后读快照字段要按字段单独等，`currentMapId` 恢复不代表 `progress`/`player.potion` 已恢复。
 
 ## 7.6 竖屏布局三档（0.11.47 起，改竖屏高度前必读）
 
