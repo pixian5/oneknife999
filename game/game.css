@@ -3525,17 +3525,20 @@ body.paused .action-bar {
     font-size: 8px;
     line-height: 10px;
   }
+  /* 0.11.53：48px 宽装不下「图标 14 + 药水 22 + Q + 数量 6 + 间距 6 + 内边 6 + 边框 2」，
+     内容 43px 撑到 scrollWidth 49，最右侧数量被裁 3px（0.11.48 起存在，肉眼几乎看不出）。
+     触摸下限 48 不能缩，图标 14 是识别主体也不缩：只把内边 3→1，内容 43 + 内边 2 = 45 ≤ 46。 */
   .potion-button {
     grid-area: 1 / 4;
     position: static;
     width: 48px;
     height: 34px;
-    gap: 2px;
-    padding: 0 3px;
+    gap: 1px;
+    padding: 0 2px;
   }
   .potion-button .potion-icon {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
   }
   .potion-button b {
     font-size: 10px;

@@ -82,7 +82,14 @@ function readLayout(page) {
         ...rect(document.querySelector("#normalAttackBtn")),
         centerHits: hit(document.querySelector("#normalAttackBtn"))
       },
-      potion: { ...rect(document.querySelector("#potionBtn")), centerHits: hit(document.querySelector("#potionBtn")) },
+      potion: {
+        ...rect(document.querySelector("#potionBtn")),
+        centerHits: hit(document.querySelector("#potionBtn")),
+        // 0.11.53：48px 宽曾是「图标 14 + 药水 22 + 数量 6 + 间距/内边」，内容 43 > 内部 40，
+        // scrollWidth 比 clientWidth 大 3px，最右数量被 overflow:hidden 裁掉；这里直接量死。
+        scrollWidth: document.querySelector("#potionBtn").scrollWidth,
+        clientWidth: document.querySelector("#potionBtn").clientWidth
+      },
       skills: skills.map((button) => ({
         name: button.querySelector("strong")?.textContent?.trim() || "",
         ...rect(button),
@@ -183,6 +190,11 @@ function readToast(page) {
       assert.ok(inViewport(layout.joystick) && layout.joystick.centerHits, `${tag} 摇杆不可点`);
       assert.ok(inViewport(layout.normalAttack) && layout.normalAttack.centerHits, `${tag} 普攻不可点`);
       assert.ok(inViewport(layout.potion) && layout.potion.centerHits, `${tag} 药水不可点`);
+      // 0.11.53：药水按钮内容不得比按钮内宽更宽（否则最右数量被裁）。
+      assert.ok(
+        layout.potion.scrollWidth <= layout.potion.clientWidth,
+        `${tag} 药水按钮内容溢出 ${layout.potion.scrollWidth - layout.potion.clientWidth}px（scrollWidth ${layout.potion.scrollWidth} > clientWidth ${layout.potion.clientWidth}）`
+      );
       assert.ok(layout.skills.length >= 4, `${tag} 技能按钮不足 4 个`);
       for (const skill of layout.skills) {
         assert.ok(inViewport(skill), `${tag} 技能 ${skill.name} 超出视口：${JSON.stringify(skill)}`);
