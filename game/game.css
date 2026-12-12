@@ -3355,18 +3355,35 @@ body.paused .action-bar {
     min-height: 0;
   }
   .map-objective {
-    top: 4px;
+    /* 0.11.56：显示进度后卡片约 203px 宽，而首访引导条居中占 184px；
+       同处 top:4px 会叠字。目标卡下移到引导条下沿（4+24+2）。 */
+    top: 30px;
     right: 4px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
     width: auto;
     max-width: 62%;
     padding: 3px 6px;
   }
   .map-objective .objective-step,
-  .map-objective .objective-checks,
-  .map-objective #mapObjectiveText {
+  .map-objective .objective-checks {
     display: none;
   }
+  /* 0.11.56：≤560 宽时目标块被隐藏，目标卡若只留标题，玩家看不到「当前 0/8」；
+     进度文案与标题同行（9px、单行省略），卡片高度不增。 */
+  .map-objective #mapObjectiveText {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 9px;
+    line-height: 12px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   .map-objective strong {
+    flex: 0 0 auto;
     margin: 0;
     font-size: 10px;
   }

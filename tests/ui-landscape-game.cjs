@@ -66,6 +66,11 @@ function readLayout(page) {
       canvasWrap: rect(document.querySelector(".canvas-wrap")),
       canvas: { ...rect(canvas), bufferWidth: canvas.width, bufferHeight: canvas.height },
       objective: rect(document.querySelector("#mapObjective")),
+      // 0.11.56：≤560 宽时目标块隐藏，目标卡必须把「当前 x/y」一起显示出来。
+      objectiveText: (() => {
+        const node = document.querySelector("#mapObjectiveText");
+        return { shown: getComputedStyle(node).display !== "none", text: node.textContent.trim() };
+      })(),
       guide: {
         ...rect(guide),
         hidden: guide.classList.contains("hidden"),
@@ -180,7 +185,12 @@ function readToast(page) {
         layout.guide.textScrollWidth <= layout.guide.textClientWidth + 1,
         `${tag} 引导文案被截断：${layout.guide.textScrollWidth}/${layout.guide.textClientWidth}`
       );
-      assert.ok(layout.guide.right <= layout.objective.left - 2, `${tag} 引导条压住目标卡`);
+      // 0.11.56：目标卡显示进度后宽度约 203px，放不进引导条右侧；
+      // 已下移到引导条下沿，因此改为「横向分离 或 纵向分离」二者其一。
+      assert.ok(
+        layout.guide.right <= layout.objective.left - 2 || layout.objective.top >= layout.guide.bottom - 1,
+        `${tag} 引导条压住目标卡（引导 ${layout.guide.left}-${layout.guide.right}/${layout.guide.top}-${layout.guide.bottom}，目标 ${layout.objective.left}-${layout.objective.right}/${layout.objective.top}-${layout.objective.bottom}）`
+      );
       assert.ok(layout.canvas.bottom <= layout.sidePanel.top + 1, `${tag} canvas 与玩家条重叠`);
       assert.ok(layout.sidePanel.bottom <= layout.actionBar.top + 1, `${tag} 玩家条与动作条重叠`);
       assert.ok(layout.actionBar.height <= 76, `${tag} 动作条未压成单行：${layout.actionBar.height}`);
@@ -190,6 +200,15 @@ function readToast(page) {
       assert.ok(inViewport(layout.joystick) && layout.joystick.centerHits, `${tag} 摇杆不可点`);
       assert.ok(inViewport(layout.normalAttack) && layout.normalAttack.centerHits, `${tag} 普攻不可点`);
       assert.ok(inViewport(layout.potion) && layout.potion.centerHits, `${tag} 药水不可点`);
+      // 0.11.56：目标块在 ≤560 宽被隐藏，目标卡必须带进度，且不能与首访引导条叠字。
+      if (viewport.width <= 560) {
+        assert.ok(layout.objectiveText.shown, `${tag} 目标卡未显示进度文案`);
+        assert.ok(/当前/.test(layout.objectiveText.text), `${tag} 目标卡进度缺「当前」：${layout.objectiveText.text}`);
+        assert.ok(
+          layout.objective.top >= layout.guide.bottom - 1,
+          `${tag} 目标卡与引导条重叠（目标卡 top ${layout.objective.top} < 引导条 bottom ${layout.guide.bottom}）`
+        );
+      }
       // 0.11.53：药水按钮内容不得比按钮内宽更宽（否则最右数量被裁）。
       assert.ok(
         layout.potion.scrollWidth <= layout.potion.clientWidth,
