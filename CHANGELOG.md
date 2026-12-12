@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.49 — 首领情报卡清层用例不再靠固定 sleep 等渲染
+
+- **现象**：`yes`×4 压满 2 核连跑 `test:ui:boss-alert-clear` 三次，**2/3 假红**（`afterHidden` 为 false）；空载一直绿，全量里靠重试掩盖。
+- **根因**：两段固定时间赌时序——`defeat(boss)` 后等 **120ms** 赌 F2「残星复起」复原帧，再 `defeat` 后等 **320ms** 赌渲染帧把 `#bossAlert` 置 hidden。压满时任一帧慢于阈值就读到上一状态；而 `progress.bossDefeated` 本身是同步写入的（空载实测打 1 次即为 true），短板全在「等渲染」。
+- **改法**（只动夹具）：击破改条件循环「每轮等一帧 `requestAnimationFrame`，直到 `bossDefeated` 为 true，最多 8 次」，断言消息带实际尝试次数；显隐改 `waitForFunction(#bossAlert hidden, 8s)` 后再读 `#bossAlertText`，全程零固定 sleep。
+- **验证**：压满 2 核 3/3 PASS（改前 1/3）；空载 PASS；同类 `test:ui:threats` 压满 2/2 PASS 暂不动；单测 **417/0**；`check` PASS；首屏 **76,751B/77,000B（余 249B）**；全量 UI 52/52、0 重试。
+
 ## 0.11.48 — 紧凑横屏六技能槽回到 44px 触摸下限
 
 - **现象**：紧凑横屏（≤1000×≤520 landscape）四技能职业技能柱 44×54，六技能职业（法师）被 `skill-bar.six-slots` 单独压到 **38×54**；844×390 的目标块还空着 430px。同档药水按钮 48px 有 3px `scrollWidth` 溢出（图标+数量可见，未截字）。
