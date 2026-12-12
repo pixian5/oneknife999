@@ -102,7 +102,9 @@ async function assertLandscapeFits(page, width, height) {
   for (const child of data.children) {
     assert.ok(child.left >= data.bar.left - 1, `${tag} 第 ${child.index + 1} 槽左侧溢出：${child.left} < ${data.bar.left}`);
     assert.ok(child.right <= data.bar.right + 1, `${tag} 第 ${child.index + 1} 槽右侧溢出：${child.right} > ${data.bar.right}`);
-    assert.ok(child.width >= 36, `${tag} 第 ${child.index + 1} 槽宽 ${child.width}px，低于 36px 最小可点宽度`);
+    // 0.11.48：原来放宽到 36px 只是给 38px 的六槽开口子，四槽职业本来就是 44px。
+    // 现在六槽也统一 44px，断言回到 44px 触摸下限，低于它就报红。
+    assert.ok(child.width >= 44, `${tag} 第 ${child.index + 1} 槽宽 ${child.width}px，低于 44px 触摸下限`);
     assert.ok(child.height >= 46, `${tag} 第 ${child.index + 1} 槽高 ${child.height}px，低于 46px 最小可点高度`);
     assert.equal(child.centerHits, true, `${tag} 第 ${child.index + 1} 槽中心被遮挡`);
   }
@@ -153,6 +155,11 @@ async function assertFits(page, width, expectedDisplay) {
     assert.ok(narrow.children[5].width >= 100, `360px 三列第 6 槽宽度应 >=100px，实际 ${narrow.children[5].width}px`);
     await assertFits(page, 320, "grid");
     const landscape = await assertLandscapeFits(page, 480, 320);
+    assert.equal(
+      await page.evaluate(() => getComputedStyle(document.querySelector(".target-block")).display),
+      "none",
+      "480×320 六槽 44px 时目标块应为隐藏（宽度不够，让位给技能栏）"
+    );
 
     // 第 6 槽已启用：没有锁定目标时按 6 应提示先锁定，不扣法力、不进冷却。
     await page.setViewportSize({ width: 1440, height: 900 });

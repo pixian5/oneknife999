@@ -78,11 +78,33 @@ const emptySlots = () => ({
   });
   const inject = (save) =>
     page.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: STORAGE_KEY, value: save });
-  const load = async () => {
+  const load = async (expectTitle) => {
     await page.goto(`${ROOT}/?e2e=1`, { waitUntil: "load" });
     await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
-    // 0.10.28：loadMap 的绘制交给主循环下一帧，标题/区域面板不再同步刷新；等一帧再断言 DOM。
-    await page.waitForTimeout(120);
+    // 0.10.28：loadMap 的绘制交给主循环下一帧，标题/区域面板不再同步刷新。
+    // 0.11.48：原来固定等 120ms，2 核被压满时首帧可能远慢于 120ms，标题还停在启动值；
+    // 改为「等两帧 + 等到标题出现期望文案」，不再赌机器速度。
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    if (expectTitle) {
+      await page.waitForFunction((fragment) => (document.getElementById("mapTitle")?.textContent || "").includes(fragment), expectTitle, {
+        timeout: 8000
+      });
+    }
+  };
+  // 0.11.48：刷新前必须等「当前层真的写进存档」。回归 8 只断言了实时状态，
+  // 而存档是异步落盘的；2 核被压满时 600ms 内没写完，刷新就会读到上一张图。
+  const waitSavedMap = async (mapId) => {
+    await page.waitForFunction(
+      ({ key, id }) => {
+        try {
+          return JSON.parse(localStorage.getItem(key) || "{}").currentMapId === id;
+        } catch {
+          return false;
+        }
+      },
+      { key: STORAGE_KEY, id: mapId },
+      { timeout: 8000 }
+    );
   };
   const state = () =>
     page.evaluate(() => {
@@ -103,7 +125,8 @@ const emptySlots = () => ({
   console.log("回归8 PASS：T 进入程序化 F1（" + st.title + "）");
 
   // ===== 回归 9：深层内刷新 → 仍在原层 =====
-  await load();
+  await waitSavedMap("abyss-F1");
+  await load("深层");
   st = await state();
   assert.equal(st.map, "abyss-F1", `刷新后应恢复到 abyss-F1（前缀重建），实际 ${st.map}`);
   assert.ok(st.title.includes("深层"), `刷新后标题仍为深层，实际「${st.title}」`);
@@ -113,7 +136,7 @@ const emptySlots = () => ({
   // 10a) 停在 F10（首领层）、首领未杀 → T 被拦截
   const bossFloorProgress = { ...cleared, "abyss-F10": { kills: 0, need: 5, bossDefeated: false, completed: false } };
   await inject(buildSave({ currentMapId: "abyss-F10", mapProgress: bossFloorProgress, abyssFloor: 10, abyssBest: 10 }));
-  await load();
+  await load("深层");
   st = await state();
   assert.equal(st.map, "abyss-F10", `F10 档应恢复到深渊第 10 层，实际 ${st.map}`);
   await page.keyboard.press("t");
