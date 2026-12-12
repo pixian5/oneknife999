@@ -3692,6 +3692,12 @@ body.paused .action-bar {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  .side-panel > section.player-card {
+    padding: 4px 10px;
+  }
+  .player-card #endgameLine {
+    display: none;
+  }
 }
 /* 0.10.26：启动画面样式从 index.html 内联 <style> 并入唯一 CSS 文件。
    这样首屏只剩 game.css 一个样式请求，CSP 与缓存口径也更简单。 */

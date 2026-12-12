@@ -145,6 +145,10 @@ async function audit(browser, viewport) {
       playerCard.overflow <= 2 || playerCard.overflowY === "auto",
       `${tag} 玩家卡仍被裁切 ${playerCard.overflow}px（可视 ${playerCard.height}px，overflow-y=${playerCard.overflowY}）`
     );
+    // 0.11.52：最窄档（320×568）已把「难度·图鉴·套装」让位给金币/印记行，玩家卡必须整卡完整。
+    if (viewport.width <= 360 && viewport.height <= 600) {
+      assert.ok(playerCard.overflow <= 2, `${tag} 最窄档玩家卡仍溢出 ${playerCard.overflow}px（应整卡完整）`);
+    }
   }
   assert.equal(data.slotCount, 12, `${tag} 装备格数量异常：${data.slotCount}`);
   // 手机横滑卡片只有 198px 宽，6 列均分后单格约 26px；桌面必须留出可点面积。
