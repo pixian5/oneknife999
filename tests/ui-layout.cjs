@@ -146,8 +146,12 @@ async function audit(browser, viewport) {
       `${tag} 玩家卡仍被裁切 ${playerCard.overflow}px（可视 ${playerCard.height}px，overflow-y=${playerCard.overflowY}）`
     );
     // 0.11.52：最窄档（320×568）已把「难度·图鉴·套装」让位给金币/印记行，玩家卡必须整卡完整。
+    // 0.11.54：任务卡同一档收到 padding 4px，底部「进度/奖励」不再被裁。
+    const questCard = data.sections.find((section) => section.name === "quest-card");
     if (viewport.width <= 360 && viewport.height <= 600) {
       assert.ok(playerCard.overflow <= 2, `${tag} 最窄档玩家卡仍溢出 ${playerCard.overflow}px（应整卡完整）`);
+      assert.ok(questCard, `${tag} 未找到任务卡`);
+      assert.ok(questCard.overflow <= 2, `${tag} 最窄档任务卡仍溢出 ${questCard.overflow}px（底部进度/奖励应完整）`);
     }
   }
   assert.equal(data.slotCount, 12, `${tag} 装备格数量异常：${data.slotCount}`);

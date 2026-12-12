@@ -3701,6 +3701,11 @@ body.paused .action-bar {
   .player-card #endgameLine {
     display: none;
   }
+  /* 0.11.54：同一档任务卡 padding 9px 上下共 18px，内容 132 > 容器 125，
+     底部「进度/奖励」行被裁 7px。收到 4px（与玩家卡一致），内容 122 ≤ 125。 */
+  .side-panel > section.quest-card {
+    padding: 4px 10px;
+  }
 }
 /* 0.10.26：启动画面样式从 index.html 内联 <style> 并入唯一 CSS 文件。
    这样首屏只剩 game.css 一个样式请求，CSP 与缓存口径也更简单。 */
