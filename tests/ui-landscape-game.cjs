@@ -62,6 +62,20 @@ function readLayout(page) {
       viewport: { width: innerWidth, height: innerHeight },
       scrollWidth: document.documentElement.scrollWidth,
       topbar: rect(document.querySelector(".topbar")),
+      // 0.11.57：顶栏按钮的热区伪元素曾横向撑到 46px，在 2px 间距下压住右邻居；
+      // 这里按「按钮右缘内 2px 必须命中自己」直接量。
+      topButtons: [...document.querySelectorAll(".top-actions .icon-button")]
+        .filter((button) => button.offsetParent)
+        .map((button) => {
+          const box = button.getBoundingClientRect();
+          const hitAt = (x) => document.elementFromPoint(x, (box.top + box.bottom) / 2)?.closest("button")?.id || "";
+          return {
+            id: button.id,
+            width: Math.round(box.width),
+            centerHit: hitAt((box.left + box.right) / 2),
+            rightHit: hitAt(box.right - 2)
+          };
+        }),
       layout: rect(document.querySelector(".game-layout")),
       canvasWrap: rect(document.querySelector(".canvas-wrap")),
       canvas: { ...rect(canvas), bufferWidth: canvas.width, bufferHeight: canvas.height },
@@ -200,6 +214,12 @@ function readToast(page) {
       assert.ok(inViewport(layout.joystick) && layout.joystick.centerHits, `${tag} 摇杆不可点`);
       assert.ok(inViewport(layout.normalAttack) && layout.normalAttack.centerHits, `${tag} 普攻不可点`);
       assert.ok(inViewport(layout.potion) && layout.potion.centerHits, `${tag} 药水不可点`);
+      // 0.11.57：顶栏每个按钮的右缘内 2px 必须命中自己（不能压到右邻居）。
+      for (const button of layout.topButtons) {
+        assert.ok(button.width >= 44, `${tag} 顶栏 ${button.id} 宽 ${button.width}px，低于 44px 触摸下限`);
+        assert.equal(button.centerHit, button.id, `${tag} 顶栏 ${button.id} 中心命中 ${button.centerHit}`);
+        assert.equal(button.rightHit, button.id, `${tag} 顶栏 ${button.id} 右缘命中 ${button.rightHit}（压到邻居）`);
+      }
       // 0.11.56：目标块在 ≤560 宽被隐藏，目标卡必须带进度，且不能与首访引导条叠字。
       if (viewport.width <= 560) {
         assert.ok(layout.objectiveText.shown, `${tag} 目标卡未显示进度文案`);

@@ -3242,9 +3242,13 @@ body.paused .action-bar {
     height: max(46px, 100%);
     transform: translate(-50%, -50%);
   }
-  /* 顶栏贴着视口上沿，向上扩会被裁；改成从按钮顶部向下扩。 */
+  /* 顶栏贴着视口上沿，向上扩会被裁；改成从按钮顶部向下扩。
+     0.11.57：顶栏按钮在紧凑横屏只有 32–34px 宽、间距 2px，横向再撑到 46px 会压到
+     右邻居的命中区（实测点「技能」右缘 2px 会触发「难度」）。横向只保持原宽，
+     只向下扩高度；紧凑横屏另把按钮最小宽度抬到 44px。 */
   .top-actions .icon-button::after {
     top: 0;
+    width: 100%;
     transform: translateX(-50%);
   }
   /* 药水在自己这一格里，直接抬高度最稳（overflow:hidden 会裁掉伪元素）。 */
@@ -3313,6 +3317,7 @@ body.paused .action-bar {
     flex-wrap: nowrap;
   }
   .top-actions .icon-button {
+    min-width: 44px;
     padding: 3px 5px;
     font-size: 10px;
   }
