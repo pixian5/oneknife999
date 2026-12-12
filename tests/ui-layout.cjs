@@ -152,6 +152,10 @@ async function audit(browser, viewport) {
       assert.ok(playerCard.overflow <= 2, `${tag} 最窄档玩家卡仍溢出 ${playerCard.overflow}px（应整卡完整）`);
       assert.ok(questCard, `${tag} 未找到任务卡`);
       assert.ok(questCard.overflow <= 2, `${tag} 最窄档任务卡仍溢出 ${questCard.overflow}px（底部进度/奖励应完整）`);
+      // 0.11.55：区域卡（横滑四节点）同档也不再裁列表底部。
+      const regionCard = data.sections.find((section) => section.name === "region-card");
+      assert.ok(regionCard, `${tag} 未找到区域卡`);
+      assert.ok(regionCard.overflow <= 2, `${tag} 最窄档区域卡仍溢出 ${regionCard.overflow}px（区域节点应完整）`);
     }
   }
   assert.equal(data.slotCount, 12, `${tag} 装备格数量异常：${data.slotCount}`);

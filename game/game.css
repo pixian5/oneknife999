@@ -3706,6 +3706,17 @@ body.paused .action-bar {
   .side-panel > section.quest-card {
     padding: 4px 10px;
   }
+  /* 0.11.55：区域卡在同一档 140 > 125（标题 35 + 横滑列表 81 + 内边 18 + 行距 3），
+     列表底部一截被裁 15px。内边 9→4（省 10）、标题下边距 13→10（3）、列表上边距 6→4（2）。 */
+  .side-panel > section.region-card {
+    padding: 4px 10px;
+  }
+  .side-panel > section.region-card .section-heading {
+    padding-bottom: 10px;
+  }
+  .side-panel > section.region-card .region-list {
+    margin-top: 4px;
+  }
 }
 /* 0.10.26：启动画面样式从 index.html 内联 <style> 并入唯一 CSS 文件。
    这样首屏只剩 game.css 一个样式请求，CSP 与缓存口径也更简单。 */
