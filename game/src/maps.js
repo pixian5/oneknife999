@@ -1,6 +1,6 @@
 import { EQUIPMENT_SLOTS } from "./config.js";
 import { MONSTER_FLAVOR, MONSTER_BEHAVIORS } from "./monster-data.js";
-import { seededRandom, distanceToPath, pathLength, pointOnPath, routePoint } from "./geometry.js";
+import { seededRandom, distanceToPath, pathLength, routePoint } from "./geometry.js";
 import {
   MAP_DIFFICULTY_OVERRIDES,
   mapDifficultyOverride,

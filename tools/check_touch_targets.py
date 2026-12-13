@@ -130,8 +130,25 @@ def main():
     ap.add_argument("--height", type=int, default=812)
     ap.add_argument("--port", type=int, default=9370)
     ap.add_argument("--assert-clean", action="store_true")
+    # 0.11.72：单档 375 挡不住 320（装备卡只剩 2px 余量的那档）与 390 的回归；
+    # --matrix 依次跑三档，任一档有不合格就以非 0 退出。
+    ap.add_argument("--matrix", action="store_true")
     ap.add_argument("--url", default="http://127.0.0.1:4174/?e2e=1")
     args = ap.parse_args()
+
+    if args.matrix:
+        sizes = [(320, 568, 9370), (375, 812, 9371), (390, 844, 9372)]
+        print(f"[touch-matrix] 三档：{' / '.join(f'{w}×{h}' for w, h, _ in sizes)}")
+        bad = 0
+        for width, height, port in sizes:
+            cmd = [sys.executable, str(Path(__file__).resolve()), "--width", str(width), "--height", str(height), "--port", str(port)]
+            if args.assert_clean:
+                cmd.append("--assert-clean")
+            code = subprocess.run(cmd, check=False).returncode
+            if code:
+                bad += 1
+        print(f"[touch-matrix] {'全部合格' if not bad else f'{bad}/{len(sizes)} 档不合格'}")
+        raise SystemExit(1 if bad else 0)
 
     try:
         with urllib.request.urlopen("http://127.0.0.1:4174/main.js", timeout=5):

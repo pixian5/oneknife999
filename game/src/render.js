@@ -8,19 +8,7 @@ import { routePoint } from "./geometry.js";
 import { $, clamp, rand, distance } from "./util.js";
 import { logDebug } from "./logger.js";
 import { hazardTelegraph, hazardFadeIn, hazardRingProgress, MIN_HAZARD_ALPHA } from "./hazard-telegraph.js";
-import {
-  state,
-  moveTarget,
-  activeMap,
-  activeHero,
-  mapProgress,
-  playerMaxHp,
-  playerDefense,
-  isForwardExit,
-  questStatus,
-  chapterStats,
-  fx
-} from "./runtime.js";
+import { state, moveTarget, activeMap, activeHero, mapProgress, playerMaxHp, isForwardExit, fx } from "./runtime.js";
 import { COMBO_RULES, resolveGuideTarget } from "./feedback.js";
 
 // 《一刀999》渲染层：Canvas 世界绘制、右侧 HUD 的 DOM 渲染与屏幕反馈。

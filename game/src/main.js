@@ -38,7 +38,6 @@ import {
   mapProgress,
   abyssRespawnTrashLimit,
   isForwardExit,
-  primaryExit,
   playerMaxHp,
   playerDefense,
   restoreDamagedBoss,
@@ -57,7 +56,6 @@ import { applyParalysis, isParalyzed, paralysisDurationFor, tickParalysis } from
 import {
   canvas,
   canvasSized,
-  canvasPoint,
   resizeCanvas,
   syncCanvasSize,
   scheduleResize,
@@ -74,7 +72,6 @@ import {
   floatYAbovePlayer,
   spark,
   renderAll,
-  objectiveView,
   renderTarget,
   renderPlayer,
   renderInventory,
@@ -137,7 +134,6 @@ import {
   upgradeQuality,
   recordBestiary,
   unlockedDifficulties,
-  DIFFICULTY_TIERS,
   abyssMultipliers,
   capAbyssBossAttack,
   abyssQualityBonus,
@@ -186,7 +182,7 @@ let ELITE_TUNING,
 let createThreatRuntime, advanceThreat, threatDamageMultiplier, threatPotionMultiplier, threatHealMultiplier;
 import { PASSIVE_FX, SKILL_FX, ULTIMATE_FX } from "./assets.js";
 import { prefetchNextChapter } from "./asset-packs.js";
-import { sfx, unlockAudio } from "./audio.js";
+import { sfx } from "./audio.js";
 import { setupInput } from "./input.js";
 import { keyLabel } from "./keybinds.js";
 import {
@@ -276,7 +272,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.71";
+const CURRENT_APP_VERSION = "0.11.72";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 

@@ -24,7 +24,7 @@ import {
 import { $, distance } from "./util.js";
 import { isMuted, toggleMute, unlockAudio } from "./audio.js";
 import { loadKeybinds, actionForKey, setKeybind, resetKeybinds } from "./keybinds.js";
-import { logDebug, logInfo, logThrottled } from "./logger.js";
+import { logThrottled } from "./logger.js";
 // 0.8.43：装备格改为两段式强化确认，需要报价与部位中文名。
 import { enhanceQuote, EQUIPMENT_SLOTS } from "./config.js";
 import {

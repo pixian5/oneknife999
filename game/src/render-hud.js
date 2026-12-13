@@ -1,21 +1,16 @@
 // 0.10.42：首屏世界绘制与 HUD 分离。
 // render.js 只保留 Canvas 世界绘制与首帧所需逻辑；本模块在首帧后按需加载，
 // 承担右侧面板、商店、图鉴、任务链等 DOM 渲染，避免 29KB HUD 代码挤进首帧关键路径。
+// 0.11.72：删掉本轮核实的 15 处无用导入（详见 docs/20261214-*-无用导入清理-豆包.md）。
 import { effectiveItemPower, PK_RULES, QUEST_REWARD } from "./config.js";
-import { monsterProfile } from "./monster-data.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
 import { campaignGrowth } from "./maps-core.js";
-import { ATTACK_SHAPES, ELITE_AFFIXES } from "./combat-data.js";
-import { TACTICAL_PROP, LANDMARK_PROP } from "./assets.js";
-import { resolveMonsterSpriteName, resolveBossSprite, resolveMapBackgroundName } from "./assets.js";
-import { resolveDifficulty, bestiaryStats, setCounts, nextSetTier, abyssProgress, abyssGrowthText } from "./endgame.js";
-import { routePoint } from "./geometry.js";
-import { $, clamp, rand, formatNumber, distance } from "./util.js";
+import { resolveDifficulty, bestiaryStats, setCounts, nextSetTier, abyssGrowthText } from "./endgame.js";
+import { $, clamp, formatNumber, distance } from "./util.js";
 import { keyLabel } from "./keybinds.js";
 import { computeDamage } from "./combat.js";
 import {
   state,
-  moveTarget,
   activeMap,
   activeHero,
   mapProgress,
@@ -24,10 +19,8 @@ import {
   setBonuses,
   isForwardExit,
   questStatus,
-  chapterStats,
-  fx
+  chapterStats
 } from "./runtime.js";
-import { COMBO_RULES, resolveGuideTarget } from "./feedback.js";
 
 // 0.10.42：HUD 侧独立缓存，避免与 render.js 的世界绘制共享可变状态。
 let skillSkeletonSignature = "";

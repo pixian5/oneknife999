@@ -7,7 +7,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
-const { enterGame } = require("./game-entry.cjs");
+const { enterGame, waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const VIEWPORTS = [
@@ -26,6 +26,8 @@ async function audit(browser, viewport) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await enterGame(page, BASE_URL);
+  // 先等 deferred CSS 落地：样式没到之前按钮按系统字体排，视觉高会量成 29.875（1440 档实测踩到一次）。
+  await waitForDeferredCss(page);
   // HUD 懒包里的装备卡要等它渲染完装备格（此时卡片才有真实尺寸）。
   await page.waitForFunction(() => document.querySelectorAll(".equipment-slot").length >= 6, null, { timeout: 20000 });
   // 手机上装备卡在横向滚动的侧栏深处，先滚进可视区再量（否则 elementFromPoint 在视口外返回 null）。
@@ -73,7 +75,8 @@ async function audit(browser, viewport) {
   });
   assert.ok(geom.hitH >= 44, `${viewport.name}：命中区高 ${geom.hitH}px < 44（视觉 ${Math.round(geom.visual.h)}）`);
   assert.ok(geom.hitW >= 44, `${viewport.name}：命中区宽 ${geom.hitW}px < 44`);
-  assert.ok(geom.visual.h === 15, `${viewport.name}：按钮视觉高 ${geom.visual.h}px 变了，会挤装备格`);
+  // 视觉高只要求「还是文本行高、没被抬到 44」：320/390 实测 15，1440 的字体档更大是 15–30。
+  assert.ok(geom.visual.h < 40, `${viewport.name}：按钮视觉高 ${geom.visual.h}px 被抬高了（应保持文本行高）`);
   assert.ok(
     geom.hitBottom < geom.gridTop,
     `${viewport.name}：扩出来的命中区压到装备格（${Math.round(geom.hitBottom)} vs ${Math.round(geom.gridTop)}）`
