@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.67 — 删除素材体积上限，改为只报告
+
+- **要求**：用户明确要求删除 60MB 总量、地图 450KB、单图 500KB 三道素材门禁。
+- **改法**：`tools/asset-budget.mjs` 移除 `LIMITS` 与体积判断，只打印总量/文件数/最大 5 个文件；保留 0 字节损坏检查与 `.br/.gz`、`_cutout_report.json` 跳过规则。
+- **不动**：首屏预算 `check:boot-budget`（77,000B）仍拦，它管启动 JS/HTML 传输，与美术资源无关；`test:assets` 仍在 `verify` 链路里。
+- **现状**：素材 **20.0MB / 948 文件**；`test:assets` PASS，不再因体积失败。
+
 ## 0.11.66 — 深层改为四带专属场景底图
 
 - **问题**：`resolveMapBackgroundName()` 对深层只做 `((floor-1)%2)+1` 交替，330 层反复用 0.8.40 那两张程序化调色图（`abyss-bg-01/02`），越深越重复。
