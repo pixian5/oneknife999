@@ -3132,6 +3132,42 @@ body {
   border-color: var(--amber);
   background: rgba(231, 179, 107, 0.16);
 }
+
+/* 0.11.61：画布左下的「F 交互」键（暂停右侧 6px）。手机没有键盘，此前装备掉落捡不回、
+   宝箱 / 传送门打不开、城镇也进不了杂货商；这个按钮调 collectDrops()，与按 F 同一条链路。
+   宽 52 高 44 达触摸下限；桌面不隐藏——鼠标玩家也省得记 F。 */
+.canvas-interact {
+  position: absolute;
+  left: 64px;
+  bottom: 50px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  min-width: 52px;
+  height: 44px;
+  padding: 2px 6px 0;
+  border: 1px solid rgba(98, 213, 198, 0.5);
+  border-radius: 6px;
+  background: rgba(13, 22, 27, 0.78);
+  color: var(--teal);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.canvas-interact b {
+  font-family: Georgia, serif;
+  font-size: 16px;
+  line-height: 1;
+  letter-spacing: 1px;
+}
+.canvas-interact span {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.2;
+}
+.canvas-interact:hover {
+  border-color: var(--teal);
+  background: rgba(98, 213, 198, 0.16);
+}
 .pause-overlay {
   position: absolute;
   inset: 0;
@@ -3187,6 +3223,12 @@ body {
   .canvas-pause {
     width: 40px;
     height: 38px;
+  }
+  /* 0.11.61：最窄档暂停收到 40×38，商按钮跟着左移并保 44 高、48 宽。 */
+  .canvas-interact {
+    left: 58px;
+    min-width: 48px;
+    height: 44px;
   }
   .pause-card {
     padding: 18px 20px;

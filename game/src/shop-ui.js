@@ -24,7 +24,16 @@ export function toggleShop(ctx) {
   state.shopOpen = !state.shopOpen;
   logInfo("shop", "toggle", { open: state.shopOpen, gold: state.player.gold });
   renderAll();
-  if (state.shopOpen) showToast("杂货商：可用金币购买药水、材料与词缀重铸卷");
+  if (state.shopOpen) {
+    showToast("杂货商：可用金币购买药水、材料与词缀重铸卷");
+    // 0.11.61：手机侧栏是横向滚动的一排卡片，商店卡排在第 5 页之后——点了「商」不滚过去
+    // 就等于「打开了但看不见」。等两帧让 renderShopPanel 把它 unhidden 后再滚。
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        document.querySelector("#shopCard")?.scrollIntoView({ block: "nearest", inline: "center" });
+      })
+    );
+  }
 }
 
 export function closeShop(ctx) {

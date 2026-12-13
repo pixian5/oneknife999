@@ -101,7 +101,8 @@
     "test:ui:player-card-title": "node tests/ui-player-card-title.cjs",
     "test:ui:class-entry": "node tests/ui-class-entry.cjs",
     "test:ui:landscape-game": "node tests/ui-landscape-game.cjs",
-    "test:ui:shop": "node tests/ui-shop-card.cjs"
+    "test:ui:shop": "node tests/ui-shop-card.cjs",
+    "test:ui:interact": "node tests/ui-interact-key.cjs"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",

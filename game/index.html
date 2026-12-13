@@ -161,6 +161,12 @@
             <button class="canvas-pause" id="pauseBtn" type="button" title="暂停游戏（Esc 或点击遮罩继续）" aria-pressed="false">
               <b>Ⅱ</b><span>暂停</span>
             </button>
+            <!-- 0.11.61：移动端没有 F 键——装备掉落捡不回、宝箱 / 传送门打不开、城镇里也进不了杂货商。
+                 画布左下（暂停右侧）给一个常驻「F 交互」按钮，点击调 collectDrops()：
+                 拾取装备 → 开宝箱 → 进传送门 → 城镇开商店，与按 F 完全同一条链路。 -->
+            <button class="canvas-interact" id="interactBtn" type="button" title="交互（等同 F 键）：拾取掉落 / 开宝箱 / 进传送门 / 城镇开杂货商">
+              <b>F</b><span>交互</span>
+            </button>
             <div class="boss-alert" id="bossAlert">
               <img class="boss-portrait" id="bossPortrait" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="首领立绘" />
               <span class="boss-pulse"></span>

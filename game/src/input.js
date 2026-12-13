@@ -505,6 +505,8 @@ export function setupInput() {
   });
   // 城镇杂货商（0.3.5）：购买与词缀重铸都走事件委托，面板重建不需要重绑。
   $("shopClose").addEventListener("click", closeShop);
+  // 0.11.61：画布左下的「F 交互」按钮——手机没有键盘，这是拾取 / 宝箱 / 传送门 / 商店的唯一触摸入口。
+  $("interactBtn").addEventListener("click", collectDrops);
   $("shopCard").addEventListener("click", (event) => {
     const buyButton = event.target.closest("[data-buy]");
     if (buyButton) {
