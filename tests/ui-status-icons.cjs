@@ -24,6 +24,8 @@ async function setStatuses(page, values) {
         state.player.targetId = target.id;
         target.armorBreakTimer = next.targetArmorBreak;
         target.armorBreakStacks = next.targetArmorStacks || 1;
+        if (next.targetBurn !== undefined) target.burnTimer = next.targetBurn;
+        if (next.targetParalysis !== undefined) target.paralyzedTimer = next.targetParalysis;
       }
     }
     renderAll();
@@ -66,6 +68,13 @@ async function readStatusUi(page) {
       },
       targetVisible: visible(target),
       targetCount: document.querySelector("#statusArmorBreakCount")?.textContent || "",
+      // 0.11.69：0.11.65 新换的灼烧 / 麻痹图标同样要真的上屏（此前只测了破甲）。
+      burnVisible: visible(document.querySelector("#statusBurn")),
+      burnClipped: clipped(document.querySelector("#statusBurn")),
+      burnCount: document.querySelector("#statusBurnCount")?.textContent || "",
+      paralysisVisible: visible(document.querySelector("#statusParalysis")),
+      paralysisClipped: clipped(document.querySelector("#statusParalysis")),
+      paralysisCount: document.querySelector("#statusParalysisCount")?.textContent || "",
       iconLoaded: [...document.querySelectorAll("#playerStatusStrip img, #targetStatus img")].map((img) => ({
         src: img.getAttribute("src"),
         complete: img.complete,
@@ -85,7 +94,9 @@ async function verifyViewport(browser, viewport) {
   await setStatuses(page, {
     player: { poison: 3, slowTimer: 2.4, stunTimer: 0.6, blindTimer: 1.7 },
     targetArmorBreak: 2.4,
-    targetArmorStacks: 2
+    targetArmorStacks: 2,
+    targetBurn: 2.4,
+    targetParalysis: 1.2
   });
   // 不等下一帧太多，避免 0.6s 的眩晕在断言前自然结束；50ms 足够让 DOM 刷新。
   await page.waitForTimeout(50);
@@ -105,6 +116,19 @@ async function verifyViewport(browser, viewport) {
   assert.equal(active.targetVisible, true, `${viewport.name} 目标破甲图标未显示`);
   assert.equal(active.targetClipped, false, `${viewport.name} 目标破甲图标被裁切`);
   assert.equal(active.targetCount, "×2 · 3s", `${viewport.name} 破甲层数/秒数错误`);
+  assert.equal(active.burnVisible, true, `${viewport.name} 灼烧图标未显示`);
+  assert.equal(active.burnClipped, false, `${viewport.name} 灼烧图标被裁切`);
+  assert.equal(active.burnCount, "3s", `${viewport.name} 灼烧秒数错误`);
+  assert.equal(active.paralysisVisible, true, `${viewport.name} 麻痹图标未显示`);
+  assert.equal(active.paralysisClipped, false, `${viewport.name} 麻痹图标被裁切`);
+  assert.equal(active.paralysisCount, "2s", `${viewport.name} 麻痹秒数错误`);
+  const loadedSrcs = active.iconLoaded.filter((icon) => icon.width > 0).map((icon) => String(icon.src));
+  for (const name of ["status-burn.webp", "status-paralysis.webp"]) {
+    assert.ok(
+      loadedSrcs.some((src) => src.endsWith(name)),
+      `${viewport.name} 少了 ${name} 的实图`
+    );
+  }
   assert.ok(
     active.iconLoaded.every((icon) => icon.complete && icon.width === 128),
     `${viewport.name} 图标未加载或尺寸不对：${JSON.stringify(active.iconLoaded)}`
@@ -118,7 +142,10 @@ async function verifyViewport(browser, viewport) {
 
   await setStatuses(page, {
     player: { poison: 0, slowTimer: 0, stunTimer: 0, blindTimer: 0 },
-    targetArmorBreak: 0
+    targetArmorBreak: 0,
+    // 0.11.69：灼烧/麻痹同样要清零，否则目标状态条不会收起（第二段断言会误报）。
+    targetBurn: 0,
+    targetParalysis: 0
   });
   await page.waitForTimeout(50);
   const cleared = await readStatusUi(page);

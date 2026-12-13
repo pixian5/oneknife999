@@ -397,7 +397,7 @@
         }
         // 0.10.65：点击后才用的 chunk 与主包并行；render/monster 不再串行。
         var criticalChunks = /* __ONEKNIFE_CRITICAL_CHUNKS__ */ ["chunks/class-warrior.js","chunks/class-mage.js","chunks/class-taoist.js","chunks/render.js","chunks/monster-data-CSGRIubk.js"];
-        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render-hud-Bjtok5n7.js","chunks/render-hud-panels.js"];
+        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render-hud-BBEqCOXC.js","chunks/render-hud-panels.js"];
         var supportsPreload = !!(document.createElement("link").relList && document.createElement("link").relList.supports && document.createElement("link").relList.supports("modulepreload"));
         function preloadChunk(path, priority) {
           if (document.querySelector('link[data-prefetch="' + path + '"]')) return;
@@ -473,7 +473,7 @@
           <span><img loading="lazy" decoding="async" fetchpriority="low" class="section-icon" src="assets/panel-skill.webp" alt="" /> 技能升级</span><b id="skillModalPoints">可用技能点：0</b>
         </div>
         <p class="skill-modal-tip" id="skillModalTip">
-          升级获得技能点；每级提高该技能倍率 +6%（原型简化，上限 10 级）。按 K 或点击右上角「技能」关闭。
+          升级获得技能点；每级提高该技能倍率 +6%（原型简化，上限 10 级）。点右上角「技能」关闭。
         </p>
         <div class="skill-modal-list" id="skillModalList"><button type="button" class="panel-retry" data-panel-retry="renderSkillModal" hidden>面板加载失败，点此重试</button></div>
       </div>

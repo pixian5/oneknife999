@@ -889,10 +889,7 @@ export function renderHud(options = {}) {
       ? `${keyLabel("attack")} 普攻 · ${keyLabel("pickup")} 拾取 · 目标卡换图`
       : `WASD / 摇杆移动 · ${keyLabel("attack")} 普攻 · ${keyLabel("skill1")}-${keyLabel("skill5")} 技能 · ${keyLabel("pickup")} 拾取 · ${keyLabel("travel")} 换图 · 出口需先完成关卡`
   );
-  setText(
-    $("skillModalTip"),
-    `升级获得技能点；每级提高该技能倍率 +6%（原型简化，上限 10 级）。按 ${keyLabel("skillUpgrade")} 或点击右上角「技能」关闭。`
-  );
+  setText($("skillModalTip"), `升级获得技能点；每级提高该技能倍率 +6%（原型简化，上限 10 级）。点右上角「技能」关闭。`);
   $("skillBtn").title = `技能升级（快捷键 ${keyLabel("skillUpgrade")}）`;
   $("potionBtn").title = `使用生命药水（快捷键 ${keyLabel("potion")}）`;
 }
