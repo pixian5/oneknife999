@@ -340,12 +340,28 @@ const GUIDE_TEXTS_LANDSCAPE = {
   2: "靠近怪物，按 X 普攻击败 1 只",
   3: "靠近光柱，按 F 拾取装备"
 };
+// 0.11.68：手机/平板没有键盘，引导条却在教「WASD / 方向键」。粗指针（触摸）设备改用
+// 指针操作口径：拖摇杆、点「普攻」、点画布左下「F 交互」。横屏矮视口仍用单行短版。
+const TOUCH_GUIDE_QUERY = "(hover: none) and (pointer: coarse)";
+const GUIDE_TEXTS_TOUCH = {
+  1: "第一步：拖动左下摇杆，走出营地一段距离",
+  2: "第二步：靠近怪物点「普攻」锁定，击败 1 只",
+  3: "第三步：靠近光柱点「F 交互」拾取装备"
+};
+const GUIDE_TEXTS_TOUCH_LANDSCAPE = {
+  1: "移动：拖动左下摇杆，走出营地",
+  2: "靠近怪物，点普攻击败 1 只",
+  3: "靠近光柱，点「F 交互」拾取装备"
+};
 // 与 game.css / main.js 同一条查询，见 tests/unit/compact-landscape-query.test.mjs 的逐字契约。
 const LANDSCAPE_GUIDE_QUERY = "(max-width:1000px) and (max-height:520px) and (orientation:landscape)";
 
 function guideTextFor(step) {
-  const compact = typeof window !== "undefined" && window.matchMedia?.(LANDSCAPE_GUIDE_QUERY).matches;
-  return (compact ? GUIDE_TEXTS_LANDSCAPE : GUIDE_TEXTS)[step];
+  const media = typeof window !== "undefined" ? window.matchMedia : null;
+  const compact = Boolean(media?.(LANDSCAPE_GUIDE_QUERY).matches);
+  const touch = Boolean(media?.(TOUCH_GUIDE_QUERY).matches);
+  if (compact) return (touch ? GUIDE_TEXTS_TOUCH_LANDSCAPE : GUIDE_TEXTS_LANDSCAPE)[step];
+  return (touch ? GUIDE_TEXTS_TOUCH : GUIDE_TEXTS)[step];
 }
 
 export function renderGuide() {
