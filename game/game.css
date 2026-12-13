@@ -3872,9 +3872,15 @@ body.paused .action-bar {
   background: rgba(231, 179, 107, 0.24);
 }
 @media (max-width: 1000px) and (max-height: 520px) and (orientation: landscape) {
+  /* 该档目标卡是「标题 + 进度」同一行的 flex 条（step/checks 都隐藏），
+     按钮必须独占换行，否则会被挤成第三个 item（实测只有 115px）。 */
+  .map-objective.complete {
+    flex-wrap: wrap;
+  }
   .objective-travel {
+    flex: 0 0 100%;
     min-height: 36px;
-    margin-top: 4px;
+    margin-top: 0;
     font-size: 11px;
   }
 }

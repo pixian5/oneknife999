@@ -34,6 +34,10 @@ async function audit(browser, viewport) {
   assert.equal(before.display, "none");
 
   // 2) 手动把当前图标记为已完成，按钮应露出
+  // 首屏只装了 4 张种子图，`ash_outskirts` 的种子版 `exits: []`（出口在懒包里）；
+  // 真实玩家走到通关早就过了启动 2.5s 的懒加载，这里显式 load 一次再点，否则 primaryExit() 为空。
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__.maps.ready === true, null, { timeout: 5000 });
   const mapId = await page.evaluate(() => {
     const api = window.__ONEKNIFE_E2E__;
     const s = api.testApi.state();
@@ -41,6 +45,8 @@ async function audit(browser, viewport) {
     p.kills = p.need;
     p.bossDefeated = true;
     p.completed = true;
+    // 等级差 ≥3 会先弹「确认进入」层（那条链路另有测试），这里只验按钮本身，先把等级抬开。
+    s.player.level = Math.max(s.player.level, 12);
     api.testApi.renderAll();
     return s.currentMapId;
   });

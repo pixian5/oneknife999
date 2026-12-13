@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.11.62 — 待发布
+
 ## 0.11.61 — 触摸端补「F 交互」键，横屏商店抬成浮层
 
 - **现象**：触屏没有键盘，`autoPickupPass()` 只自动捡金币/药水/材料，**装备掉落必须按 F**；宝箱、传送门、城镇杂货商也都挂在 `action==="pickup"` 的 keydown 上——手机端捡不回装备、开不了宝箱、进不了传送门、买不了药水。紧凑横屏（≤1000×≤520 landscape）`.side-panel > section:not(.player-card){display:none}` 只剩 58px 玩家卡，商店 `shopOpen=true` 也**无处显示**。
