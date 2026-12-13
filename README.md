@@ -49,6 +49,14 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.66 当前开发进度
+
+无尽深层原来只有 `abyss-bg-01/02` 两张程序化调色底图逐层交替，330 层反复轮换。本轮用 `cogview-3-flash`（免费 GLM Key）补 4 张专属场景，按 80 层一带切：F1–80 幽紫地宫（03）、F81–160 青铜祭坛（04）、F161–240 血月荒原（05）、F241–330 虚空神殿（06，含 321–330 封印层）。`resolveMapBackgroundName()` 从 `((floor-1)%2)+1` 改为 `Math.min(3, Math.floor((floor-1)/80))`；新增 `tools/build_abyss_backgrounds.py`（裁 16:9 → 1600×900 → 逐张压暗降饱和 → WebP，79/179/77/82KB）。踩坑：游戏画布 2.4:1 且相机会滚动，底图 cover 居中裁会把画面上部的月亮切出视野，关键元素必须落在纵向 40%–70%。新增 1 条单测（9 个边界楼层 + 四带互异）。数字：单测 **421/421**；`check` PASS（954 文档 / 1,932 链接）；`format:check` PASS；首屏 **76,860B / 77,000B（余 140B）**。未部署。详见 [深层四带场景底图](docs/20261213-2116-深层四带场景底图-豆包.md)。
+
+### 0.11.66 下一步待实现
+
+① 未部署，0.11.65 + 0.11.66 一起发；② 旧 `abyss-bg-01/02` 已无代码引用，确认后可删（约 380KB）；③ F161 血月在战斗起始视角看不到，往上走才见月，若要一进场就见需再调构图重心；④ 深层场景装饰物、封印层专属符号仍缺；⑤ 六项线上玩法待拍板。
+
 ### 0.11.65 当前开发进度
 
 目标状态条两处「借图」清掉：灼烧从火球弹道图 `fx-skill-fireball.webp` 换成专属 `status-burn.webp`，麻痹不再复用眩晕的 `status-stun.webp`，改用 `status-paralysis.webp`。图标由 `cogview-3-flash`（免费 GLM Key）生成 6 张候选后选 `01d`（裂纹石面 + 直立火柱）与 `02a`（断裂铁链 + 蓝白电弧），02b 因顶部白色矩形瑕疵弃用；水印自动修补。落图新增 `tools/build_status_icons_v7.py`：非黑像素自动包围盒 → 128px → 双档提亮 → 圆形 alpha → 无损 WebP（各约 20KB），不再手写裁切坐标。新增 `tests/unit/status-icons.test.mjs` 3 条契约（专属引用 / 文件存在 / 状态条图标不重复），负向改回眩晕图立刻报红。数字：单测 **420/420**；`check` PASS（953 文档 / 1,931 链接）；`test:ui:status` 四档 PASS；浏览器实测 `naturalWidth=128`；首屏 **13,383B br**、三包 **51,808B br**、`check:boot-budget` **76,911B / 77,000B（余 89B）**。详见 [灼烧与麻痹状态图标接入](docs/20261213-2043-灼烧与麻痹状态图标接入-豆包.md)。

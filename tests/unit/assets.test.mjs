@@ -59,6 +59,30 @@ test("每图底图：100 张地图都解析到真实 map-cXX-YY.webp", () => {
   });
 });
 
+test("深层底图：每 80 层换一带，330 层全部落在真实文件", () => {
+  // 0.11.66：旧口径只有 2 张程序化调色图按层交替（(floor-1)%2），越深越重复。
+  // 新口径四带：F1-80 / F81-160 / F161-240 / F241-330，边界楼层必须精确。
+  const cases = [
+    [1, "abyss-bg-03.webp"],
+    [80, "abyss-bg-03.webp"],
+    [81, "abyss-bg-04.webp"],
+    [160, "abyss-bg-04.webp"],
+    [161, "abyss-bg-05.webp"],
+    [240, "abyss-bg-05.webp"],
+    [241, "abyss-bg-06.webp"],
+    [320, "abyss-bg-06.webp"],
+    [330, "abyss-bg-06.webp"]
+  ];
+  const seen = new Set();
+  for (const [floor, expected] of cases) {
+    const name = resolveMapBackgroundName({ abyssFloor: floor });
+    assert.equal(name, expected, `F${floor} 底图应为 ${expected}，实际是 ${name}`);
+    assert.ok(exists(name), `F${floor} 底图文件不存在：${name}`);
+    seen.add(name);
+  }
+  assert.equal(seen.size, 4, `四带应各自独立，实际只用到 ${[...seen].join(" / ")}`);
+});
+
 test("精英立绘：10 个场所母题全部有真实 PNG", () => {
   for (const name of Object.values(ARENA_ELITE_PORTRAITS)) {
     assert.ok(exists(`monster-full-精英-${name}.webp`), `精英立绘不存在：${name}`);

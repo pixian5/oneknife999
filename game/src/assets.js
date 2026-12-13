@@ -351,11 +351,14 @@ export function resolveBossUiPortrait(map) {
 
 // 每图底图：50 张 map-cXX-YY（每章 5 张，按关卡序号循环）。
 export function resolveMapBackgroundName(map) {
-  // 0.8.40 深层专属底图：abyss 层不再轮换百图章节氛围图，按层取深层暗紫/暗青变体——
-  // 给「这是另一个世界」的视觉标识（图由 0.8.40 PIL 从 chapter 底图程序化调色生成）。
+  // 0.8.40 深层专属底图：abyss 层不再轮换百图章节氛围图。
+  // 0.11.66：从「按层在 2 张程序化调色图之间交替」改为「每 80 层换一带专属场景」——
+  // F1-80 幽紫地宫 / F81-160 青铜祭坛 / F161-240 血月荒原 / F241-330 虚空神殿，
+  // 330 层（含 321-330 封印层）全部落在第 4 带；层数越深，画面语言跟着换，不再原地打转。
   if (map?.abyssFloor > 0) {
-    const variant = String(((map.abyssFloor - 1) % 2) + 1).padStart(2, "0");
-    return `abyss-bg-${variant}.webp`;
+    const floor = Math.max(1, Number(map.abyssFloor) || 1);
+    const band = Math.min(3, Math.floor((floor - 1) / 80));
+    return `abyss-bg-${String(band + 3).padStart(2, "0")}.webp`;
   }
   const chapter = Math.max(1, Math.min(10, map?.chapter || 1));
   const stage = Math.max(1, map?.stageNumber || 1);
