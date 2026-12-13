@@ -58,6 +58,24 @@ import {
 } from "./main.js";
 
 // 《一刀999》输入层：键盘 / 鼠标 / 触屏（虚拟摇杆）与所有 HUD 按钮的事件绑定。
+
+// 0.11.62：「前往出口」按钮与 T 键共用这一段。0.8.55 起出口不再自动触发，
+// 触屏端没有 T 就成了「打完一关永远出不去」，目标卡完成态的按钮走同一套判断。
+function runTravelAction() {
+  // 0.8.31：深层模式下 T 必须进入下一层。此前先判普通出口，而复用的主线地图几乎都有出口，
+  // 导致按 T 回到主线下一图、abyssFloor 不变但深层倍率仍在，流程与难度错位。
+  if ((state.abyssFloor || 0) > 0) {
+    enterAbyss();
+    return;
+  }
+  const exit = primaryExit();
+  if (exit) tryTravel(exit);
+  else if (mapProgress().completed) {
+    // 0.6.0 P2：百图全部通关后，T 改为进入无尽深层下一层。
+    enterAbyss();
+  } else showToast(objectiveView().text);
+}
+
 // 0.11.45：技能升级 / 怪物图鉴是“只读弹层”——打开时玩家看列表不能操作角色，
 // 按 0.8.45 设置面板的同一口径，打开即暂停、关闭再恢复。否则手机上翻技能列表会被怪贴脸打死。
 // 六处开关（按钮、K 键、Esc、两个关闭键、设置入口）统一调这一个派生函数，避免各写一份漏一处。
@@ -225,20 +243,7 @@ export function setupInput() {
       syncReadPanelPause();
       renderAll();
     }
-    if (action === "travel") {
-      // 0.8.31：深层模式下 T 必须进入下一层。此前先判普通出口，而复用的主线地图几乎都有出口，
-      // 导致按 T 回到主线下一图、abyssFloor 不变但深层倍率仍在，流程与难度错位。
-      if ((state.abyssFloor || 0) > 0) {
-        enterAbyss();
-        return;
-      }
-      const exit = primaryExit();
-      if (exit) tryTravel(exit);
-      else if (mapProgress().completed) {
-        // 0.6.0 P2：百图全部通关后，T 改为进入无尽深层下一层。
-        enterAbyss();
-      } else showToast(objectiveView().text);
-    }
+    if (action === "travel") runTravelAction();
     if (/^skill[1-6]$/.test(action)) castSkill(Number(action.slice(5)) - 1);
   });
   window.addEventListener("keyup", (event) => {
@@ -505,6 +510,8 @@ export function setupInput() {
   });
   // 城镇杂货商（0.3.5）：购买与词缀重铸都走事件委托，面板重建不需要重绑。
   $("shopClose").addEventListener("click", closeShop);
+  // 0.11.62：目标卡完成态的「前往出口」，触屏端换图的唯一入口。
+  $("travelBtn").addEventListener("click", runTravelAction);
   // 0.11.61：画布左下的「F 交互」按钮——手机没有键盘，这是拾取 / 宝箱 / 传送门 / 商店的唯一触摸入口。
   $("interactBtn").addEventListener("click", collectDrops);
   $("shopCard").addEventListener("click", (event) => {

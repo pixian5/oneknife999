@@ -3848,6 +3848,36 @@ body.paused .action-bar {
 }
 /* 0.10.26：启动画面样式从 index.html 内联 <style> 并入唯一 CSS 文件。
    这样首屏只剩 game.css 一个样式请求，CSP 与缓存口径也更简单。 */
+/* 0.11.62：目标卡完成态的「前往出口」。卡片本身 pointer-events:none，按钮单独打开；
+   竖屏 44 高触屏下限，紧凑横屏压到 36（该档目标卡只有 23 高，44 会顶掉半张画布）。 */
+.objective-travel {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 7px;
+  padding: 0 10px;
+  border: 1px solid rgba(231, 179, 107, 0.55);
+  border-radius: 5px;
+  background: rgba(231, 179, 107, 0.14);
+  color: var(--amber);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.objective-travel:hover,
+.objective-travel:active {
+  border-color: var(--amber);
+  background: rgba(231, 179, 107, 0.24);
+}
+@media (max-width: 1000px) and (max-height: 520px) and (orientation: landscape) {
+  .objective-travel {
+    min-height: 36px;
+    margin-top: 4px;
+    font-size: 11px;
+  }
+}
 #bootSplash {
   position: fixed;
   inset: 0;

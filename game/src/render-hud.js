@@ -401,7 +401,12 @@ export function objectiveView() {
   if (progress.completed && !rule.next)
     return { step: "全部完成", title: "百图征途已通关", text: "100 张地图与 100 名区域首领均已完成。", complete: true };
   if (progress.completed)
-    return { step: "步骤 3 / 3", title: `前往${rule.exit}`, text: `走入金色出口，进入下一关 ${MAPS[rule.next].name}。`, complete: true };
+    return {
+      step: "步骤 3 / 3",
+      title: `前往${rule.exit}`,
+      text: `点卡片上的「前往出口」（或按 T），进入下一关 ${MAPS[rule.next].name}。`,
+      complete: true
+    };
   if (progress.kills < progress.need)
     return {
       step: "步骤 1 / 3",
@@ -440,10 +445,13 @@ export function renderMapObjective() {
     progress.rewardClaimed,
     view.step,
     view.text,
+    view.complete,
     abyssFloor
   ].join("|");
   if (!panelChanged($("mapObjective"), signature)) return;
   setClass($("mapObjective"), "complete", view.complete);
+  // 0.11.62：出口只能按 T 触发之后，触屏没有换图入口；完成态才露这个按钮。
+  setClass($("travelBtn"), "hidden", !view.complete);
   setText($("mapObjectiveState"), view.step);
   setText($("mapObjectiveTitle"), view.title);
   setText($("mapObjectiveText"), map.threat ? `${view.text}（地图威胁：${map.threat.label}）` : view.text);
