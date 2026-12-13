@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.61 — 触摸端补「F 交互」键，横屏商店抬成浮层
+
+- **现象**：触屏没有键盘，`autoPickupPass()` 只自动捡金币/药水/材料，**装备掉落必须按 F**；宝箱、传送门、城镇杂货商也都挂在 `action==="pickup"` 的 keydown 上——手机端捡不回装备、开不了宝箱、进不了传送门、买不了药水。紧凑横屏（≤1000×≤520 landscape）`.side-panel > section:not(.player-card){display:none}` 只剩 58px 玩家卡，商店 `shopOpen=true` 也**无处显示**。
+- **改法**：① 画布左下（暂停右侧 6px）新增 `#interactBtn`（`.canvas-interact`，52×44，≤400 档 48×44），`click → collectDrops()`，与按 F 同链路；② `toggleShop` 打开后两帧 rAF `scrollIntoView` 商店卡（手机侧栏横排第 5 页之后）；③ 紧凑横屏 `.side-panel{contain:none}`（`contain:paint` 会把 fixed 后代裁进 58px 侧栏）+ `.shop-card:not(.hidden)` 抬成 `position:fixed` 右侧浮层 **340×304**（`flex-direction:column`，内部滚）。
+- **测试**：新增 `tests/ui-interact-key.cjs`（`test:ui:interact`，自动进 `ui-suite`）320×568 / 480×320 两档：按钮 ≥44 且在画布内、脚下装备点按钮进背包、城镇点按钮开店、卡片真有尺寸且落屏内、再点关店。
+- **验证**：单测 **417/0**；check **950 文档 / 1,928 链接**；首屏 **76,783B/77,000B（余 217B）**；critical 19,427 / deferred 45,612；全量 UI **54/54**（含新用例）。
+
 ## 0.11.60 — 商店按钮的 44×44 提到无条件（桌面也点得中）
 
 - **现象**：0.11.59 只把商店按钮的 44 抬到触屏档，桌面（>760）仍是 39×15 / 52×15 / 20×15，鼠标也要瞄。
