@@ -3259,6 +3259,17 @@ body.paused .action-bar {
   .class-modal .icon-button {
     min-height: 44px;
   }
+  /* 0.11.58：技能弹窗里的「升级（1 点）」「单强/双弱」是 .link-button，pad=0、
+     实测只有 58×15 / 42×25；所在技能行本身 113–129px 高，抬按钮不会撑高行。
+     直接给 44 的最小命中，不靠会压邻行的伪元素。 */
+  .skill-modal .link-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+  }
 }
 /* ≤400：顶栏只剩文字，按钮会被压到 37px 宽；给足 44px 宽，靠 7px 间距避免命中区互相压住。 */
 @media (max-width: 400px) {

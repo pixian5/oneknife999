@@ -158,6 +158,30 @@ async function audit(browser, viewport) {
       assert.ok(regionCard.overflow <= 2, `${tag} 最窄档区域卡仍溢出 ${regionCard.overflow}px（区域节点应完整）`);
     }
   }
+  // 0.11.58：技能弹窗里的「升级（1 点）」「单强/双弱」是 .link-button，原只有 58×15 / 42×25；
+  // 技能行本身 113–129px 高，抬到 44 不会撑高行。只在最窄档验一次，避免九档重复开弹窗。
+  if (viewport.width === 320) {
+    await page.click("#skillBtn");
+    await page.waitForFunction(
+      () => [...document.querySelectorAll(".skill-modal .skill-row .link-button")].some((button) => button.offsetParent),
+      { timeout: 15000 }
+    );
+    const touchButtons = await page.evaluate(() =>
+      [...document.querySelectorAll(".skill-modal .skill-row .link-button")]
+        .filter((button) => button.offsetParent)
+        .map((button) => {
+          const box = button.getBoundingClientRect();
+          return { text: button.textContent.trim(), width: Math.round(box.width), height: Math.round(box.height) };
+        })
+    );
+    assert.ok(touchButtons.length > 0, `${tag} 技能弹窗没有可见的升级按钮`);
+    for (const button of touchButtons) {
+      assert.ok(button.width >= 43, `${tag} 技能弹窗「${button.text}」宽 ${button.width}px，低于 44px`);
+      assert.ok(button.height >= 43, `${tag} 技能弹窗「${button.text}」高 ${button.height}px，低于 44px`);
+    }
+    await page.click(".skill-modal .modal-close");
+  }
+
   assert.equal(data.slotCount, 12, `${tag} 装备格数量异常：${data.slotCount}`);
   // 手机横滑卡片只有 198px 宽，6 列均分后单格约 26px；桌面必须留出可点面积。
   const minSlot = viewport.width > 760 ? 28 : 22;
