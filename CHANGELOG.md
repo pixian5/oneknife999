@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.65 — 灼烧与麻痹用专属状态图标
+
+- **问题**：目标状态条里灼烧一直借火球弹道图 `fx-skill-fireball.webp`、麻痹复用眩晕的 `status-stun.webp`，两个不同状态在 32px 圆徽里撞脸。
+- **生成**：`cogview-3-flash`（免费 GLM Key）出 6 张候选，选 `01d`（裂纹石面 + 直立火柱）与 `02a`（断裂铁链 + 蓝白电弧）；02b 因顶部白色矩形生成瑕疵弃用。全部自动去水印。
+- **落图**：新增 `tools/build_status_icons_v7.py`——非黑像素自动包围盒 → 128px → 双档提亮 → 圆形 alpha → 无损 WebP，产出 `status-burn.webp` / `status-paralysis.webp` 各约 20KB。
+- **契约**：新增 `tests/unit/status-icons.test.mjs` 3 条（专属引用、文件存在、状态条图标不重复）；负向改回眩晕图立刻报红。
+- **验证**：单测 **420/420**；`check` PASS（953 文档 / 1,931 链接）；`format:check` PASS；`test:ui:status` 四档 PASS；浏览器实测两张图 `naturalWidth=128`；首屏 **13,383B br**、三包 **51,808B br**、`check:boot-budget` **76,911B / 77,000B（余 89B）**。未部署。
+
 ## 0.11.64 — 深层入口文案全面补目标卡 + 构建层回收首屏余量
 
 - **现象**：0.11.62/0.11.63 只把**目标卡**和 `targetHint` 改成「卡/按T」，深层 HUD 的其它 6 处仍只写「按 T 深入」——目标卡动态栏、区域导航「下一层」、任务链奖励行、区域目标描述、`render.js` 世界目标兜底、`main.js` 三条深层日志。触屏玩家第一眼仍在找 T 键。

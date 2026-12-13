@@ -49,6 +49,14 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.65 当前开发进度
+
+目标状态条两处「借图」清掉：灼烧从火球弹道图 `fx-skill-fireball.webp` 换成专属 `status-burn.webp`，麻痹不再复用眩晕的 `status-stun.webp`，改用 `status-paralysis.webp`。图标由 `cogview-3-flash`（免费 GLM Key）生成 6 张候选后选 `01d`（裂纹石面 + 直立火柱）与 `02a`（断裂铁链 + 蓝白电弧），02b 因顶部白色矩形瑕疵弃用；水印自动修补。落图新增 `tools/build_status_icons_v7.py`：非黑像素自动包围盒 → 128px → 双档提亮 → 圆形 alpha → 无损 WebP（各约 20KB），不再手写裁切坐标。新增 `tests/unit/status-icons.test.mjs` 3 条契约（专属引用 / 文件存在 / 状态条图标不重复），负向改回眩晕图立刻报红。数字：单测 **420/420**；`check` PASS（953 文档 / 1,931 链接）；`test:ui:status` 四档 PASS；浏览器实测 `naturalWidth=128`；首屏 **13,383B br**、三包 **51,808B br**、`check:boot-budget` **76,911B / 77,000B（余 89B）**。详见 [灼烧与麻痹状态图标接入](docs/20261213-2043-灼烧与麻痹状态图标接入-豆包.md)。
+
+### 0.11.65 下一步待实现
+
+① 未部署，等下一次发版把 0.11.65 一起带上；② 麻痹图标在 32px 仍偏暗，真机若不明显只调提亮系数；③ 其余借图/占位图标按同一口径继续扫（如 `fx-skill-fireball` 仍被技能弹道使用，属正常）；④ 首屏仅余 89B，下轮动首屏前先跑 `check:boot-budget`；⑤ 0.11.64 遗留项照旧（深层文案、触屏提示、六项线上玩法待拍板）。
+
 ### 0.11.64 当前开发进度
 
 0.11.62/0.11.63 只把**目标卡**和 `targetHint` 改成「卡/按T」，深层 HUD 的其它 6 处仍只写「按 T 深入」——目标卡动态栏、区域导航「下一层」、任务链奖励行、区域目标描述、`render.js` 世界目标兜底、`main.js` 三条深层日志，触屏玩家第一眼仍在找 T 键。这轮全部统一成「卡/按T」，并在 `ui-abyss-hud-gate` 里对目标卡动态栏 / `#regionList` / `#questChainList` 加「必须含卡、不得出现裸按 T」三处断言，把这类文案回归整类锁住。首屏改完 + bump 后撞门限（**77,009B，-9B**），改在构建层回收：terser `passes 2→3` + `mangle.toplevel` + `module`，**76,921B / 77,000B（余 79B）**（`ecma: 2020` 反而更差，未采用）。单测 **417/0**；全量 UI **56/56（449s）**。详见 [深层入口文案全面补目标卡](docs/20261213-1841-深层入口文案全面补目标卡-豆包.md)。
