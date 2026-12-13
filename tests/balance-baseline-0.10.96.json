@@ -1,0 +1,47 @@
+{
+  "note": "0.10.96 v2 口径基线（2026-12-08）：精英 + 怪物攻击形态/被动 + 承伤归因 + roster 映射。旧的 0.8.40 基线保留在 balance-baseline-0.8.40.json，两者数字不可直接比较。默认回归模式只禁止“比这更差”，设计目标断言用 --strict。",
+  "measuredBy": "node tests/balance-sim.mjs && node tests/balance-envelope.mjs",
+  "caliber": "v2",
+  "tolerance": {
+    "minutes": 0.08,
+    "last90": 0.2,
+    "bossShare": 0.05,
+    "potion": 0.25,
+    "gold": 0.25,
+    "spread": 1.1,
+    "potionAbs": 300
+  },
+  "spread": 1.236,
+  "stats": {
+    "warrior": {
+      "totalMinutes": 38.2,
+      "deaths": 11,
+      "zeroDeathMaps": 98,
+      "last90Avg": 20.7,
+      "bossShare": 0.651,
+      "potion": 143,
+      "goldEnd": 7577,
+      "chapters": [11, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    "mage": {
+      "totalMinutes": 47.2,
+      "deaths": 0,
+      "zeroDeathMaps": 100,
+      "last90Avg": 27.1,
+      "bossShare": 0.712,
+      "potion": 9,
+      "goldEnd": 2775,
+      "chapters": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    "taoist": {
+      "totalMinutes": 38.4,
+      "deaths": 0,
+      "zeroDeathMaps": 100,
+      "last90Avg": 21.7,
+      "bossShare": 0.669,
+      "potion": 1,
+      "goldEnd": 9479,
+      "chapters": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    }
+  }
+}
