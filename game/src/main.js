@@ -276,7 +276,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.63";
+const CURRENT_APP_VERSION = "0.11.64";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -1662,14 +1662,14 @@ export function checkMapCompletion() {
         // 0.8.90：深层清完 5 只后，第六个营位的巡逻杂兵不再参与回响战。
         // 必须放在 abyss 分支内——深层在这里就 return，放普通图分支永远不会执行。
         clearAbyssApproachTrash();
-        log(`本层清剿完成：按 T 深入下一层，或挑战守门者${rule.boss}。`, "loot");
+        log(`本层清剿完成：点目标卡或按 T 深入下一层，或挑战守门者${rule.boss}。`, "loot");
       }
     }
     progress.completed = progress.kills >= progress.need && progress.bossDefeated;
     if (progress.completed && !progress.completionAnnounced) {
       progress.completionAnnounced = true;
       const floor = Math.max(0, Number(state.abyssFloor) || 0);
-      log(`<b>深层第 ${floor} 层清层</b>：本层已锁定，怪物不再重生；按 T 深入下一层。`, "loot");
+      log(`<b>深层第 ${floor} 层清层</b>：本层已锁定，怪物不再重生；点目标卡或按 T 深入下一层。`, "loot");
       // 0.8.60：每 10 层为首领层，清层时给一次首通里程碑反馈；不做额外经济奖励，避免深层通胀。
       if (floor > 0 && floor % 10 === 0) {
         log(`<b>深层里程碑</b>：第 ${floor} 层首通，最深纪录 ${state.abyssBest || floor} 层。`, "loot");
@@ -3474,7 +3474,7 @@ export function enterAbyss() {
   });
   loadMap(mapId, spawn.x, spawn.y, true);
   const bossFloor = isAbyssBossFloor(floor);
-  log(`<b>无尽深层第 ${floor} 层</b>：${map.name}。${bossFloor ? "首领层，击败后继续深入。" : "清怪后按 T 深入。"}`, "warn");
+  log(`<b>无尽深层第 ${floor} 层</b>：${map.name}。${bossFloor ? "首领层，击败后继续深入。" : "清怪后点目标卡或按 T 深入。"}`, "warn");
   showToast(`深层第 ${floor} 层${bossFloor ? " · 首领层" : ""}`);
   persistGame();
   renderAll();

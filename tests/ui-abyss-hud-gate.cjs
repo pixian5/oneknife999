@@ -130,6 +130,8 @@ function abyssSave(completed = false) {
       reward: document.querySelector("#questReward")?.textContent,
       target: document.querySelector("#targetText")?.textContent,
       targetHint: document.querySelector("#targetHint")?.textContent,
+      regionList: document.querySelector("#regionList")?.textContent,
+      questChainList: document.querySelector("#questChainList")?.textContent,
       bossAlertHidden: document.querySelector("#bossAlert")?.classList.contains("hidden")
     }));
     assert.equal(cleared.title, "深入第 3 层", `清层后目标标题错误：${cleared.title}`);
@@ -140,6 +142,15 @@ function abyssSave(completed = false) {
     // 0.11.63：文案里补了「目标卡或按 T」——触屏没有 T，同一个按钮在目标卡上。
     assert.equal(cleared.target, "本层已通关", `清层后左下目标栏错误：${cleared.target}`);
     assert.equal(cleared.targetHint, "深入第 3 层（卡/按T）", `清层后左下目标提示错误：${cleared.targetHint}`);
+    // 0.11.64：触屏端没有 T 键，深层所有 HUD 位置都必须同时给「卡」，不能再只写「按 T 深入」。
+    for (const [label, text] of [
+      ["目标卡动态栏", cleared.dynamics],
+      ["区域导航", cleared.regionList],
+      ["任务链", cleared.questChainList]
+    ]) {
+      assert.ok(String(text || "").includes("卡/按T"), `深层 ${label} 仍未给出目标卡入口：${text}`);
+      assert.ok(!/按 T/.test(String(text || "")), `深层 ${label} 仍在只写键盘键位：${text}`);
+    }
     assert.ok(!cleared.dynamics.includes("100/100 通关"), `深层错误显示百图通关：${cleared.dynamics}`);
     assert.ok(cleared.dynamics.includes("不再重生"), `清层后动态栏仍在倒计时重生：${cleared.dynamics}`);
     assert.ok(!cleared.reward.includes("60 金币"), `深层错误显示主线固定通关奖励：${cleared.reward}`);

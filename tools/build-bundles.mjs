@@ -56,8 +56,11 @@ const bundle = await rollup({
   input: resolve(GAME, "src/main.js"),
   plugins: [
     terser({
-      compress: { passes: 2, drop_debugger: true },
-      mangle: true,
+      // 0.11.64：首屏预算见底（0.11.63 余 48B）。terser 从 2 趟压到 3 趟，并打开
+      // toplevel 改名 + module 模式：跨 chunk 的 export 名仍由 terser 保留，只压内部符号。
+      compress: { passes: 3, drop_debugger: true },
+      mangle: { toplevel: true },
+      module: true,
       format: { comments: false }
     })
   ],

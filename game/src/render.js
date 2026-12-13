@@ -2103,8 +2103,8 @@ export function objectiveView() {
   if (rule.abyss && abyssFloor && progress.completed)
     return {
       step: "步骤 3 / 3",
-      title: `按 T 深入第 ${abyssFloor + 1} 层`,
-      text: `第 ${abyssFloor} 层目标已完成；本层怪物不再重生，按 T 继续深入。`,
+      title: `深入第 ${abyssFloor + 1} 层（卡/按T）`,
+      text: `第 ${abyssFloor} 层目标已完成；本层怪物不再重生，点卡或按 T 继续深入。`,
       complete: true
     };
   if (progress.completed && !rule.next)

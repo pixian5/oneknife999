@@ -477,7 +477,7 @@ export function renderMapObjective() {
   setText(
     $("questDescription"),
     isAbyss
-      ? `${map.story.objective}；清剿 ${progress.need} 只普通怪并击破回响后，按 T 深入第 ${abyssFloor + 1} 层。`
+      ? `${map.story.objective}；清剿 ${progress.need} 只普通怪并击破回响后，点目标卡或按 T 深入第 ${abyssFloor + 1} 层。`
       : rule.next
         ? `${map.story.objective}；完成清怪与首领目标后进入${MAPS[rule.next].name}。`
         : `${map.story.objective}；击败玄烬帝尊，结束第千次轮回。`
@@ -540,7 +540,7 @@ export function renderMapHeader() {
   if (abyssFloor)
     dynamics.push(
       `<span class="world-event ${progress.completed ? "ready" : "locked"}"><i class="gold"></i> ${
-        progress.completed ? "按 T 深入" : "本层进行中 · 完成目标后按 T 深入"
+        progress.completed ? "卡/按T 深入" : "本层进行中 · 完成目标后卡/按T 深入"
       }第 ${abyssFloor + 1} 层</span>`
     );
   else if (!rule.next && progress.completed)
@@ -604,7 +604,7 @@ export function renderRegion() {
     if (!panelChanged($("regionList"), signature)) return;
     setText(document.querySelector(".region-tip"), `第 ${abyssFloor} 层 / 最深 ${best} 层`);
     const nextLabel =
-      abyssFloor % 10 === 0 && !progress.bossDefeated ? "击败本层回响后解锁" : progress.completed ? "按 T 深入" : "完成本层目标后按 T 深入";
+      abyssFloor % 10 === 0 && !progress.bossDefeated ? "击败本层回响后解锁" : progress.completed ? "卡/按T 深入" : "完成目标后卡/按T";
     setHtml(
       $("regionList"),
       [
@@ -763,7 +763,7 @@ export function renderQuestChain() {
       $("questChainList"),
       `<div class="quest-current">
         <div class="qc-reward">普通怪 ${progress.kills}/${progress.need} · 回响${progress.bossDefeated ? "已击破" : "未击破"} · ${
-          progress.completed ? `按 T 深入第 ${abyssFloor + 1} 层` : "完成本层目标后开启下一层"
+          progress.completed ? `卡/按T 深入第 ${abyssFloor + 1} 层` : "完成本层目标后开启下一层"
         }</div>
       </div>
       <div class="quest-chain-list">
