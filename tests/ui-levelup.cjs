@@ -83,6 +83,14 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1&fast=
     assert.equal(leveled.player.level, 2, `本关等级上限应为 2，实际 ${leveled.player.level}`);
     assert.equal(leveled.player.nextExp, 100, "升级所需经验应为 100");
     assert.ok(leveled.player.exp >= 0 && leveled.player.exp <= 100, `经验应落在 [0,100]，实际 ${leveled.player.exp}`);
+    // 0.11.71：升级提示曾写「（K 开技能）」「按 K 打开技能」——手机上根本没有 K。
+    // 现在两端统一改成指按钮，锁住事件日志里不再出现键位口径。
+    const logText = await page.evaluate(() => document.querySelector("#eventLog")?.textContent || "");
+    assert.ok(logText.includes("等级提升"), `升级日志缺失——${logText.slice(-160)}`);
+    assert.ok(logText.includes("点右上「技能」升级"), `升级日志没指技能按钮——${logText.slice(-160)}`);
+    for (const token of ["开技能", "按 K", "（K"]) {
+      assert.ok(!logText.includes(token), `升级日志仍写「${token}」——${logText.slice(-160)}`);
+    }
     assert.deepEqual(errors, [], "升级回归期间页面异常");
     process.stdout.write(
       `LEVELUP PASS Lv.${leveled.player.level} exp=${leveled.player.exp}/100 kills=${leveled.progress[snap.currentMapId].kills}\n`
