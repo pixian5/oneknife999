@@ -100,7 +100,8 @@
     "test:ui:offline-shell": "node tests/ui-offline-shell.cjs",
     "test:ui:player-card-title": "node tests/ui-player-card-title.cjs",
     "test:ui:class-entry": "node tests/ui-class-entry.cjs",
-    "test:ui:landscape-game": "node tests/ui-landscape-game.cjs"
+    "test:ui:landscape-game": "node tests/ui-landscape-game.cjs",
+    "test:ui:shop": "node tests/ui-shop-card.cjs"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",
