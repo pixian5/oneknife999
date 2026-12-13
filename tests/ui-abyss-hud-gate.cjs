@@ -139,7 +139,7 @@ function abyssSave(completed = false) {
     // 0.8.67：清层后左下目标栏必须切到“本层已通关 / 深入下一层”，不能继续提示找怪。
     // 0.11.63：文案里补了「目标卡或按 T」——触屏没有 T，同一个按钮在目标卡上。
     assert.equal(cleared.target, "本层已通关", `清层后左下目标栏错误：${cleared.target}`);
-    assert.equal(cleared.targetHint, "深入第 3 层（目标卡或按 T）", `清层后左下目标提示错误：${cleared.targetHint}`);
+    assert.equal(cleared.targetHint, "深入第 3 层（卡/按T）", `清层后左下目标提示错误：${cleared.targetHint}`);
     assert.ok(!cleared.dynamics.includes("100/100 通关"), `深层错误显示百图通关：${cleared.dynamics}`);
     assert.ok(cleared.dynamics.includes("不再重生"), `清层后动态栏仍在倒计时重生：${cleared.dynamics}`);
     assert.ok(!cleared.reward.includes("60 金币"), `深层错误显示主线固定通关奖励：${cleared.reward}`);

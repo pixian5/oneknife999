@@ -35,7 +35,7 @@ async function audit(browser, viewport) {
     }
     assert.ok(!hint.text.includes("WASD"), `${viewport.name}：触屏文案还写着键鼠的 WASD——${hint.text}`);
   } else {
-    for (const token of ["WASD", "X 普攻", "拾取", "前往目标出口"]) {
+    for (const token of ["WASD", "X 普攻", "拾取", "换图"]) {
       assert.ok(hint.text.includes(token), `${viewport.name}：桌面文案缺「${token}」——${hint.text}`);
     }
   }
