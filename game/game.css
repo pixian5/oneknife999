@@ -3270,18 +3270,6 @@ body.paused .action-bar {
     min-height: 44px;
     padding: 0 8px;
   }
-  /* 0.11.59：商店的「120 金币」「重铸 240 金」「关闭」也是 .link-button，窄屏下
-     border:0;padding:0 只剩 15px 高（39 / 52 / 20px 宽），手指点不中。
-     抬到 44 下限并补回边框，让它看得出是按钮（只限商店卡，不动装备卡标题的背包）。 */
-  .shop-card .link-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0 10px;
-    border: 1px solid var(--line);
-  }
 }
 /* ≤400：顶栏只剩文字，按钮会被压到 37px 宽；给足 44px 宽，靠 7px 间距避免命中区互相压住。 */
 @media (max-width: 400px) {
@@ -3778,6 +3766,19 @@ body.paused .action-bar {
   .shop-reforge-row .shop-good-ico {
     display: none;
   }
+}
+/* 0.11.60：桌面（>760px）商店同样是 `border:0;padding:0` 的纯文字按钮——1440×900
+   实测购买 39×15、重铸 52×15、关闭 20×15，鼠标点也要瞄。抬到 44 下限并补回边框；
+   桌面侧栏 306px 宽、文字区仍余 147px，行高 46→56（商店卡自然高度随之 586→约 700，
+   侧栏本来就纵向可滚）。手机上另有 0.11.59 的图标隐藏，这里不动图标。 */
+.shop-card .link-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
 }
 /* 0.10.26：启动画面样式从 index.html 内联 <style> 并入唯一 CSS 文件。
    这样首屏只剩 game.css 一个样式请求，CSP 与缓存口径也更简单。 */
