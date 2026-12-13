@@ -54,6 +54,8 @@ async function audit(browser, viewport) {
       id: "e2e-interact-drop",
       x: s.player.x,
       y: s.player.y,
+      // render.js 画掉落光圈用的是 drop.color（不是 item.color），缺了会 gradient.addColorStop 抛错
+      color: "#78b6ec",
       item: { name: "测试短剑", slot: "weapon", kind: "equipment", quality: "blue", color: "#78b6ec", desc: "e2e", affixes: [] }
     });
     return { drops: s.drops.length, inv: (s.inventory || []).length };
@@ -86,12 +88,34 @@ async function audit(browser, viewport) {
   assert.equal(opened, true, `${viewport.name}：城镇内点交互键没有打开商店`);
 
   // 4) 打开后商店卡必须真在视野里（手机侧栏是横排卡片，不滚过去等于没开）
+  if (process.env.INTERACT_DEBUG) {
+    const snap = await page.evaluate(() => {
+      const card = document.querySelector("#shopCard");
+      const panel = card.closest(".side-panel");
+      const c = card.getBoundingClientRect();
+      const p = panel.getBoundingClientRect();
+      return {
+        opened: window.__ONEKNIFE_E2E__.testApi.state().shopOpen,
+        hidden: card.classList.contains("hidden"),
+        card: [Math.round(c.left), Math.round(c.right), Math.round(c.top), Math.round(c.bottom)],
+        panel: [Math.round(p.left), Math.round(p.right)],
+        sl: Math.round(panel.scrollLeft)
+      };
+    });
+    console.error("DEBUG", viewport.name, JSON.stringify(snap));
+  }
   await page.waitForFunction(
     () => {
       const card = document.querySelector("#shopCard");
       const panel = card && card.closest(".side-panel");
-      if (!card || !panel || card.classList.contains("hidden")) return false;
+      if (!card || card.classList.contains("hidden")) return false;
       const c = card.getBoundingClientRect();
+      // 手机竖屏：卡片在侧栏横排里，必须滚到面板可见范围；
+      // 紧凑横屏：侧栏只剩玩家卡，商店卡被抬成画布右侧浮层（position:fixed），
+      // 此时 panel 与卡片无关，改为断言「卡片真的有尺寸并落在屏幕内」。
+      if (c.width <= 20 || c.height <= 20) return false;
+      if (c.left < -2 || c.right > window.innerWidth + 2) return false;
+      if (!panel || card.closest(".side-panel") !== panel) return true;
       const p = panel.getBoundingClientRect();
       return c.left >= p.left - 2 && c.right <= p.right + 2;
     },

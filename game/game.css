@@ -3492,6 +3492,30 @@ body.paused .action-bar {
   .side-panel > section:not(.player-card) {
     display: none;
   }
+  /* 0.11.61：这个档侧栏只剩玩家卡，商店就成了「能打开、却无处显示」的卡。
+     打开时把它从侧栏抬成画布右侧的浮层（可滚、独立于侧栏横滑），关掉即回隐蔽。
+     不打开时不占任何位置，其余档完全不受影响。 */
+  /* 0.11.61：侧栏本身只有 58px 高（只剩玩家卡），而 `.side-panel` 的 contain:paint
+     会让其中 fixed 后代的包含块变成侧栏自己、被裁到 58px。本档取消 contain，
+     商店才能真的浮到视口上；其它卡仍是 display:none，性能面只剩两张卡，影响可忽略。 */
+  .side-panel {
+    contain: none;
+  }
+  .side-panel > section.shop-card:not(.hidden) {
+    position: fixed;
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: min(340px, 76vw);
+    height: auto;
+    z-index: 15;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  }
   .side-panel > .player-card {
     display: block;
     flex: 1 1 100%;
