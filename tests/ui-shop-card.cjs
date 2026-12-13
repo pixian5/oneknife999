@@ -29,8 +29,7 @@ function seedShop() {
     `<div class="shop-reforge-row"><img class="shop-good-ico" src="assets/equip-weapon.webp" alt=""><div class="shop-good-info"><strong>武器：青锋${i}</strong><small>词缀 2 条 · 锋锐 +6 破甲 +3<br>本件贡献：攻击 +12 · 生命 +30 · 防御 +2</small></div><button class="link-button" data-reforge="weapon">重铸 240 金</button></div>`;
   const card = document.querySelector("#shopCard");
   card.classList.remove("hidden");
-  document.querySelector("#shopGoods").innerHTML =
-    [G(1, 80), G(2, 120), G(3, 200), G(4, 320), G(5, 600), M(1), M(2), M(3), M(4)].join("");
+  document.querySelector("#shopGoods").innerHTML = [G(1, 80), G(2, 120), G(3, 200), G(4, 320), G(5, 600), M(1), M(2), M(3), M(4)].join("");
   document.querySelector("#shopReforge").innerHTML = [R(1), R(2), R(3)].join("");
 }
 
@@ -73,7 +72,10 @@ async function audit(browser, viewport) {
     assert.ok(button.h >= 44, `${viewport.name}: 「${button.text}」高 ${button.h}px，低于 44px 触摸下限`);
   }
   assert.ok(data.close.w >= 44 && data.close.h >= 44, `${viewport.name}: 关闭按钮 ${data.close.w}×${data.close.h}，低于 44×44`);
-  assert.ok(data.infoMin >= viewport.minInfo, `${viewport.name}: 商品文字区最窄 ${data.infoMin}px，低于 ${viewport.minInfo}px（按钮把文字挤死了）`);
+  assert.ok(
+    data.infoMin >= viewport.minInfo,
+    `${viewport.name}: 商品文字区最窄 ${data.infoMin}px，低于 ${viewport.minInfo}px（按钮把文字挤死了）`
+  );
   assert.ok(data.goodH <= 64, `${viewport.name}: 商品行高 ${data.goodH}px，超过 64px（图标未收或文字折行过多）`);
   await context.close();
   return data;
