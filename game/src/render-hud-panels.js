@@ -11,6 +11,17 @@ import { KEYBIND_ACTIONS, keyLabel } from "./keybinds.js";
 import { state, activeMap, activeHero, equipmentItemStats, keybindCapture, mapProgress, previewEquipStats } from "./runtime.js";
 import { panelChanged, setClass, setHtml, setText } from "./render-hud.js";
 
+// 0.11.70：触摸端「背包 x/12」此前点了只弹一句装备说明；玩家点它多半是想去看背包。
+// 这里在懒包里额外挂一个监听，把侧栏横滑到背包卡（桌面上背包卡本就在侧栏里，不改变现有行为）。
+if (typeof document !== "undefined" && typeof window !== "undefined") {
+  const touchOnly = window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
+  if (touchOnly) {
+    document.querySelector("#inventoryHint")?.addEventListener("click", () => {
+      document.querySelector(".inventory-card")?.scrollIntoView({ block: "nearest", inline: "center" });
+    });
+  }
+}
+
 export function renderStatusIcons() {
   if (!state?.player) return;
   const player = state.player;

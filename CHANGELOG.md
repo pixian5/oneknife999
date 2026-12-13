@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.70 — 「背包 x/12」扩命中区 + 触摸端点击滚到背包卡
+
+- **缺口**：`#inventoryHint` 实测 **42×15**，远低于 44px 触摸下限；但 320 档装备卡 198×127 只剩 2px 余量、390 档 170=170 无余量，**视觉抬高就会挤掉 12 个 26px 装备格**，只能扩命中区。
+- **改法**：`game.css`（deferred）给 `#inventoryHint` 加 `position:relative; z-index:1` 与 `::after{inset:-16px -8px}`，吃掉标题行 `.section-heading` 的 `padding-bottom:13px` 与卡片上边距，**布局零位移**；`z-index` 用来盖住 `.section-heading::after` 那条 9px 装饰线（不抬层级时下半截命中区被它吃掉，实测按钮下方 14–18px 返回 `section-heading`）。`render-hud-panels.js`（懒包）在触摸端（`(hover:none) and (pointer:coarse)`）点击后 `scrollIntoView` 到 `.inventory-card`，桌面行为不变。
+- **测试**：新增 `test:ui:inventory-hint`（`tests/ui-inventory-hint.cjs`）三档 320/390/1440，逐像素扫命中区，实测 **59×44**（1440 为 59×45），视觉恒 42×15，扩出下沿不压 `#equipmentGrid`；触摸端断言侧栏横滑且背包卡进入可视区 + toast 仍在，桌面断言 `scrollLeft` 不变。套件 57→58。
+- **验证**：单测 **421/0**；check **959 文档 / 1,937 链接**；首屏 **76,877B / 77,000B（余 123B）**（bump +14B，CSS/懒包零首屏字节）。
+
 ## 0.11.69 — 灼烧/麻痹图标补进 UI 回归 + 技能弹窗去掉「按 K」
 
 - **缺口一**：0.11.65 换的 `status-burn.webp` / `status-paralysis.webp` 是懒加载 `<img data-status-src>`，`ui-status-icons` 只测了破甲——文件名写错或 hydration 漏掉只会静默空框，四档布局测试全绿也发现不了；0.11.65 的单测只查文件存在。

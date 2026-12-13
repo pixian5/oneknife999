@@ -670,6 +670,21 @@ p {
   padding: 0;
   font-size: 10px;
 }
+/* 0.11.70：装备卡右上角「背包 x/12」在手机上实测只有 42×15（320 档卡片 198px 宽，
+ * 直接把按钮抬到 44 会把 12 个 26px 装备格挤出卡片）。改成把它自己的命中区上下一扩，
+ * 吃掉标题行的 13px 留白与卡片上边距，视觉尺寸与布局完全不变。 */
+#inventoryHint {
+  /* z-index 让按钮盖住 .section-heading::after 那条 9px 装饰线（它排在按钮之后绘制，
+   * 不抬层级会把扩出来的下半截命中区吃掉）。 */
+  position: relative;
+  z-index: 1;
+}
+#inventoryHint::after {
+  content: "";
+  position: absolute;
+  inset: -16px -8px;
+  border-radius: 4px;
+}
 .link-button b {
   color: var(--teal);
   font-weight: 500;
