@@ -394,8 +394,8 @@ export function objectiveView() {
       title: `深入第 ${abyssFloor + 1} 层`,
       text:
         abyssFloor % 10 === 0
-          ? `第 ${abyssFloor} 层里程碑已达成；点目标卡或按 T 继续深入。`
-          : `第 ${abyssFloor} 层目标已完成；点目标卡或按 T 继续深入。`,
+          ? `第 ${abyssFloor} 层里程碑已达成；怪物不再重生，点目标卡或按 T 继续深入。`
+          : `第 ${abyssFloor} 层目标已完成；怪物不再重生，点目标卡或按 T 继续深入。`,
       complete: true
     };
   if (progress.completed && !rule.next)
