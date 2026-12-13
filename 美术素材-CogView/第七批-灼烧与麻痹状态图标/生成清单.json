@@ -1,0 +1,119 @@
+{
+  "model": "cogview-3-flash",
+  "items": [
+    {
+      "slug": "burn-a",
+      "name": "灼烧A 火核",
+      "size": "1024x1024",
+      "prompt": "黑底居中的圆形铁质游戏状态徽章，圆形徽章边缘是铆钉与磨损的暗铁环，徽章内部纯黑；正中央是一颗直立燃烧的橙红色火核，火苗向上收尖，底部有暗红余烬裂纹，火光高对比，无人物，无文字，无数字，正面平视，图标设计",
+      "file": "美术素材-CogView/第七批-灼烧与麻痹状态图标/01a-状态-灼烧.jpg",
+      "request_id": "202612132036327959fabbeab648de",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        837,
+        941,
+        1022,
+        1017
+      ],
+      "watermark_detected": true,
+      "watermark_method": "edge-interpolation",
+      "created_at": "2026-12-13T20:36:41"
+    },
+    {
+      "slug": "burn-b",
+      "name": "灼烧B 焦骨火印",
+      "size": "1024x1024",
+      "prompt": "黑底居中的圆形铁质游戏状态徽章，铆钉暗铁圆环，内部纯黑；中央是一枚烧焦的兽骨印记，骨缝里透出橙黄火焰与火星，边缘略焦黑，强对比，无人物，无文字，无数字，正面平视，图标设计",
+      "file": "美术素材-CogView/第七批-灼烧与麻痹状态图标/01b-状态-灼烧.jpg",
+      "request_id": "20261213203649a85fd938e5a54f38",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        837,
+        941,
+        1022,
+        1017
+      ],
+      "watermark_detected": true,
+      "watermark_method": "edge-interpolation",
+      "created_at": "2026-12-13T20:36:59"
+    },
+    {
+      "slug": "paralysis-a",
+      "name": "麻痹A 电弧锁链",
+      "size": "1024x1024",
+      "prompt": "黑底居中的圆形铁质游戏状态徽章，铆钉暗铁圆环，内部纯黑；中央是一段缠绕蓝白色高压电弧的断裂铁链，电弧呈之字形分叉，冷蓝高光，强对比，无人物，无文字，无数字，正面平视，图标设计",
+      "file": "美术素材-CogView/第七批-灼烧与麻痹状态图标/02a-状态-麻痹.jpg",
+      "request_id": "20261213203707b925dd031d19499f",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        837,
+        941,
+        1022,
+        1017
+      ],
+      "watermark_detected": true,
+      "watermark_method": "edge-interpolation",
+      "created_at": "2026-12-13T20:37:19"
+    },
+    {
+      "slug": "paralysis-b",
+      "name": "麻痹B 雷纹核心",
+      "size": "1024x1024",
+      "prompt": "黑底居中的圆形铁质游戏状态徽章，铆钉暗铁圆环，内部纯黑；中央是一颗悬浮的青蓝色雷纹晶核，晶体表面爬满细密电弧裂纹，外圈两道电弧环绕，冷色高光，强对比，无人物，无文字，无数字，正面平视，图标设计",
+      "file": "美术素材-CogView/第七批-灼烧与麻痹状态图标/02b-状态-麻痹.jpg",
+      "request_id": "20261213203727c970ba7a252349ac",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        837,
+        941,
+        1022,
+        1017
+      ],
+      "watermark_detected": true,
+      "watermark_method": "edge-interpolation",
+      "created_at": "2026-12-13T20:37:38"
+    },
+    {
+      "slug": "burn-c",
+      "name": "灼烧C 火柱",
+      "size": "1024x1024",
+      "prompt": "黑底居中的圆形铁质游戏状态徽章，铆钉暗铁圆环，内部纯黑；正中央是一束直立升腾的橙红火焰，焰心亮黄、外焰橙红，火舌向上收窄成尖，下方几块暗红余烬，强对比，无人物，无文字，无数字，正面平视，图标设计",
+      "file": "美术素材-CogView/第七批-灼烧与麻痹状态图标/01c-状态-灼烧.jpg",
+      "request_id": "202612132038018f2afce0844b4102",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        837,
+        941,
+        1022,
+        1017
+      ],
+      "watermark_detected": true,
+      "watermark_method": "edge-interpolation",
+      "created_at": "2026-12-13T20:38:09"
+    },
+    {
+      "slug": "burn-d",
+      "name": "灼烧D 火纹徽记",
+      "size": "1024x1024",
+      "prompt": "黑底居中的圆形铁质游戏状态徽章，铆钉暗铁圆环，内部纯黑；中央是一枚古铜色火焰纹章，纹章表面有橙红熔岩裂纹，周围环绕三簇小火焰，强对比，无人物，无文字，无数字，正面平视，图标设计",
+      "file": "美术素材-CogView/第七批-灼烧与麻痹状态图标/01d-状态-灼烧.jpg",
+      "request_id": "20261213203817459ff9b7365c44ac",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        837,
+        941,
+        1022,
+        1017
+      ],
+      "watermark_detected": true,
+      "watermark_method": "edge-interpolation",
+      "created_at": "2026-12-13T20:38:25"
+    }
+  ]
+}
