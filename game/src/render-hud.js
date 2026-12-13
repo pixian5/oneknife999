@@ -886,7 +886,7 @@ export function renderHud(options = {}) {
   setText(
     $("combatHint"),
     compactHint
-      ? "摇杆 · 普攻 · F 交互拾取 · 目标卡换图"
+      ? `${keyLabel("attack")} 普攻 · ${keyLabel("pickup")} 拾取 · 目标卡换图`
       : `WASD / 摇杆移动 · ${keyLabel("attack")} 普攻 · ${keyLabel("skill1")}-${keyLabel("skill5")} 技能 · ${keyLabel("pickup")} 拾取 · ${keyLabel("travel")} 换图 · 出口需先完成关卡`
   );
   setText(

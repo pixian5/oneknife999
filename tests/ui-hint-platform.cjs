@@ -30,7 +30,7 @@ async function audit(browser, viewport) {
     return { text: box.textContent.trim(), boxHeight: box.getBoundingClientRect().height };
   });
   if (viewport.kind === "touch") {
-    for (const token of ["摇杆", "F 交互", "目标卡"]) {
+    for (const token of ["普攻", "拾取", "目标卡"]) {
       assert.ok(hint.text.includes(token), `${viewport.name}：触屏文案缺「${token}」——${hint.text}`);
     }
     assert.ok(!hint.text.includes("WASD"), `${viewport.name}：触屏文案还写着键鼠的 WASD——${hint.text}`);
