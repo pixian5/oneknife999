@@ -58,7 +58,11 @@ const bundle = await rollup({
     terser({
       // 0.11.64：首屏预算见底（0.11.63 余 48B）。terser 从 2 趟压到 3 趟，并打开
       // toplevel 改名 + module 模式：跨 chunk 的 export 名仍由 terser 保留，只压内部符号。
-      compress: { passes: 3, drop_debugger: true },
+      // 0.11.73：首屏只剩 47B，试过 unsafe(全家桶)/unsafe_comps/unsafe_math/unsafe_proto，
+      // 单独只开 pure_getters 收益最大（-212B br，其余几项 0~-13B）且语义面最小：
+      // 断言「读对象属性无副作用」——本项目状态都是普通对象字面量，没有 getter。
+      // 改了这里必须重跑 test:unit（422 条覆盖战斗/经济/存档）与全量 UI。
+      compress: { passes: 3, drop_debugger: true, pure_getters: true },
       mangle: { toplevel: true },
       module: true,
       format: { comments: false }

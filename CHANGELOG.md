@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.73 — terser 开 pure_getters，首屏回收 212B
+
+- **背景**：0.11.72 收尾首屏只剩 47B，待办里的首屏文案改动全被卡住。
+- **做法**：`tools/build-bundles.mjs` 的 terser `compress` 只加 `pure_getters: true`（断言读属性无副作用）。实测单开回收 **212B**，而 `unsafe` 全家桶只有 106B、`pure_getters+unsafe_comps` 只有 127B、`unsafe_math/proto/hoist_props` 为 0——优化之间互相牵制，必须单开关逐个量。
+- **可行性**：项目运行时状态全是普通对象字面量（无 getter/Proxy，存档来自 `JSON.parse`），该假设可证明为真。
+- **验证**：首屏 **76,760B / 77,000B（余 240B）**（bump 前 76,741 / 余 259B）；单测 **422/0**；check **962 文档 / 1,941 链接**；全量 UI **58/58**（改后构建 303s、bump 后终版 300s，两轮全绿）。
+
 ## 0.11.72 — 清 26 处无用导入 + 触控体检扩到三档矩阵
 
 - **无用导入**：`render-hud.js` 15、`main.js` 5、`input.js` 2、`maps.js` 1、`render.js` 3，共 26 处从未使用的命名导入；Rollup 早已 tree-shake（首屏字节一分未变），但它们让依赖关系失真、排查体积时误判。

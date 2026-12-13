@@ -32,9 +32,9 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 | 端                 | VERSION | 发布提交  | 首屏                                       |
 | ------------------ | ------- | --------- | ------------------------------------------ |
-| 本地 main（当前）   | 0.11.72 | 见 `git log -1` | 首屏 7 请求 br 76,953B / 77,000B（余 47B） |
-| GitCode            | 0.11.72 | `v0.11.72` | main 与 tag 已推送                           |
-| GitHub 镜像        | 0.11.72 | `v0.11.72` | orphan 镜像已同步，workflow 0 文件          |
+| 本地 main（当前）   | 0.11.73 | 见 `git log -1` | 首屏 7 请求 br 76,760B / 77,000B（余 240B） |
+| GitCode            | 0.11.73 | `v0.11.73` | main 与 tag 已推送                           |
+| GitHub 镜像        | 0.11.73 | `v0.11.73` | orphan 镜像已同步，workflow 0 文件          |
 | Instabox（主）     | 0.11.8  | `f143ea6` | 已部署；首屏 7 请求 br 76,198B             |
 | Hugging Face Space | 0.10.89 | `4fa59e8` | 74,495B（历史归档）                        |
 
@@ -48,6 +48,14 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **未采用**：`potionPower` 0.5/0.2/0.1 分别 0/2/3 死，且商店仍写“恢复 32%”，属于隐藏削弱，放弃。
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
+
+### 0.11.73 当前开发进度
+
+首屏只剩 47B，待办里的首屏文案改动全被卡住，所以先做回收：把 terser 的 `compress` 逐个开关量了一遍——`unsafe` 全家桶只回收 106B、`unsafe_comps` 13B、`unsafe_math`/`unsafe_proto`/`hoist_props` 全是 0，而**单开 `pure_getters: true` 回收 212B**（`pure_getters+unsafe_comps` 反而只有 127B，优化之间会互相牵制）。项目运行时状态全是普通对象字面量（无 getter/Proxy、存档来自 `JSON.parse`），该假设可证明为真；开完单测 **422/0** + 全量 UI **58/58** 双绿。首屏回到 **76,760B / 77,000B（余 240B）**（bump 前 76,741 / 余 259B）。详见 [terser pure_getters 回收 212B](docs/20261214-0645-terser-pure_getters回收212B-豆包.md)。
+
+### 0.11.73 下一步待实现
+
+① 0.11.65–73 均未部署；② 首屏余 **240B**，可开始动那批首屏文案（深层「卡/按T」双口径、`render-hud.js` 键位口径），一动一批、量一次；③ 触控体检不量侧栏（装备格 26×26 待拍板布局）；④ 商店竖屏真弹层；⑤ 深层底图 8 变体 / 每 20 层程序化色调；⑥ 真机 hazards 回填；⑦ 六项线上玩法拍板。
 
 ### 0.11.72 当前开发进度
 
