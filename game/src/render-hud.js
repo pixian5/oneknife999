@@ -233,7 +233,7 @@ export function renderTarget() {
   const targetName = target?.elite?.title ? `${target.elite.title}·${target.name}` : target?.name;
   setText($("targetText"), abyssCleared ? "本层已通关" : target ? targetName : "未锁定目标");
   if (abyssCleared) {
-    setText($("targetHint"), `按 T 深入第 ${nextFloor} 层`);
+    setText($("targetHint"), `深入第 ${nextFloor} 层（目标卡或按 T）`);
     setStyle($("targetHint"), "color", "var(--teal)");
   } else if (target) {
     const inRange = dist <= range;
@@ -391,11 +391,11 @@ export function objectiveView() {
   if (rule.abyss && abyssFloor && progress.completed)
     return {
       step: "步骤 3 / 3",
-      title: `按 T 深入第 ${abyssFloor + 1} 层`,
+      title: `深入第 ${abyssFloor + 1} 层`,
       text:
         abyssFloor % 10 === 0
-          ? `第 ${abyssFloor} 层里程碑已达成；本层怪物不再重生，按 T 继续深入。`
-          : `第 ${abyssFloor} 层目标已完成；本层怪物不再重生，按 T 继续深入。`,
+          ? `第 ${abyssFloor} 层里程碑已达成；本层怪物不再重生，点目标卡「前往出口」或按 T 继续深入。`
+          : `第 ${abyssFloor} 层目标已完成；本层怪物不再重生，点目标卡「前往出口」或按 T 继续深入。`,
       complete: true
     };
   if (progress.completed && !rule.next)
@@ -459,7 +459,9 @@ export function renderMapObjective() {
   const killDone = progress.kills >= progress.need;
   const bossClass = progress.bossDefeated ? "done" : killDone ? "current" : "";
   const abyssNextLabel =
-    abyssFloor % 10 === 0 && !progress.bossDefeated ? `击败回响后按 T 深入第 ${abyssFloor + 1} 层` : `按 T 深入第 ${abyssFloor + 1} 层`;
+    abyssFloor % 10 === 0 && !progress.bossDefeated
+      ? `击败回响后深入第 ${abyssFloor + 1} 层`
+      : `深入第 ${abyssFloor + 1} 层（目标卡或按 T）`;
   const exitCheck = rule.next
     ? { cls: progress.completed ? "current" : "", mark: progress.completed ? "→" : "○", label: rule.exit }
     : isAbyss
@@ -881,11 +883,12 @@ export function renderHud(options = {}) {
     requestPanel("renderBestiary");
   }
   setText($("coords"), `坐标 ${Math.round(state.player.x)}, ${Math.round(state.player.y)}`);
+  // 0.11.63：触屏端的「拾取 / 换图」不是键位，而是画布左下的「F 交互」键与目标卡「前往出口」。
   const compactHint = window.innerWidth <= 760;
   setText(
     $("combatHint"),
     compactHint
-      ? `摇杆移动 · ${keyLabel("attack")} 普攻 · ${keyLabel("skill1")}-${keyLabel("skill5")} 技能 · ${keyLabel("pickup")} 拾取`
+      ? "摇杆移动 · X 普攻 · F 交互拾取 · 目标卡换图"
       : `WASD / 摇杆移动 · ${keyLabel("attack")} 普攻 · ${keyLabel("skill1")}-${keyLabel("skill5")} 技能 · ${keyLabel("pickup")} 拾取 · ${keyLabel("travel")} 前往目标出口 · 前进出口需完成当前关卡`
   );
   setText(

@@ -103,7 +103,8 @@
     "test:ui:landscape-game": "node tests/ui-landscape-game.cjs",
     "test:ui:shop": "node tests/ui-shop-card.cjs",
     "test:ui:interact": "node tests/ui-interact-key.cjs",
-    "test:ui:travel": "node tests/ui-travel-entry.cjs"
+    "test:ui:travel": "node tests/ui-travel-entry.cjs",
+    "test:ui:hint-platform": "node tests/ui-hint-platform.cjs"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",

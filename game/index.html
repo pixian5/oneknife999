@@ -158,13 +158,11 @@
           <div class="abyss-blessing-line abyss-blessing-header hidden" id="abyssBlessingLineMobile" aria-label="本轮深层祝福"></div>
           <div class="canvas-wrap" id="canvasWrap">
             <canvas id="gameCanvas" aria-label="灰烬边境战斗场景"></canvas>
-            <button class="canvas-pause" id="pauseBtn" type="button" title="暂停游戏（Esc 或点击遮罩继续）" aria-pressed="false">
+            <button class="canvas-pause" id="pauseBtn" type="button" title="暂停（Esc）" aria-pressed="false">
               <b>Ⅱ</b><span>暂停</span>
             </button>
-            <!-- 0.11.61：移动端没有 F 键——装备掉落捡不回、宝箱 / 传送门打不开、城镇里也进不了杂货商。
-                 画布左下（暂停右侧）给一个常驻「F 交互」按钮，点击调 collectDrops()：
-                 拾取装备 → 开宝箱 → 进传送门 → 城镇开商店，与按 F 完全同一条链路。 -->
-            <button class="canvas-interact" id="interactBtn" type="button" title="交互（等同 F 键）：拾取掉落 / 开宝箱 / 进传送门 / 城镇开杂货商">
+            <!-- 0.11.61：触屏补「F 交互」键，调 collectDrops()，与按 F 同链路。 -->
+            <button class="canvas-interact" id="interactBtn" type="button" title="交互（等同 F 键）">
               <b>F</b><span>交互</span>
             </button>
             <div class="boss-alert" id="bossAlert">
@@ -177,16 +175,13 @@
               <strong id="mapObjectiveTitle">清剿区域怪物</strong>
               <span id="mapObjectiveText">击败 8 只普通怪物</span>
               <div class="objective-checks" id="mapObjectiveChecks"></div>
-              <!-- 0.11.62：0.8.55 起出口只能按 T 触发（走入金色出口不再自动换图），
-                   触屏没有 T 键就等于打完一关永远卡在本图。完成态给一个可点的「前往出口」。 -->
+              <!-- 0.11.62：出口只能按 T 触发，触屏补一个可点的「前往出口」。 -->
               <button class="objective-travel hidden" id="travelBtn" type="button">前往出口 ▶</button>
             </div>
             <div class="guide-banner hidden" id="guideBanner" role="status">
               <span class="guide-step" id="guideStep">1/3</span><span id="guideText">新手引导</span>
             </div>
-            <div class="combat-hint" id="combatHint">
-              WASD / 摇杆移动 · X 普攻 · 1-4 技能 · F 拾取 · T 前往目标出口 · 前进出口需完成当前关卡
-            </div>
+            <div class="combat-hint" id="combatHint"></div>
             <div class="pause-overlay hidden" id="pauseOverlay" role="button" tabindex="0" aria-label="游戏已暂停，点击继续">
               <div class="pause-card"><strong>已暂停</strong><span>点击任意处继续 · 切到后台会自动暂停</span></div>
             </div>
@@ -402,7 +397,7 @@
         }
         // 0.10.65：点击后才用的 chunk 与主包并行；render/monster 不再串行。
         var criticalChunks = /* __ONEKNIFE_CRITICAL_CHUNKS__ */ ["chunks/class-warrior.js","chunks/class-mage.js","chunks/class-taoist.js","chunks/render.js","chunks/monster-data-CSGRIubk.js"];
-        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render-hud-DeNTZjce.js","chunks/render-hud-panels.js"];
+        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render-hud-B85bs-Q-.js","chunks/render-hud-panels.js"];
         var supportsPreload = !!(document.createElement("link").relList && document.createElement("link").relList.supports && document.createElement("link").relList.supports("modulepreload"));
         function preloadChunk(path, priority) {
           if (document.querySelector('link[data-prefetch="' + path + '"]')) return;
