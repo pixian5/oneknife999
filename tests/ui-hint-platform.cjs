@@ -19,7 +19,13 @@ const VIEWPORTS = [
 ];
 
 async function audit(browser, viewport) {
-  const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+  // 0.11.75：原来这里只按宽度分「touch / keys」，上下文没开 hasTouch——`(pointer: coarse)` 永远是 false，
+  // 所谓触摸档其实跑的是窄桌面。改成真触摸上下文（与真机同一条查询），否则测的不是它声称的东西。
+  const context = await browser.newContext({
+    viewport: { width: viewport.width, height: viewport.height },
+    hasTouch: viewport.kind === "touch",
+    isMobile: viewport.kind === "touch"
+  });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -34,6 +40,18 @@ async function audit(browser, viewport) {
       assert.ok(hint.text.includes(token), `${viewport.name}：触屏文案缺「${token}」——${hint.text}`);
     }
     assert.ok(!hint.text.includes("WASD"), `${viewport.name}：触屏文案还写着键鼠的 WASD——${hint.text}`);
+    // 0.11.63 曾把触屏提示改成「F 交互」，cda53a6 又改回跟随屏幕按钮角标（X / F）。
+    // 现在锁「提示里的角标必须与屏幕按钮上的字一致」：按钮写 X，提示也必须写 X。
+    const badges = await page.evaluate(() => ({
+      coarse: matchMedia("(hover: none) and (pointer: coarse)").matches,
+      attack: (document.querySelector("#normalAttackBtn")?.textContent || "").trim().charAt(0),
+      interact: (document.querySelector(".canvas-interact")?.textContent || "").trim().charAt(0)
+    }));
+    assert.equal(badges.coarse, true, `${viewport.name}：hasTouch 上下文里 (pointer: coarse) 仍为 false`);
+    assert.equal(badges.attack, "X", `${viewport.name}：普攻按钮角标不是 X——${badges.attack}`);
+    assert.equal(badges.interact, "F", `${viewport.name}：交互按钮角标不是 F——${badges.interact}`);
+    assert.ok(hint.text.includes(`${badges.attack} 普攻`), `${viewport.name}：提示与普攻按钮角标不一致——${hint.text}`);
+    assert.ok(hint.text.includes(`${badges.interact} 拾取`), `${viewport.name}：提示与交互按钮角标不一致——${hint.text}`);
   } else {
     for (const token of ["WASD", "X 普攻", "拾取", "换图"]) {
       assert.ok(hint.text.includes(token), `${viewport.name}：桌面文案缺「${token}」——${hint.text}`);
