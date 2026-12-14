@@ -16,6 +16,9 @@ export const DEFERRED_PATH = resolve(ROOT, "game/game-deferred.css");
 const VIEWPORT_MARK = "/* The game HUD occupies one viewport;";
 const VIEWPORT_END = "@media (max-height: 760px) and (min-width: 761px) {";
 const BOOT_FALLBACK_MARK = "/* 0.10.34：选职业弹窗阶段";
+// 0.11.79：首帧几何之后、深层祝福之前是「进游戏后才可能出现」的组件（三选一面板、六技能槽媒体查询）。
+// 之前 buildCriticalCss 把 BOOT_FALLBACK_MARK 到文件末尾整段内联，导致三选一面板样式进了首屏关键 CSS。
+const POST_BOOT_MARK = "/* 0.10.82 深层祝福";
 
 function blockAfter(source, startMarker, endMarker) {
   const start = source.indexOf(startMarker);
@@ -124,7 +127,8 @@ export function buildCriticalCss() {
   const hidden = blockFromTo(css, ".hidden {", "\n.point-badge {");
   const bootSplash = blockFromTo(css, "#bootSplash {", "\n#bootFallback {");
   const bootFallback = blockFromTo(css, "#bootFallback {", `\n${BOOT_FALLBACK_MARK}`);
-  const perf = css.slice(css.indexOf(BOOT_FALLBACK_MARK));
+  // 首帧几何段（content-visibility / canvas 尺寸）仍内联；深层组件段交给 deferred。
+  const perf = blockFromTo(css, BOOT_FALLBACK_MARK, `\n${POST_BOOT_MARK}`);
 
   return minifyCss(`${base}\n${modal}\n${hidden}\n${bootSplash}\n${bootFallback}\n${perf}`);
 }
@@ -139,12 +143,14 @@ export function buildDeferredCss() {
   const hidden = blockFromTo(css, ".hidden {", "\n.point-badge {");
   const bootSplash = blockFromTo(css, "#bootSplash {", "\n#bootFallback {");
   const bootFallback = blockFromTo(css, "#bootFallback {", `\n${BOOT_FALLBACK_MARK}`);
-  const perf = css.slice(css.indexOf(BOOT_FALLBACK_MARK));
+  const perf = blockFromTo(css, BOOT_FALLBACK_MARK, `\n${POST_BOOT_MARK}`);
 
   // 这些块已内联；避免重复下载。
   let tail = css.slice(viewportStart);
   for (const block of [hidden, bootSplash, bootFallback, perf]) {
     tail = tail.replace(block, "");
   }
+  // 注：tail 从 VIEWPORT_MARK 起算，本身已包含 POST_BOOT_MARK 之后的深层组件段，
+  // 这里不要再追加一次，否则 deferred 里会重复一份。
   return minifyCss(`${hud}\n${tail}`);
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.79 — 首屏关键 CSS 分段内联：critical 回收 4.9KB
+
+- **问题**：`buildCriticalCss()` 把 `BOOT_FALLBACK_MARK` 到文件末尾**整段**内联，深层祝福三选一面板、六技能槽媒体查询全进了 index.html（0.11.78 的 critical +1,088B 就是踩这个坑）。
+- **改法**：加 `POST_BOOT_MARK`，把 critical 收窄到「首帧几何」为止（`content-visibility`、`#gameCanvas` 尺寸、`761px+` 地图头/尾）；`buildDeferredCss()` 的 `perf` 同步收窄。注意 `tail` 已包含深层段，**不能再追加一次**（第一次改 deferred 多出 9,816B）。
+- **效果**：critical **19,428→14,520B（-4,908）**、菜单 HTML br **13,399→12,597B（-802）**、deferred 47,599→52,507B（增量与 critical 减量相等，无重复无丢失）；首屏 JS 76,775B / 77,000B（余 225B）。
+- **守卫**：新增 `tests/unit/css-split-invariant.test.mjs`（单测 422→**426**）：深层组件不得进 critical、启动必需项必须保留、critical ≤16,000B、深层基础段只下发一次（判重不能用 `.abyss-blessing-modal{`，≤700px 媒体块里还有一份 padding 覆写）。
+- **验证**：首屏冒烟（320×568 / 1440×900 不等 deferred）职业卡 270×95 / 180×340、渐变边框字体正常、0 请求失败；全量 UI **61/61（555s、0 重试）**。
+
 ## 0.11.78 — 横屏祝福三选一恢复三列，第三张卡不再被折叠线吞掉
 
 - **问题**：≤700 宽把三张祝福卡压成单列；横屏矮视口（480×320）第三张卡顶边 297、视口仅 320，弹层可滚但无提示，玩家容易以为只有两张。
