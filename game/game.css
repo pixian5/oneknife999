@@ -3272,6 +3272,24 @@ body {
   .pause-card {
     padding: 18px 20px;
   }
+  /* 0.11.74：320 档弹窗标题行挤成一团——「键位设置」的图标+标题与右侧提示共处一行，
+     提示被压成三行、标题被挤成竖排。窄屏允许换行，提示落到第二行右对齐。 */
+  .skill-modal-box .section-heading {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .skill-modal-box .section-heading b {
+    margin-left: auto;
+    text-align: right;
+  }
+  /* 「画面缩放」在最窄档被压成「画面缩 / 放」两行；这一列是固定标签，锁死不换行。 */
+  .settings-scale-row .settings-save-label {
+    white-space: nowrap;
+  }
+  /* 标签锁死后三个缩放按钮只剩 9px 余量，最窄档收窄按钮内边距，避免「150%」被裁。 */
+  .settings-scale-row .scale-option {
+    padding: 0 8px;
+  }
 }
 /* 暂停时动作栏与摇杆整体禁用，避免出现“点了没反应”的假按钮。 */
 body.paused .action-bar {
