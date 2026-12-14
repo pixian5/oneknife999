@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.82 — 文档里教了两个从未存在的 npm 脚本
+
+- **发现**：按 README 跑挂机验收时 `npm error Missing script: "check:soak"`。`git log -S"check:soak" -- package.json` 为空——0.11.75/0.11.76 新增 `tools/soak-probe.mjs` 时，README、CHANGELOG、经验 05、docs 四处都写成 `npm run check:soak` / `npm run check:soak:abyss`，但**这两个脚本从没注册过**。
+- **补脚本**：`check:soak` = `node tools/soak-probe.mjs`；`check:soak:abyss` = `node tools/soak-probe.mjs --mode=abyss --floor=40 --descend`（F120 的怪血量与危害密度压不到换层，0.11.76 的实测口径就是 F40）。
+- **实测**：`check:soak -- --minutes=2` → 堆 7→7MB（Δ0）、节点 496→496（Δ0）、0 报错 PASS；`check:soak:abyss -- --minutes=3` → F40 堆 5→5MB（Δ0）、节点 518→533（Δ15，首层 HUD 懒包，与 0.11.76 一致）、换层 1 次、0 报错 PASS。
+- **新增守卫**：`tests/unit/docs-npm-scripts.test.mjs`（单测 429→**432**）——扫全仓 `.md` 里的 `npm run <name>`（80 个不同引用），断言都在 `package.json` 里；5 个缺失中 2 个是真缺口（已补），3 个进带理由的 `EXEMPT_FILES`（历史方案文档的 `verify:ci`、待实现清单里的 `test:balance`、另一个项目的 `dev`），另有断言保证豁免文件还存在。负向验证：删掉 `check:soak` 后守卫直接点名 4 个文档。
+- **顺带**：`ui-boot-first-paint` 补 360×640 档（安卓最常见窄屏、`≤760px` 规则最密的一档），职业卡 270×94.5 @ 45,230.9、无滚动条，与 320/390 完全一致。
+- **验证**：单测 **432/0**；`check` 973 文档 / 1,950 链接；全量 UI **62/62**；首屏 **76,790B / 77,000B（余 210B）**。
+
 ## 0.11.81 — 把「靠 sleep 等 deferred」的隐性缺陷变成可检查项
 
 - **起因**：0.11.80 把 deferred 从 52,507B 涨到 54,495B（+3.8%），一次全量跑红 `ui-abyss-choice`（桌面露出手机祝福条）与 `ui-blessing-landscape`（480×320 三列变单列）。两条都不是产品回归，是「断言布局/可见性 + 依据在 deferred + 用固定 sleep 等样式」三者凑齐。

@@ -25,6 +25,15 @@ const TIERS = [
     expect: { cardW: 270, cardH: 95, cardCount: 3, canvasW: 0, canvasH: 0 }
   },
   {
+    // 360×640 是安卓最常见的窄屏档，也是 ≤760 媒体查询里规则最密的一档：
+    // `.class-option` 的 grid 排版、`.class-options` 的 270 上限都在这里生效。
+    name: "360x640",
+    viewport: { width: 360, height: 640 },
+    isMobile: true,
+    hasTouch: true,
+    expect: { cardW: 270, cardH: 95, cardCount: 3, canvasW: 0, canvasH: 0 }
+  },
+  {
     name: "390x844",
     viewport: { width: 390, height: 844 },
     isMobile: true,
