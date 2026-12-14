@@ -9,6 +9,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -57,6 +58,9 @@ async function boot(browser, viewport) {
   await page.bringToFront();
   await page.waitForTimeout(300);
   await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.renderAll());
+  // 0.11.80：横屏三列的媒体查询（0.11.78 新增）在 deferred 里；此前靠 300ms 猜样式到没到，
+  // deferred 从 47.6KB 长到 54.5KB 后就不够了，480×320 会量到「单列」。
+  await waitForDeferredCss(page);
   return { context, page };
 }
 

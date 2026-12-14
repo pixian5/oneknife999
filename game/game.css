@@ -49,6 +49,13 @@ button:focus-visible {
   min-height: 100vh;
   background: radial-gradient(circle at 13% 5%, rgba(98, 213, 198, 0.08), transparent 32%), rgba(11, 18, 22, 0.18);
 }
+/* 0.11.80：顶栏样式在 deferred，选职业阶段整条藏在 .class-modal（不透明遮罩）后面，没有保留的必要。
+   不隐藏的话，样式没到的几百毫秒里 logo 会按自然尺寸撑开顶栏（320 档实测 68→333px），
+   透过 0.9 的遮罩露出大块亮色。display:none 同时保证首帧不会因外框高度产生滚动条。 */
+body.class-pending .topbar {
+  display: none;
+}
+/* 0.11.80：浏览器外框（顶栏/品牌/状态点/顶栏按钮/面板重试）首帧被选职业遮罩盖住，整段不进 critical。 */
 .topbar {
   height: 68px;
   display: flex;

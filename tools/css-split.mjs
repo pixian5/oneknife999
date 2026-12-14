@@ -19,6 +19,9 @@ const BOOT_FALLBACK_MARK = "/* 0.10.34：选职业弹窗阶段";
 // 0.11.79：首帧几何之后、深层祝福之前是「进游戏后才可能出现」的组件（三选一面板、六技能槽媒体查询）。
 // 之前 buildCriticalCss 把 BOOT_FALLBACK_MARK 到文件末尾整段内联，导致三选一面板样式进了首屏关键 CSS。
 const POST_BOOT_MARK = "/* 0.10.82 深层祝福";
+// 0.11.80：浏览器外框（顶栏/品牌/状态点/顶栏按钮/面板重试提示）首帧整片被 .class-modal（fixed + 不透明底）
+// 盖住，不是首帧必需的。base 拆成 core（变量/重置/body/按钮）与 chrome 两段，chrome 交给 deferred。
+const CHROME_MARK = "/* 0.11.80：浏览器外框";
 
 function blockAfter(source, startMarker, endMarker) {
   const start = source.indexOf(startMarker);
@@ -116,7 +119,8 @@ export function buildCriticalCss() {
 
   // 只保留选职业遮罩真正会用到的基础壳、弹窗、Toast、手机弹窗和启动兜底。
   // HUD/侧栏/动作条都在遮罩下，首帧前不参与可见布局，全部交给 deferred。
-  const base = css.slice(0, css.indexOf(".game-layout {"));
+  // 0.11.80：base 里 `.topbar` 到 `body.panel-retrying` 是浏览器外框，同样在遮罩下，不进首屏。
+  const base = css.slice(0, css.indexOf(CHROME_MARK));
   // 0.10.40：旧写法把 modal / mobile / hidden 三段重叠拼接，关键 CSS 里有约 4.5KB
   // 完全重复的选择器。这里按不重叠边界重组：单条弹窗壳 + 从 .hidden 到 .point-badge
   // 的菜单段（已包含移动端媒体查询与 Toast），首屏规则不重复。
@@ -138,7 +142,8 @@ export function buildDeferredCss() {
   const viewportStart = css.indexOf(VIEWPORT_MARK);
   if (viewportStart < 0) throw new Error("CSS 拆分：缺少首屏 HUD 段");
 
-  // 首帧后补齐：HUD/侧栏/动作条基础样式 + 完整页面的视口布局与后续所有组件。
+  // 首帧后补齐：浏览器外框（顶栏/品牌/面板重试）+ HUD/侧栏/动作条基础样式 + 完整页面的视口布局与后续所有组件。
+  const chrome = css.slice(css.indexOf(CHROME_MARK), css.indexOf(".game-layout {"));
   const hud = css.slice(css.indexOf(".game-layout {"), css.indexOf(".class-modal {"));
   const hidden = blockFromTo(css, ".hidden {", "\n.point-badge {");
   const bootSplash = blockFromTo(css, "#bootSplash {", "\n#bootFallback {");
@@ -152,5 +157,5 @@ export function buildDeferredCss() {
   }
   // 注：tail 从 VIEWPORT_MARK 起算，本身已包含 POST_BOOT_MARK 之后的深层组件段，
   // 这里不要再追加一次，否则 deferred 里会重复一份。
-  return minifyCss(`${hud}\n${tail}`);
+  return minifyCss(`${chrome}\n${hud}\n${tail}`);
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.80 — 浏览器外框移出首屏关键 CSS：critical 再回收 1.9KB
+
+- **改法**：`buildCriticalCss()` 的 `base` 段原先一路切到 `.game-layout {`，把 `.topbar`/品牌/状态点/顶栏按钮/`.panel-retry`（2,594B 原始）也算了进去。改成切到新增的 `CHROME_MARK`，这段只进 deferred；critical 里补一条 `body.class-pending .topbar{display:none}`。
+- **为什么必须补那条**：外框样式移走后 `.brand-mark` 的 `height:64px` 也没了，`<img>` 退回自然尺寸把顶栏从 68px 撑到 333px，而 `.class-modal` 背景是 `rgba(6,11,14,0.9)`——10% 透光足以让用户看见遮罩后的大块亮色。`display:none` 同时保证矮视口不出滚动条（`html{overflow:hidden}` 也在 deferred，首帧拦不住）。
+- **坑**：`CHROME_MARK` 用 `".topbar {"` 会命中新加的 `body.class-pending .topbar {`，导致 base 在它之前截断、新规则反被切进 deferred。改用注释标记定位（与 `BOOT_FALLBACK_MARK`/`POST_BOOT_MARK` 同风格）。
+- **效果**：critical **14,520→12,573B（-1,947）**、菜单 HTML br **12,597→12,232B（-365）**、deferred 52,507→54,495B（增量相等）；首屏 JS 76,804B / 77,000B（余 196B）。
+- **新守卫**：`tests/ui-boot-first-paint.cjs`（套件 61→**62**）——把 `game-deferred.css` 的请求挂住不返回，四档（320/390/1440×700/1440×900）量首帧：职业卡等宽且在视口内、遮罩 fixed 铺满且不透明、画布尺寸对基线、`scrollHeight===clientHeight`、顶栏 rect 高度为 0。`css-split-invariant.test.mjs` 增 8 条外框判重（判重必须带声明，裸 `.topbar{` 会撞上 ≤760px 媒体查询）与 critical ≤14,200B 上限。
+- **修掉一个假绿**：`ui-abyss-choice` 的「桌面不显示手机端祝福条」此前靠 150ms 碰运气等 deferred，deferred 变大后必红；改为显式 `waitForDeferredCss`。
+- **验证**：单测 **426/0**；`check:boot-budget` 76,804B PASS；`check` 970 文档 / 1,948 链接；全量 UI **62/62（310s、0 重试）**。
+
 ## 0.11.79 — 首屏关键 CSS 分段内联：critical 回收 4.9KB
 
 - **问题**：`buildCriticalCss()` 把 `BOOT_FALLBACK_MARK` 到文件末尾**整段**内联，深层祝福三选一面板、六技能槽媒体查询全进了 index.html（0.11.78 的 critical +1,088B 就是踩这个坑）。

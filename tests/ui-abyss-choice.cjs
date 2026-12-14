@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -70,6 +71,9 @@ async function boot(browser, save, viewport = { width: 1440, height: 900 }) {
   // 无头页不保证持续跑 RAF；手动补一帧等价于真实前台的每帧 renderAll，让 HUD 懒包完成首轮挂载。
   await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.renderAll());
   await page.waitForTimeout(150);
+  // 0.11.80：这条用例后面要断言「桌面不显示手机端祝福条」，而 `.abyss-blessing-header{display:none}`
+  // 只存在于 deferred CSS。此前靠 150ms 碰运气，deferred 一大就必然假红，这里显式等样式落地。
+  await waitForDeferredCss(page);
   return { context, page, errors };
 }
 
