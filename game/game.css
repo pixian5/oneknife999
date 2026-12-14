@@ -4149,6 +4149,44 @@ body.paused .action-bar {
   }
 }
 
+/* 0.11.83：首帧视口骨架。本轮把 .game-layout/.world-panel/.side-panel 的 HUD 覆写移出 critical后，
+   桌面网格行轨与侧栏滚动容器失去约束，画布被内容撑到 1023px（1440×700 档实测，守卫直接判红）。
+   这里补 4 组最小骨架：行轨填满容器、子项不撑高、侧栏自身滚动、窄屏两行 + 横滑。
+   与 0.10.54 的 canvas 副本同性质——保证首帧就是最终几何，不靠 deferred 追。 */
+.game-layout {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.world-panel,
+.side-panel {
+  height: 100%;
+  min-height: 0;
+}
+
+.canvas-wrap {
+  min-height: 0;
+}
+
+.side-panel {
+  display: grid;
+  grid-template-rows: auto auto auto auto minmax(66px, 1fr) auto;
+  overflow: hidden;
+}
+
+@media (max-width: 760px) {
+  .game-layout {
+    grid-template-rows: minmax(0, 1fr) 106px;
+  }
+
+  .side-panel {
+    display: flex;
+    height: 106px;
+    margin: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+}
+
 /* 0.10.82 深层祝福：侧栏已获得条目 + 每 5 层清层的三选一面板。 */
 .abyss-blessing-line{display:flex;align-items:center;gap:5px;margin-top:8px;padding-top:7px;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;}
 .abyss-blessing-line.hidden{display:none;}

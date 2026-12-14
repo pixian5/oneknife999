@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.83 — 视口 HUD 覆写整批移出首屏关键 CSS
+
+- **发现**：`hidden` 段（`.hidden {` → `.point-badge {`）一直有 12,711B / 47 块，比选职业首帧真实需要的大一倍多。按块量化后，后半截是纯 HUD 覆写：3 条 HUD 媒体查询（1,629B）+ 19 个 `.app-shell`/`.game-layout`/`.side-panel`/`.player-card` 覆写块（1,511B）+ 整屏窄屏重排媒体查询（2,007B）。
+- **改法**：`tools/css-split.mjs` 里 `hidden` 右边界从 `\n.point-badge {` 收到 `VIEWPORT_MARK`，另抽 `viewportBase`（含 `html,body{height:100%;overflow:hidden}`）继续内联——`perf` 段没有这条副本，它是首帧不出滚动条的唯一来源。deferred 的 `tail` 本就以 `VIEWPORT_MARK` 为起点，已含移出内容，无需补。
+- **撞到的回归**：第一次改完 `ui-boot-first-paint` 判红 `1440x700 画布高 实测 1023.8，基线 422`。根因是布局骨架跟着一起走了——`.game-layout` 有固定高但 `grid-template-rows` 是 auto，行轨按内容撑开、只被 `overflow:hidden` 裁掉显示，`.world-panel` 也没有 `height:100%`/`min-height:0` 约束自身。在 `perf` 段补 4 组「首帧视口骨架」（行轨 `minmax(0,1fr)`、子项 `height:100%`、侧栏自身滚动、窄屏 `minmax(0,1fr) 106px` + 横滑），性质与 0.10.54 的 canvas 副本相同。
+- **效果**：critical **12,572→10,576B（−1,996）**、菜单 HTML br **12,232→11,843B（−389）**、deferred 54,505→54,445B（−60，删掉 `html,body` 副本）；五档首帧几何与改前逐值一致。
+- **口径提醒**：`check:boot-budget` 只量开局 7 个 JS 请求的 `.br`（76,790B / 77,000B，余 210B），**不含 HTML 内联 CSS**，所以这次回收不改变「首屏余量 210B」。
+- **守卫**：`css-split-invariant` 增 4 条 HUD 覆写判重（带声明）+ 2 条骨架必需项，critical 上限 14,200→**12,000B**。
+- **验证**：单测 **432/0**；`check` 972 文档 / 1,950 链接；`check:boot-budget` PASS；首帧五档 PASS；全量 UI **62/62（0 重试）**。
+
 ## 0.11.82 — 文档里教了两个从未存在的 npm 脚本
 
 - **发现**：按 README 跑挂机验收时 `npm error Missing script: "check:soak"`。`git log -S"check:soak" -- package.json` 为空——0.11.75/0.11.76 新增 `tools/soak-probe.mjs` 时，README、CHANGELOG、经验 05、docs 四处都写成 `npm run check:soak` / `npm run check:soak:abyss`，但**这两个脚本从没注册过**。

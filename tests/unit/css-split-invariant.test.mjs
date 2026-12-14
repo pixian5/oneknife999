@@ -29,7 +29,13 @@ const POST_BOOT_TOKENS = [
   ".status-divider{display:inline-block",
   ".top-actions{margin-left:auto",
   ".panel-retry{grid-column:1/-1",
-  ".icon-button,.link-button{border"
+  ".icon-button,.link-button{border",
+  // 0.11.83：hidden 段右边界从 `.point-badge` 收到 VIEWPORT_MARK，视口 HUD 覆写整批交给 deferred。
+  // 这些是纯 HUD 覆写（首帧整片在 fixed 遮罩下），判重同样必须带声明。
+  ".player-card{padding:10px 12px",
+  ".quest-card h2{margin-top:8px",
+  ".event-log{max-height:none",
+  ".meter-group{margin-top:8px"
 ];
 // 首屏（加载遮罩 / 选职业）必须有的规则。
 const BOOT_REQUIRED = [
@@ -40,7 +46,11 @@ const BOOT_REQUIRED = [
   ":root",
   "body",
   // 0.11.80：外框移走后，选职业阶段必须显式隐藏顶栏，否则没样式的 logo 会撑开页面。
-  "body.class-pending .topbar{display:none;}"
+  "body.class-pending .topbar{display:none;}",
+  // 0.11.83：HUD 覆写移走后，首帧视口骨架必须仍在 critical——缺行轨会让画布被内容撑到 1023px
+  // （1440×700 档实测，首帧守卫当场判红）。这两条是桌面与 ≤760px 的分界值。
+  ".game-layout{grid-template-rows:minmax(0,1fr);}",
+  "grid-template-rows:minmax(0,1fr) 106px"
 ];
 
 test("深层组件样式不得进首屏关键 CSS", () => {
@@ -57,8 +67,8 @@ test("启动与选职业需要的规则仍在首屏关键 CSS", () => {
 });
 
 test("首屏关键 CSS 体积上限", () => {
-  // 0.11.80 实测 12,573B；上限留 1.5KB 余量，超了说明又把整段组件样式内联回来了。
-  assert.ok(critical.length <= 14_200, `critical ${critical.length}B 超过 14,200B 上限`);
+  // 0.11.83 实测 10,576B；上限留 1.4KB 余量，超了说明又把整段组件样式内联回来了。
+  assert.ok(critical.length <= 12_000, `critical ${critical.length}B 超过 12,000B 上限`);
 });
 
 test("深层组件段只下发一次（deferred 不重复同一段）", () => {

@@ -22,6 +22,12 @@ const POST_BOOT_MARK = "/* 0.10.82 深层祝福";
 // 0.11.80：浏览器外框（顶栏/品牌/状态点/顶栏按钮/面板重试提示）首帧整片被 .class-modal（fixed + 不透明底）
 // 盖住，不是首帧必需的。base 拆成 core（变量/重置/body/按钮）与 chrome 两段，chrome 交给 deferred。
 const CHROME_MARK = "/* 0.11.80：浏览器外框";
+// 0.11.83：hidden 段原本一路切到 `.point-badge {`，把紧随其后的 3.5KB 视口 HUD 覆写
+// （.app-shell/.game-layout/.side-panel/.player-card 等 19 个块 + 两条 HUD 媒体查询）
+// 也内联进了 critical。这些区块首帧整片在 fixed 遮罩下，且 deferred 的 tail 本就以
+// VIEWPORT_MARK 为起点、已完整包含它们。这里把右边界收到 VIEWPORT_MARK，只额外留下
+// 紧随其后的 html/body 视口规则——它是首帧「不出滚动条」的唯一来源（perf 段没有副本）。
+const VIEWPORT_BASE_END = "\n.app-shell {";
 
 function blockAfter(source, startMarker, endMarker) {
   const start = source.indexOf(startMarker);
@@ -128,13 +134,14 @@ export function buildCriticalCss() {
   const modalEnd = css.indexOf(".class-modal.hidden {", modalStart);
   if (modalStart < 0 || modalEnd < 0) throw new Error("CSS 拆分：缺少 .class-modal 规则");
   const modal = css.slice(modalStart, modalEnd);
-  const hidden = blockFromTo(css, ".hidden {", "\n.point-badge {");
+  const hidden = blockFromTo(css, ".hidden {", `\n${VIEWPORT_MARK}`);
+  const viewportBase = blockFromTo(css, VIEWPORT_MARK, VIEWPORT_BASE_END);
   const bootSplash = blockFromTo(css, "#bootSplash {", "\n#bootFallback {");
   const bootFallback = blockFromTo(css, "#bootFallback {", `\n${BOOT_FALLBACK_MARK}`);
   // 首帧几何段（content-visibility / canvas 尺寸）仍内联；深层组件段交给 deferred。
   const perf = blockFromTo(css, BOOT_FALLBACK_MARK, `\n${POST_BOOT_MARK}`);
 
-  return minifyCss(`${base}\n${modal}\n${hidden}\n${bootSplash}\n${bootFallback}\n${perf}`);
+  return minifyCss(`${base}\n${modal}\n${hidden}\n${viewportBase}\n${bootSplash}\n${bootFallback}\n${perf}`);
 }
 
 export function buildDeferredCss() {
@@ -145,14 +152,15 @@ export function buildDeferredCss() {
   // 首帧后补齐：浏览器外框（顶栏/品牌/面板重试）+ HUD/侧栏/动作条基础样式 + 完整页面的视口布局与后续所有组件。
   const chrome = css.slice(css.indexOf(CHROME_MARK), css.indexOf(".game-layout {"));
   const hud = css.slice(css.indexOf(".game-layout {"), css.indexOf(".class-modal {"));
-  const hidden = blockFromTo(css, ".hidden {", "\n.point-badge {");
+  const hidden = blockFromTo(css, ".hidden {", `\n${VIEWPORT_MARK}`);
+  const viewportBase = blockFromTo(css, VIEWPORT_MARK, VIEWPORT_BASE_END);
   const bootSplash = blockFromTo(css, "#bootSplash {", "\n#bootFallback {");
   const bootFallback = blockFromTo(css, "#bootFallback {", `\n${BOOT_FALLBACK_MARK}`);
   const perf = blockFromTo(css, BOOT_FALLBACK_MARK, `\n${POST_BOOT_MARK}`);
 
-  // 这些块已内联；避免重复下载。
+  // 这些块已内联；避免重复下载。tail 从 VIEWPORT_MARK 起，已含 0.11.83 移出 critical 的 HUD 覆写。
   let tail = css.slice(viewportStart);
-  for (const block of [hidden, bootSplash, bootFallback, perf]) {
+  for (const block of [hidden, viewportBase, bootSplash, bootFallback, perf]) {
     tail = tail.replace(block, "");
   }
   // 注：tail 从 VIEWPORT_MARK 起算，本身已包含 POST_BOOT_MARK 之后的深层组件段，
