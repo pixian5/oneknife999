@@ -35,7 +35,13 @@ const POST_BOOT_TOKENS = [
   ".player-card{padding:10px 12px",
   ".quest-card h2{margin-top:8px",
   ".event-log{max-height:none",
-  ".meter-group{margin-top:8px"
+  ".meter-group{margin-top:8px",
+  // 0.11.84：块 20（≤760px 那个 2.8KB 混合块）按选择器拆成两份——`.class-*` 与 body.class-*
+  // 留在 critical，24 条窄屏 HUD 规则移进 deferred。判重同样带声明，避免撞上同名基础规则。
+  "min(64vh,530px)",
+  ".side-panel{display:grid;grid-template-columns:1fr 1fr",
+  ".potion-button{position:absolute",
+  ".region-list{grid-template-columns:repeat(4,1fr)"
 ];
 // 首屏（加载遮罩 / 选职业）必须有的规则。
 const BOOT_REQUIRED = [
@@ -50,7 +56,10 @@ const BOOT_REQUIRED = [
   // 0.11.83：HUD 覆写移走后，首帧视口骨架必须仍在 critical——缺行轨会让画布被内容撑到 1023px
   // （1440×700 档实测，首帧守卫当场判红）。这两条是桌面与 ≤760px 的分界值。
   ".game-layout{grid-template-rows:minmax(0,1fr);}",
-  "grid-template-rows:minmax(0,1fr) 106px"
+  "grid-template-rows:minmax(0,1fr) 106px",
+  // 0.11.84：拆块 20 后，这两条是「选职业阶段隐藏 HUD」与「窄屏单列职业卡」的唯一来源。
+  "body.class-pending .side-panel,body.class-pending .game-layout,body.class-pending .action-bar{display:none;}",
+  ".class-options{grid-template-columns:1fr;max-width:270px"
 ];
 
 test("深层组件样式不得进首屏关键 CSS", () => {
@@ -67,8 +76,8 @@ test("启动与选职业需要的规则仍在首屏关键 CSS", () => {
 });
 
 test("首屏关键 CSS 体积上限", () => {
-  // 0.11.83 实测 10,576B；上限留 1.4KB 余量，超了说明又把整段组件样式内联回来了。
-  assert.ok(critical.length <= 12_000, `critical ${critical.length}B 超过 12,000B 上限`);
+  // 0.11.84 实测 9,306B；上限留 1.7KB 余量，超了说明又把整段组件样式内联回来了。
+  assert.ok(critical.length <= 11_000, `critical ${critical.length}B 超过 11,000B 上限`);
 });
 
 test("深层组件段只下发一次（deferred 不重复同一段）", () => {

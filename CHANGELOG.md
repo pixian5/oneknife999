@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.84 — ≤760px 混合媒体块按选择器拆开
+
+- **拆的什么**：`@media (max-width: 760px)` 的 2,816B / 32 条规则里，8 条是选职业必需（`body.class-pending` 三条隐藏 HUD、`body.class-revealing`、`.class-options`/`.class-option` 系列），24 条是进游戏后的窄屏 HUD 排布。按选择器判定拆成两份：含 `.class-` 或 `body.class-` 留 critical，其余进 deferred。
+- **顺序**：拆出的 HUD 块插在块 44 之后、块 45 之前，保持原来「块20 早于 块45」的覆盖关系（两者都含 `.game-layout`，45 的 `display:grid` 必须仍在后面胜出）。
+- **效果**：critical **10,576→9,306B（−1,270）**、deferred 54,445→55,741B、菜单 HTML br **11,843→11,580B（−263）**。累计两轮 critical **12,572→9,306B（−26%）**。
+- **验证**：五档首帧几何逐值不变；320×480 游戏内逐项一致（canvas 302×115、layout 289、side 127、actionBar y330/h150、0 报错）；单测 432/0；`check` 974 文档 / 1,951 链接；全量 UI 62/62。
+- **守卫**：`css-split-invariant` 加 4 条窄屏 HUD 判重（`min(64vh,530px)` 必须写完整函数串，裸 `.canvas-wrap{min-height:` 会撞上 perf 段的 `min-height:0`）+ 2 条选职业必需项，上限 12,000→**11,000B**。
+- **顺带证伪一个记录错误**：HANDOFF/README 长期写「320×480 画布仅 69 高、enterGame 过不去」。实测 320×480 竖屏 canvas **302×115**、`enterGame` 的 `height>100` 能过、无滚动条、6 技能槽折 3×2 全在视口内。「69 高」对应的是 **480×320 横屏**。
+
 ## 0.11.83 — 视口 HUD 覆写整批移出首屏关键 CSS
 
 - **发现**：`hidden` 段（`.hidden {` → `.point-badge {`）一直有 12,711B / 47 块，比选职业首帧真实需要的大一倍多。按块量化后，后半截是纯 HUD 覆写：3 条 HUD 媒体查询（1,629B）+ 19 个 `.app-shell`/`.game-layout`/`.side-panel`/`.player-card` 覆写块（1,511B）+ 整屏窄屏重排媒体查询（2,007B）。

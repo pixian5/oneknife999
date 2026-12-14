@@ -1445,8 +1445,7 @@ p {
   .potion-button {
     width: 68px;
   }
-}
-@media (max-width: 760px) {
+}@media (max-width: 760px) {
   /* 0.10.35：选职业阶段手机侧栏在遮罩下且位于首屏下方，整体不参与首屏布局；
      选完职业后恢复，首排由浏览器按视口/滚动增量布局。桌面不受影响。 */
   body.class-pending .side-panel,
@@ -1457,108 +1456,6 @@ p {
   /* 选完职业先让世界区/动作条占位，下一帧再放侧栏，避免一次全页布局超过 300ms。 */
   body.class-revealing .side-panel {
     display: none;
-  }
-  .topbar {
-    height: auto;
-    min-height: 58px;
-    padding: 6px 14px;
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-  .top-actions {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .top-actions .icon-button {
-    padding: 5px 6px;
-  }
-  .brand-lockup {
-    min-width: 0;
-  }
-  .brand-lockup strong {
-    font-size: 15px;
-  }
-  .server-status {
-    display: none;
-  }
-  .game-layout {
-    display: block;
-    padding: 13px 10px 150px;
-  }
-  .world-panel {
-    min-height: auto;
-  }
-  .map-header {
-    align-items: flex-start;
-  }
-  .map-header h1 {
-    font-size: 18px;
-  }
-  .map-pills {
-    flex-direction: column;
-    gap: 4px;
-  }
-  .canvas-wrap {
-    min-height: min(64vh, 530px);
-  }
-  .combat-hint {
-    bottom: 10px;
-    max-width: calc(100% - 24px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .side-panel {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    margin-top: 10px;
-  }
-  .player-card,
-  .quest-card,
-  .region-card {
-    grid-column: span 2;
-  }
-  .log-card {
-    grid-column: span 2;
-  }
-  .region-list {
-    grid-template-columns: repeat(4, 1fr);
-  }
-  .action-bar {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 7px;
-    min-height: 135px;
-    padding: 8px 10px;
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
-  }
-  .movement-controls {
-    width: 75px;
-    flex-basis: 75px;
-  }
-  .joystick {
-    width: 66px;
-    height: 66px;
-  }
-  .joystick-knob {
-    width: 30px;
-    height: 30px;
-    margin: -15px 0 0 -15px;
-  }
-  .target-block {
-    width: calc(100% - 100px);
-    flex-basis: calc(100% - 100px);
-  }
-  .skill-bar {
-    order: 3;
-    width: 100%;
-    flex-basis: 100%;
-  }
-  .potion-button {
-    position: absolute;
-    right: 12px;
-    top: 8px;
-    width: 68px;
-    height: 31px;
   }
   .class-options {
     grid-template-columns: 1fr;
@@ -1586,8 +1483,8 @@ p {
   }
   .class-intro p {
     font-size: 12px;
-  }
-}
+  }}
+
 
 /* 0.11.34：横屏/矮视口职业选择。
    ≤760 宽时职业卡是单列，568×320 等横屏下「标题 + 三张卡 + 脚注」高约 409px，
@@ -1800,6 +1697,110 @@ body {
     display: none;
   }
 }
+@media (max-width: 760px) {
+  .topbar {
+    height: auto;
+    min-height: 58px;
+    padding: 6px 14px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .top-actions {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .top-actions .icon-button {
+    padding: 5px 6px;
+  }
+  .brand-lockup {
+    min-width: 0;
+  }
+  .brand-lockup strong {
+    font-size: 15px;
+  }
+  .server-status {
+    display: none;
+  }
+  .game-layout {
+    display: block;
+    padding: 13px 10px 150px;
+  }
+  .world-panel {
+    min-height: auto;
+  }
+  .map-header {
+    align-items: flex-start;
+  }
+  .map-header h1 {
+    font-size: 18px;
+  }
+  .map-pills {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .canvas-wrap {
+    min-height: min(64vh, 530px);
+  }
+  .combat-hint {
+    bottom: 10px;
+    max-width: calc(100% - 24px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .side-panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: 10px;
+  }
+  .player-card,
+  .quest-card,
+  .region-card {
+    grid-column: span 2;
+  }
+  .log-card {
+    grid-column: span 2;
+  }
+  .region-list {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .action-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 7px;
+    min-height: 135px;
+    padding: 8px 10px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .movement-controls {
+    width: 75px;
+    flex-basis: 75px;
+  }
+  .joystick {
+    width: 66px;
+    height: 66px;
+  }
+  .joystick-knob {
+    width: 30px;
+    height: 30px;
+    margin: -15px 0 0 -15px;
+  }
+  .target-block {
+    width: calc(100% - 100px);
+    flex-basis: calc(100% - 100px);
+  }
+  .skill-bar {
+    order: 3;
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .potion-button {
+    position: absolute;
+    right: 12px;
+    top: 8px;
+    width: 68px;
+    height: 31px;
+  }}
+
 
 @media (max-width: 760px) {
   .game-layout {
