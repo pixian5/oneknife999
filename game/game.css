@@ -3993,6 +3993,25 @@ body.paused .action-bar {
   transform: translateY(1px);
 }
 
+/* 0.11.78 横屏矮视口：三选一在 ≤700 宽被压成单列堆叠，480×320 实测第三张卡顶边 297、视口只有 320，
+   玩家只看见两张就以为只有两张（弹层能滚但没有任何提示）。对「矮而宽」的横屏恢复三列并压缩卡内排版，
+   三张卡同屏可点；竖屏与桌面不受影响。
+   选择器统一带 #abyssBlessingModal：本段排在基础样式之前（为了不进 css-split 的 perf 尾段），
+   必须靠 ID 特异性压过后面的 `.abyss-blessing-*`，否则 min-height:212 会把卡重新撑高。 */
+@media (max-height:520px) and (orientation:landscape) and (max-width:900px){
+  #abyssBlessingModal{padding:6px;}
+  #abyssBlessingModal .abyss-blessing-box{max-height:calc(100dvh - 12px);padding:10px 12px 8px;}
+  #abyssBlessingModal .abyss-blessing-box h2{margin-top:2px;font-size:17px;}
+  #abyssBlessingModal .abyss-blessing-tip{margin-top:3px;font-size:10px;line-height:1.35;}
+  #abyssBlessingModal .abyss-blessing-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:7px;}
+  #abyssBlessingModal .abyss-blessing-card{display:flex;flex-direction:column;gap:3px;min-height:0;padding:7px 8px;}
+  #abyssBlessingModal .abyss-card-glyph,#abyssBlessingModal .abyss-card-pick{display:none;}
+  #abyssBlessingModal .abyss-card-copy{padding-right:0;}
+  #abyssBlessingModal .abyss-card-copy strong{font-size:14px;}
+  #abyssBlessingModal .abyss-card-copy small{margin-top:1px;font-size:9px;}
+  #abyssBlessingModal .abyss-card-copy span{margin-top:2px;font-size:10px;line-height:1.35;}
+  #abyssBlessingModal .abyss-blessing-footer{flex-direction:row;gap:8px;margin-top:6px;padding-top:5px;font-size:9px;}
+}
 /* 0.10.34：选职业弹窗阶段侧栏整体在遮罩下，content-visibility:auto 让浏览器跳过
    屏外/被遮挡区块的首次布局；进游戏后仍按原网格渲染。4× CPU 首屏 Layout 由约 400ms 降至 150-338ms（含宿主竞争单次波动）。 */
 .side-panel > section {
