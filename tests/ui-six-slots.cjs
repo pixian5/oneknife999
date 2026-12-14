@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { ensureDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const ROOT = BASE_URL.split("?")[0].replace(/\/$/, "");
@@ -12,6 +13,9 @@ async function enterMage(page) {
   await page.evaluate(() => document.querySelector('[data-class="mage"]')?.click());
   await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
   // game-deferred.css 在首帧后才加载；等技能栏从无样式 block 变成 flex 再断言布局。
+  // 0.11.81：技能条的列宽/间距只在 deferred 里，`display!=="block"` 在样式未到时也能成立，
+  // 单靠它 + 250ms 会量到未布局的宽高。
+  await ensureDeferredCss(page);
   await page.waitForFunction(() => getComputedStyle(document.querySelector("#skillBar")).display !== "block", { timeout: 5000 });
 }
 

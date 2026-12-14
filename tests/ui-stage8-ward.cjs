@@ -90,8 +90,25 @@ function stage8Save() {
       );
       // 解除暂停后要等一帧战斗循环恢复，否则第一次按键会被暂停态吞掉。
       await page.waitForTimeout(120);
-      await page.keyboard.press("x");
-      await page.waitForTimeout(700);
+      // 0.11.81：原先按一次 x 再死等 700ms。全量串行跑时偶发「伤害 0」——那一次按键被吞掉，
+      // 于是 220px 的伤害算出 0、整条断言全错。改成按到 boss 掉血为止（最多 3 次），
+      // 每次用 waitForFunction 等结算而不是睡固定时长。
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await page.keyboard.press("x");
+        const landed = await page
+          .waitForFunction(
+            (beforeHp) => {
+              const state = window.__ONEKNIFE_E2E__?.testApi?.state?.();
+              const boss = state?.entities?.find((entity) => entity.boss);
+              return Boolean(boss && boss.hp < beforeHp);
+            },
+            before,
+            { timeout: 900 }
+          )
+          .then(() => true)
+          .catch(() => false);
+        if (landed) break;
+      }
       const after = await page.evaluate(() => {
         const state = window.__ONEKNIFE_E2E__.testApi.state();
         const boss = state.entities.find((entity) => entity.boss);

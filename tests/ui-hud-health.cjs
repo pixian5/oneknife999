@@ -4,10 +4,14 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { ensureDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
 async function waitForHud(page) {
+  // 0.11.81：`.side-panel{display:none}` 只在职业揭示期成立；样式未到时它默认是 block，
+  // 下面那个哨兵会立刻通过，然后量到未布局的血条。先等 deferred 真落地。
+  await ensureDeferredCss(page);
   // 职业揭示期间 .side-panel 是 display:none，直接量血条会得到 0×0 的假阴性。
   await page.waitForFunction(
     () => {

@@ -28,7 +28,7 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 ## 部署状态（2026-12-09 快照）
 
-> 这是 0.11.8 发布当天的快照，之后没再改表；**本地与双远端早已到 0.11.80**，线上仍是 0.11.8（巡检轮禁部署）。
+> 这是 0.11.8 发布当天的快照，之后没再改表；**本地与双远端早已到 0.11.81**，线上仍是 0.11.8（巡检轮禁部署）。
 
 | 端                 | VERSION | 发布提交        | 首屏                                        |
 | ------------------ | ------- | --------------- | ------------------------------------------- |
@@ -48,6 +48,14 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **未采用**：`potionPower` 0.5/0.2/0.1 分别 0/2/3 死，且商店仍写“恢复 32%”，属于隐藏削弱，放弃。
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
+
+### 0.11.81 当前开发进度
+
+0.11.80 里 deferred 涨 3.8% 顶穿两条用例（`ui-abyss-choice`、`ui-blessing-landscape`），暴露的是一类隐性缺陷：断言布局/可见性、依据却在 deferred、又用固定 `waitForTimeout` 等样式。本轮把它变成可执行规则——`tests/unit/ui-deferred-wait.test.mjs`（单测 426→**429**）扫描全部 `tests/ui-*.cjs`，命中即判红；匹配前先剥注释（否则注释掉调用也能骗过）。`game-entry.cjs` 另补 `ensureDeferredCss(page)`，处理「选职业阶段 deferred 根本没请求」的场景。存量 8 条用例（landscape-game / six-slots / hud-health / layout / player-card-title / tooltip / status / smoke）全部改成显式等待，改后数值与改前一致。详见 [deferred时序脆弱性守卫](docs/20261214-2238-deferred时序脆弱性守卫-豆包.md)。
+
+### 0.11.81 下一步待实现
+
+① 0.11.65–81 共 17 版均未部署；② `enterGame()` 本身不等 deferred，要不要默认等（影响 40+ 条用例时序）是结构性判断；③ `base` 剩 1,384B 基本首帧必需，下一个量级点是 `perf` 段约 1.5KB 的 HUD 视口副本（涉及 0.10.54 的首帧 canvas 尺寸保障）；④ `hidden` 段还有 ≤760px 的 `.topbar` 覆写要连媒体查询一起拆；⑤ 首屏 JS 余 **229B**；⑥ 320×480 档仍进不去游戏；⑦ 装备格 26×26、商店竖屏真弹层、深层底图变体、真机 hazards、六项线上玩法待拍板。
 
 ### 0.11.80 当前开发进度
 

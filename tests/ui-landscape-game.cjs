@@ -7,6 +7,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
+const { ensureDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const VIEWPORTS = [
@@ -32,6 +33,8 @@ async function enterGame(page) {
   // 等职业揭示动画结束，避免量到 body.class-revealing 的过渡态。
   await page.waitForFunction(() => !document.body.classList.contains("class-revealing"), { timeout: 8000 });
   await page.waitForTimeout(250);
+  // 0.11.81：HUD/动作条几何全在 deferred 里，此前靠 250ms 猜样式到没到。
+  await ensureDeferredCss(page);
 }
 
 function readLayout(page) {

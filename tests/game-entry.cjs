@@ -179,4 +179,21 @@ async function waitForDeferredCss(page, { timeout = 30000 } = {}) {
   );
 }
 
-module.exports = { enterGame, waitForDeferredCss };
+// 0.11.81：有些用例停在「选职业」阶段（此时 main.js 还没到 first-frame，不会请求 deferred），
+// 却要量侧栏/动作条这些只在 deferred 里才有样式的元素。ensureDeferredCss 先按需补一张
+// link（已存在就跳过），再走 waitForDeferredCss 的三层哨兵。
+// 补的 link 与 main.js 稍后自己插的那张同 URL，浏览器命中缓存；重复的样式表规则幂等。
+async function ensureDeferredCss(page, { timeout = 30000 } = {}) {
+  await page.evaluate(() => {
+    if (document.querySelector('link[data-deferred-css="1"]')) return;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.dataset.deferredCss = "1";
+    // 版本参数只作缓存键；文件名唯一，随便取一个固定值即可。
+    link.href = "game-deferred.css?v=e2e";
+    document.head.appendChild(link);
+  });
+  await waitForDeferredCss(page, { timeout });
+}
+
+module.exports = { enterGame, waitForDeferredCss, ensureDeferredCss };

@@ -4,7 +4,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
-const { enterGame } = require("./game-entry.cjs");
+const { enterGame, ensureDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
@@ -25,6 +25,10 @@ async function assertTooltipDisplay(page, buttonSelector, expected, message) {
   try {
     // 0.10.58：enterGame 会等 deferred CSS 的 sheet 与布局真正生效，再做 200ms 稳定等待。
     await enterGame(page, BASE_URL);
+    // 0.11.81：同上，量几何前先等 deferred 真落地，不靠固定 sleep。
+    await ensureDeferredCss(page);
+    // 0.11.81：HUD/动作条/提示条的样式都在 deferred，此前靠下面的固定 sleep 猜样式到没到。
+    await ensureDeferredCss(page);
 
     const attack = page.locator("#normalAttackBtn");
     await assertTooltipDisplay(page, "#normalAttackBtn", "none", "普攻未悬浮时 tooltip 应隐藏（deferred CSS 未生效？）");

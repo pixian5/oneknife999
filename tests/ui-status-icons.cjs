@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
-const { enterGame } = require("./game-entry.cjs");
+const { enterGame, ensureDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const VIEWPORTS = [
@@ -90,6 +90,8 @@ async function verifyViewport(browser, viewport) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await enterGame(page, BASE_URL);
+  // 0.11.81：HUD/动作条/提示条的样式都在 deferred，此前靠下面的固定 sleep 猜样式到没到。
+  await ensureDeferredCss(page);
 
   await setStatuses(page, {
     player: { poison: 3, slowTimer: 2.4, stunTimer: 0.6, blindTimer: 1.7 },

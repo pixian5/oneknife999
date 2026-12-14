@@ -68,6 +68,12 @@ async function read(page, id) {
     await enterMage(page);
     const target = await prepare(page);
     await page.click("#normalAttackBtn");
+    // 0.11.81：原先 click 返回后立刻读资源。全量串行跑时偶发「法力 240」——点击事件还没被处理，
+    // 断言读到的是攻击前的状态。等法力真被扣（= 攻击已发起）再读，语义与原来一致：
+    // 这一刻火球还在飞，目标不该掉血。
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.testApi?.state?.()?.player?.resource < 240, null, {
+      timeout: 3000
+    });
 
     const pressed = await read(page, target.id);
     assert.equal(pressed.hp, target.hp, "火球按下瞬间不应立即扣血，必须先飞");

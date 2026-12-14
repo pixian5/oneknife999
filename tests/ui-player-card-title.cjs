@@ -7,7 +7,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
-const { enterGame } = require("./game-entry.cjs");
+const { enterGame, ensureDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
@@ -45,6 +45,10 @@ async function readTitle(page) {
 
   try {
     await enterGame(page, BASE_URL);
+    // 0.11.81：同上，量几何前先等 deferred 真落地，不靠固定 sleep。
+    await ensureDeferredCss(page);
+    // 0.11.81：HUD/动作条/提示条的样式都在 deferred，此前靠下面的固定 sleep 猜样式到没到。
+    await ensureDeferredCss(page);
     const measured = {};
     for (const width of [390, 360, 320]) {
       await page.setViewportSize({ width, height: 844 });

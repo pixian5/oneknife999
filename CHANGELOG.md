@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.81 — 把「靠 sleep 等 deferred」的隐性缺陷变成可检查项
+
+- **起因**：0.11.80 把 deferred 从 52,507B 涨到 54,495B（+3.8%），一次全量跑红 `ui-abyss-choice`（桌面露出手机祝福条）与 `ui-blessing-landscape`（480×320 三列变单列）。两条都不是产品回归，是「断言布局/可见性 + 依据在 deferred + 用固定 sleep 等样式」三者凑齐。
+- **新增入口**：`game-entry.cjs` 导出 `ensureDeferredCss(page)` —— 已请求就跳过，没请求就补一张 `link`（与 `main.js` 稍后自己插的同 URL，命中缓存、规则幂等），再走 `waitForDeferredCss` 的三层哨兵。用于「停在选职业阶段但需要量侧栏/动作条」的场景。
+- **存量清理 8 条**：`ui-landscape-game`、`ui-six-slots`、`ui-hud-health`、`ui-layout`、`ui-player-card-title`、`ui-tooltip`、`ui-status`、`ui-smoke` 全部改成显式等待，改完数值与改前一致（说明此前只是运气）。
+- **守卫单测**：新增 `tests/unit/ui-deferred-wait.test.mjs`（单测 426→**429**）：扫 `tests/ui-*.cjs`，命中「`waitForTimeout(` + 几何/样式测量 + 无 `await waitForDeferredCss(/ensureDeferredCss(`」即判红，并列出文件名。**匹配前先剥注释**——第一版靠 `includes()` 会被注释掉的行骗过（负向验证时真的绿了）。白名单只放 `ui-class-entry`（测选职业首帧，deferred 尚未请求）与 `ui-boot-first-paint`（故意挂住 deferred），另有断言保证白名单里的文件还存在。
+- **顺手修一条同类偶发**：`ui-stage8-ward` 曾偶发「220px 伤害 0」（单跑三次全过）——`hitAt()` 按一次 `x` 后死等 700ms，串行跑时那次按键会被吞。改成按到 boss 掉血为止（最多 3 次）、每次 `waitForFunction` 等结算。
+- **再一条**：`ui-fireball` 偶发「法师普攻应消耗 8 法力，实际 240」——`click()` 返回后立刻读资源，点击还没被处理。改成等 `resource < 240`（攻击已发起）再读。
+- **产品运行时未改**：critical / deferred / 首屏 JS 口径不变，首屏 **76,771B / 77,000B（余 229B）**。
+- **验证**：单测 **429/0**；`check` 972 文档 / 1,949 链接；全量 UI **连跑两遍 62/62（各 540s、0 重试）**。
+
 ## 0.11.80 — 浏览器外框移出首屏关键 CSS：critical 再回收 1.9KB
 
 - **改法**：`buildCriticalCss()` 的 `base` 段原先一路切到 `.game-layout {`，把 `.topbar`/品牌/状态点/顶栏按钮/`.panel-retry`（2,594B 原始）也算了进去。改成切到新增的 `CHROME_MARK`，这段只进 deferred；critical 里补一条 `body.class-pending .topbar{display:none}`。
