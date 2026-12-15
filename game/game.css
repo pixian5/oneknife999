@@ -3414,9 +3414,12 @@ body.paused .action-bar {
    查询必须与 JS 逐字一致，见 tests/unit/compact-landscape-query.test.mjs。
    0.11.96：条件去掉了高度上限——390×844 / 412×915 / 360×780 上引导横幅仍是折行的居中大面板
    （71 高、top 14），正好整个压住目标卡（实测纵向重叠 60–68px），开局第一屏是糊的。
-   改成「所有窄竖屏都用单行条」，并把 top 让到 86px：那里是 208×66 目标卡（top 16）的下沿。
+   0.11.97：宽度上限 420 → 760——428×926 / 430×932（iPhone 14–16 Pro Max）/ 440×956 / 480×854 /
+   600×960 / 700×1000 全部落在这条之外，仍是 54 高折行面板压住 208×66 目标卡（重叠 54px）。
+   760 正是手机布局的断点（上面的手机档目标卡就是 max-width:760px），整段一起用单行条。
+   把 top 让到 86px：那里是 208×66 目标卡（top 16）的下沿。
    目标卡被压成单行的档位（≤400 宽且 ≤680 高）在文件更后面把 top 收回 30px。 */
-@media (max-width: 420px) and (orientation: portrait) {
+@media (max-width: 760px) and (orientation: portrait) {
   .guide-banner {
     top: 86px;
     max-width: calc(100% - 16px);

@@ -371,7 +371,8 @@ const LANDSCAPE_GUIDE_QUERY = "(max-width:1000px) and (max-height:520px) and (or
 // 实测占画布 38.3%，整块压在角色与最近两只怪身上。这里给一份「单行也能读懂」的短文案，
 // 配合 CSS 把横幅压成一行（约 22px 高，占比降到 20% 左右）。
 // 0.11.96：去掉高度上限——390×844 / 412×915 也要用短文案，否则单行条会被 ellipsis 截掉半句。
-const NARROW_PORTRAIT_QUERY = "(max-width:420px) and (orientation:portrait)";
+// 0.11.97：宽度上限 420 → 760，与手机布局断点一致（430×932 这些大屏手机原来用的还是长文案）。
+const NARROW_PORTRAIT_QUERY = "(max-width:760px) and (orientation:portrait)";
 const GUIDE_TEXTS_NARROW = {
   1: "走出营地一段距离",
   2: "靠近怪物按 X 击败 1 只",

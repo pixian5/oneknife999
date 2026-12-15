@@ -312,12 +312,16 @@ async function main() {
         await fresh.close();
       }
     }
-    // 第三段：中高窄屏（390×844 / 412×915）。这一档目标卡仍是 208×66（不压），
+    // 第三段：中高窄屏（390×844 / 412×915 / 430×932 / 600×960）。这一档目标卡仍是 208×66（不压），
     // 引导横幅原本是折行的居中大面板（71 高、top 14），实测整块压在目标卡上 60–68px。
+    // 0.11.97：430×932（iPhone 14–16 Pro Max）与 600×960 原来在 420px 上限之外，仍叠 54px；
+    // 现在查询上限跟手机布局断点走（760px）。
     // 只断言「两者不重叠 + 引导压成单行」，卡片高度这里不设限。
     for (const vp of [
       { width: 390, height: 844 },
-      { width: 412, height: 915 }
+      { width: 412, height: 915 },
+      { width: 430, height: 932 },
+      { width: 600, height: 960 }
     ]) {
       const tall = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, serviceWorkers: "block" });
       try {
