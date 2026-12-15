@@ -1,5 +1,6 @@
-// 0.11.93：极矮竖屏（320×480 / 320×568）的目标卡原本 208×66，画布只有 115 / 190，
-// 一开打就盖掉 57% / 35%——玩家在战斗时看不见自己脚边。改成单行后降到 17.9% / 10.9%。
+// 0.11.94：矮竖屏（320×480 / 320×568 / 360×640 / 375×667）的目标卡原本 208×66，
+// 画布只有 115 / 190 / 231 / 228，一开打就盖掉 57.4% / 34.7% / 28.6% / 28.9%。
+// 0.11.93 只盖了 320 两档，0.11.94 把上限提到 680 统一压成单行，降到 17.9% / 10.9% / 8.9% / 9.1%。
 //
 // 这里守的是「改动本身」：查询只能有一条、三个条件必须精确、块里必须真的隐藏步骤行、
 // 且必须排在后置的手机媒体查询之后（CSS 同权重靠顺序覆盖，挪前面等于失效）。
@@ -11,9 +12,9 @@ import { readFileSync } from "node:fs";
 const CSS = readFileSync("game/game.css", "utf8");
 const squash = (text) => text.replace(/\s+/g, "");
 
-const QUERY = "(max-width:360px) and (max-height:600px) and (orientation:portrait)";
+const QUERY = "(max-width:400px) and (max-height:680px) and (orientation:portrait)";
 // CSS 里写成带空格的形式，定位时统一用正则。
-const QUERY_RE = /@media\s*\(\s*max-width:\s*360px\s*\)\s*and\s*\(\s*max-height:\s*600px\s*\)\s*and\s*\(\s*orientation:\s*portrait\s*\)/;
+const QUERY_RE = /@media\s*\(\s*max-width:\s*400px\s*\)\s*and\s*\(\s*max-height:\s*680px\s*\)\s*and\s*\(\s*orientation:\s*portrait\s*\)/;
 
 function blockOf() {
   const start = CSS.search(QUERY_RE);
@@ -32,10 +33,10 @@ function blockOf() {
 
 test("极矮竖屏目标卡：查询在 CSS 里恰好一处，且三个条件精确", () => {
   const hits =
-    CSS.match(/@media\s*\(\s*max-width:\s*360px\s*\)\s*and\s*\(\s*max-height:\s*600px\s*\)\s*and\s*\(\s*orientation:\s*portrait\s*\)/g) ||
+    CSS.match(/@media\s*\(\s*max-width:\s*400px\s*\)\s*and\s*\(\s*max-height:\s*680px\s*\)\s*and\s*\(\s*orientation:\s*portrait\s*\)/g) ||
     [];
   assert.equal(hits.length, 1, `该查询应恰好 1 处，实际 ${hits.length} 处`);
-  // 上限放宽会把 360×640（画布 231，28.6% 可接受）也压成单行，等于白丢信息：
+  // 上限不能继续放宽：390×844（16.3%）、412×915（13.9%）画布已 405 / 476，压了纯属白丢信息：
   // 只检查「含 .map-objective 的 portrait 块」，别的块（引导横幅、侧栏布局）本来就该覆盖更大范围。
   const portraitBlocks = [];
   const re = /@media[^{]*orientation:\s*portrait[^{]*\{/g;
@@ -55,7 +56,7 @@ test("极矮竖屏目标卡：查询在 CSS 里恰好一处，且三个条件精
     .filter((block) => {
       const maxH = /max-height:\s*(\d+)px/.exec(block.head);
       const maxW = /max-width:\s*(\d+)px/.exec(block.head);
-      return maxH && Number(maxH[1]) > 600 && maxW && Number(maxW[1]) >= 360;
+      return maxH && Number(maxH[1]) > 680 && maxW && Number(maxW[1]) > 375;
     })
     .map((block) => block.head.trim().replace(/\s*\{$/, ""));
   assert.deepEqual(tooWide, [], `这些 portrait 查询把目标卡单行规则带到了更大的档位：${tooWide.join(" | ")}`);

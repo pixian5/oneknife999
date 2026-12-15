@@ -224,39 +224,47 @@ async function main() {
 
     // 第二段：新档战斗态。存档路径是「已通关、出口按钮可见」，卡片必然多一行；
     // 真正决定战斗视野的是新档（清怪阶段，没有出口按钮）——这一档必须压成单行且不出画布。
-    const fresh = await browser.newContext({
-      viewport: VIEWPORT,
-      hasTouch: true,
-      isMobile: true,
-      serviceWorkers: "block"
-    });
-    try {
-      const page = await fresh.newPage();
-      const pageErrors = [];
-      page.on("pageerror", (error) => pageErrors.push(String(error && error.message ? error.message : error)));
-      await enterGame(page, BASE_URL);
-      await waitForDeferredCss(page);
-      const layout = await readLayout(page);
-      const label = `${VIEWPORT.width}×${VIEWPORT.height} 新档`;
-      assert.ok(layout.canvas, `${label}：找不到 #gameCanvas`);
-      assert.ok(layout.objective, `${label}：找不到 .map-objective`);
-      assert.equal(layout.objectiveTravel?.visible ?? false, false, `${label}：新档不该出现「前往出口」按钮`);
-      assert.ok(layout.objective.height <= 26, `${label}：战斗态目标卡高 ${layout.objective.height}，极矮档必须单行（≤26）`);
-      assert.ok(
-        layout.objective.bottom <= layout.canvas.bottom + 1,
-        `${label}：目标卡底 ${layout.objective.bottom} 掉出画布底 ${layout.canvas.bottom}`
-      );
-      assert.equal(layout.objectiveStepShown, false, `${label}：极矮档的「步骤 N/3」行应隐藏`);
-      assert.ok(
-        layout.objective.height / layout.canvas.height <= 0.24,
-        `${label}：目标卡占画布 ${Math.round((layout.objective.height / layout.canvas.height) * 1000) / 10}%，极矮档应 ≤24%`
-      );
-      assert.deepEqual(pageErrors, [], `${label}：页面异常 ${JSON.stringify(pageErrors)}`);
-      console.log(
-        `[compact] ${label} PASS：画布 ${layout.canvas.width}×${layout.canvas.height}、目标卡 ${layout.objective.width}×${layout.objective.height}（占画布 ${Math.round((layout.objective.height / layout.canvas.height) * 1000) / 10}%）`
-      );
-    } finally {
-      await fresh.close();
+    // 0.11.94：360×640 / 375×667 也落到单行档（原 28.6% / 28.9% 盖掉近三成战斗视野），
+    // 与 320 两档共用同一套断言。
+    for (const vp of [
+      { width: 320, height: 480 },
+      { width: 360, height: 640 },
+      { width: 375, height: 667 }
+    ]) {
+      const fresh = await browser.newContext({
+        viewport: vp,
+        hasTouch: true,
+        isMobile: true,
+        serviceWorkers: "block"
+      });
+      try {
+        const page = await fresh.newPage();
+        const pageErrors = [];
+        page.on("pageerror", (error) => pageErrors.push(String(error && error.message ? error.message : error)));
+        await enterGame(page, BASE_URL);
+        await waitForDeferredCss(page);
+        const layout = await readLayout(page);
+        const label = `${vp.width}×${vp.height} 新档`;
+        assert.ok(layout.canvas, `${label}：找不到 #gameCanvas`);
+        assert.ok(layout.objective, `${label}：找不到 .map-objective`);
+        assert.equal(layout.objectiveTravel?.visible ?? false, false, `${label}：新档不该出现「前往出口」按钮`);
+        assert.ok(layout.objective.height <= 26, `${label}：战斗态目标卡高 ${layout.objective.height}，极矮档必须单行（≤26）`);
+        assert.ok(
+          layout.objective.bottom <= layout.canvas.bottom + 1,
+          `${label}：目标卡底 ${layout.objective.bottom} 掉出画布底 ${layout.canvas.bottom}`
+        );
+        assert.equal(layout.objectiveStepShown, false, `${label}：极矮档的「步骤 N/3」行应隐藏`);
+        assert.ok(
+          layout.objective.height / layout.canvas.height <= 0.24,
+          `${label}：目标卡占画布 ${Math.round((layout.objective.height / layout.canvas.height) * 1000) / 10}%，极矮档应 ≤24%`
+        );
+        assert.deepEqual(pageErrors, [], `${label}：页面异常 ${JSON.stringify(pageErrors)}`);
+        console.log(
+          `[compact] ${label} PASS：画布 ${layout.canvas.width}×${layout.canvas.height}、目标卡 ${layout.objective.width}×${layout.objective.height}（占画布 ${Math.round((layout.objective.height / layout.canvas.height) * 1000) / 10}%）`
+        );
+      } finally {
+        await fresh.close();
+      }
     }
   } finally {
     await browser.close();
