@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.101 — deferred CSS 提前到选职业 / 读档并发拉（点击职业后的裸样式窗口 1.5s → 0.2s）
+
+- **问题**：4G 节流逐帧探针量到，点击职业卡后页面先露一屏**没有样式**的布局——`.action-bar` 是 `display:block`、顶栏裸 logo、`灰烬村外 · 腐烬洞道` 大标题、日志原文——直到首帧 + `setTimeout(700)` 发出的 `game-deferred.css` 到达（**1571ms**）才恢复。根因：`loadDeferredCss()` 只在 `oneknife:first-frame` 后 700ms 才调用（0.10.41 为 P95 采样窗口刻意延后）；0.11.80 又把浏览器外框移出 critical，裸样式更明显。
+- **做法**：`chooseClass()` 开头（与 `loadRender()` 并行）与 `loadGame()` 开头（`await loadBootAssets` 之前）各加一次 `loadDeferredCss()`；`loadDeferredCss` 本体、`first-frame` 后 700ms 的退路与幂等守卫都没动。
+- **数字**：4G 逐帧探针——揭幕 410ms → sheet 620ms，窗口 **~210ms**（改前 1571ms 才到位）；`page_controllable_ms` 4G 2 轮 **963.6 / 955.2**（0.11.100：966.3 / 958.9，持平）。
+- **放弃的改法**：① 揭幕前 `await` 等 CSS 到位 → 零裸样式但 `page_controllable` 963→1194（+230ms），顶到 nightly 门禁 1000ms；② `index.html` 早点击内联插 `<link>` → 零裸样式但抢带宽，`boot:first-js` 860→910、`page_controllable` 973→986~990，门禁余量只剩 ~10ms（`fetchPriority="low"` 无效）。
+- **守卫**：`tests/unit/boot-deferred-css-early.test.mjs`（3 条：两个入口都在网络 await 之前调用；700ms 退路 + 幂等守卫保留）；反向：stash `main.js` → `not ok 1 / not ok 2`。
+- **连带修 CSS**：全量 UI 首跑 63/66，其中 844×390 量出「玩家条与动作条重叠 10px」——761–1000 宽的紧凑横屏块里 `.topbar/.game-layout/.action-bar` 全按 flex 子项写，但 `.app-shell{display:flex}` 只在 ≤760 块给过、`.action-bar` 仍是基础 `position:fixed`，0.11.100 前靠 canvas 属性宽高比凑巧不重叠；这次多一次 `syncCanvasSize()` 收敛点一变就露馅。给这一档 `.app-shell` 补 `display:flex; flex-direction:column`、`.action-bar` 补 `position: static`：844×390 画布 826×192、892×412 874×214，玩家条 58 / 动作条 72 不再重叠。deferred 57,509 → **57,560B（+51B）**，critical 8,241B 不变。
+- **连带修用例时序**：另两条红是用例的隐含前提被提前的 CSS 打破——`ui-compact-portrait` 的 `waitForDeferredCss` 在 `class-revealing` 窗口内就返回（≤760 侧栏 `display:none` → rect 全 0 →「侧栏顶 0」），`boot()` 补等 `!class-revealing`；`ui-regression` 的 `verifyLayoutStability` 快照抢在 HUD 面板 chunk（`render-hud-panels`）落地前（inv/equip 为空、补渲染又换首节点），快照前补等 `#inventoryGrid [data-item-index="0"]` 与 `#equipmentGrid button`。单条：landscape 5/5、compact PASS、regression 连跑 6 次全过（修前 3 次红 1 次）。
+- **验证**：单测 **458/0**（+3）；全量 UI **66/66（419s）**；`check` PASS（991 文档 / 1,974 链接）；`check-boot-budget` **72,409B / 77,000B（余 4,591B）**；critical 8,241B / deferred 57,560B；main 33,314B br。
+
 ## 0.11.100 — 0.8.27 旧窄屏动作条块从 critical 里清掉（8 条死规则 / −395B）
 
 - **入手点**：0.11.99 遗留 ②「hidden 段里其它块是否也被 deferred 覆盖没逐一核」。把 0.11.99 的倒挂排查从「两块」扩到全部 90 条 critical 规则 × 706 条 deferred 规则：按同 `(media, selector, 属性)` 取各自最后一次声明比「最终值」，**19 条**被 deferred 盖掉。

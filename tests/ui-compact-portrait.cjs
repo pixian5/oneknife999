@@ -50,6 +50,10 @@ async function boot(browser) {
   // 不走 enterGame：等 E2E 桥已经有 player，就说明存档读完了、游戏已进。
   await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.player), { timeout: 30000 });
   await waitForDeferredCss(page);
+  // 0.11.101：deferred CSS 改成选职业/读档一开始就请求后，waitForDeferredCss 可能在首帧后
+  // 800ms 的 class-revealing 窗口内就返回；本档（≤760 宽）class-revealing 下侧栏 display:none，
+  // rect 全 0，会量出「侧栏顶 0 压到画布底」。与 enterGame/ui-landscape-game 一致，等揭示结束再量。
+  await page.waitForFunction(() => !document.body.classList.contains("class-revealing"), { timeout: 8000 });
   await page.waitForTimeout(300);
   return { context, page, pageErrors };
 }

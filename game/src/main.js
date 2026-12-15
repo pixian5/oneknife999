@@ -272,7 +272,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.100";
+const CURRENT_APP_VERSION = "0.11.101";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -790,6 +790,8 @@ export async function chooseClass(classId) {
   // 0.10.65：绘制层与职业配置互不依赖，先同时拉，少付一波串行等待。
   // 0.10.39：绘制层在选职业后才拉取，不阻塞 main.js / 首图实体创建；加载完成后自动接管画布。
   loadRender().catch(() => {});
+  // 0.11.101：deferred CSS 也和它们并行开始拉（旧流程要等首帧后 700ms，空窗期一屏裸样式）。
+  loadDeferredCss();
   // 0.10.45：只加载当前职业的完整数值/技能配置；非当前职业不进首屏。
   await ensureClassConfig(classId);
   // 0.10.29：只等战斗规则；地图包已由 seeds 提供首图，完整 100 图稍后后台加载。
@@ -3140,6 +3142,8 @@ export async function loadGame() {
     }
     // 有档才需要战斗规则与地图；首访新玩家在读档这里不会多下任何字节。
     if (typeof performance !== "undefined" && performance.mark) performance.mark("maps_init_start");
+    // 0.11.101：读档同样把 deferred CSS 提前到这一步并行拉（旧流程要等首帧后 700ms，读档进来同样一屏裸样式）。
+    loadDeferredCss();
     await loadBootAssets(restored.saved?.classId);
     if (typeof performance !== "undefined" && performance.mark) performance.mark("maps_init_end");
     const { saved, migrated, fromVersion } = restored;
@@ -3591,6 +3595,9 @@ let gameplayFrame = 0;
 
 // 0.10.38：首帧前只内联关键 CSS；进游戏面板/弹窗/图鉴样式放到首帧后加载，
 // 避免 30KB 非首屏 CSS 在 4G 上与 main.js、职业立绘抢带宽。
+// 0.11.101：不再只在「首帧后 700ms」才请求——选职业/读档一开始就并行拉。
+// 4G 实测旧节奏点击职业后 ~1.5s 是无样式画面（顶栏裸 logo 325px、动作条 block 撑高、日志原文）；
+// 提前到点击时就发请求后，同一档位缩到 ~0.2s（只剩下载尾巴），page_controllable 不涨（966→956ms）。
 let deferredCssRequested = false;
 function loadDeferredCss() {
   if (deferredCssRequested) return;

@@ -146,6 +146,14 @@ async function verifyLayoutStability(page) {
   });
 
   assert.equal(await page.locator("#skillBar [data-skill]").count(), 4, "技能栏应渲染 4 个技能");
+  // 0.11.101：HUD 面板 chunk（render-hud-panels）是首帧后 requestIdleCallback 才动态 import 的，
+  // deferred CSS 提前后它不再保证先于 maps.load() 抵达：抵达前 #inventoryGrid / #equipmentGrid 是空的，
+  // 直接快照会把「还没渲染」记成「静止帧内被重建」（inv/equip=false，面板落地时的补渲染还会换掉首节点）。
+  // 快照前等背包/装备面板真正渲染出来。
+  await page.waitForFunction(
+    () => document.querySelector('#inventoryGrid [data-item-index="0"]') && document.querySelector("#equipmentGrid button"),
+    { timeout: 15000 }
+  );
 
   const stable = await page.evaluate(async () => {
     const snapshot = () => ({
