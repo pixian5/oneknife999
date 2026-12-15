@@ -3938,6 +3938,47 @@ body.paused .action-bar {
   .side-panel > section.region-card .region-list {
     margin-top: 4px;
   }
+  /* 0.11.93：目标卡原来 208×66，这一档画布只有 115 / 190，一开打就盖掉 57% / 35%。
+     压成单行——隐藏步骤行、标题与进度并排、整卡不换行；「前往出口」仍独占一行保留可点。 */
+
+  .map-objective {
+    top: 6px;
+    right: 6px;
+    width: calc(100% - 12px);
+    padding: 3px 6px;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 5px;
+    overflow: hidden;
+    line-height: 1.15;
+  }
+  .map-objective .objective-step {
+    display: none;
+  }
+  .map-objective strong {
+    margin-top: 0;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .map-objective > span:last-of-type {
+    margin-top: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 52%;
+  }
+  .map-objective .objective-checks {
+    margin-top: 0;
+    font-size: 9px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .map-objective .objective-travel {
+    flex: 0 0 100%;
+    margin-top: 3px;
+  }
 }
 /* 0.11.59：商店卡在手机上此前是 overflow:hidden——5 件商品 + 4 行首领印记 + 每件装备的重铸行
    远超一屏（390×844 实测内容溢出 328px），下半截被直接裁掉，重铸区根本看不到。
