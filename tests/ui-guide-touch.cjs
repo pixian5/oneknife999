@@ -10,6 +10,8 @@ const { enterGame } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const VIEWPORTS = [
+  // 0.11.88：320×480 是「画布被引导横幅吃掉最多」的一档（改前 38.3%），必须留在矩阵里。
+  { name: "phone-320x480", width: 320, height: 480, touch: true },
   { name: "phone-390x844", width: 390, height: 844, touch: true },
   { name: "landscape-480x320", width: 480, height: 320, touch: true },
   { name: "desktop-1440x900", width: 1440, height: 900, touch: false }
@@ -58,6 +60,10 @@ async function audit(browser, viewport) {
   assert.equal(guide.step, "1/3", `${viewport.name}：引导步骤不是第一步——${guide.step}`);
   if (viewport.touch) {
     assert.ok(guide.text.includes("摇杆"), `${viewport.name}：触摸端引导没写摇杆——${guide.text}`);
+    // 0.11.88：窄竖屏改用单行短文案，前缀「第一步：」应当已经去掉。
+    if (viewport.width <= 360) {
+      assert.equal(/^第一步：/.test(guide.text), false, `${viewport.name}：窄竖屏仍用长版文案——${guide.text}`);
+    }
     for (const banned of ["WASD", "方向键"]) {
       assert.ok(!guide.text.includes(banned), `${viewport.name}：触摸端引导还在教键盘「${banned}」——${guide.text}`);
     }
@@ -65,6 +71,20 @@ async function audit(browser, viewport) {
   } else {
     assert.ok(guide.text.includes("WASD"), `${viewport.name}：桌面引导丢了 WASD——${guide.text}`);
   }
+  // 0.11.88：引导横幅压在画布上，窄竖屏画布本来就矮（320×480 只有 69–115 高），
+  // 覆盖率必须压在一成左右，否则等于把战斗区盖住。改前这一档实测 38.3%。
+  if (viewport.width <= 360) {
+    const cover = await page.evaluate(() => {
+      const b = document.querySelector("#guideBanner").getBoundingClientRect();
+      const c = document.querySelector("canvas").getBoundingClientRect();
+      const overlap =
+        Math.max(0, Math.min(b.right, c.right) - Math.max(b.left, c.left)) *
+        Math.max(0, Math.min(b.bottom, c.bottom) - Math.max(b.top, c.top));
+      return Number(((overlap / (c.width * c.height)) * 100).toFixed(1));
+    });
+    assert.ok(cover <= 12, `${viewport.name}：引导横幅占画布 ${cover}%，超过 12% 上限`);
+  }
+
   // 第 2/3 步的文案同样要按平台分流：手机上不能再出现「按 X」「按 F」。
   const steps = [];
   for (const step of [2, 3]) {

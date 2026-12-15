@@ -56,7 +56,8 @@ async function offlineReload(page, context) {
 
     // 2) 断网重载：有档必须直接续玩，不能停在职业选择或启动兜底卡。
     await offlineReload(page, context);
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.player, null, { timeout: 20000 });
+    // 0.11.88：并发跑全量套件时（2 核云主机）SW 安装 + 断网重载会慢下来，20s 曾假红一次。
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.player, null, { timeout: 35000 });
     const resumed = await page.evaluate(() => {
       const snapshot = window.__ONEKNIFE_E2E__.snapshot();
       return {
@@ -85,10 +86,10 @@ async function offlineReload(page, context) {
         return modal && !modal.classList.contains("hidden") && document.querySelectorAll("#classOptions [data-class]").length === 3;
       },
       null,
-      { timeout: 20000 }
+      { timeout: 35000 }
     );
     await page.evaluate(() => document.querySelector('#classOptions [data-class="mage"]')?.click());
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.classId === "mage", null, { timeout: 20000 });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.classId === "mage", null, { timeout: 35000 });
     const fresh = await page.evaluate(() => {
       const snapshot = window.__ONEKNIFE_E2E__.snapshot();
       return {

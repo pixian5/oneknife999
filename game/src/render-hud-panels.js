@@ -367,11 +367,26 @@ const GUIDE_TEXTS_TOUCH_LANDSCAPE = {
 // 与 game.css / main.js 同一条查询，见 tests/unit/compact-landscape-query.test.mjs 的逐字契约。
 const LANDSCAPE_GUIDE_QUERY = "(max-width:1000px) and (max-height:520px) and (orientation:landscape)";
 
+// 0.11.88：窄竖屏（320×480 / 320×568）画布只有 115 / 94 高，三条完整文案折成 3–4 行后
+// 实测占画布 38.3%，整块压在角色与最近两只怪身上。这里给一份「单行也能读懂」的短文案，
+// 配合 CSS 把横幅压成一行（约 22px 高，占比降到 20% 左右）。
+const NARROW_PORTRAIT_QUERY = "(max-width:420px) and (max-height:700px) and (orientation:portrait)";
+const GUIDE_TEXTS_NARROW = {
+  1: "走出营地一段距离",
+  2: "靠近怪物按 X 击败 1 只",
+  3: "靠近光柱按 F 拾取装备"
+};
+const GUIDE_TEXTS_TOUCH_NARROW = {
+  1: "拖摇杆走出营地",
+  2: "点「普攻」击败 1 只",
+  3: "点「F 交互」拾取装备"
+};
+
 function guideTextFor(step) {
   const media = typeof window !== "undefined" ? window.matchMedia : null;
-  const compact = Boolean(media?.(LANDSCAPE_GUIDE_QUERY).matches);
   const touch = Boolean(media?.(TOUCH_GUIDE_QUERY).matches);
-  if (compact) return (touch ? GUIDE_TEXTS_TOUCH_LANDSCAPE : GUIDE_TEXTS_LANDSCAPE)[step];
+  if (media?.(LANDSCAPE_GUIDE_QUERY).matches) return (touch ? GUIDE_TEXTS_TOUCH_LANDSCAPE : GUIDE_TEXTS_LANDSCAPE)[step];
+  if (media?.(NARROW_PORTRAIT_QUERY).matches) return (touch ? GUIDE_TEXTS_TOUCH_NARROW : GUIDE_TEXTS_NARROW)[step];
   return (touch ? GUIDE_TEXTS_TOUCH : GUIDE_TEXTS)[step];
 }
 
