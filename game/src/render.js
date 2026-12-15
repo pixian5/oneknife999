@@ -1,4 +1,5 @@
 import { monsterProfile } from "./monster-data.js";
+import { wrapTextLines } from "./text-wrap.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
 import { ATTACK_SHAPES, ELITE_AFFIXES } from "./combat-data.js";
 import { TACTICAL_PROP, LANDMARK_PROP } from "./assets.js";
@@ -1723,18 +1724,28 @@ export function drawNameplate(entity, topOverride) {
   ctx.drawImage(entry.canvas, entity.x - width / 2, top - NAMEPLATE_PAD_TOP, width, entry.totalHeight);
 }
 
-export function drawMonsterTooltip(view, viewWidth, viewHeight) {
+function drawMonsterTooltip(view, viewWidth, viewHeight) {
   const entity = state.entities.find((entry) => entry.id === state.hoveredEntityId && entry.alive);
   if (!entity) return;
   const profile = monsterProfile(entity, activeMap());
   const width = 244;
   // 0.6.0 P0：非普通形态多一行「形态：xxx」，面板相应加高，避免与技能列表重叠。
   const hasShape = entity.abilities?.attack && entity.abilities.attack !== "normal" && ATTACK_SHAPES[entity.abilities.attack];
-  const height = (entity.boss ? 112 : 104) + (hasShape ? 14 : 0);
-  const skillTop = (y) => (hasShape ? y + 14 : y);
+  // 0.11.89：面板改为「按内容流式排版」。此前是固定 104/112 高 + 介绍用 fillText 横向压缩：
+  // 百图 880 个怪物里 818 个介绍 ≥25 字，244px 宽下被压到约七成，字挤成一片；
+  // 且「有形态 + 2 条技能」时第 2 条技能基线在 y+111，已经越出 104 高的面板底边。
+  // 现在介绍按像素宽断成最多 2 行，面板高度与每行基线都由行数推出来。
+  // 基线序列：标题 17 / 属性 33 / 介绍首行 49（每多一行 +13）/ 形态行 / 「技能」标题 / 技能条目每行 +14。
+  const padX = 11;
+  ctx.save();
+  ctx.font = "9px sans-serif";
+  const introLines = wrapTextLines((text) => ctx.measureText(text).width, profile.intro, 222, 2);
+  const introLast = 49 + (introLines.length - 1) * 13;
+  const skillTitle = introLast + 14 + (hasShape ? 14 : 0);
+  const skillFirst = skillTitle + 16;
+  const height = skillFirst + (profile.skills.length - 1) * 14 + 12;
   const x = clamp(entity.x + entity.radius + 18, view.x + 12, view.x + viewWidth - width - 12);
   const y = clamp(entity.y - entity.radius - 18, view.y + 12, view.y + viewHeight - height - 12);
-  ctx.save();
   ctx.fillStyle = "rgba(8, 16, 20, .96)";
   ctx.strokeStyle = entity.boss ? "rgba(241, 109, 102, .55)" : "rgba(98, 213, 198, .42)";
   ctx.lineWidth = 1;
@@ -1749,15 +1760,17 @@ export function drawMonsterTooltip(view, viewWidth, viewHeight) {
   ctx.font = "9px sans-serif";
   ctx.fillText(`生命 ${Math.ceil(entity.hp)}/${entity.maxHp} · 攻击 ${entity.attack} · 防御 ${entity.defense}`, x + 11, y + 33);
   ctx.fillStyle = "#9fadaf";
-  ctx.fillText(profile.intro, x + 11, y + 49, width - 22);
+  introLines.forEach((line, index) => ctx.fillText(line, x + padX, y + 49 + index * 13));
   // 0.6.0 P0：显示该怪的攻击形态（多段 / 蓄力重击 / 远程投掷 / 冲锋 / 横扫 / 拖拽），
   // 玩家在开打前就能预判节奏与站位要求——这正是「56 种怪行为不同」的可读入口。
-  ctx.fillStyle = "#e7b36b";
-  ctx.fillText(hasShape ? `形态：${ATTACK_SHAPES[entity.abilities.attack].label}` : "", x + 11, y + 63);
+  if (hasShape) {
+    ctx.fillStyle = "#e7b36b";
+    ctx.fillText(`形态：${ATTACK_SHAPES[entity.abilities.attack].label}`, x + padX, y + introLast + 14);
+  }
   ctx.fillStyle = "#62d5c6";
-  ctx.fillText("技能", x + 11, skillTop(y + 67));
+  ctx.fillText("技能", x + padX, y + skillTitle);
   ctx.fillStyle = "#c7d2cb";
-  profile.skills.forEach((skill, index) => ctx.fillText(`· ${skill}`, x + 11, skillTop(y + 83) + index * 14));
+  profile.skills.forEach((skill, index) => ctx.fillText(`· ${skill}`, x + padX, y + skillFirst + index * 14));
   ctx.restore();
 }
 
