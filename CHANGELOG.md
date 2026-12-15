@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.92 — 给 canvas 里的 tooltip 装一个可读的布局探针
+
+- **问题**：0.11.91 的 `test:ui:boss-tooltip` 只验「测量层」（文字在 222px 内会不会超两行），把 `drawMonsterTooltip` 整个删掉它照样全绿。而 0.11.89 修的两个硬伤都在绘制层：介绍被 `fillText` 横向压扁、技能行越出写死的 104 高面板。
+- **做法**：`drawMonsterTooltip` 末尾加只读探针——只有显式打开 `globalThis.__ONEKNIFE_TOOLTIP_PROBE__` 才写 `__ONEKNIFE_TOOLTIP__`（含 `introLines/introTruncated/skillCount/lastBaseline/bottomGap/screenX/screenY/overflowTop/overflowBottom`），生产每帧仅多一次属性读取、不产生对象。绘制前已按相机偏移平移，所以额外给 `screenX = x - view.x` 供像素断言换算。
+- **用例**：`test:ui:boss-tooltip` 增加「真实渲染」段（进游戏 → 载 stage_057/087/100 → 悬停 → 等懒包就绪重画 → 读探针 + `getImageData`），7 条断言：介绍未被省略号截断、折行 ≤2、**`bottomGap ≥ 4`**、上下不出画布、屏幕坐标非负、面板区亮像素 > 40（实测 291/322/298，阈值留七倍余量）。
+- **反向验证**：把面板高度退回写死 `104`，用例报「玄烬帝尊 最后一条技能基线距面板底边只有 -2px，必须 ≥4」——正是 0.11.89 原始 bug 的数值形态；恢复后三关 `bottomGap` 均 12、全绿。
+- **数字**：首屏 **71,959→72,115B（余 5,041→4,885B）**，涨 156B（探针 22 行进 render 包）；单测仍 **450/0**（探针是运行时能力，不加单测）；UI 套件仍 65 条（扩展现有用例），全量 **65/65（380s）**。
+- **验证**：单测 450/0；`check` 982 文档 / 1,961 链接；`check:boot-budget` PASS；`format:check` PASS；`test:ui:boss-tooltip` PASS。详见 [tooltip布局探针](docs/20261215-1841-tooltip布局探针-豆包.md)。
+
 ## 0.11.91 — 86 个首领的介绍不再是同一句话
 
 - **问题**：100 个首领里只有 14 个有专属介绍，其余 **86 个**悬停时都显示「当前区域的首领。」——第 2 章起 2–9 关的首领名是程序拼的（苍月前哨领主/冰封迷宫领主…）。0.11.89 审计漏掉的那层：深层首领是 `${chapter.boss}回响`，名字永远查不到表，每层也都回退。

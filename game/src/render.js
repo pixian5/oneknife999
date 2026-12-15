@@ -1791,6 +1791,31 @@ function drawMonsterTooltip(view, viewWidth, viewHeight) {
   ctx.fillStyle = "#c7d2cb";
   profile.skills.forEach((skill, index) => ctx.fillText(`· ${skill}`, x + padX, y + skillFirst + index * 14));
   ctx.restore();
+  // 0.11.92：tooltip 是纯 canvas 绘制，DOM 里没有任何痕迹，历史上「技能行越出面板底边」只能靠人眼看截图。
+  // 这里给自动化留一个只读布局探针：只有显式打开 __ONEKNIFE_TOOLTIP_PROBE__ 时才写，
+  // 生产每帧只多一次属性读取，不产生对象。
+  if (globalThis.__ONEKNIFE_TOOLTIP_PROBE__) {
+    globalThis.__ONEKNIFE_TOOLTIP__ = {
+      name: displayName,
+      x,
+      y,
+      width,
+      height,
+      viewWidth,
+      viewHeight,
+      introLines: introLines.length,
+      introTruncated: introLines[introLines.length - 1].includes("…"),
+      skillCount: profile.skills.length,
+      // 最后一条技能文字的基线；面板底边必须在这之下留出 4px，否则文字压线或被裁掉。
+      lastBaseline: skillFirst + (profile.skills.length - 1) * 14,
+      bottomGap: height - (skillFirst + (profile.skills.length - 1) * 14),
+      // 世界坐标 → 画布坐标：绘制前整层已按相机偏移平移，这里换算出屏幕位置供像素断言使用。
+      screenX: x - view.x,
+      screenY: y - view.y,
+      overflowBottom: y + height > view.y + viewHeight,
+      overflowTop: y < view.y
+    };
+  }
 }
 
 // 0.4.3 品质光柱（P1-5）：掉落按品质显示不同高度的光柱，紫 / 橙带缓慢脉动，
