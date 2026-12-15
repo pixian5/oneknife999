@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.100 — 0.8.27 旧窄屏动作条块从 critical 里清掉（8 条死规则 / −395B）
+
+- **入手点**：0.11.99 遗留 ②「hidden 段里其它块是否也被 deferred 覆盖没逐一核」。把 0.11.99 的倒挂排查从「两块」扩到全部 90 条 critical 规则 × 706 条 deferred 规则：按同 `(media, selector, 属性)` 取各自最后一次声明比「最终值」，**19 条**被 deferred 盖掉。
+- **定性**：19 条里 12 条是 0.10.54 / 0.11.83 有意留的「首帧副本」（deferred 到达前还得靠它们），2 条是简写/同效误报；**真死的是 `game.css` 1500–1533 行 0.8.27 的 8 条 `@media (max-width:760px)` 规则**（`.action-bar` 158 / `.skill-stack` order / `.skill-bar` gap 5 / `.normal-attack-button` 68 / `.skill-button` 55×53 / `.skill-tooltip` / `.action-resource` min(410px,100%) / `.game-layout` padding-bottom 190）。
+- **为什么死**：0.11.x 把手机动作条改成 `display:grid` + 显式 `grid-area`；deferred 的 @760 块有更新值（min-height 122/135、align-items end、gap 4、54 / auto×46、100%）。
+- **做法**：删掉整块（`{`/`}` 855→846）；`css-split-invariant` 新增「0.8.27 旧窄屏动作条块不得回到 critical」——8 条完整声明串在 critical 里必须不存在（deferred 里也没有 158px，不能塞进要求「deferred 必须有」的 POST_BOOT_TOKENS）。
+- **证据**：15 档视口（320×480 … 760×1024 / 667×375 / 892×412 / 568×320）删前删后 rect（0.5px 精度）JSON 全等；computed style 唯一差别是 `.skill-stack` 的 `order` 3→0（grid-area 显式，不参与摆放）→ 几何零差异。
+- **反向验证**：回退 game.css 到 0.11.99 → 单测 `not ok 4`（pass 4 / fail 1）；恢复 → 5/5。
+- **数字**：critical **8,636→8,241B**（−395B）；deferred 57,509B 不变；index.html 45,555→**45,160B**、index.html.br 11,431→**11,304B**；首屏 **72,393B / 77,000B（余 4,607B）**（0.11.99 72,412B / 4,588B）；单测 **455/0**；全量 UI **66/66**。
+
 ## 0.11.99 — 窄屏适配块被 CSS 拆分「倒挂」：768×1024 药水按钮只剩 14px，顺带画布列 +58
 
 - **问题**：0.11.98 遗留的 768×1024「药水按钮 14px」——量 `.action-bar` 发现 gap/宽度全是基础值（18 / 90 / 176 / 82），而 `game.css` 里明明有 `@media (min-width:761px) and (max-width:900px)` 压缩块（gap:10 / movement 76 / target 104 / potion 68）。

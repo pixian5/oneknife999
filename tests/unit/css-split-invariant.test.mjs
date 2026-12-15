@@ -86,6 +86,25 @@ test("首屏关键 CSS 体积上限", () => {
   assert.ok(critical.length <= 11_000, `critical ${critical.length}B 超过 11,000B 上限`);
 });
 
+test("0.11.100：0.8.27 旧窄屏动作条块不得回到 critical", () => {
+  // 0.11.100：这 8 条 0.8.27 的 ≤760px 规则一直夹在 hidden 段里被内联。0.11.x 把手机动作条改成
+  // grid 显式 grid-area 后，其中 7 处声明被 deferred 的同 (media,selector) 规则覆盖，其余也随网格化失效。
+  // 删掉后 15 档几何（320–760 竖屏 / 667–892 横屏）零差异，critical 8,637→8,242B。
+  const dead = [
+    ".action-bar{min-height:158px;align-items:center;}",
+    ".skill-stack{order:3;width:100%;min-width:0;flex-basis:100%;}",
+    ".skill-stack .skill-bar{width:100%;gap:5px;}",
+    ".normal-attack-button{flex-basis:68px;width:68px;}",
+    ".skill-button{width:55px;height:53px;}",
+    ".skill-tooltip{bottom:calc(100% + 8px);width:200px;}",
+    ".action-resource{width:min(410px,100%);}",
+    ".game-layout{padding-bottom:190px;}"
+  ];
+  for (const token of dead) {
+    assert.equal(critical.includes(token), false, `critical 里又出现了旧窄屏动作条块 ${token}——它早被 deferred 覆盖`);
+  }
+});
+
 test("深层组件段只下发一次（deferred 不重复同一段）", () => {
   // 用一条只出现一次的基础声明做标记；`.abyss-blessing-modal{` 在 ≤700px 媒体块里还有一份 padding 覆写，
   // 不能拿它当判重依据（会假红）。
