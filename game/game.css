@@ -1389,63 +1389,7 @@ p {
     transform: none;
   }
 }
-@media (max-width: 1050px) {
-  .game-layout {
-    grid-template-columns: minmax(0, 1fr) 290px;
-    padding-right: 14px;
-    padding-left: 14px;
-  }
-  .action-bar {
-    gap: 10px;
-    padding-right: 14px;
-    padding-left: 14px;
-  }
-  .target-block {
-    width: 125px;
-    flex-basis: 125px;
-  }
-  .skill-button {
-    width: 56px;
-  }
-  .combat-hint {
-    max-width: calc(100% - 24px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-}
-/* 761-900px 中间档：整行放不下完整动作条（最小宽约 768px），压缩目标框与技能键，避免药水按钮被 overflow 裁掉。 */
-@media (min-width: 761px) and (max-width: 900px) {
-  .top-actions {
-    gap: 4px;
-  }
-  .top-actions .icon-button {
-    padding: 6px 8px;
-  }
-  .action-bar {
-    gap: 10px;
-  }
-  .movement-controls {
-    width: 76px;
-    flex-basis: 76px;
-  }
-  .joystick {
-    width: 70px;
-    height: 70px;
-  }
-  .target-block {
-    width: 104px;
-    flex-basis: 104px;
-  }
-  .skill-stack {
-    min-width: 0;
-  }
-  .skill-button {
-    width: 54px;
-  }
-  .potion-button {
-    width: 68px;
-  }
-}@media (max-width: 760px) {
+@media (max-width: 760px) {
   /* 0.10.35：选职业阶段手机侧栏在遮罩下且位于首屏下方，整体不参与首屏布局；
      选完职业后恢复，首排由浏览器按视口/滚动增量布局。桌面不受影响。 */
   body.class-pending .side-panel,
@@ -1612,6 +1556,73 @@ body {
 .side-panel {
   height: 100%;
   min-height: 0;
+}
+/* 0.11.99：同上一类问题——@media (max-width:1050px) 原本也夹在 .class-modal.hidden 与 VIEWPORT_MARK 之间，
+   被 css-split 的 hidden 段卷进 critical，再被 deferred 的 hud 基础值（gap:18 / target 176 / 侧栏 328 /
+   padding 24）整块盖掉。挪到 VIEWPORT_MARK 之后（deferred tail），并排在 761–900 块之前（顺序照旧：
+   1050 先、761–900 后，窄的赢）。 */
+@media (max-width: 1050px) {
+  .game-layout {
+    grid-template-columns: minmax(0, 1fr) 290px;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+  .action-bar {
+    gap: 10px;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+  .target-block {
+    width: 125px;
+    flex-basis: 125px;
+  }
+  .skill-button {
+    width: 56px;
+  }
+  .combat-hint {
+    max-width: calc(100% - 24px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+/* 0.11.99：这块原先写在「选职业弹窗」段里（.class-modal.hidden 之后），被 css-split 的 hidden 段
+   一起内联进 critical；deferred 的 hud 段（.game-layout → .class-modal）里有同特指度的基础规则
+   （.action-bar 的 gap:18px、.movement-controls 的 90、.target-block 的 176、.potion-button 的 82），
+   加载更晚 → 整块被覆盖成没生效：768×1024 实测 gap 18 / movement 90 / target 176，药水按钮被
+   flex 压成 14px 只剩一条边（820×1180 也只剩 60）。挪到 VIEWPORT_MARK 之后（deferred 的 tail）才真正生效。
+   761-900px 中间档：整行放不下完整动作条（最小宽约 768px），压缩目标框与技能键，避免药水按钮被 overflow 裁掉。 */
+/* 761-900px 中间档：整行放不下完整动作条（最小宽约 768px），压缩目标框与技能键，避免药水按钮被 overflow 裁掉。 */
+@media (min-width: 761px) and (max-width: 900px) {
+  .top-actions {
+    gap: 4px;
+  }
+  .top-actions .icon-button {
+    padding: 6px 8px;
+  }
+  .action-bar {
+    gap: 10px;
+  }
+  .movement-controls {
+    width: 76px;
+    flex-basis: 76px;
+  }
+  .joystick {
+    width: 70px;
+    height: 70px;
+  }
+  .target-block {
+    width: 104px;
+    flex-basis: 104px;
+  }
+  .skill-stack {
+    min-width: 0;
+  }
+  .skill-button {
+    width: 54px;
+  }
+  .potion-button {
+    width: 68px;
+  }
 }
 .world-panel {
   min-height: 0;

@@ -68,6 +68,18 @@ async function audit(browser, viewport) {
       bodyScroll: [document.body.scrollHeight, document.body.clientHeight],
       canvas: { width: canvasRect.width, height: canvasRect.height },
       actionBar: { top: actionBar.top, bottom: actionBar.bottom, height: actionBar.height },
+      // 0.11.99：动作条每个可见子元素都要完整落在视口内——之前只看 actionBar.bottom 越不越界，
+      // 768×1024 的药水按钮被 flex 挤成 14px（736..796 出屏 28px）没人报。
+      actionKids: [...document.querySelectorAll(".action-bar > *")].filter(visible).map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          name: (el.className || el.id || el.tagName).split(" ")[0],
+          left: Math.round(r.left),
+          right: Math.round(r.right),
+          width: Math.round(r.width),
+          height: Math.round(r.height)
+        };
+      }),
       buttons: buttons.map((button) => {
         const rect = button.getBoundingClientRect();
         const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
@@ -233,6 +245,14 @@ async function audit(browser, viewport) {
         `${tag} 引导条压住${label} ${Math.round(overlapX)}×${Math.round(overlapY)}（引导条 ${JSON.stringify(data.overlays.guide)} / ${label} ${JSON.stringify(other)}）`
       );
     }
+  }
+
+  // 4.2 0.11.99：动作条子元素不得越出视口，也不得被 flex 挤成一条边（< 28px 就点不了）。
+  // 起因：0.11.98 之前「761–900 压缩块」被 css-split 拆到 critical 里、又被 deferred 的
+  // 基础规则盖掉（整块没生效），768×1024 实测 .potion-button 只剩 14px（736..796 出屏 28px）。
+  for (const kid of data.actionKids) {
+    assert.ok(kid.left >= -0.5 && kid.right <= viewport.width + 0.5, `${tag} 动作条子元素「${kid.name}」越出视口：${JSON.stringify(kid)}`);
+    assert.ok(kid.width >= 28, `${tag} 动作条子元素「${kid.name}」被挤成 ${kid.width}px（< 28px）`);
   }
 
   // 5. 存档入口：顶栏看不到时必须能在设置面板里找到

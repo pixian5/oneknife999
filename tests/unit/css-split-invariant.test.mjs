@@ -41,7 +41,13 @@ const POST_BOOT_TOKENS = [
   "min(64vh,530px)",
   ".side-panel{display:grid;grid-template-columns:1fr 1fr",
   ".potion-button{position:absolute",
-  ".region-list{grid-template-columns:repeat(4,1fr)"
+  ".region-list{grid-template-columns:repeat(4,1fr)",
+  // 0.11.99：761–900 中间档的「动作条压缩块」不能进 critical——它是用来盖 deferred hud 段里的
+  // 基础值（.action-bar gap:18 / .movement-controls 90 / .target-block 176）的，留在 critical
+  // （inline，先应用）会被后加载的 deferred 整块盖掉 → 768×1024 药水按钮被挤成 14px。
+  // 判重必须带完整声明：`@media (max-width:1050px)` 块里也有 `.action-bar{gap:10px;padding-...}`。
+  ".action-bar{gap:10px;}",
+  ".movement-controls{width:76px;flex-basis:76px;}"
 ];
 // 首屏（加载遮罩 / 选职业）必须有的规则。
 const BOOT_REQUIRED = [

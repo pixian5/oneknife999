@@ -28,13 +28,13 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 ## 部署状态（2026-12-09 快照）
 
-> 这是 0.11.8 发布当天的快照，之后没再改表；**本地与双远端早已到 0.11.98**，线上仍是 0.11.8（巡检轮禁部署）。
+> 这是 0.11.8 发布当天的快照，之后没再改表；**本地与双远端早已到 0.11.99**，线上仍是 0.11.8（巡检轮禁部署）。
 
 | 端                 | VERSION | 发布提交        | 首屏                                                          |
 | ------------------ | ------- | --------------- | ------------------------------------------------------------- |
-| 本地 main（当前）  | 0.11.98 | 见 `git log -1` | 首屏 6 请求 br 72,440B / 77,000B（余 4,560B）                 |
-| GitCode            | 0.11.98 | `v0.11.98`      | main 与 tag 已推送                                            |
-| GitHub 镜像        | 0.11.98 | `v0.11.98`      | orphan 镜像已同步，workflow 0 文件                            |
+| 本地 main（当前）  | 0.11.99 | 见 `git log -1` | 首屏 6 请求 br 72,412B / 77,000B（余 4,588B）                 |
+| GitCode            | 0.11.99 | `v0.11.99`      | main 与 tag 已推送                                            |
+| GitHub 镜像        | 0.11.99 | `v0.11.99`      | orphan 镜像已同步，workflow 0 文件                            |
 | Instabox（主）     | 0.11.8  | `f143ea6`       | 已部署；首屏 7 请求 br 76,198B（0.11.90 起本地口径为 6 请求） |
 | Hugging Face Space | 0.10.89 | `4fa59e8`       | 74,495B（历史归档）                                           |
 
@@ -48,6 +48,14 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **未采用**：`potionPower` 0.5/0.2/0.1 分别 0/2/3 死，且商店仍写“恢复 32%”，属于隐藏削弱，放弃。
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
+
+### 0.11.99 当前开发进度
+
+0.11.98 遗留的 768×1024「药水按钮只剩 14px」查下去是 CSS 拆分倒挂：`css-split` 的 `hidden = blockFromTo(css, ".hidden {", VIEWPORT_MARK)` 起点先匹配到 `.class-modal.hidden {` 的子串，于是 critical（inline、先应用）的 hidden 段成了 1346–1591 行，把夹在中间的 `@media (max-width:1050px)` 与 `@media (min-width:761px) and (max-width:900px)` 两块窄屏适配一起卷进 critical；而 deferred 的 hud 段有同特指度基础值（gap 18 / movement 90 / target 176 / 侧栏 328 / padding 24）且加载更晚 → **两块自 0.10.38 起从未生效**。做法：把两块连注释挪到 VIEWPORT_MARK 之后（deferred 的 tail），保持 1050 前 / 761–900 后。效果：768×1024 potion 14→68、画布 374→**432**、目标卡 94×194→**152×140**；820 画布 426→484；900 506→564；1024 630→688；1280/1440/手机档不变。守卫：`ui-layout` 加 `actionKids` + 4.2 断言（越出视口 / 宽 <28px 都红），`css-split-invariant` 加两个「只许在 deferred」的 token。反向：回退 game.css 报「tablet-768 potion-button 被挤成 14px」。详见 [动作条压缩块被CSS拆分覆盖](docs/20261216-0508-动作条压缩块被CSS拆分覆盖-豆包.md)。
+
+### 0.11.99 下一步待实现
+
+① 768×1024 目标卡仍是 `min(300px, calc(100% - 280px))` = 152 宽（280 是给左上首领告警留的位），比 300 窄但已不竖排；② 0.10.38 之后 critical 的 hidden 段里其它块（`(max-width:760px) and (max-height:520px)` ×2、`prefers-reduced-motion`、`(max-width:760px)`）是否也被 deferred 覆盖没逐一核；③ 390×844（16.3%）/ 412×915（13.9%）/ 360×780（19.2%）目标卡仍是 208×66；④ 首领**名字**仍是模板（第 2–10 章 2–9 关）需拍板；⑤ 六项线上玩法数值仍待拍板；⑥ 0.11.65–99 共 35 版未部署，线上仍 0.11.8。
 
 ### 0.11.98 当前开发进度
 
