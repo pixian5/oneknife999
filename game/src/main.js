@@ -272,7 +272,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.86";
+const CURRENT_APP_VERSION = "0.11.87";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -3727,7 +3727,11 @@ if (TEST_MODE) {
       },
       render: { renderAll, spriteHeight, getCamera, getViewScale, worldView },
       persist: { persistGame },
-      main: { updateEntities, checkMapCompletion, defeat }
+      main: { updateEntities, checkMapCompletion, defeat },
+      // 0.11.87：引导推进只有 export 函数，测试拿不到同一个模块实例
+      // （0.10.26 记过：动态 import 会拿到第二份，影响大）。这里直接透出生产函数，
+      // 让「1–3 步静默、99 步必弹」可以在真实流程里闭环验证，而不是只靠源码字符串断言。
+      guide: { advance: advanceGuide }
     },
     // 0.8.13：仅 e2e 使用——对指定实体直接扣血，用于验证精英死亡词缀（分裂 / 毒爆）。
     // 走 defeat() 的完整死亡流程，但不经过玩家伤害公式，测试才能精确控制击杀时机。
