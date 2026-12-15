@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.95 — 血条与掉落光柱补上绘制层断言，探针按实体 id 存
+
+- **问题**：血条（名字/血量数字之间那 4px）与掉落光柱（品质越高越高越宽）都是纯 canvas 绘制，此前**一条断言都没有**——改字号、改内边、改品质高度只能靠人眼看截图。
+- **做法**：沿用 0.11.92 的只读探针模式，`globalThis.__ONEKNIFE_DRAW_PROBE__` 打开后：`paintNameplate` 按 **实体 id** 写 `__ONEKNIFE_PLATES__[id]`（plateHeight、barTop/barHeight/barLeft/barRight/barFillWidth/barColor、hpTextBaseline、armorBreakBaseline）；`drawNameplate` 补世界坐标；`drawDrop` 写 `__ONEKNIFE_DROP__`（beamHeight/beamWidth/premium）。顺手把 `beamHeight/beamWidth/beamOffset` 提成局部变量（原先同一份三元判断写了两遍）。
+- **用例**：新增 `test:ui:nameplate-beam`（套件 65→**66**）。普通怪 + 首领各一只，挪到玩家旁边（视野外不画铭牌），血量设 50% 强制重画，6 条几何断言 + 血条色像素兜底；光柱侧注入白/蓝/紫/橙/未知五档，断言高度 24/32/44/58 严格递增、橙宽 14 其余 10、未知品质回退白档，并统计光柱亮像素。
+- **反向验证**：`NAMEPLATE_HEIGHT` 31→29 → 「血条底 29 距铭牌底 29 不足 2px，会糊在描边上」；`QUALITY_BEAM.orange` 58→44 → 「orange 光柱 高度 44，应为 58」。
+- **踩坑**：探针第一版是单槽 `__ONEKNIFE_PLATE__`，一屏几十个怪每帧覆盖，用例读到「苍月荒径领主（normal）」——boss 被当成普通怪，像素全 0；改成按 id 存才对准。
+- **数字**：首屏 **72,161→72,397B（+236B，探针进 main）**，余 4,603B；单测 454/0；全量 UI 66/66。
+
 ## 0.11.94 — 目标卡单行档扩到 360×640 / 375×667，28.9% 降到 9.1%
 
 - **问题**：0.11.93 只盖了 320 两档，360×640 留在 HANDOFF；补量 375×667（画布 357×228）发现目标卡 208×66 占 **28.9%**，比 320×568 的 34.7% 低不了多少，同属「一开打看不见脚边」。

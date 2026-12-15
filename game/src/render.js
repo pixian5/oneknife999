@@ -1685,17 +1685,42 @@ function paintNameplate(target, entity, width, top) {
   target.fillStyle = entity.boss ? "#f16d66" : "#8fc7a2";
   target.fillRect(left + 7, top + 25, (width - 14) * clamp(entity.hp / entity.maxHp, 0, 1), 4);
   // 0.4.2 破甲可视化：目标仍处于破甲窗口时，铭牌下方给出图标与剩余秒数。
-  if ((Number(entity.armorBreakTimer) || 0) > 0) {
+  const armorBreakBaseline = (Number(entity.armorBreakTimer) || 0) > 0 ? top + NAMEPLATE_HEIGHT + 10 : null;
+  if (armorBreakBaseline !== null) {
     target.fillStyle = "#e7b36b";
     target.font = "9px sans-serif";
     target.textAlign = "center";
-    target.fillText(
-      `⚔ 破甲 ×${Number(entity.armorBreakStacks) || 1} · ${Math.ceil(entity.armorBreakTimer)}s`,
-      center,
-      top + NAMEPLATE_HEIGHT + 10
-    );
+    target.fillText(`⚔ 破甲 ×${Number(entity.armorBreakStacks) || 1} · ${Math.ceil(entity.armorBreakTimer)}s`, center, armorBreakBaseline);
   }
   target.textAlign = "start";
+  // 0.11.95：铭牌画在离屏缓存上再 drawImage 到主画布，之前只有「看截图」能发现血条压字 / 越界。
+  // 这里只在显式打开探针时记录几何，生产每帧多一次属性读取、不建对象。
+  if (globalThis.__ONEKNIFE_DRAW_PROBE__) {
+    const ratio = clamp(entity.hp / entity.maxHp, 0, 1);
+    // 按实体 id 存：一屏几十个怪，单槽会被最后画的那只覆盖，用例就抓错人了。
+    const store = (globalThis.__ONEKNIFE_PLATES__ ||= Object.create(null));
+    const slot = (store[entity.id] ||= {});
+    Object.assign(slot, {
+      name: entity.name,
+      boss: Boolean(entity.boss),
+      elite: Boolean(entity.elite),
+      plateWidth: width,
+      plateHeight: NAMEPLATE_HEIGHT,
+      padTop: NAMEPLATE_PAD_TOP,
+      padBottom: NAMEPLATE_PAD_BOTTOM,
+      totalHeight: NAMEPLATE_TOTAL_HEIGHT,
+      nameBaseline: top + 11,
+      hpTextBaseline: top + 21,
+      barTop: top + 25,
+      barHeight: 4,
+      barLeft: left + 7,
+      barRight: left + width - 7,
+      barFillWidth: (width - 14) * ratio,
+      barColor: entity.boss ? "#f16d66" : "#8fc7a2",
+      hpRatio: ratio,
+      armorBreakBaseline
+    });
+  }
 }
 
 function getNameplateCanvas(entity, width) {
@@ -1721,6 +1746,14 @@ export function drawNameplate(entity, topOverride) {
   const entry = getNameplateCanvas(entity, width);
   // 缓存画布含顶部词缀/底部破甲留白，绘制时把原点抬回 top-PAD_TOP。
   ctx.drawImage(entry.canvas, entity.x - width / 2, top - NAMEPLATE_PAD_TOP, width, entry.totalHeight);
+  // 0.11.95：离屏画布上的几何（paintNameplate 探针）拿不到屏幕位置，这里补世界坐标给用例换算。
+  if (globalThis.__ONEKNIFE_DRAW_PROBE__) {
+    const store = (globalThis.__ONEKNIFE_PLATES__ ||= Object.create(null));
+    const slot = (store[entity.id] ||= {});
+    slot.id = entity.id;
+    slot.name = entity.name;
+    slot.pos = { x: entity.x - width / 2, y: top - NAMEPLATE_PAD_TOP, width, height: entry.totalHeight };
+  }
 }
 
 // 0.11.90：怪物文案表（monster-data.js，5,085B br）移出首屏。它只被这块 tooltip 与懒包 maps.js 用到，
@@ -1834,8 +1867,24 @@ export function drawDrop(drop) {
   gradient.addColorStop(0, "rgba(0,0,0,0)");
   gradient.addColorStop(0.55, drop.color + "55");
   gradient.addColorStop(1, drop.color + (premium ? "bb" : "88"));
+  const beamWidth = drop.quality === "orange" ? 14 : 10;
+  const beamOffset = drop.quality === "orange" ? -7 : -5;
   ctx.fillStyle = gradient;
-  ctx.fillRect(drop.quality === "orange" ? -7 : -5, -beamHeight, drop.quality === "orange" ? 14 : 10, beamHeight);
+  ctx.fillRect(beamOffset, -beamHeight, beamWidth, beamHeight);
+  // 0.11.95：光柱是「远处值不值得绕路」的唯一视觉信号，高度 / 宽度此前全靠眼看截图。
+  if (globalThis.__ONEKNIFE_DRAW_PROBE__) {
+    globalThis.__ONEKNIFE_DROP__ = {
+      quality: drop.quality ?? null,
+      beamHeight,
+      beamWidth,
+      beamOffset,
+      premium,
+      pulse,
+      x: drop.x,
+      y: drop.y,
+      color: drop.color ?? null
+    };
+  }
   const beam = loadSprite("fx-beam", "assets/fx-beam.webp");
   if (spriteReady(beam)) {
     ctx.globalAlpha = 0.4;
