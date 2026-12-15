@@ -100,6 +100,25 @@ function readLayout(page) {
         const style = getComputedStyle(step);
         return style.display !== "none" && style.visibility !== "hidden";
       })(),
+      // 0.11.96：引导横幅与目标卡都是画布内绝对定位，窄屏上曾经整条叠在目标卡上
+      // （320/360/375 全叠 21px、390/412 叠 60–68px），开局第一屏文字糊成一团。
+      guide: (() => {
+        const node = document.querySelector(".guide-banner");
+        if (!node) return null;
+        const style = getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden" || node.classList.contains("hidden")) {
+          return { visible: false };
+        }
+        const rect = node.getBoundingClientRect();
+        return {
+          visible: true,
+          left: Number(rect.left.toFixed(1)),
+          top: Number(rect.top.toFixed(1)),
+          right: Number(rect.right.toFixed(1)),
+          bottom: Number(rect.bottom.toFixed(1)),
+          height: Number(rect.height.toFixed(1))
+        };
+      })(),
       objectiveTravel: (() => {
         const btn = document.querySelector(".map-objective .objective-travel");
         if (!btn) return null;
@@ -210,6 +229,19 @@ async function main() {
       }
 
       // ⑦ 整段交互没有页面级异常。
+      // 0.11.96：引导条必须让开目标卡——两者都是画布内浮层，整条压上去等于文字全糊。
+      if (layout.guide?.visible) {
+        const overlap = Math.max(
+          0,
+          Math.min(layout.guide.bottom, layout.objective.bottom) - Math.max(layout.guide.top, layout.objective.top)
+        );
+        assert.equal(
+          overlap,
+          0,
+          `${label}：引导条（${layout.guide.top}–${layout.guide.bottom}）压住了目标卡（${layout.objective.top}–${layout.objective.bottom}），纵向重叠 ${overlap}px`
+        );
+        assert.ok(layout.guide.height <= 30, `${label}：引导条高 ${layout.guide.height}，窄竖屏应压成单行（≤30）`);
+      }
       assert.deepEqual(pageErrors, [], `${label}：页面异常 ${JSON.stringify(pageErrors)}`);
 
       const rows = new Set(layout.slots.map((slot) => Math.round(slot.top))).size;
@@ -258,12 +290,63 @@ async function main() {
           layout.objective.height / layout.canvas.height <= 0.24,
           `${label}：目标卡占画布 ${Math.round((layout.objective.height / layout.canvas.height) * 1000) / 10}%，极矮档应 ≤24%`
         );
+        // 0.11.96：引导条必须让开目标卡（窄屏下两者都贴着画布顶部，整条压上去等于文字全糊）。
+        if (layout.guide?.visible) {
+          const overlap = Math.max(
+            0,
+            Math.min(layout.guide.bottom, layout.objective.bottom) - Math.max(layout.guide.top, layout.objective.top)
+          );
+          assert.equal(
+            overlap,
+            0,
+            `${label}：引导条（${layout.guide.top}–${layout.guide.bottom}）压住目标卡（${layout.objective.top}–${layout.objective.bottom}），重叠 ${overlap}px`
+          );
+          assert.ok(layout.guide.height <= 30, `${label}：引导条高 ${layout.guide.height}，窄竖屏应压成单行（≤30）`);
+        }
         assert.deepEqual(pageErrors, [], `${label}：页面异常 ${JSON.stringify(pageErrors)}`);
         console.log(
-          `[compact] ${label} PASS：画布 ${layout.canvas.width}×${layout.canvas.height}、目标卡 ${layout.objective.width}×${layout.objective.height}（占画布 ${Math.round((layout.objective.height / layout.canvas.height) * 1000) / 10}%）`
+          `[compact] ${label} PASS：画布 ${layout.canvas.width}×${layout.canvas.height}、目标卡 ${layout.objective.width}×${layout.objective.height}（占画布 ${Math.round((layout.objective.height / layout.canvas.height) * 1000) / 10}%）、` +
+            `引导 ${layout.guide?.visible ? `${layout.guide.height} 高 @${layout.guide.top}` : "隐藏"}`
         );
       } finally {
         await fresh.close();
+      }
+    }
+    // 第三段：中高窄屏（390×844 / 412×915）。这一档目标卡仍是 208×66（不压），
+    // 引导横幅原本是折行的居中大面板（71 高、top 14），实测整块压在目标卡上 60–68px。
+    // 只断言「两者不重叠 + 引导压成单行」，卡片高度这里不设限。
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 412, height: 915 }
+    ]) {
+      const tall = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, serviceWorkers: "block" });
+      try {
+        const page = await tall.newPage();
+        const pageErrors = [];
+        page.on("pageerror", (error) => pageErrors.push(String(error && error.message ? error.message : error)));
+        await enterGame(page, BASE_URL);
+        await waitForDeferredCss(page);
+        const layout = await readLayout(page);
+        const label = `${vp.width}×${vp.height} 中高窄屏`;
+        assert.ok(layout.objective, `${label}：找不到 .map-objective`);
+        if (layout.guide?.visible) {
+          const overlap = Math.max(
+            0,
+            Math.min(layout.guide.bottom, layout.objective.bottom) - Math.max(layout.guide.top, layout.objective.top)
+          );
+          assert.equal(
+            overlap,
+            0,
+            `${label}：引导条（${layout.guide.top}–${layout.guide.bottom}）压住目标卡（${layout.objective.top}–${layout.objective.bottom}），重叠 ${overlap}px`
+          );
+          assert.ok(layout.guide.height <= 30, `${label}：引导条高 ${layout.guide.height}，应压成单行（≤30）`);
+        }
+        assert.deepEqual(pageErrors, [], `${label}：页面异常 ${JSON.stringify(pageErrors)}`);
+        console.log(
+          `[compact] ${label} PASS：目标卡 ${layout.objective.width}×${layout.objective.height}、引导 ${layout.guide?.visible ? `${layout.guide.height} 高 @${layout.guide.top}` : "隐藏"}`
+        );
+      } finally {
+        await tall.close();
       }
     }
   } finally {

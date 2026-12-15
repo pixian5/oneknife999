@@ -1,4 +1,5 @@
 // 0.11.88：窄竖屏（320×480 / 320×568 / 360×640 / 375×667）画布只有 69–231 高，
+// 0.11.96：条件去掉 max-height:700px——390×844 / 412×915 / 360×780 的折行大面板会整个压住目标卡。
 // 引导横幅用完整文案会折成 3–4 行，实测占画布 38.3%（320×480 存档直进时甚至比画布还高）。
 // 这里改用单行短文案 + 紧凑样式，覆盖率降到 8.2% / 5.0% / 3.6% / 3.5%。
 //
@@ -13,14 +14,12 @@ const CSS = readFileSync("game/game.css", "utf8");
 const PANELS = readFileSync("game/src/render-hud-panels.js", "utf8");
 const MAIN = readFileSync("game/src/main.js", "utf8");
 
-const QUERY = "(max-width:420px) and (max-height:700px) and (orientation:portrait)";
+const QUERY = "(max-width:420px) and (orientation:portrait)";
 // CSS 里写成带空格的形式，比对时统一去掉空白。
 const squash = (text) => text.replace(/\s+/g, "");
 
 test("窄竖屏查询在 CSS 里恰好一处", () => {
-  const hits =
-    CSS.match(/@media\s*\(\s*max-width:\s*420px\s*\)\s*and\s*\(\s*max-height:\s*700px\s*\)\s*and\s*\(\s*orientation:\s*portrait\s*\)/g) ||
-    [];
+  const hits = CSS.match(/@media\s*\(\s*max-width:\s*420px\s*\)\s*and\s*\(\s*orientation:\s*portrait\s*\)/g) || [];
   assert.equal(hits.length, 1, `CSS 里窄竖屏查询应恰好 1 处，实际 ${hits.length} 处`);
 });
 
