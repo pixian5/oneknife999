@@ -86,7 +86,23 @@ async function audit(browser, viewport) {
       sections,
       slotCount: slots.length,
       slotsVisible: slots.filter((rect) => rect.width > 0 && rect.height >= 22).length,
-      slotMinHeight: Math.min(...slots.map((rect) => rect.height))
+      slotMinHeight: Math.min(...slots.map((rect) => rect.height)),
+      // 0.11.98：画布内四块绝对定位浮层——引导条不许压住目标卡 / 首领告警 / 底部操作提示。
+      overlays: (() => {
+        const box = (selector) => {
+          const el = document.querySelector(selector);
+          if (!el) return null;
+          const rect = el.getBoundingClientRect();
+          if (rect.width < 1 || rect.height < 1) return null;
+          return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+        };
+        return {
+          guide: box("#guideBanner"),
+          objective: box("#mapObjective"),
+          bossAlert: box("#bossAlert"),
+          combatHint: box(".combat-hint")
+        };
+      })()
     };
   });
 
@@ -199,6 +215,25 @@ async function audit(browser, viewport) {
     data.canvas.height >= viewport.minCanvasHeight,
     `${tag} 画布高度 ${Math.round(data.canvas.height)}px 低于基线 ${viewport.minCanvasHeight}px`
   );
+
+  // 4.1 0.11.98：画布内浮层不许互相压。旧口径只比 y 轴（「纵向重叠」）会漏掉 1440 那种
+  // 引导条 x 已经错开的场景，所以这里要求 2D 交集为 0：引导条 × 目标卡 / 首领告警 / 操作提示。
+  if (data.overlays.guide) {
+    for (const [label, key] of [
+      ["目标卡", "objective"],
+      ["首领告警", "bossAlert"],
+      ["操作提示", "combatHint"]
+    ]) {
+      const other = data.overlays[key];
+      if (!other) continue;
+      const overlapX = Math.min(data.overlays.guide.right, other.right) - Math.max(data.overlays.guide.left, other.left);
+      const overlapY = Math.min(data.overlays.guide.bottom, other.bottom) - Math.max(data.overlays.guide.top, other.top);
+      assert.ok(
+        overlapX <= 0 || overlapY <= 0,
+        `${tag} 引导条压住${label} ${Math.round(overlapX)}×${Math.round(overlapY)}（引导条 ${JSON.stringify(data.overlays.guide)} / ${label} ${JSON.stringify(other)}）`
+      );
+    }
+  }
 
   // 5. 存档入口：顶栏看不到时必须能在设置面板里找到
   if (!data.archiveVisibleInTopbar) {
