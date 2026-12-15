@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.86 — 竖屏首访不再弹重复引导，技能栏不再被压
+
+- **问题**：390×844 竖屏新档进游戏，画布上方的 `#guideBanner` 与底部的 `#toast.show` 同时说「第一步：走出营地一段距离」，同一句话两遍；底部那条还停在技能栏上方，把第 3/4 个技能槽压住一半。
+- **根因**：`showGuideToast()` 只在「紧凑横屏」查询命中时跳过（`(max-width:1000px) and (max-height:520px) and (orientation:landscape)`）。注释写的是「1–3 步由引导条同步显示」，但条件只覆盖横屏——竖屏手机不匹配，照样弹。0.11.43 修过同一个 bug 的横屏版本（当时是漏改 main.js 的查询），竖屏一直没人处理，因为这条查询天生只描述横屏。
+- **改法**：`if (step !== 99) return;` —— 1–3 步完全静默只留引导条，99 步（引导完成、引导条已收起）才用 Toast 收尾。`main.js` 里的 `COMPACT_LANDSCAPE_QUERY` 常量随之删除（它在本文件唯一用途就是这个分支）；`render-hud-panels.js` 的横屏短文案查询保留不动。
+- **效果**：390×844 截图确认——引导条在、引导 Toast 不在、4 个技能槽完整、「当前目标」区域完整露出。`main.js` 33,319→33,366B br（版本号改写 deflate 流，+47B 属压缩抖动；删常量的逻辑净减 14B），首屏 76,744→76,791B（余 209B）。
+- **守卫**：`compact-landscape-query` 单测（432→**433**）把 main.js 从「必须有一致查询」改成**负向断言**（不许再出现 `orientation:landscape`，且 `if (step !== 99) return;` 必须在）；`ui-guide-touch` 增运行时断言「不存在可见且文案含新手引导的 Toast」（用 `.show` 类 + display/visibility 判，只看文案会误判隐藏后的残留）。
+- **验证**：`ui-guide-touch` 三档 PASS；单测 433/0；`check` 976 文档 / 1,953 链接；全量 UI 63/63。
+
 ## 0.11.85 — 320×480 纳入回归，并更正上一轮写错的结论
 
 - **更正 0.11.84 的错误结论**：0.11.84 写「320×480 canvas 302×115、`enterGame` 能过、69 高是 480×320 横屏」，**是错的**。稳定态实测 **302×69**，`enterGame` 的 `canvas.height > 100` 过不去（3 次重试全超时）。115 只在「无存档→手动点职业卡」路径的窗口期内出现，`class-revealing` 结束后仍是 69。原记录「画布仅 69 高、enterGame 过不去」正确，已回退 README/CHANGELOG/经验/HANDOFF 四处措辞。

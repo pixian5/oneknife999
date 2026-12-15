@@ -39,15 +39,26 @@ test("game.css 不再残留 760 宽的紧凑横屏查询", () => {
   assert.equal(normalize(css).includes(legacy), false, "game.css 仍留着手抄的 760 版本");
 });
 
-test("main.js 与 render-hud-panels.js 的查询字面量与 CSS 一致", () => {
-  for (const [name, source] of [
-    ["main.js", mainSource],
-    ["render-hud-panels.js", panelsSource]
-  ]) {
-    const queries = quotedQueries(source).map(normalize);
-    assert.ok(queries.includes(EXPECTED), `${name} 没有与 CSS 一致的紧凑横屏查询，实际：${JSON.stringify(quotedQueries(source))}`);
-    assert.equal(queries.filter((query) => query.includes("orientation:landscape")).length, 1, `${name} 里横屏查询出现了多份`);
-  }
+test("render-hud-panels.js 的查询字面量与 CSS 一致", () => {
+  const queries = quotedQueries(panelsSource).map(normalize);
+  assert.ok(
+    queries.includes(EXPECTED),
+    `render-hud-panels.js 没有与 CSS 一致的紧凑横屏查询，实际：${JSON.stringify(quotedQueries(panelsSource))}`
+  );
+  assert.equal(queries.filter((query) => query.includes("orientation:landscape")).length, 1, "render-hud-panels.js 里横屏查询出现了多份");
+});
+
+// 0.11.86：main.js 的引导 Toast 不再按视口判断——1–3 步一律由 #guideBanner 承载，
+// 只有 99 步才弹收尾 Toast。竖屏此前没有这条豁免，同一句话在引导条与 Toast 里各说一遍，
+// 底部 Toast 还盖住技能栏第 3/4 槽。这里改成负向断言，防止有人又把视口判断加回去。
+test("main.js 不再持有任何紧凑横屏查询（引导 Toast 已改为 1–3 步一律不弹）", () => {
+  const queries = quotedQueries(mainSource).map(normalize);
+  assert.equal(
+    queries.filter((query) => query.includes("orientation:landscape")).length,
+    0,
+    `main.js 又出现了横屏查询：${JSON.stringify(quotedQueries(mainSource))}`
+  );
+  assert.ok(mainSource.includes("if (step !== 99) return;"), "showGuideToast 的 1–3 步静默判断被改动了，确认是否真的不再需要视口判断");
 });
 
 test("两个使用方都不再依赖 layout-query 公共模块（会切出共享 chunk）", () => {

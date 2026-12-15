@@ -272,7 +272,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.85";
+const CURRENT_APP_VERSION = "0.11.86";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -773,15 +773,14 @@ function releaseClassPending() {
 // 还会正好压住 58px 玩家状态条（bottom:100px 落在 186–244 的玩家条上）。
 // 引导类 Toast 在该视口直接不弹，步骤推进仍写战斗日志；派生的普通 Toast 由 CSS 移到地图栏。
 
-// 0.11.43：宽度上限 760→1000（844×390 / 892×412 等宽屏手机横屏原先落在桌面布局里）。
-// 这条查询在 CSS、main.js、render-hud-panels.js 各有一份，无法共享模块（会让 main 多出一个
-// 共享 chunk，破坏「开局三包」与 build 的 main.js=vendor+start-map 断言），
-// 因此由 tests/unit/compact-landscape-query.test.mjs 钉住三处逐字一致。
-const COMPACT_LANDSCAPE_QUERY = "(max-width:1000px) and (max-height:520px) and (orientation:landscape)";
+// 0.11.86：这里原本按「紧凑横屏」查询决定要不要弹引导 Toast——只有横屏不弹。
+// 但竖屏手机同样会同时看到顶部引导条和底部 Toast，同一句话出现两遍（390×844 实测
+// 「第一步：拖动左下摇杆…」在引导条与 Toast 里各一份），而底部 Toast 还会盖住技能栏
+// 第 3/4 槽。既然 1–3 步一律由 #guideBanner 承载，就直接全部不弹；只有完成（99 步）
+// 引导条已收起时才用 Toast 做收尾反馈。main.js 因此不再需要任何视口判断。
 
 function showGuideToast(message, step) {
-  // 1–3 步由顶部引导条同步显示；完成（99）时引导条已收起，保留 Toast 作为收尾反馈。
-  if (step !== 99 && typeof window !== "undefined" && window.matchMedia?.(COMPACT_LANDSCAPE_QUERY).matches) return;
+  if (step !== 99) return;
   showToast(message);
 }
 

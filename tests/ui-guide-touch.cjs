@@ -36,6 +36,25 @@ async function audit(browser, viewport) {
     };
   });
   assert.equal(guide.hidden, false, `${viewport.name}：新档没显示新手引导`);
+  // 0.11.86：第 1–3 步只由引导条承载，不许再弹一条重复的引导 Toast。
+  // 竖屏此前没有这条豁免：390×844 实测同一句话在引导条与 Toast 里各一份，
+  // 底部 Toast 还压住技能栏第 3/4 槽。这里按「可见 + 文案含新手引导」判，
+  // 避免把已隐藏但保留上次文案的 toast 节点误判成弹过。
+  const guideToast = await page.evaluate(() => {
+    const node = document.querySelector("#toast");
+    if (!node) return { present: false, showing: false, text: "" };
+    const style = getComputedStyle(node);
+    return {
+      present: true,
+      showing: node.classList.contains("show") && style.display !== "none" && style.visibility !== "hidden",
+      text: node.textContent.replace(/\s+/g, " ").trim()
+    };
+  });
+  assert.equal(
+    guideToast.showing && /新手引导/.test(guideToast.text),
+    false,
+    `${viewport.name}：第 1 步又弹了与引导条重复的 Toast——「${guideToast.text}」`
+  );
   assert.equal(guide.step, "1/3", `${viewport.name}：引导步骤不是第一步——${guide.step}`);
   if (viewport.touch) {
     assert.ok(guide.text.includes("摇杆"), `${viewport.name}：触摸端引导没写摇杆——${guide.text}`);
