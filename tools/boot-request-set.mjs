@@ -1,5 +1,7 @@
-// 首屏 7 请求的唯一集合定义（0.10.52 工具补丁固化）：
-// main + vendor + start-map + warrior + render + monster-data + render-hud。
+// 首屏 6 请求的唯一集合定义（0.11.90：monster-data 移出首屏）：
+// main + vendor + start-map + warrior + render + render-hud。
+// monster-data.js 只被 render.js 的悬停 tooltip 与懒包 maps.js 引用，首帧不需要，
+// 0.11.90 起改为动态 import，交给构建产出的 chunks/monster-data-*.js 按需加载。
 // 硬约束：任何“首屏优化”的净收益都必须用这 7 个文件一起算；
 // 只报单文件增减时只能用于定位，不能下“首屏变快/变轻”的结论。
 //
@@ -7,7 +9,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
-export const BOOT_REQUEST_KEYS = Object.freeze(["main", "vendor", "start-map", "warrior", "render", "monster-data", "render-hud"]);
+export const BOOT_REQUEST_KEYS = Object.freeze(["main", "vendor", "start-map", "warrior", "render", "render-hud"]);
 
 export const BOOT_REQUEST_COUNT = BOOT_REQUEST_KEYS.length;
 
@@ -18,7 +20,6 @@ export const BOOT_REQUEST_SPECS = Object.freeze([
   { key: "start-map", file: "chunks/start-map.js.br" },
   { key: "warrior", file: "chunks/class-warrior.js.br" },
   { key: "render", file: "chunks/render.js.br" },
-  { key: "monster-data", dir: "chunks", pattern: /^monster-data-.*\.js\.br$/ },
   { key: "render-hud", dir: "chunks", pattern: /^render-hud-(?!panels).+\.js\.br$/ }
 ]);
 

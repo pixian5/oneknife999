@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.90 — monster-data 移出首屏：7 请求收成 6，腾出 4,945B
+
+- **起点**：0.11.89 把首屏挤到 76,966B / 77,000B（**余 34B**），一行代码就可能超限。`monster-data.js`（5,085B br）只被 `drawMonsterTooltip` 的悬停与 `maps.js` 懒包引用，职业卡阶段完全用不到，是唯一还能整块搬走的大件。
+- **三次迭代才生效**：① 只把 `render.js` 改成动态 `import("./monster-data.js")`（带 `monsterProfileFn` / `monsterProfileLoading` 缓存、失败静默）+ 预算改 6 请求 → 账面 72,022B，但探针在职业卡阶段仍抓到 `monster-data-*.js`，因为 `tools/inject-prefetch.mjs` 把它列进 `critical`；② 挪到 `wanted`（idle 预取）→ 1.5s 后照样加载；③ **从预取清单彻底移除**——它本就是 `maps.js` 的依赖，进游戏自然带上。
+- **结果**：首屏 **72,021B / 77,000B（余 4,979B）**，请求 7→**6**；菜单期 critical 4 个 chunk、wanted 2 个；停在职业卡脚本 10 个、**不含 monster-data**；开局三包 51,781B / 3 请求；菜单 HTML br 11,577B / 内联 7,907B；critical 9,305B / deferred 56,099B。
+- **改动面**：`game/src/render.js`（动态 import）、`tools/boot-request-set.mjs`（6 项）、`tools/boot-budget.json`（`requestCount 6` / `baselineBytes 71,491`）、`tools/inject-prefetch.mjs`（critical 4 / wanted 2）、`tools/audit-boot-delta.mjs`（6 处「7 请求」→「6 请求」）、`tools/boot-breakdown.mjs:192` 硬编码哈希改前缀匹配。
+- **守卫**：`boot-audit.test.mjs` 断言 `files.length === 6`、「缺 render-hud 抛错」替换「重复 monster-data 抛错」，并新增「多余 monster-data 侧车不影响集合」；`boot-budget.test.mjs` 布局去掉 monster-data 侧车；**新增** inject-prefetch 源码守卫——预算只数 6 个文件，把东西塞回预取清单预算不会红，只有这条断言能抓。单测 445→**446**。
+- **验证**：单测 **446/0**；`check` 980 文档 / 1,957 链接；`check:boot-budget` PASS；全量 UI **64/64（499s）**；探针确认职业卡阶段不请求 monster-data、悬停 tooltip 折行正常、0 pageerror。详见 [monster-data移出首屏](docs/20261215-1250-monster-data移出首屏-豆包.md)。
+
 ## 0.11.89 — 怪物信息面板：介绍不再被压扁，技能不再越出面板
 
 - **审计**：百图 880 个怪物实例全部自带 `intro` + `skills`，此前怀疑的「怪物名带章节前缀导致查不到行为表」是误报；`exits`/`spawns`/`stageNumber` 全部一致。但发现 **100 个 boss 里 86 个的介绍会回退成同一句「当前区域的首领。」**（只有 14 个章节首领有专属文案）——这是真问题，要写 86 条文案，已记 HANDOFF。

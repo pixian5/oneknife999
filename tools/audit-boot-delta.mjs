@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// 首屏优化审计（0.10.52 工具补丁）：硬约束是“先算 7 请求净变化，再谈优化”。
+// 首屏优化审计（0.10.52 工具补丁）：硬约束是“先算 6 请求净变化，再谈优化”。
 //
-// 7 请求集合：main + vendor + start-map + warrior + render + monster-data + render-hud。
+// 6 请求集合：main + vendor + start-map + warrior + render + render-hud。
+// （0.11.90：monster-data 移出首屏，改由 maps.js 懒包依赖链按需加载。）
 // 默认基线是 tools/boot-budget.json 的分项；也可以 --before 指定另一个构建根目录做 A/B。
 // --file 只用于定位单文件，输出必带「未计净变化」，不能当成首屏优化结论。
 import { readFileSync } from "node:fs";
@@ -35,7 +36,7 @@ function fail(message) {
 
 if (args.includes("--help") || args.includes("-h")) {
   console.log("用法：node tools/audit-boot-delta.mjs [--before <构建根目录>] [--after <构建根目录>] [--file <key>] [--json]");
-  console.log("默认：基线取 tools/boot-budget.json，after=game；完整 7 请求净变化会标 [已计净变化]。");
+  console.log("默认：基线取 tools/boot-budget.json，after=game；完整 6 请求净变化会标 [已计净变化]。");
   console.log("--file 只输出单文件 delta，并标 [未计净变化]。");
   process.exit(0);
 }
@@ -141,12 +142,12 @@ if (asJson) {
   process.exit(0);
 }
 
-console.log(`[boot-audit] 7 请求集合：${BOOT_REQUEST_KEYS.join(" + ")}`);
+console.log(`[boot-audit] 6 请求集合：${BOOT_REQUEST_KEYS.join(" + ")}`);
 console.log(`[boot-audit] 基线：${beforeLabel}；对照：${afterDir}`);
-console.log(`[boot-audit] 7 请求净变化：${signed(netBytes)} [已计净变化]（${beforeTotal}B → ${afterTotal}B）`);
+console.log(`[boot-audit] 6 请求净变化：${signed(netBytes)} [已计净变化]（${beforeTotal}B → ${afterTotal}B）`);
 for (const row of rows) {
   console.log(
     `  ${row.key.padEnd(12)} ${String(row.beforeBytes).padStart(6)}B → ${String(row.afterBytes).padStart(6)}B  ${signed(row.delta)}`
   );
 }
-console.log("[boot-audit] 结论只能用上面的 7 请求净变化；单文件行仅为定位，不代表首屏收益。");
+console.log("[boot-audit] 结论只能用上面的 6 请求净变化；单文件行仅为定位，不代表首屏收益。");

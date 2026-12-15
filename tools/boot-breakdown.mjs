@@ -189,7 +189,8 @@ async function measureRound(url, timeout) {
     const has = (name) => data.resources.filter((r) => r.name === name);
     const bundleRows = data.resources.filter((r) => ["main.js", "vendor.js", "start-map.js"].includes(r.name));
     const classRows = data.resources.filter((r) => r.name === "class-warrior.js");
-    const renderRows = data.resources.filter((r) => ["render.js", "monster-data-CSGRIubk.js"].includes(r.name));
+    // 0.11.90：monster-data 已移出首屏且带内容哈希（文件名随构建变化），这里按前缀匹配避免硬编码过期。
+    const renderRows = data.resources.filter((r) => r.name === "render.js" || /^monster-data-[\w-]+\.js$/.test(r.name));
 
     return {
       url,

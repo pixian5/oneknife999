@@ -3,9 +3,9 @@
 //
 // 为什么不在源码里写死 chunk 名：
 // - monster-data / render-hud 带 hash，源码写死会在下一次构建后 404；
-// - 新增独立 manifest 请求会破坏“首屏 0 JS / 7 请求”口径。
+// - 新增独立 manifest 请求会破坏“首屏 0 JS / 6 请求”口径。
 // 因此由 build 读取 bundle-report，在生成阶段替换注释标记后的数组。
-// 只改 index.html 内联 bootstrap，不改 7 个首屏 JS 的字节预算。
+// 只改 index.html 内联 bootstrap，不改 6 个首屏 JS 的字节预算。
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -24,12 +24,15 @@ function pick(label, pattern) {
   return matches[0];
 }
 
+// 0.11.90：monster-data 从预取清单里彻底移除。
+// 它是 maps.js 的依赖（懒包），选职业后才加载地图包，浏览器会顺着依赖链自动带上它；
+// 再预取一次等于「一边把它移出首屏预算、一边又在首屏真去下载」，账实不符。
+// 悬停 tooltip 的首次调用也走动态 import，两条路径共用同一份缓存。
 const critical = [
   pick("warrior", /^chunks\/class-warrior\.js$/),
   pick("mage", /^chunks\/class-mage\.js$/),
   pick("taoist", /^chunks\/class-taoist\.js$/),
-  pick("render", /^chunks\/render\.js$/),
-  pick("monster-data", /^chunks\/monster-data-[^/]+\.js$/)
+  pick("render", /^chunks\/render\.js$/)
 ];
 const wanted = [
   pick("render-hud", /^chunks\/render-hud-(?!panels)[^/]+\.js$/),

@@ -1,5 +1,5 @@
 // 首屏预算负例：
-// 用 7 个最小 .br 侧车搭一个隔离构建根，先验证基线 PASS，
+// 用 6 个最小 .br 侧车搭一个隔离构建根，先验证基线 PASS，
 // 再分别制造“超出当前门限”和“缺一个首屏 .br”，断言 check:boot-budget 必须 exit 1。
 // 只读预算脚本与配置，不碰真实 game/ 产物。
 import test from "node:test";
@@ -20,14 +20,14 @@ const ADD_BYTES = CONFIG.limitBytes - BASELINE_TOTAL + 1;
 const OVER_TOTAL = BASELINE_TOTAL + ADD_BYTES;
 const OVER_BYTES = OVER_TOTAL - CONFIG.limitBytes;
 
-// 7 个首屏请求的最小文件布局；大小直接取预算基线，保证基线态刚好 PASS。
+// 6 个首屏请求的最小文件布局；大小直接取预算基线，保证基线态刚好 PASS。
+// 0.11.90：monster-data 已移出首屏（改由 maps.js 懒包依赖链加载），这里不再构造它的侧车。
 const BOOT_FILES = {
   "main.js.br": CONFIG.baselineFiles.main,
   "vendor.js.br": CONFIG.baselineFiles.vendor,
   "chunks/start-map.js.br": CONFIG.baselineFiles["start-map"],
   "chunks/class-warrior.js.br": CONFIG.baselineFiles.warrior,
   "chunks/render.js.br": CONFIG.baselineFiles.render,
-  "chunks/monster-data-test.js.br": CONFIG.baselineFiles["monster-data"],
   "chunks/render-hud-test.js.br": CONFIG.baselineFiles["render-hud"]
 };
 
@@ -51,7 +51,7 @@ function runBudget(root) {
   });
 }
 
-test("首屏预算：基线 7 文件 PASS，追加超过门限必须 FAIL", () => {
+test("首屏预算：基线 6 文件 PASS，追加超过门限必须 FAIL", () => {
   const root = makeFixture();
   try {
     const pass = runBudget(root);

@@ -1,4 +1,3 @@
-import { monsterProfile } from "./monster-data.js";
 import { wrapTextLines } from "./text-wrap.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
 import { ATTACK_SHAPES, ELITE_AFFIXES } from "./combat-data.js";
@@ -1724,10 +1723,30 @@ export function drawNameplate(entity, topOverride) {
   ctx.drawImage(entry.canvas, entity.x - width / 2, top - NAMEPLATE_PAD_TOP, width, entry.totalHeight);
 }
 
+// 0.11.90：怪物文案表（monster-data.js，5,085B br）移出首屏。它只被这块 tooltip 与懒包 maps.js 用到，
+// 首帧绘制完全不需要。改成动态 import 后首屏请求 7 → 6，代价是**第一次悬停怪物的那一帧没有面板**
+// （通常发生在进游戏后 1 秒内，面板本身要鼠标停住才出现，实际无感）。
+let monsterProfileFn = null;
+let monsterProfileLoading = false;
+
 function drawMonsterTooltip(view, viewWidth, viewHeight) {
   const entity = state.entities.find((entry) => entry.id === state.hoveredEntityId && entry.alive);
   if (!entity) return;
-  const profile = monsterProfile(entity, activeMap());
+  if (!monsterProfileFn) {
+    if (!monsterProfileLoading) {
+      monsterProfileLoading = true;
+      import("./monster-data.js")
+        .then((module) => {
+          monsterProfileFn = module.monsterProfile;
+        })
+        .catch(() => {
+          // 加载失败就保持静默：tooltip 是附加信息，不能因此报错打断渲染循环。
+          monsterProfileLoading = false;
+        });
+    }
+    return;
+  }
+  const profile = monsterProfileFn(entity, activeMap());
   const width = 244;
   // 0.6.0 P0：非普通形态多一行「形态：xxx」，面板相应加高，避免与技能列表重叠。
   const hasShape = entity.abilities?.attack && entity.abilities.attack !== "normal" && ATTACK_SHAPES[entity.abilities.attack];
