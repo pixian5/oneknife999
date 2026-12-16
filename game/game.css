@@ -3482,6 +3482,22 @@ body.paused .action-bar {
   }
 }
 
+/* 0.11.102：761–900 宽竖屏平板（768×1024 / 820×1180）的目标卡被挤成 152×140 的竖塔——
+   基础宽度公式 min(300px, calc(100% - 280px)) 要给左上 239 宽的首领情报卡让位，
+   432 宽画布（768）上只剩 152 宽，标题、说明、三项进度竖着摞 5 行，占画布 18.8%。
+   这一档顶部本来就左右排满，改成上下排：目标卡落到首领卡下方（top 90 = 16 + 66 + 8，
+   首领卡 44 立绘 + 上下 10 内边距 + 2 边框 = 66），宽度放宽到 300（100% - 32）；
+   首领卡被隐藏（已通关深层 / 无首领）时用相邻兄弟选择器把目标卡送回 top 16。 */
+@media (min-width: 761px) and (max-width: 900px) and (orientation: portrait) {
+  .map-objective {
+    top: 90px;
+    width: min(300px, calc(100% - 32px));
+  }
+  .boss-alert.hidden + .map-objective {
+    top: 16px;
+  }
+}
+
 /* 0.10.24：上面的 0.10.23 媒体块把 .class-modal .icon-button 设成 position:relative
    来扩命中区，会盖掉弹窗关闭按钮的绝对定位；这里用更高优先级把它钉回右上角。 */
 .skill-modal > .icon-button.modal-close {

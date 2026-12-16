@@ -247,6 +247,25 @@ async function audit(browser, viewport) {
     }
   }
 
+  // 4.1b 0.11.102：目标卡 × 首领告警也不许重叠。761–900 竖屏平板上（768×1024）目标卡基础宽度只有
+  // 152（min(300px, calc(100% - 280px)) 要给左上 239 宽首领卡让位），5 行竖塔占画布 18.8%；
+  // 0.11.102 把它移到首领卡下方（top 90）并放宽到 300——两者上下相邻，这里锁住不重叠。
+  if (data.overlays.objective && data.overlays.bossAlert) {
+    const a = data.overlays.objective;
+    const b = data.overlays.bossAlert;
+    const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    assert.ok(
+      overlapX <= 0 || overlapY <= 0,
+      `${tag} 目标卡压住首领告警 ${Math.round(overlapX)}×${Math.round(overlapY)}（目标卡 ${JSON.stringify(a)} / 首领 ${JSON.stringify(b)}）`
+    );
+  }
+  // 0.11.102 定点：768×1024 目标卡由 152 宽竖塔改为 300 宽（占画布 18.8% → 14.1%）。
+  if (viewport.name === "tablet-768" && data.overlays.objective) {
+    const objectiveWidth = Math.round(data.overlays.objective.right - data.overlays.objective.left);
+    assert.ok(objectiveWidth >= 280, `${tag} 目标卡仍是被挤窄的 ${objectiveWidth}px（应 ≥280）`);
+  }
+
   // 4.2 0.11.99：动作条子元素不得越出视口，也不得被 flex 挤成一条边（< 28px 就点不了）。
   // 起因：0.11.98 之前「761–900 压缩块」被 css-split 拆到 critical 里、又被 deferred 的
   // 基础规则盖掉（整块没生效），768×1024 实测 .potion-button 只剩 14px（736..796 出屏 28px）。
