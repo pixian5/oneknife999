@@ -120,13 +120,6 @@ body.class-pending .topbar {
   box-shadow: 0 0 0 4px rgba(98, 213, 198, 0.1);
   margin-right: 7px;
 }
-.status-divider {
-  display: inline-block;
-  height: 12px;
-  margin: 0 10px;
-  border-left: 1px solid var(--line);
-  vertical-align: middle;
-}
 .top-actions {
   margin-left: auto;
   display: flex;
@@ -271,23 +264,6 @@ p {
   cursor: crosshair;
   image-rendering: auto;
   touch-action: none;
-}
-.zone-label {
-  position: absolute;
-  pointer-events: none;
-  color: rgba(244, 234, 201, 0.52);
-  font-family: Georgia, serif;
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-.town-label {
-  left: 6%;
-  bottom: 23%;
-}
-.mine-label {
-  right: 18%;
-  top: 21%;
 }
 .boss-alert {
   position: absolute;
@@ -740,10 +716,6 @@ p {
   color: inherit;
   font-size: 8px;
 }
-.slot-glyph {
-  font-family: Georgia, serif;
-  font-size: 15px;
-}
 .equipment-slot .slot-icon,
 .inventory-slot .slot-icon {
   display: block;
@@ -812,9 +784,6 @@ p {
   height: 4px;
   border-radius: 50%;
   background: currentColor;
-}
-.inventory-slot .slot-glyph {
-  font-size: 15px;
 }
 .inventory-slot .enhance {
   position: absolute;
@@ -2103,16 +2072,6 @@ body {
 }
 .shop-good.unaffordable {
   opacity: 0.55;
-}
-.shop-good-glyph {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid currentColor;
-  font-family: Georgia, serif;
-  font-size: 12px;
 }
 .shop-good-ico {
   flex: 0 0 auto;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.105 — 清掉 CSS 里 6 个从未被引用的化石类名（7 条规则，deferred −607B）
+
+- **问题**：0.11.104 清完死声明后，deferred 里还剩「没人用的选择器」——0.8.x 地图/装备/商店 DOM 改版后消失的类名：`.status-divider`、`.zone-label`、`.town-label`、`.mine-label`、`.slot-glyph`（本体 + `.inventory-slot .slot-glyph`）、`.shop-good-glyph`，共 6 个类 / 7 条规则。全表扫描 `buildDeferredCss()` 213 个类名，对照 `game/index.html` + `game/src/**/*.js` 全文人工复核动态拼接（`slotGlyph()` 只是数据字段函数，不流向 class 名）。
+- **做法**：从 `game/game.css` 按选择器精确删掉 7 条整规则（−742 字符，源码 94,233→93,491）；不动仍被引用的规则与媒体查询。
+- **守卫**：新增 `tests/unit/css-unused-selectors.test.mjs`（3 条，单测 463→**466**）：critical / deferred 的类选择器都必须在 `game/index.html` + `game/src/**/*.js` 出现过；显式锁 6 个化石类名不再出现在任何构建 CSS。**反向**：回退 `3a85538` 的 game.css 重 build → pass 1 / fail 2（deferred 6 个未引用类 + `.status-divider 仍在构建 CSS 中`）；恢复后 3/0。`css-split-invariant` 的 `POST_BOOT_TOKENS` 把已删的 `.status-divider{display:inline-block` 换成同块活声明 `.status-dot,.world-event i,.live-label i{display:inline-block`。
+- **数字**：deferred **55,757→55,150B（−607B，规则 681→674）** / critical 8,991B 不变；首屏 **72,406B / 77,000B（余 4,594B）**；菜单 HTML br 11,414B；开局三包 51,702B br（main 33,311B + vendor 16,374B + start 2,017B）；单测 **466/0**；`check` PASS（files=996 links=1979）；全量 UI **67/67（437s，0 重试）**。
+- **docs**：`docs/20261216-1116-CSS未引用类名清理-豆包.md`；README（当前版本/版本表/0.11.105 两节）、文档索引、经验 08（+1 节）同步。
+
 ## 0.11.104 — deferred CSS 清掉 93 条「被后文同 (media, selector) 覆盖」的死声明（−1,984B）
 
 - **问题**：0.11.100 清完 critical 的死块后，deferred 57,741B / 708 条规则里仍积着大量 0.8.x 旧块残留——同一媒体条件 + 同一选择器，后文又写了一遍同名属性，前文永远不可能生效（典型是两块 0.8.x 的 `@media (max-width:760px)` 整块被 0.11.x 终端块覆盖）。既占 4G 进游戏时 deferred 的下载/解析字节，也让后续改样式时分不清哪条是活的（0.11.99/0.11.103 两次倒挂排查都被旧块绕了一圈）。

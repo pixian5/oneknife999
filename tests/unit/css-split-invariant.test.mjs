@@ -26,7 +26,9 @@ const POST_BOOT_TOKENS = [
   ".brand-lockup{display:flex",
   ".brand-mark{object-fit:contain",
   ".server-status{color:var(--muted)",
-  ".status-divider{display:inline-block",
+  // 0.11.105：`.status-divider` 是 0.8.x 旧 DOM 的化石类（从未在 game/src / index.html 出现），
+  // 连同 .zone-label/.town-label/.mine-label/.slot-glyph/.shop-good-glyph 一并删除；换同块仍在的活声明
+  ".status-dot,.world-event i,.live-label i{display:inline-block",
   ".top-actions{margin-left:auto",
   ".panel-retry{grid-column:1/-1",
   ".icon-button,.link-button{border",

@@ -7,7 +7,7 @@
 - **可玩原型**：十章 100 张连续关卡、三职业、首领阶段战、掉落装备、自动保存；纯前端 Canvas 实现，代码位于 [game/](game/)。
 - **设计文档**：[docs/](docs/) 是设计事实源（产品、战斗、成长、地图、PK、行会、经济、服务器、QA、数值基线），治理规则见 [docs/README.md](docs/README.md)。
 - **接手开发**：先读 [交接文档](docs/HANDOFF.md)，内含当前版本、未完成项、已否决方案、关键路径、环境依赖与验证/发布/回滚命令。
-- **当前版本**：0.11.104（部署口径：Instabox 为主通道；线上内容仍停在 0.11.8，0.11.9 之后为数值模拟、诊断、UI 与工具链推进）
+- **当前版本**：0.11.105（部署口径：Instabox 为主通道；线上内容仍停在 0.11.8，0.11.9 之后为数值模拟、诊断、UI 与工具链推进）
 - **0.11.21 口径更正**：下文历史章节里所有「战士 50 种子 192 死 / 193→192 / 192→194」均为笔误。`v0.11.6`、`v0.11.7` 各自用 `git worktree` 原样复跑 50 种子，实测都是 **20 死**（0.4 死/种子），且 18/20 落在 F4 赤砂大漠。「与 0.11.6 完全一致」这句关系成立，绝对值不成立。详见 [战士192死红线不存在且死亡全在F4](docs/20261210-1022-战士192死红线不存在且死亡全在F4-豆包.md)。
 
 ## 快速开始
@@ -28,13 +28,13 @@ npm run serve      # 打开 http://127.0.0.1:4174
 
 ## 部署状态（2026-12-09 快照）
 
-> 这是 0.11.8 发布当天的快照，之后没再改表；**本地与双远端早已到 0.11.104**，线上仍是 0.11.8（巡检轮禁部署）。
+> 这是 0.11.8 发布当天的快照，之后没再改表；**本地与双远端早已到 0.11.105**，线上仍是 0.11.8（巡检轮禁部署）。
 
 | 端                 | VERSION | 发布提交        | 首屏                                                          |
 | ------------------ | ------- | --------------- | ------------------------------------------------------------- |
-| 本地 main（当前）  | 0.11.104 | 见 `git log -1` | 首屏 6 请求 br 72,519B / 77,000B（余 4,481B）                 |
-| GitCode            | 0.11.104 | `v0.11.104`      | main 与 tag 已推送                                            |
-| GitHub 镜像        | 0.11.104 | `v0.11.104`      | orphan 镜像已同步，workflow 0 文件                            |
+| 本地 main（当前）  | 0.11.105 | 见 `git log -1` | 首屏 6 请求 br 72,406B / 77,000B（余 4,594B）                 |
+| GitCode            | 0.11.105 | `v0.11.105`      | main 与 tag 已推送                                            |
+| GitHub 镜像        | 0.11.105 | `v0.11.105`      | orphan 镜像已同步，workflow 0 文件                            |
 | Instabox（主）     | 0.11.8  | `f143ea6`       | 已部署；首屏 7 请求 br 76,198B（0.11.90 起本地口径为 6 请求） |
 | Hugging Face Space | 0.10.89 | `4fa59e8`       | 74,495B（历史归档）                                           |
 
@@ -49,6 +49,18 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.105 当前开发进度
+
+清掉 critical/deferred 里 6 个从未被引用的化石类名（`.status-divider`、`.zone-label`、`.town-label`、`.mine-label`、`.slot-glyph` 本体 + `.inventory-slot .slot-glyph`、`.shop-good-glyph`，共 7 条规则）：全表扫描 deferred 213 个类名对照 `game/index.html` + `game/src/**/*.js`，确认无动态拼装后整规则删除（`game/game.css` −742 字符）。deferred **55,757→55,150B（−607B，规则 681→674）**，critical 8,991B 不变，首屏 **72,406B / 77,000B（余 4,594B）**。新增单测 `tests/unit/css-unused-selectors.test.mjs`（3 条，单测 463→466），回退 0.11.104 的 game.css 会红在 deferred 6 个未引用类；全量 UI **67/67（437s，0 重试）**。详见 [docs/20261216-1116-CSS未引用类名清理-豆包.md](docs/20261216-1116-CSS未引用类名清理-豆包.md)。
+
+### 0.11.105 下一步待实现
+
+1. 裸样式窗口（~0.2s，4G）仍在：归零要搬外框回 critical（撞 11,000B 上限）或上早点击内联（`page_controllable` +13~17ms、门禁余量 ~10ms）——待总输g 拍板。
+2. 390×844 / 412×915 / 360×780 目标卡 208×66（要压成单行需放宽 `tests/unit/narrow-objective-query.test.mjs` 的断言，属与既有要求冲突项，待拍板）。
+3. 首领名字模板、六项线上玩法数值（F4 首领攻击 112、毒叠层 3、后段药水硬上限、`BOSS_CHASE` 1.15 只 F51+、道士普攻 `kind="普通"` 吃近战反伤、真机 `diagnostics.hazards` 回填 `HAZARD_REACT`）——均待总输g 拍板。
+4. 跨选择器特指度覆盖未自动化（现有死声明守卫只做同条件同选择器、未引用类守卫只做类名子串）。
+5. 0.11.65–105 共 41 版未部署（巡检轮禁部署）；线上仍 0.11.8 `f143ea6`。
+
 ### 0.11.104 当前开发进度
 
 deferred CSS 里清掉 93 条「同 (media, selector) 后文已覆盖」的死声明（27 条规则整条变空删除）：主要是两块 0.8.x 的 `@media (max-width:760px)` 旧块被 0.11.x 终端块整体覆盖后的残留（`.topbar`/`.game-layout`/`.side-panel > section` 等）以及基础段被后文重写的 `.brand-mark`/`.side-panel`/`.player-card`/`.event-log` 等；两块旧媒体块**不整块删**（活声明 `.server-status{display:none}`、`.map-header{align-items:flex-start}`、≤760 终态 `.side-panel{display:flex}` 唯一来源仍保留）。顺带删 critical 里 0.11.103 带进来的 2 条重复（骨架 `.canvas-wrap{min-height:0}`、0.10.54 ≤760 重复行轨）。deferred **57,741→55,757B（−1,984B）**、critical 9,058→8,991B（−66B），源码 `game.css` 97,122→94,314 字符。新增单测 `tests/unit/css-dead-declarations.test.mjs`（2 条，单测 461→463），回退 0.11.103 会红在 deferred 93 条 / critical 2 条。真浏览器 8 档 × 3 状态共 9,672 元素 computed style+rect 指纹 before/after 0 条非噪声差异。首屏 **72,519B / 77,000B（余 4,481B）**；全量 UI **67/67（439s，0 重试）**。详见 [docs/20261216-1051-deferred死声明清理-豆包.md](docs/20261216-1051-deferred死声明清理-豆包.md)。
@@ -58,7 +70,7 @@ deferred CSS 里清掉 93 条「同 (media, selector) 后文已覆盖」的死�
 1. 裸样式窗口（~0.2s，4G）仍在：归零要搬外框回 critical（撞 11,000B 上限）或上早点击内联（`page_controllable` +13~17ms、门禁余量 ~10ms）——待总输g 拍板。
 2. 390×844 / 412×915 / 360×780 目标卡 208×66（要压成单行需放宽 `tests/unit/narrow-objective-query.test.mjs` 的断言，属与既有要求冲突项，待拍板）。
 3. 首领名字模板、六项线上玩法数值（F4 首领攻击 112、毒叠层 3、后段药水硬上限、`BOSS_CHASE` 1.15 只 F51+、道士普攻 `kind="普通"` 吃近战反伤、真机 `diagnostics.hazards` 回填 `HAZARD_REACT`）——均待总输g 拍板。
-4. 6 个从未在 `game/src` / `index.html` 出现过的 CSS 类名（`.status-divider`、`.zone-label`、`.town-label`、`.mine-label`、`.slot-glyph`、`.shop-good-glyph`，约 614B）疑似旧 DOM 渲染化石，确认无动态类名拼接后可清。
+4. （已在 0.11.105 完成）6 个未引用 CSS 类名清理。
 5. 0.11.65–104 共 40 版未部署（巡检轮禁部署）；线上仍 0.11.8 `f143ea6`。
 
 ### 0.11.103 当前开发进度
