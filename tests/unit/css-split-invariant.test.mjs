@@ -24,7 +24,7 @@ const POST_BOOT_TOKENS = [
   // 与 ≤760px 媒体查询里的 `.topbar{height:auto;...}` 都含 `.topbar{`，裸选择器当判重会假红。
   ".topbar{height:68px",
   ".brand-lockup{display:flex",
-  ".brand-mark{display:block",
+  ".brand-mark{object-fit:contain",
   ".server-status{color:var(--muted)",
   ".status-divider{display:inline-block",
   ".top-actions{margin-left:auto",
@@ -32,15 +32,19 @@ const POST_BOOT_TOKENS = [
   ".icon-button,.link-button{border",
   // 0.11.83：hidden 段右边界从 `.point-badge` 收到 VIEWPORT_MARK，视口 HUD 覆写整批交给 deferred。
   // 这些是纯 HUD 覆写（首帧整片在 fixed 遮罩下），判重同样必须带声明。
+  // 0.11.104：deferred 清掉 93 条被后文同 (media,selector) 覆盖的死声明后，其中 4 个 token
+  // （.brand-mark display:block / .event-log max-height:none / .side-panel display:grid /
+  // .potion-button position:absolute）本身已删，换成同块仍在的活声明，判重意图不变。
   ".player-card{padding:10px 12px",
   ".quest-card h2{margin-top:8px",
-  ".event-log{max-height:none",
+  ".event-log{max-height:168px",
   ".meter-group{margin-top:8px",
   // 0.11.84：块 20（≤760px 那个 2.8KB 混合块）按选择器拆成两份——`.class-*` 与 body.class-*
   // 留在 critical，24 条窄屏 HUD 规则移进 deferred。判重同样带声明，避免撞上同名基础规则。
-  "min(64vh,530px)",
-  ".side-panel{display:grid;grid-template-columns:1fr 1fr",
-  ".potion-button{position:absolute",
+  // 0.11.104：原 token `min(64vh,530px)`（0.8.x 旧块的 canvas-wrap min-height）已随死声明清理删除，换同块仍在的活声明
+  ".map-header{align-items:flex-start",
+  ".side-panel{grid-template-columns:1fr 1fr",
+  ".potion-button{grid-area:1 / 4;position:static",
   ".region-list{grid-template-columns:repeat(4,1fr)",
   // 0.11.99：761–900 中间档的「动作条压缩块」不能进 critical——它是用来盖 deferred hud 段里的
   // 基础值（.action-bar gap:18 / .movement-controls 90 / .target-block 176）的，留在 critical

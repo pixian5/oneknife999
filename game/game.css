@@ -76,9 +76,6 @@ body.class-pending .topbar {
   min-width: 220px;
 }
 .brand-mark {
-  display: block;
-  width: auto;
-  height: 64px;
   object-fit: contain;
   object-position: left center;
   filter: drop-shadow(0 0 10px rgba(231, 179, 107, 0.35));
@@ -216,7 +213,6 @@ body.panel-retrying [data-panel-retry]::after {
 .world-panel {
   display: flex;
   flex-direction: column;
-  min-height: 680px;
 }
 .map-header {
   display: flex;
@@ -263,7 +259,6 @@ p {
 .canvas-wrap {
   position: relative;
   flex: 1;
-  min-height: 575px;
   overflow: hidden;
   border: 1px solid var(--line);
   background: #18271f;
@@ -437,18 +432,10 @@ p {
 .coords {
   font-variant-numeric: tabular-nums;
 }
-.side-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 .player-card,
 .panel-block {
   border: 1px solid var(--line);
   background: linear-gradient(140deg, rgba(28, 45, 51, 0.92), rgba(20, 32, 38, 0.97));
-}
-.player-card {
-  padding: 15px;
 }
 .player-heading {
   display: flex;
@@ -497,9 +484,6 @@ p {
   margin-top: 2px;
   color: var(--amber);
   font-size: 17px;
-}
-.meter-group {
-  margin-top: 15px;
 }
 .meter-label {
   display: flex;
@@ -605,7 +589,6 @@ p {
 .stat-row {
   display: flex;
   justify-content: space-between;
-  margin-top: 14px;
   color: var(--muted);
   font-size: 11px;
 }
@@ -662,20 +645,17 @@ p {
   font-weight: 500;
 }
 .quest-card h2 {
-  margin-top: 15px;
   color: var(--amber);
   font-size: 15px;
   font-weight: 600;
 }
 .quest-card p {
-  margin-top: 6px;
   color: var(--muted);
   font-size: 11px;
   line-height: 1.55;
 }
 .quest-progress {
   height: 5px;
-  margin-top: 13px;
   background: #0d171b;
 }
 .quest-progress span {
@@ -722,7 +702,6 @@ p {
 }
 .equipment-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
   gap: 5px;
   margin-top: 12px;
 }
@@ -772,9 +751,6 @@ p {
   height: 100%;
   object-fit: cover;
 }
-.log-card {
-  min-height: 128px;
-}
 .live-label {
   color: var(--red);
   font-size: 10px;
@@ -790,9 +766,7 @@ p {
   display: flex;
   flex-direction: column-reverse;
   gap: 6px;
-  max-height: 77px;
   overflow: hidden;
-  margin-top: 12px;
   color: var(--muted);
   font-size: 10px;
   line-height: 1.35;
@@ -859,14 +833,10 @@ p {
 .region-list {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-  margin-top: 11px;
 }
 .region-node {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 8px 9px;
   border: 1px solid var(--line);
   background: #101b20;
   color: var(--muted-2);
@@ -931,9 +901,7 @@ p {
   left: 0;
   z-index: 5;
   display: flex;
-  align-items: center;
   gap: 18px;
-  min-height: 84px;
   padding: 12px max(24px, calc((100vw - 1540px) / 2 + 24px));
   padding-bottom: max(12px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
@@ -1601,9 +1569,7 @@ body {
   min-height: 0;
 }
 .side-panel {
-  display: grid;
   grid-template-rows: auto auto auto auto minmax(66px, 1fr) auto;
-  gap: 6px;
   overflow: hidden;
 }
 .player-card {
@@ -1647,7 +1613,6 @@ body {
   min-height: 0;
 }
 .event-log {
-  max-height: none;
   margin-top: 6px;
 }
 
@@ -1679,59 +1644,19 @@ body {
   }
 }
 @media (max-width: 760px) {
-  .topbar {
-    height: auto;
-    min-height: 58px;
-    padding: 6px 14px;
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-  .top-actions {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .top-actions .icon-button {
-    padding: 5px 6px;
-  }
-  .brand-lockup {
-    min-width: 0;
-  }
-  .brand-lockup strong {
-    font-size: 15px;
-  }
   .server-status {
     display: none;
-  }
-  .game-layout {
-    display: block;
-    padding: 13px 10px 150px;
-  }
-  .world-panel {
-    min-height: auto;
   }
   .map-header {
     align-items: flex-start;
   }
-  .map-header h1 {
-    font-size: 18px;
-  }
-  .map-pills {
-    flex-direction: column;
-    gap: 4px;
-  }
-  .canvas-wrap {
-    min-height: min(64vh, 530px);
-  }
   .combat-hint {
-    bottom: 10px;
     max-width: calc(100% - 24px);
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .side-panel {
-    display: grid;
     grid-template-columns: 1fr 1fr;
-    margin-top: 10px;
   }
   .player-card,
   .quest-card,
@@ -1747,26 +1672,11 @@ body {
   .action-bar {
     flex-wrap: wrap;
     justify-content: center;
-    gap: 7px;
-    min-height: 135px;
-    padding: 8px 10px;
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
   .movement-controls {
-    width: 75px;
     flex-basis: 75px;
   }
-  .joystick {
-    width: 66px;
-    height: 66px;
-  }
-  .joystick-knob {
-    width: 30px;
-    height: 30px;
-    margin: -15px 0 0 -15px;
-  }
   .target-block {
-    width: calc(100% - 100px);
     flex-basis: calc(100% - 100px);
   }
   .skill-bar {
@@ -1775,61 +1685,14 @@ body {
     flex-basis: 100%;
   }
   .potion-button {
-    position: absolute;
     right: 12px;
     top: 8px;
-    width: 68px;
-    height: 31px;
   }}
 
 
 @media (max-width: 760px) {
-  .game-layout {
-    display: grid;
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) 106px;
-    gap: 6px;
-    height: calc(100dvh - 58px - 158px);
-    padding: 7px 8px;
-  }
-  .world-panel {
-    height: auto;
-    min-height: 0;
-  }
-  .canvas-wrap {
-    min-height: 0;
-  }
   .side-panel {
     display: flex;
-    height: 106px;
-    margin: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    scroll-snap-type: x proximity;
-  }
-  .side-panel::-webkit-scrollbar {
-    display: none;
-  }
-  .side-panel > section {
-    flex: 0 0 230px;
-    width: 230px;
-    height: 150px;
-    overflow: hidden;
-    scroll-snap-align: start;
-  }
-  /* 0.8.32：手机横滑卡片此前固定 106px，玩家卡内容 225px 被裁掉 60%（升级进度条永远看不全）。
-     精简为准：压缩头像与行距，隐藏「击杀/死亡/通关」与「普攻期望」两行，保留生命/攻击/防御、
-     升级进度、金币/印记与难度/图鉴行。 */
-  .player-card {
-    padding: 8px 10px;
-  }
-  .player-card .player-heading {
-    min-height: 44px;
-  }
-  .player-card .avatar {
-    width: 36px;
-    height: 36px;
   }
   /* 0.11.33：窄屏称号只留标题本身；仍加单行省略兜底，避免以后更长的称号把末字挤到第二行。 */
   .player-card .player-name strong {
@@ -1838,10 +1701,6 @@ body {
     text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: bottom;
-  }
-  .player-card #statsLine,
-  .player-card #damageEstimate {
-    display: none;
   }
   .player-card .meter-label {
     font-size: 10px;
@@ -1855,16 +1714,8 @@ body {
   .side-panel .inventory-slot {
     min-width: 0;
   }
-  .map-header {
-    padding-bottom: 7px;
-  }
   .world-footer {
     padding-top: 5px;
-  }
-  .map-objective {
-    top: 12px;
-    right: 12px;
-    width: min(250px, calc(100% - 24px));
   }
   .boss-alert {
     display: none;
@@ -2016,7 +1867,6 @@ body {
 .skill-modal-tip {
   margin: 8px 0 12px;
   color: var(--muted);
-  font-size: 11px;
   line-height: 1.5;
 }
 .skill-modal-list {
@@ -2836,7 +2686,6 @@ body {
   .side-panel > section {
     flex: 0 0 214px;
     width: 214px;
-    height: 150px;
     overflow: hidden;
     scroll-snap-align: start;
   }
@@ -4209,7 +4058,6 @@ body.paused .action-bar {
   .game-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) 140px;
     gap: 5px;
     height: calc(100vh - 58px - 158px);
     height: calc(100dvh - 58px - 158px);
@@ -4281,10 +4129,6 @@ body.paused .action-bar {
 .world-panel,
 .side-panel {
   height: 100%;
-  min-height: 0;
-}
-
-.canvas-wrap {
   min-height: 0;
 }
 

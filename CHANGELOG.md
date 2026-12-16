@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.104 — deferred CSS 清掉 93 条「被后文同 (media, selector) 覆盖」的死声明（−1,984B）
+
+- **问题**：0.11.100 清完 critical 的死块后，deferred 57,741B / 708 条规则里仍积着大量 0.8.x 旧块残留——同一媒体条件 + 同一选择器，后文又写了一遍同名属性，前文永远不可能生效（典型是两块 0.8.x 的 `@media (max-width:760px)` 整块被 0.11.x 终端块覆盖）。既占 4G 进游戏时 deferred 的下载/解析字节，也让后续改样式时分不清哪条是活的（0.11.99/0.11.103 两次倒挂排查都被旧块绕了一圈）。
+- **做法**：只删声明/整规则，不改任何活声明的值、不动拆分段边界。用保留偏移的 CSS 解析器把 `game/game.css` 规则序列与 `buildDeferredCss()` 的 708 条规则逐条对齐（708/708），按「同条件同选择器后文覆盖（含 margin/padding/inset/gap/border-radius/flex-flow 简写展开、`!important` 规则）」精确定位：**deferred 93 条死声明、27 条规则整条变空删除**；两块 0.8.x `≤760px` 块没有整块删——里面的活声明（`.server-status{display:none}`、`.map-header{align-items:flex-start}`、以及 ≤760 终态 `.side-panel` 唯一来源 `display:flex`）保留。顺带删掉 critical 里 0.11.103 自己带进来的 2 条重复（骨架 `.canvas-wrap{min-height:0}`、0.10.54 ≤760 重复的 `grid-template-rows:minmax(0,1fr) 140px`）。源码 `game/game.css` 97,122→94,314 字符（−2,808）。
+- **证据**：真浏览器筛指纹探针 8 档视口 × 3 状态（选职业遮罩 / 进游戏 deferred 生效 / 打开技能弹窗）= 24 屏，`body *` 每元素 60 项 computed style + 0.5px rect：**9,672 个元素 0 条非噪声差异**（26 条差异全是 `boss-pulse`/`event-entry` 动画与 `regionList` 1px 取整等时变节点，与 after 连跑两遍的 30 条同类）。
+- **守卫**：新单测 `tests/unit/css-dead-declarations.test.mjs`（单测 461→**463**）：对 deferred 与 critical 各扫一遍死声明并断言 0 条；`vh/vw→dvh/dvw` 渐进回退不算死（避免误杀 0.11.103 骨架）。反向：回退 `game.css` 到 `d9ba09b` 重 build → 红在 deferred **93 条** / critical **2 条**。`css-split-invariant` 的 `POST_BOOT_TOKENS` 换掉 5 个已删 token（换成同块活声明，判重意图不变）。
+- **数字**：deferred **57,741→55,757B（−1,984B，−3.4%）** / critical 9,058→**8,991B（check 口径，−66B）**；菜单 HTML br 11,402→**11,414B**（版本号改写抵消）；首屏 **72,519B / 77,000B（余 4,481B）**；单测 **463/0**；`check` PASS（files=995 links=1978）；全量 UI **67/67（439s，0 重试）**。
+
+
 ## 0.11.103 — 首帧视口骨架的过期副本对齐 deferred 终态 + 逐档「首帧 vs 终态」浏览器守卫
 
 - **问题**：critical `perf` 段的「首帧即终态」视口骨架是手抄副本，deferred 终态改了它没跟：0.11.83 抄的 `≤760px` 固定轨 106px / 侧栏高 106px（终态 140 + 172/144/127/58）、0.10.54 副本还写 `1fr / gap 6 / padding 7px 8px`（终态 `minmax(0,1fr) / 5px / 5px 8px`）、桌面侧栏骨架 `display:grid`（终态 flex 列 gap 6）、缺 ≤1050 档 290px 列 + 14 边距、缺 761–1000×≤520 紧凑横屏 58px 单列骨架、`.app-shell` 只写 `min-height:100vh`（终态 `height:100dvh;min-height:0;overflow:hidden`）。挂住 deferred 实测 15 档里 12 档首帧骨架 ≠ 终态。
