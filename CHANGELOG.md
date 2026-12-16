@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.103 — 首帧视口骨架的过期副本对齐 deferred 终态 + 逐档「首帧 vs 终态」浏览器守卫
+
+- **问题**：critical `perf` 段的「首帧即终态」视口骨架是手抄副本，deferred 终态改了它没跟：0.11.83 抄的 `≤760px` 固定轨 106px / 侧栏高 106px（终态 140 + 172/144/127/58）、0.10.54 副本还写 `1fr / gap 6 / padding 7px 8px`（终态 `minmax(0,1fr) / 5px / 5px 8px`）、桌面侧栏骨架 `display:grid`（终态 flex 列 gap 6）、缺 ≤1050 档 290px 列 + 14 边距、缺 761–1000×≤520 紧凑横屏 58px 单列骨架、`.app-shell` 只写 `min-height:100vh`（终态 `height:100dvh;min-height:0;overflow:hidden`）。挂住 deferred 实测 15 档里 12 档首帧骨架 ≠ 终态。
+- **做法**：只改 `game/game.css`（base `.app-shell` + `perf` 段），deferred 终态一字不改：骨架按终态重写——桌面侧栏 flex 列、≤760 固定轨/侧栏高 140，补 172（竖屏≥661）/144（竖屏≤660）/127（≤360×≤600）/58（≤1000×≤520 横屏）四档（顺序照终态）、补 `@media (max-width:1050px){.game-layout{grid-template-columns:minmax(0,1fr) 290px;padding-right:14px;padding-left:14px}}`（排在 ≤760 前）。`.game-layout height` 保留 `calc(100dvh-58px-158px)` 常量近似（终态靠外壳 flex 吃掉 topbar 43 + 动作条 150；试改 `auto` 首帧 1fr 行轨被未样式化内容撑到 3,839–31,405px）。
+- **效果**：15 档逐档比 8 项（固定轨/列轨/gap/padding/侧栏高/display/flex-direction/gap）全等：390×844 固定轨 106→172、侧栏高 106→172、gap 6→5、pad 7px 8px→5px 8px；844×390 从桌面两列 452+328 + 行轨 198px → 单列 828 + 212+58；1024×768 632+328/24 → 690+290/14。选职业屏几何不变（`ui-boot-first-paint` PASS）。
+- **守卫**：新 UI 用例 `tests/ui-first-frame-skeleton.cjs`（`test:ui:first-frame-skeleton`，套件 66→**67**，15 档 × 挂起 deferred 首帧 vs 放开终态）；反向：回退 `game.css` 重 build → 红在 `320x568 fixedTrack: 首帧 106px ≠ 终态 127px` 等；恢复 15 档 PASS（24s）。单测：`css-split-invariant` 的 `BOOT_REQUIRED` 106px token → 140px + 172/144/127/58 四条；`compact-landscape-query` 查询处数 1→允许 1 或 2 处（第二处是骨架同字面量）。
+- **数字**：critical **8,241→9,057B（+816B）** / deferred 57,741B 不变；菜单 HTML br 11,304→**11,402B（+98B）**；首屏 **72,424B / 77,000B（余 4,576B）**；单测 **461/0**；全量 UI **67/67（372s，0 FAIL）**。
+
+
 ## 0.11.102 — 761–900 宽竖屏平板：目标卡从 152×140 竖塔改成首领卡下方 300×105
 
 - **问题**：768×1024 的 `.map-objective` 只有 **152×140**（占 432×744 画布 **18.8%**），5 行竖排；根因是基础宽度 `min(300px, calc(100% - 280px))` 要给左上 239 宽的「首领情报」卡让位，432 画布只剩 152；该档又没有 ≤760 手机的单行样式（0.11.94 单测锁着不许放宽）。

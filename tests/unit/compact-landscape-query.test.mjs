@@ -24,13 +24,15 @@ function quotedQueries(source) {
   return [...source.matchAll(/"([^"\n]*max-width[^"\n]*)"/g)].map((m) => m[1]);
 }
 
-test("game.css 里紧凑横屏媒体查询恰好一处且为 1000 宽", () => {
+test("game.css 里紧凑横屏媒体查询为 1000 宽且最多两处（deferred 终态 + 0.11.103 首帧骨架）", () => {
   const blocks = [...css.matchAll(/@media\s*\(([^{]*)\)\s*\{/g)].map((m) => normalize(`(${m[1]})`));
   const hits = blocks.filter((block) => block === EXPECTED);
-  assert.equal(
-    hits.length,
-    1,
-    `game.css 等价媒体查询应恰好 1 个，实际 ${hits.length}：${JSON.stringify(blocks.filter((b) => b.includes("orientation:landscape")))}`
+  // 0.11.103：critical 的首帧视口骨架（perf 段）要有一份逐字相同的查询，首帧 844×390 / 892×412
+  // 才能拿到 58px 固定轨（此前首帧走桌面骨架：452+328 两列、行轨 198px，deferred 到了才跳成 58px）。
+  // 两处都是同一字面量，漂移守卫（与 render-hud-panels.js 一致）仍由下面两条用例负责。
+  assert.ok(
+    hits.length === 1 || hits.length === 2,
+    `game.css 等价媒体查询应为 1（仅终态）或 2（终态 + 首帧骨架）个，实际 ${hits.length}：${JSON.stringify(blocks.filter((b) => b.includes("orientation:landscape")))}`
   );
 });
 

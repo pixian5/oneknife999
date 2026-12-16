@@ -62,7 +62,14 @@ const BOOT_REQUIRED = [
   // 0.11.83：HUD 覆写移走后，首帧视口骨架必须仍在 critical——缺行轨会让画布被内容撑到 1023px
   // （1440×700 档实测，首帧守卫当场判红）。这两条是桌面与 ≤760px 的分界值。
   ".game-layout{grid-template-rows:minmax(0,1fr);}",
-  "grid-template-rows:minmax(0,1fr) 106px",
+  // 0.11.103：≤760px 的固定轨从过期的 106px 对齐到 deferred 终态 140px，并补齐三档窄屏固定轨
+  // （0.11.83 抄的 106px 早被终态的 140/172/144/127 盖掉；逐档「首帧 vs 终态」由
+  // tests/ui-first-frame-skeleton.cjs 用浏览器量）。
+  "grid-template-rows:minmax(0,1fr) 140px",
+  "grid-template-rows:minmax(0,1fr) 172px",
+  "grid-template-rows:minmax(0,1fr) 144px",
+  "grid-template-rows:minmax(0,1fr) 127px",
+  "grid-template-rows:minmax(0,1fr) 58px",
   // 0.11.84：拆块 20 后，这两条是「选职业阶段隐藏 HUD」与「窄屏单列职业卡」的唯一来源。
   "body.class-pending .side-panel,body.class-pending .game-layout,body.class-pending .action-bar{display:none;}",
   ".class-options{grid-template-columns:1fr;max-width:270px"
