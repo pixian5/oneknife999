@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.106 — 死声明守卫补选择器列表拆分，清掉 10 条跨规则覆盖残留（deferred −143B）
+
+- **问题**：0.11.104 守卫按整条规则选择器串比较，漏掉了「后文单列规则 / 选择器列表成员用相同单个选择器覆盖」的声明。按单个选择器拆分后扫描出 **10 条**：critical 2 条（0.10.54 副本 `.world-panel` 的 `min-height:0`、`height:100%` 被后文 `.world-panel,.side-panel` 覆盖）；deferred 8 条（`.panel-block`/`.region-card` 的 `padding:13px 14px` 整规则删；`.equipment-grid`、`.inventory-grid` 的 `gap:5px`、`margin-top:12px`；`.skill-button` 的 `overflow:hidden`；`.keybind-row-info span` 的 `font-size:10px`）。
+- **守卫**：`tests/unit/css-dead-declarations.test.mjs` 升级为 `splitSelectors()` 拆顶层逗号 + 后文赢家按「上下文||单个选择器||展开属性」记 + 规则所有选择器全被覆盖才算死（`.status-dot,.world-event i,.live-label i` 有未覆盖项则整条保留），`vh→dvh` 回退豁免保留；单测仍 **466/0**。**反向**：回退 `13c574a` 的 game.css 重 build → deferred 8 条 / critical 2 条死声明，pass 0 / fail 2；恢复后 2/0。
+- **数字**：critical **8,991→8,966B**（check 口径；build 8,967，−25B）/ deferred **55,150→55,007B（−143B）**；源码 `game.css` 93,491→93,277 字符；菜单 HTML br 11,414→**11,384B**；开局三包 51,700B br（main 33,309B + vendor 16,374B + start 2,017B）；首屏 **72,404B / 77,000B（余 4,596B）**；`check` PASS（files=997 links=1980）；全量 UI **首跑 66/67（`test:ui:six-slots` 偶发：无目标按 6 的 toast 变成「正在进入 雷狱 的施法距离」，单跑 PASS、复跑 67/67；670s，0 重试）**。
+- **docs**：`docs/20261216-1459-CSS选择器列表死声明清理-豆包.md`；README（当前版本/版本表/0.11.106 两节）、文档索引、经验 08（+1 节）同步。
+
 ## 0.11.105 — 清掉 CSS 里 6 个从未被引用的化石类名（7 条规则，deferred −607B）
 
 - **问题**：0.11.104 清完死声明后，deferred 里还剩「没人用的选择器」——0.8.x 地图/装备/商店 DOM 改版后消失的类名：`.status-divider`、`.zone-label`、`.town-label`、`.mine-label`、`.slot-glyph`（本体 + `.inventory-slot .slot-glyph`）、`.shop-good-glyph`，共 6 个类 / 7 条规则。全表扫描 `buildDeferredCss()` 213 个类名，对照 `game/index.html` + `game/src/**/*.js` 全文人工复核动态拼接（`slotGlyph()` 只是数据字段函数，不流向 class 名）。

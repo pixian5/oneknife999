@@ -573,9 +573,6 @@ p {
   font-weight: 600;
   margin-left: 4px;
 }
-.panel-block {
-  padding: 13px 14px;
-}
 .section-heading {
   position: relative;
   display: flex;
@@ -678,8 +675,6 @@ p {
 }
 .equipment-grid {
   display: grid;
-  gap: 5px;
-  margin-top: 12px;
 }
 .equipment-slot,
 .inventory-slot {
@@ -766,8 +761,6 @@ p {
 .inventory-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 5px;
-  margin-top: 12px;
 }
 .inventory-slot {
   aspect-ratio: 1;
@@ -791,9 +784,6 @@ p {
   bottom: 2px;
   color: var(--ink);
   font-size: 8px;
-}
-.region-card {
-  padding: 13px 14px;
 }
 .region-tip {
   color: var(--muted-2);
@@ -956,7 +946,6 @@ p {
   width: 62px;
   height: 56px;
   padding: 30px 6px 7px;
-  overflow: hidden;
   border: 1px solid var(--line);
   background: #17272d;
   text-align: left;
@@ -1969,7 +1958,6 @@ body {
   display: block;
   margin-top: 2px;
   color: var(--muted);
-  font-size: 10px;
   line-height: 1.4;
 }
 .keybind-key {
@@ -3973,8 +3961,6 @@ body.paused .action-bar {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 0;
-  height: 100%;
 }
 .canvas-wrap {
   position: relative;

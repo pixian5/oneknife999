@@ -5,8 +5,10 @@
 // 残留声明：同一条 @media 条件、同一个选择器，后文又写了一遍同名属性（甚至简写覆盖长写），
 // 前一条永远不可能生效。0.11.104 一次清掉 93 条（27 条整规则变空），deferred 57,741→55,757B。
 //
-// 判定规则（保守，只抓确定死的）：同一媒体/支持条件上下文 + 完全相同的选择器串 + 同一展开后的属性，
+// 判定规则（保守，只抓确定死的）：同一媒体/支持条件上下文 + 完全相同的单个选择器 + 同一展开后的属性，
 // 后文存在覆盖声明（带 !important 的后文可覆盖普通前文；普通后文不能覆盖 !important 前文）。
+// 0.11.106 起把选择器列表逗号拆开逐个判定：一条声明只有在规则里每个选择器都被后文（可以不是同一条规则）
+// 完全覆盖时才算死，例如 `.equipment-grid,.inventory-grid{gap:5px}` 后续分别被两个单列规则改成 gap:4px。
 // 简写展开只做最常用的 margin / padding / inset / gap / border-radius / flex-flow，
 // 未展开的写法只会漏报、不会误报。不比较不同选择器之间的特指度（那需要完整选择器引擎，容易假阳性）。
 import assert from "node:assert/strict";
@@ -24,6 +26,42 @@ const SHORTHAND = {
 
 function expand(prop) {
   return SHORTHAND[prop] || [prop];
+}
+
+// 拆分选择器列表（只按顶层逗号拆，跳过引号/括号/属性选择器里的逗号），并压缩空白。
+function splitSelectors(prelude) {
+  const out = [];
+  let depth = 0;
+  let quote = null;
+  let current = "";
+  for (let i = 0; i < prelude.length; i += 1) {
+    const ch = prelude[i];
+    if (quote) {
+      current += ch;
+      if (ch === "\\") {
+        current += prelude[i + 1] || "";
+        i += 1;
+      } else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      current += ch;
+    } else if (ch === "(" || ch === "[") {
+      depth += 1;
+      current += ch;
+    } else if (ch === ")" || ch === "]") {
+      depth -= 1;
+      current += ch;
+    } else if (ch === "," && depth === 0) {
+      out.push(current.trim().replace(/\s+/g, " "));
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim()) out.push(current.trim().replace(/\s+/g, " "));
+  return out;
 }
 
 function parseBlocks(source, context, out) {
@@ -46,7 +84,7 @@ function parseBlocks(source, context, out) {
     } else if (prelude.startsWith("@")) {
       // @keyframes / @font-face 等不参与普通级联比较
     } else {
-      out.push({ context, selector: prelude, body });
+      out.push({ context, selector: prelude, selectors: splitSelectors(prelude), body });
     }
     i = k;
   }
@@ -58,7 +96,6 @@ export function findDeadDeclarations(css) {
   const rules = parseBlocks(css, "", []);
   const all = [];
   for (const rule of rules) {
-    const key = `${rule.context}||${rule.selector}`;
     for (const piece of rule.body.split(";")) {
       const raw = piece.trim();
       if (!raw) continue;
@@ -66,24 +103,37 @@ export function findDeadDeclarations(css) {
       if (colon < 0) continue;
       const prop = raw.slice(0, colon).trim();
       const value = raw.slice(colon + 1).trim();
-      all.push({ key, raw, prop, important: /!important\s*$/.test(value), index: all.length });
+      all.push({
+        context: rule.context,
+        selector: rule.selector,
+        selectors: rule.selectors,
+        raw,
+        prop,
+        important: /!important\s*$/.test(value),
+        index: all.length
+      });
     }
   }
+  // 后文按「单个选择器 × 展开属性」记最后赢家，这样后文的选择器列表里包含这个选择器也算覆盖。
   const last = new Map();
   for (const decl of all) {
-    for (const c of expand(decl.prop)) last.set(`${decl.key}||${c}`, decl);
+    for (const selector of decl.selectors) {
+      for (const c of expand(decl.prop)) last.set(`${decl.context}||${selector}||${c}`, decl);
+    }
   }
   const dead = [];
   // 旧引擎回退写法（先 vh/vw、后 dvh/dvw/svh/lvh）不是死声明：不支持新单位的浏览器就靠前一条。
   const FALLBACK_UNIT = /\d(?:dvh|dvw|svh|svw|lvh|lvw|dvi|dvb|svi|lvb|dvb)\b/i;
   for (const decl of all) {
-    const covered = expand(decl.prop).every((c) => {
-      const winner = last.get(`${decl.key}||${c}`);
-      if (!winner || winner.index <= decl.index) return false;
-      if (!winner.important && decl.important) return false;
-      if (!FALLBACK_UNIT.test(decl.raw) && FALLBACK_UNIT.test(winner.raw)) return false;
-      return true;
-    });
+    const covered = decl.selectors.every((selector) =>
+      expand(decl.prop).every((c) => {
+        const winner = last.get(`${decl.context}||${selector}||${c}`);
+        if (!winner || winner.index <= decl.index) return false;
+        if (!winner.important && decl.important) return false;
+        if (!FALLBACK_UNIT.test(decl.raw) && FALLBACK_UNIT.test(winner.raw)) return false;
+        return true;
+      })
+    );
     if (covered) dead.push(decl);
   }
   return dead;
@@ -97,8 +147,8 @@ for (const [name, build] of [
     const dead = findDeadDeclarations(build());
     const sample = dead
       .slice(0, 8)
-      .map((d) => `${d.key} → ${d.raw.slice(0, 60)}`)
+      .map((d) => `${d.context || "(base)"} || ${d.selector.replace(/\s+/g, " ")} → ${d.raw.slice(0, 60)}`)
       .join(" | ");
-    assert.equal(dead.length, 0, `${name} 有 ${dead.length} 条死声明（同条件同选择器的后文已覆盖）：${sample}`);
+    assert.equal(dead.length, 0, `${name} 有 ${dead.length} 条死声明（同条件下同选择器的后文已覆盖）：${sample}`);
   });
 }
