@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.109 — 清理 236 张不可达怪物/Boss 贴图（−2.23MB）；修复深渊化怪贴图 404 与素材审计假零
+
+- **问题**：按运行时解析链（主线 100 图 + 深层 330 层）枚举可请求的 `monster-full-*` / `boss-full-*`，磁盘 948 个素材里有 **236 张永远不被加载**（2,333,376B / 2.23MB）：159 张普通怪静态单帧（非 Boss 分支只走四动作帧，缺失时回退几何图形）、73 张 21 个旧/残缺物种的动作帧、4 张旧英文名 `boss-full-liebei*`（UI 兜底 `boss-liebei.webp` 保留）。
+- **真实 bug**：深层深渊化怪名是 `深渊 + 章节短名 + 基础名`（如 `深渊冰封冰壳魔`），`resolveMonsterSpriteName` 没剥「深渊」前缀，返回不存在的 `monster-full-深渊冰封冰壳魔.webp` → 330 层中 110 层 / 220 个条目 / 90 个不同名字 404 回退几何图形。修复：先 `normalized = name.startsWith("深渊") ? name.slice(2) : name` 再按完整名/章节前缀解析。
+- **审计修正**：`tools/asset-audit.mjs` ① `base` 改为「完整名在 `ACTION_MONSTERS` 时优先用自己」，与运行时一致（否则删静态后 `苍月鲨卫`/`幽冥骑士` 被误判 `noOwnArt` 令 `test:assets` 退出码 1）；② 动作帧物种扫描 `.png`→`.webp`，修掉长期假零 `ownFrameSpecies 0`（现 116，含 10 精英）。
+- **守卫/反向**：新增 `tests/unit/assets-dead-sprites.test.mjs`（3 条）+ `tests/unit/assets.test.mjs` 1 条（单测 469→**473**）：磁盘 monster/boss 贴图必须全部可达、运行时解析贴图必须全存在、锁 7 个代表化石。回退 `assets.js` 到 0.11.108 → 红「运行时需要的贴图缺失 90 张」与「F3 / 深渊龙脉石甲巨像 / idle 未命中动作帧」；恢复任一已删图 → 红「存在 1 张运行时解析不到的死贴图」。
+- **数字**：素材 `asset-budget` **20.0MB / 948 文件 → 17.8MB / 712 文件（−2.23MB，−10.6%）**；`test:assets` PASS（106 四帧 / 缺失 0，ownFrameSpecies 116，noOwnArt 0）；critical 8,877B / deferred 55,007B 不变；菜单 HTML br 11,355B；开局三包 51,739B br（main 33,304 + vendor 16,418 + start 2,017）；首屏 **72,443B / 77,000B（余 4,557B）**；单测 **473/0**；`check` PASS（files=1000 links=1983）；全量 UI **67/67（534s，0 重试）**。
+- **docs**：`docs/20261218-0433-怪物贴图可达性清理与深渊化怪404修复-豆包.md`；README（当前版本/版本表/0.11.109 两节）、文档索引、经验 04（+1 节）同步。
+
 ## 0.11.108 — 清理 critical 里 5 个无人引用的 CSS 自定义属性（−89B）
 
 - **问题**：0.11.104–0.11.106 清完死声明与未引用类选择器后，`game/game.css :root` 还留着 5 个早期面板配色变量 `--panel`、`--panel-2`、`--panel-3`、`--teal-dark`、`--violet`——构建 CSS 没有任何 `var(--...)` 消费，剥掉内联 `<style>` 后的 `game/index.html` 与 `game/src/**/*.js` 也没引用（含 `setProperty`/`getPropertyValue`），只在首屏 critical 内联 CSS 里占字节。

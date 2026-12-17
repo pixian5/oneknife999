@@ -293,14 +293,17 @@ export function stripChapterPrefix(name, chapter = 1) {
 // 普通怪贴图：优先动作帧，其次静态单帧。所有返回值都对应 assets/ 下真实文件。
 export function resolveMonsterSpriteName(name, action = "idle", map) {
   if (!name) return null;
+  // 0.11.109：深层深渊化怪名由 maps.js 拼成「深渊 + 章节短名 + 基础名」；
+  // 先剥掉「深渊」前缀再走同一条解析链，否则会拼出不存在的静态文件并 404。
+  const normalized = name.startsWith("深渊") ? name.slice(2) : name;
   // 先看完整名是否本身就是动作帧物种 / 别名键（如「苍月鲨卫」「幽冥骑士」本身就以章节短名开头，
   // 不能无条件剥前缀）；再尝试剥离章节前缀。
   // 2026-11-23：自身已有动作帧时优先用自己，别名只作为「无自有帧」时的回退。
   // 之前 exact = 别名优先，会让 0.8.45 新增独立原画的怪仍去借别人的帧。
-  const self = ACTION_MONSTERS.has(name) ? name : null;
-  const base = stripChapterPrefix(name, map?.chapter || 1);
+  const self = ACTION_MONSTERS.has(normalized) ? normalized : null;
+  const base = stripChapterPrefix(normalized, map?.chapter || 1);
   const baseSelf = ACTION_MONSTERS.has(base) ? base : null;
-  const target = self || baseSelf || MONSTER_ALIASES[name] || MONSTER_ALIASES[base] || null;
+  const target = self || baseSelf || MONSTER_ALIASES[normalized] || MONSTER_ALIASES[base] || null;
   if (!target) return `monster-full-${base}.webp`;
   const safeAction = MONSTER_ACTIONS.has(action) ? action : "idle";
   return `monster-full-${target}-${safeAction}.webp`;

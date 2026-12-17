@@ -41,7 +41,10 @@ for (const id of MAP_ORDER) {
 const rows = [...byName.values()].map((rec) => {
   const okCount = ACTIONS.filter((a) => rec.actions[a]).length;
   // 名字可能带任意章节前缀（苍月/龙脉/…），逐个章节尝试剥离，取第一个真正变化的结果。
-  const base = CHAPTER_SHORTS.map((_, i) => stripChapterPrefix(rec.name, i + 1)).find((v) => v !== rec.name) || rec.name;
+  // 0.11.109：与运行时 resolveMonsterSpriteName 对齐——完整名本身已有独立动作帧时优先用自己，
+  // 不能再无条件剥章节前缀（否则「苍月鲨卫」「幽冥骑士」会误算到无帧的旧短名上）。
+  const stripped = CHAPTER_SHORTS.map((_, i) => stripChapterPrefix(rec.name, i + 1)).find((v) => v !== rec.name) || rec.name;
+  const base = ACTION_MONSTERS.has(rec.name) ? rec.name : stripped;
   // 别名表以「去章节前缀的基础名」为键：先查全名，再查 base。
   const alias = MONSTER_ALIASES[rec.name] || MONSTER_ALIASES[base] || null;
   const species = alias || (ACTION_MONSTERS.has(rec.name) ? rec.name : ACTION_MONSTERS.has(base) ? base : null);
@@ -61,8 +64,8 @@ const rows = [...byName.values()].map((rec) => {
 
 const speciesFiles = fs
   .readdirSync(ASSETS)
-  .filter((f) => /^monster-full-.+-(idle|walk|attack|hit)\.png$/.test(f))
-  .map((f) => f.replace(/^monster-full-/, "").replace(/-(idle|walk|attack|hit)\.png$/, ""));
+  .filter((f) => /^monster-full-.+-(idle|walk|attack|hit)\.webp$/.test(f))
+  .map((f) => f.replace(/^monster-full-/, "").replace(/-(idle|walk|attack|hit)\.webp$/, ""));
 
 const species = new Map();
 for (const f of speciesFiles) species.set(f, (species.get(f) || 0) + 0);

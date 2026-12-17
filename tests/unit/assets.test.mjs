@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { MAPS, MAP_ORDER } from "../../game/src/maps.js";
+import { MAPS, MAP_ORDER, buildAbyssMap } from "../../game/src/maps.js";
 import {
   ACTION_MONSTERS,
   MONSTER_ALIASES,
@@ -94,4 +94,21 @@ test("召唤物：骨卫四动作解析到真实文件（0.8.40 修 404）", () 
     const name = resolveMonsterSpriteName("骨卫", action, { chapter: 1 });
     assert.ok(exists(name), `骨卫 / ${action} 贴图不存在：${name}`);
   }
+});
+
+test("深层深渊化怪：带「深渊」前缀的名字仍解析到同名四动作帧（0.11.109）", () => {
+  const actions = ["idle", "walk", "attack", "hit"];
+  let checked = 0;
+  for (let floor = 1; floor <= 330; floor += 1) {
+    const map = buildAbyssMap(floor);
+    for (const type of map.monsterTypes.filter((entry) => entry.deepTuned)) {
+      checked += 1;
+      for (const action of actions) {
+        const name = resolveMonsterSpriteName(type.name, action, map);
+        assert.match(name, /-(idle|walk|attack|hit)\.webp$/, `F${floor} / ${type.name} / ${action} 未命中动作帧：${name}`);
+        assert.ok(exists(name), `F${floor} / ${type.name} / ${action} 贴图不存在：${name}`);
+      }
+    }
+  }
+  assert.ok(checked > 0, "330 层里应存在深渊化怪样本");
 });
