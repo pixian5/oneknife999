@@ -3,15 +3,10 @@
   --ink: #eef3f4;
   --muted: #8d9ca0;
   --muted-2: #627278;
-  --panel: #17242a;
-  --panel-2: #1b2b31;
-  --panel-3: #0f191e;
   --line: rgba(188, 214, 214, 0.12);
   --teal: #62d5c6;
-  --teal-dark: #2d918d;
   --amber: #e7b36b;
   --red: #f16d66;
-  --violet: #a88ce3;
   --blue: #78b6ec;
   font-family: Inter, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
   /* 0.10.34：首屏 272 个文本节点在 4× CPU 下字体整形开销明显；关掉合成与连字，字形不变只省排版时间。 */

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.108 — 清理 critical 里 5 个无人引用的 CSS 自定义属性（−89B）
+
+- **问题**：0.11.104–0.11.106 清完死声明与未引用类选择器后，`game/game.css :root` 还留着 5 个早期面板配色变量 `--panel`、`--panel-2`、`--panel-3`、`--teal-dark`、`--violet`——构建 CSS 没有任何 `var(--...)` 消费，剥掉内联 `<style>` 后的 `game/index.html` 与 `game/src/**/*.js` 也没引用（含 `setProperty`/`getPropertyValue`），只在首屏 critical 内联 CSS 里占字节。
+- **做法**：只改 `game/game.css` 删掉这 5 行定义（源码 93,277→93,168 字符，−109 字符含空白换行）；其余 `:root` 变量、deferred 与运行时逻辑不动。
+- **守卫**：新增 `tests/unit/css-unused-custom-props.test.mjs`（3 条，单测 466→**469**）：critical / deferred 均不得含无人引用的自定义属性定义；显式锁 5 个化石属性不再出现在构建 CSS。CSS 侧只认 `var(--name)`（负向前瞻防 `--panel` 误匹配 `--panel-2`），JS 侧按变量名全文判活，HTML 侧先剥 `<style>` 块再查（否则内联 critical 会让任何 CSS 定义恒判活）。**反向**：临时把 `--violet: #a88ce3;` 加回 `:root` → `not ok 1` 报 `critical 存在未引用自定义属性：--violet`，恢复后 3/0。
+- **数字**：critical **8,966→8,877B**（check 口径；build 打印 8,878，−89B）/ deferred 55,007B 不变；菜单 HTML br 11,384→**11,355B（−29B）**；开局三包 51,712B br（main 33,321B + vendor 16,374B + start 2,017B，main br 版本号流抖动 +17B）；首屏 **72,416B / 77,000B（余 4,584B）**（净 +17B 为 main br 抖动抵消 CSS 节省）；单测 **469/0**；`check` PASS（files=999 links=1982）；全量 UI **67/67（685s，0 重试）**。
+- **docs**：`docs/20261218-0219-CSS未引用自定义属性清理-豆包.md`；README（当前版本/版本表/0.11.108 两节）、文档索引、经验 08（+1 节）同步。
+
+
 ## 0.11.107 — 修两处 UI flake：six-slots 固定「无目标」前提 + abyss-hud 里程碑改条件等待（只改用例）
 
 - **问题**：0.11.106 全量 UI 首跑 66/67，唯一红 `test:ui:six-slots` 断言「无目标按 6 提示先锁定」时实际 toast 为「正在进入 雷狱 的施法距离」。根因 `findTarget()` 未锁定时自动索敌 310 内最近敌人；用例连跑九档布局约 7 秒期间怪物游走到 310 内（或首领召小怪），按 6 时雷狱（范围 150）对距离 200 的目标走「目标超距 → 自动接近」分支，不扣法不进冷却只改 toast。
