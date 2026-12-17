@@ -12,7 +12,7 @@ export let state = null;
 // 仅存在于内存，不写入存档。
 export const fx = { combo: 0, comboTimer: 0, shake: 0, shakePower: 0, levelUp: 0, pierce: null, fireballs: [], skillFx: [] };
 
-export function resetFx() {
+function resetFx() {
   fx.combo = 0;
   fx.comboTimer = 0;
   fx.shake = 0;
@@ -248,12 +248,12 @@ export function primaryExit() {
 }
 
 // 装备生命加成：12 部位固定值 + 生命词缀（公式见 config.js）。
-export function equipmentHp() {
+function equipmentHp() {
   return EQUIPMENT_SLOT_KEYS.reduce((sum, slotKey) => sum + equipmentHpBonus(state.player.equipment?.[slotKey], slotKey), 0);
 }
 
 // 装备防御加成：防御词缀之和，供承伤公式使用。
-export function equipmentDefense() {
+function equipmentDefense() {
   return EQUIPMENT_SLOT_KEYS.reduce((sum, slotKey) => sum + equipmentDefenseBonus(state.player.equipment?.[slotKey]), 0);
 }
 

@@ -1464,9 +1464,9 @@ export const CHAPTERS = [
     boss: "玄烬帝尊"
   }
 ];
-export const STAGE_SITES = ["前哨", "荒径", "古寨", "深谷", "祭坛", "迷宫", "王庭", "禁门", "圣台", "终殿"];
-export const FIXED_MAP_IDS = ["ash_outskirts", "pine_forest", "black_rock_mine", "red_sand_desert"];
-export const SITE_LAYOUTS = [
+const STAGE_SITES = ["前哨", "荒径", "古寨", "深谷", "祭坛", "迷宫", "王庭", "禁门", "圣台", "终殿"];
+const FIXED_MAP_IDS = ["ash_outskirts", "pine_forest", "black_rock_mine", "red_sand_desert"];
+const SITE_LAYOUTS = [
   {
     arena: "outpost",
     road: "direct",
@@ -1512,7 +1512,7 @@ export function siteNodeDefinition(stageNumber, shortName = "场景") {
   const definition = SITE_NODE_EFFECTS[(Math.max(1, stageNumber) - 1) % SITE_NODE_EFFECTS.length];
   return { ...definition, id: `site-${stageNumber}`, kind: "site", name: `${shortName}${definition.name}` };
 }
-export const STORY_BEATS = [
+const STORY_BEATS = [
   { title: "异兆", action: "调查异象", text: "疆域信标忽然熄灭，地底传来与玄烬心脏同频的震动。" },
   { title: "遗痕", action: "追踪残留", text: "敌人留下被刻意抹去的军印，线索指向更深处的旧王朝密道。" },
   { title: "盟约", action: "接应盟友", text: "一名掌握禁忌史的幸存者提出合作，却隐瞒了自己与首领的关系。" },
@@ -1524,7 +1524,7 @@ export const STORY_BEATS = [
   { title: "真相", action: "守住证据", text: "敌军试图销毁真相，玩家必须决定公开代价，还是独自背负秘密。" },
   { title: "章决", action: "击败章主", text: "章主以自身为祭开启下一重疆域，遗言将此前敌我关系彻底改写。" }
 ];
-export const CHAPTER_STORIES = [
+const CHAPTER_STORIES = [
   {
     premise: "灰烬矿脉复燃，失踪多年的守碑军开始袭击故乡。",
     ally: "巡碑少女阿禾",
@@ -1607,7 +1607,7 @@ export const CHAPTER_STORIES = [
   }
 ];
 
-export function storyForStage(stageNumber) {
+function storyForStage(stageNumber) {
   const chapterIndex = Math.floor((stageNumber - 1) / 10);
   const slot = (stageNumber - 1) % 10;
   const chapter = CHAPTERS[chapterIndex];
@@ -1634,7 +1634,7 @@ export function mapsPerLevel(stageNumber) {
 
 // 0.8.40 调参面板：难度曲线的乘数只在这里改，别再对文件做 sed。
 // 当前值 = 0.8.39/0.8.40 线上行为（默认零变化）。改完跑 `node tests/balance-envelope.mjs --sim`。
-export const DIFFICULTY_TUNING = {
+const DIFFICULTY_TUNING = {
   monsterHpGrowth: 0.0097,
   monsterAttackSlope: 0.32,
   // 每张图的清怪目标。实测 8/8/7/8/10/12 + 血量 0.045 能把 Boss 占比压到 53–55%。
@@ -1943,7 +1943,7 @@ export function generatedLayout(stageNumber, chapter) {
 
 // 0.8.33 深层布局：独立种子空间（floor × 2654435761 + 977，避开百图 5-100 的种子区间），
 // 站点选择按 (floor×3+4)%10 与百图 (stageNumber-1)%10 错位，营地加宽至 320（深层补给更慷慨）。
-export function generatedAbyssLayout(floor, chapter) {
+function generatedAbyssLayout(floor, chapter) {
   // 0.8.85：F90 是 5 杀 + 回响的终局层，只放 6 个营位；F91–F99 保持原 12 个营位。
   // 0.8.88：F100 与 F90 同为整十终局层，也收到 6 营位。
   // 0.8.89：F105 两样本 353.85s/+24.5，abyssMob 占 85%–88%、回响本体仅 6.3k–7.1k；
@@ -1970,7 +1970,7 @@ function shuffledIndices(seed, source) {
   return out;
 }
 
-export function generatedMonsterRoster(stageNumber) {
+function generatedMonsterRoster(stageNumber) {
   const stage = Math.max(5, Math.floor(Number(stageNumber) || 5));
   const chapterIndex = Math.floor((stage - 1) / 10);
   const firstGeneratedStage = chapterIndex === 0 ? 5 : chapterIndex * 10 + 1;
@@ -2281,7 +2281,7 @@ for (let stageNumber = 5; stageNumber <= 100; stageNumber += 1) {
   if (stageNumber % 8 === 0) await yieldToMain();
 }
 
-export function placeTacticalPoints(map, stageNumber, chapterShort) {
+function placeTacticalPoints(map, stageNumber, chapterShort) {
   const pointDistance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const start = { x: map.townRect.x + map.townRect.w / 2, y: map.townRect.y + map.townRect.h / 2 };
   const boss = { x: map.boss.x, y: map.boss.y };

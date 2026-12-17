@@ -213,7 +213,7 @@ export const ARENA_ELITE_PORTRAITS = {
   throne: "沙暴巨蝎"
 };
 
-export const HANDCRAFTED_ARENA = {
+const HANDCRAFTED_ARENA = {
   ash_outskirts: "outpost",
   pine_forest: "trail",
   black_rock_mine: "ravine",
@@ -236,7 +236,7 @@ export const BOSS_PORTRAITS = new Set([
 ]);
 
 // 章节末 Boss 的 UI 头像：通用领主按章节回退，避免全部显示裂碑领主。
-export const CHAPTER_BOSS_PORTRAITS = [
+const CHAPTER_BOSS_PORTRAITS = [
   "灰烬霸主",
   "沧海妖皇",
   "地宫龙君",
@@ -250,12 +250,12 @@ export const CHAPTER_BOSS_PORTRAITS = [
 ];
 
 // 通用 Boss 的章节色调（source-atop 叠色，渲染层统一 0.22 透明度）。
-export const CHAPTER_TINTS = ["#b06a3a", "#3a7ab0", "#7a6a3a", "#6aa0c0", "#c04a2a", "#6a4a8a", "#b09040", "#4a4a7a", "#a03a3a", "#c0a040"];
+const CHAPTER_TINTS = ["#b06a3a", "#3a7ab0", "#7a6a3a", "#6aa0c0", "#c04a2a", "#6a4a8a", "#b09040", "#4a4a7a", "#a03a3a", "#c0a040"];
 
 const MONSTER_ACTIONS = new Set(["idle", "walk", "attack", "hit"]);
 
 // 0.8.27：已补齐 walk/attack/hit 动作帧的专属 Boss（素材名，含 liebei 英文名版）。
-export const BOSS_ACTION_FRAMES = new Set([
+const BOSS_ACTION_FRAMES = new Set([
   "裂碑领主",
   "沧海妖皇",
   "地宫龙君",
@@ -271,7 +271,7 @@ export const BOSS_ACTION_FRAMES = new Set([
 ]);
 
 // 0.8.27：已补齐 walk/attack/hit 动作帧的 10 个精英（通用领主立绘也会复用）。
-export const ELITE_ACTION_FRAMES = new Set([
+const ELITE_ACTION_FRAMES = new Set([
   "冰霜巨人",
   "地宫龙卫",
   "幽冥鬼将",
@@ -307,17 +307,6 @@ export function resolveMonsterSpriteName(name, action = "idle", map) {
   if (!target) return `monster-full-${base}.webp`;
   const safeAction = MONSTER_ACTIONS.has(action) ? action : "idle";
   return `monster-full-${target}-${safeAction}.webp`;
-}
-
-export function resolveEliteSpriteName(map, action = "idle") {
-  const arena = map?.siteStyle?.arena || HANDCRAFTED_ARENA[map?.id] || "outpost";
-  const name = ARENA_ELITE_PORTRAITS[arena] || ARENA_ELITE_PORTRAITS.outpost;
-  const safe = MONSTER_ACTIONS.has(action) ? action : "idle";
-  // 0.8.27：有动作帧的精英按动作拼后缀，否则回退单帧静态立绘。
-  if (safe !== "idle" && ELITE_ACTION_FRAMES.has(name)) {
-    return `monster-full-精英-${name}-${safe}.webp`;
-  }
-  return `monster-full-精英-${name}.webp`;
 }
 
 // Boss 战场贴图：有专属立绘直接用；通用领主用精英图 + 章节色调。

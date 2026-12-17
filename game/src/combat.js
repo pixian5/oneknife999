@@ -141,8 +141,3 @@ export function castTiming(skill) {
   if (cd <= 12) return { windup: 0.35, recovery: 0.35 };
   return { windup: 0.5, recovery: 0.4 };
 }
-
-// 打断返还比例（docs/02：interrupt_level 以上控制命中取消释放，返还 0~50% 由配置给出）。
-export function castCancelRefund() {
-  return 0.5;
-}

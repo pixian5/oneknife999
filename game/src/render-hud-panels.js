@@ -466,7 +466,7 @@ export function renderBoss() {
 // 0.10.82 深层祝福：只读 refreshAbyssRunStats() 产出的 active 明细，不再加载卡池。
 // 同时在这里检查“已清层但还没选卡”，把三选一触发完全留在懒包，主包零增量。
 let abyssOfferPending = false;
-export function renderAbyssBlessings() {
+function renderAbyssBlessings() {
   const lines = [$("abyssBlessingLine"), $("abyssBlessingLineMobile")].filter(Boolean);
   if (!lines.length) return;
   const run = state?.abyssRun;

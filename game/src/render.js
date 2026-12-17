@@ -1,9 +1,8 @@
 import { wrapTextLines } from "./text-wrap.js";
-import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
+import { MAPS, MAP_CLEAR_RULES } from "./maps-store.js";
 import { ATTACK_SHAPES, ELITE_AFFIXES } from "./combat-data.js";
 import { TACTICAL_PROP, LANDMARK_PROP } from "./assets.js";
 import { resolveMonsterSpriteName, resolveBossSprite, resolveMapBackgroundName } from "./assets.js";
-import { abyssProgress } from "./endgame.js";
 import { routePoint } from "./geometry.js";
 import { $, clamp, rand, distance } from "./util.js";
 import { logDebug } from "./logger.js";
@@ -532,7 +531,7 @@ export function spark(x, y, color, count = 8) {
     state.particles.push({ x, y, vx: rand(-70, 70), vy: rand(-95, 20), life: rand(0.35, 0.7), color, size: rand(2, 4) });
 }
 
-export function roundedRect(target, x, y, width, height, radius) {
+function roundedRect(target, x, y, width, height, radius) {
   target.beginPath();
   target.roundRect(x, y, width, height, radius);
 }
@@ -811,7 +810,7 @@ export function drawWorld(detail = 4) {
 
 // 目标指引箭头：按关卡阶段指向「最近的普通怪 → 首领 → 前进出口」，箭头绕玩家 54px，
 // 下方显示目标名与格数（30px = 1 格），解决百图大地图里找不到目标的问题。
-export function drawGuideArrow() {
+function drawGuideArrow() {
   const map = activeMap();
   const progress = mapProgress();
   const forwardExit = map.exits.find((exit) => isForwardExit(exit, map.id));
@@ -859,7 +858,7 @@ export function drawGuideArrow() {
 }
 
 // 升级光环：fx.levelUp 在 1.1 秒内衰减，画一圈向外扩散的金色圆环。
-export function drawLevelUpFx() {
+function drawLevelUpFx() {
   if (fx.levelUp <= 0) return;
   const ratio = clamp(fx.levelUp / 1.1, 0, 1);
   ctx.save();
@@ -873,7 +872,7 @@ export function drawLevelUpFx() {
 }
 
 // 连击 HUD：屏幕顶部居中显示当前连击，临近结束（<0.8s）逐帧淡出。
-export function drawComboHud() {
+function drawComboHud() {
   if (fx.combo < 2) return;
   const width = canvasCssWidth;
   const alpha = clamp(fx.comboTimer / 0.8, 0, 1);
@@ -890,7 +889,7 @@ export function drawComboHud() {
   ctx.textAlign = "start";
 }
 
-export function drawRouteGuides(target, map) {
+function drawRouteGuides(target, map) {
   const ctx = target;
   const plan = map.routePlan;
   if (!plan) return;
@@ -958,7 +957,7 @@ export function drawRouteGuides(target, map) {
   ctx.restore();
 }
 
-export function drawSiteDetails(target, map) {
+function drawSiteDetails(target, map) {
   const ctx = target;
   if (!map.siteStyle) return;
   const boss = map.boss;
@@ -1030,7 +1029,7 @@ export function drawSiteDetails(target, map) {
   ctx.restore();
 }
 
-export // 0.10.34：地图静态文字离屏缓存。
+// 0.10.34：地图静态文字离屏缓存。
 // 4× CPU 下 drawTacticalPoints / drawExits / drawGuideArrow 每帧重复 measureText + fillText，
 // 单个回调自耗时 120–225ms。文字内容只在「已激活/未开启/距离格数」变化时变，
 // 缓存成小画布后每帧只 drawImage；出口整块标签（底板+两行字）也一起缓存。
@@ -1188,7 +1187,7 @@ function drawTacticalPoints(map) {
   ctx.restore();
 }
 
-export function drawLandmarks(target, map, withProps = true) {
+function drawLandmarks(target, map, withProps = true) {
   const ctx = target;
   ctx.save();
   map.landmarks.forEach((l) => {
@@ -1243,7 +1242,7 @@ export function drawLandmarks(target, map, withProps = true) {
   ctx.restore();
 }
 
-export function drawExits(map) {
+function drawExits(map) {
   ctx.save();
   map.exits.forEach((exit) => {
     const target = MAPS[exit.target];
@@ -1335,7 +1334,7 @@ export function drawHealZones() {
 }
 
 // 火球弹道（0.10.85）：带尾焰的发光球，命中点另由 fx.skillFx 播放爆炸贴图。
-export function drawFireballs() {
+function drawFireballs() {
   if (!fx.fireballs?.length) return;
   const sprite = loadSprite("fx-fireball", "assets/fx-skill-fireball.webp");
   if (!spriteReady(sprite)) return;
@@ -1346,7 +1345,7 @@ export function drawFireballs() {
 }
 
 // 雷矛穿透光束（0.3.4）：短暂的一道直线，只做视觉提示，伤害已在 skills.pickPierceTargets 结算。
-export function drawPierceBeam() {
+function drawPierceBeam() {
   if (!fx.pierce) return;
   const beam = fx.pierce;
   const alpha = clamp(beam.life / 0.18, 0, 1);
@@ -1376,7 +1375,7 @@ export function monsterAction(entity) {
   return "idle";
 }
 
-export function drawEntity(entity) {
+function drawEntity(entity) {
   ctx.save();
   const selected = entity.id === state.player.targetId;
   const scale = entity.boss ? 1.22 : 1;
@@ -1583,7 +1582,7 @@ const NAMEPLATE_HEIGHT = 31;
 // 铭牌宽度：drawNameplate 与视野裁剪共用，避免两处数字走偏。
 const NAMEPLATE_WIDTH = { normal: 118, boss: 160 };
 
-export function nameplateTop(entity) {
+function nameplateTop(entity) {
   // 0.4.7 语义（美术线）：名牌锚定贴图头顶上方（脚底 y - 贴图高 - 间距），不再压进身体；
   // 融入 0.4.2 阶梯避让体系后，drawWorld 仍可在 nameplateTop 基础上整牌上移。
   const footY = entity.y + entity.radius * (entity.boss ? 0.9 : 0.55);
@@ -1603,7 +1602,7 @@ const PLAYER_FOOT_OFFSET = 24;
 const PLAYER_NAMEPLATE_HEIGHT = 24;
 const PLAYER_NAMEPLATE_WIDTH = 88;
 
-export function playerNameplateTop() {
+function playerNameplateTop() {
   return state.player.y + PLAYER_FOOT_OFFSET - PLAYER_SPRITE_HEIGHT - 8 - PLAYER_NAMEPLATE_HEIGHT;
 }
 
@@ -1899,7 +1898,7 @@ export function drawDrop(drop) {
   ctx.fillRect(-11, -11, 22, 22);
   ctx.restore();
 }
-export function drawSkillRangePreview() {
+function drawSkillRangePreview() {
   const index = state.player.previewSkill;
   if (!Number.isInteger(index)) return;
   const skill = activeHero().skills[index];
@@ -1945,7 +1944,7 @@ let lastPlayerY = 0;
 
 // 0.8.43：把普攻射程画出来。此前只有一条极细的挥砍弧，玩家在怪堆里根本判断不出
 // “看着贴脸但还差 300 距离”。锁定目标时圈变实，超出射程时圈与连线转红。
-export function drawAttackRange() {
+function drawAttackRange() {
   if (!state) return;
   const hero = activeHero();
   const range = hero?.range;
@@ -1979,7 +1978,7 @@ export function drawAttackRange() {
   ctx.restore();
 }
 
-export function drawPlayer() {
+function drawPlayer() {
   const hero = activeHero();
   // 0.4.5 玩家全身立绘精灵：player-full-{class}.webp（透明抠图），程序化动作动画——
   // 攻击前倾（attackTimer 期间）/ 移动浮动 / 待机呼吸。
@@ -2102,7 +2101,7 @@ function getPlayerNameplateCanvas() {
   return playerNameplateCache;
 }
 
-export function drawPlayerNameplate(topOverride) {
+function drawPlayerNameplate(topOverride) {
   const top = topOverride ?? playerNameplateTop();
   const entry = getPlayerNameplateCanvas();
   ctx.save();
@@ -2110,14 +2109,14 @@ export function drawPlayerNameplate(topOverride) {
   ctx.drawImage(entry.canvas, state.player.x - PLAYER_NAMEPLATE_WIDTH / 2, top, PLAYER_NAMEPLATE_WIDTH, PLAYER_NAMEPLATE_HEIGHT);
   ctx.restore();
 }
-export function drawParticle(particle) {
+function drawParticle(particle) {
   ctx.save();
   ctx.globalAlpha = clamp(particle.life * 2, 0, 1);
   ctx.fillStyle = particle.color;
   ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
   ctx.restore();
 }
-export function drawText(text, view = null, viewWidth = 0) {
+function drawText(text, view = null, viewWidth = 0) {
   ctx.save();
   ctx.globalAlpha = clamp(text.life * 2, 0, 1);
   ctx.fillStyle = text.color;
@@ -2252,10 +2251,4 @@ export function renderAll(options = {}) {
 export function renderKeybindPanel() {
   if (hudModule) hudModule.renderKeybindPanel();
   else queueHud({ only: "keybind" });
-}
-
-// 0.6.0 P2 深层入口：百图通关 + 已在最终关时，出口提示改为「进入无尽深层」。
-export function abyssEntryAvailable() {
-  const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
-  return abyssProgress({ clearedMaps: cleared, bestFloor: state.abyssBest || 0 }).unlocked;
 }

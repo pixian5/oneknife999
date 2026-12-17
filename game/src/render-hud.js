@@ -122,27 +122,12 @@ document.addEventListener("click", (event) => {
   if (event.target.closest?.("[data-panel-retry]")) retryPanelLoad();
 });
 
-// 保留旧导出：render.js / render-lazy 的面板调用点不需要改签名。
-export function renderEquipment() {
-  requestPanel("renderEquipment");
-}
+// render.js 通过 hudModule 调用的面板入口；面板本体全部走懒加载 requestPanel。
 export function renderInventory() {
   requestPanel("renderInventory");
 }
-export function renderShopPanel() {
-  requestPanel("renderShopPanel");
-}
-export function renderBestiary() {
-  requestPanel("renderBestiary");
-}
-export function renderSkillModal() {
-  requestPanel("renderSkillModal");
-}
 export function renderTravelConfirm(pending = null) {
   requestPanel("renderTravelConfirm", pending);
-}
-export function renderGuide() {
-  requestPanel("renderGuide");
 }
 export function renderKeybindPanel() {
   requestPanel("renderKeybindPanel");
@@ -420,7 +405,7 @@ export function objectiveView() {
   return { step: "步骤 2 / 3", title: `击败 ${rule.boss}`, text, complete: false };
 }
 
-export function renderMapObjective() {
+function renderMapObjective() {
   const map = activeMap();
   const rule = MAP_CLEAR_RULES[map.id];
   const progress = mapProgress();
@@ -499,7 +484,7 @@ export function renderMapObjective() {
   );
 }
 
-export function renderMapHeader() {
+function renderMapHeader() {
   const map = activeMap();
   // 区域动态：首领刷新读秒直接取实体 respawn，避免状态副本与实体脱节
   const bossEntity = state.entities.find((entity) => entity.boss);
@@ -585,7 +570,7 @@ $("regionList").addEventListener("click", (event) => {
   showToast(`${target.name} 在场景边缘的发光出口处，请走到出口触发切换`);
 });
 
-export function renderRegion() {
+function renderRegion() {
   const map = activeMap();
   const abyssFloor = Math.max(0, Number(state.abyssFloor) || Number(map.abyssFloor) || 0);
   // 0.8.58：深层不在 MAP_ORDER 里，idx=-1 会把“区域导航”算成第 0/100 关。
@@ -658,7 +643,7 @@ export function renderRegion() {
   setHtml($("regionList"), html);
 }
 
-export function renderNormalAttack() {
+function renderNormalAttack() {
   const hero = activeHero();
   // 签名包含当前普攻键位：改键后立即重建按钮上的按键角标。
   const signature = `${hero.name}|${keyLabel("attack")}`;
@@ -672,7 +657,7 @@ export function renderNormalAttack() {
   );
 }
 
-export function renderSkills() {
+function renderSkills() {
   const hero = activeHero();
   // 技能槽与已实现技能分开；当前法师 6 槽全部有技能。
   // 骨架只在换职业、改技能键位、槽位容量或技能等级变化时重建，避免冷却期间重建丢焦点。
@@ -740,7 +725,7 @@ export function renderBoss() {
 // 任务链（原型 v2，0.2.9）：两级状态机展示——当前任务卡（步骤/奖励/经验进度）
 // + 当前章 10 个剧情节点三态（✓ 完成 / ◉ 当前 / ○ 未到）+ 章末承接提示。
 // 状态由 questStatus / chapterStats 从 mapProgress 派生，奖励在通关时自动发放。
-export function renderQuestChain() {
+function renderQuestChain() {
   const map = activeMap();
   const progress = mapProgress();
   const abyssFloor = Math.max(0, Number(state.abyssFloor) || Number(map.abyssFloor) || 0);

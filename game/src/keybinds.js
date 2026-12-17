@@ -4,7 +4,7 @@
 
 import { logDebug, logInfo, logWarn } from "./logger.js";
 
-export const KEYBINDS_STORAGE_KEY = "oneknife999-keybinds-v1";
+const KEYBINDS_STORAGE_KEY = "oneknife999-keybinds-v1";
 
 // 默认键位：普攻改为 X，紧邻技能键 1-6，避免 J 与数字键跨度过大。
 // 移动键固定为 WASD / 方向键，不开放自定义（见 RESERVED_KEYS）。
@@ -40,25 +40,12 @@ export const KEYBIND_ACTIONS = [
 ];
 
 // 保留键：移动、取消、浏览器切焦等。绑定时直接拒绝，避免与固定操作冲突。
-export const RESERVED_KEYS = new Set([
-  "w",
-  "a",
-  "s",
-  "d",
-  "arrowup",
-  "arrowdown",
-  "arrowleft",
-  "arrowright",
-  "escape",
-  "tab",
-  " ",
-  "enter"
-]);
+const RESERVED_KEYS = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "escape", "tab", " ", "enter"]);
 
 // 冲突时的候补键（按顺序找第一个未被占用的键），保证坏存档也能恢复成可用键位。
 const FALLBACK_KEYS = "xzcvbnmghyuiop567890".split("");
 
-export function normalizeKey(raw) {
+function normalizeKey(raw) {
   return typeof raw === "string" ? raw.trim().toLowerCase() : "";
 }
 
@@ -127,7 +114,7 @@ export function loadKeybinds() {
   return keybinds;
 }
 
-export function persistKeybinds() {
+function persistKeybinds() {
   if (!hasStorage()) return;
   try {
     localStorage.setItem(KEYBINDS_STORAGE_KEY, JSON.stringify(keybinds));

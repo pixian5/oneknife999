@@ -5,7 +5,7 @@ const PACK_URL = "asset-packs.json";
 let packsPromise = null;
 const prefetched = new Set();
 
-export function loadAssetPacks() {
+function loadAssetPacks() {
   if (!packsPromise) {
     packsPromise = fetch(PACK_URL, { cache: "no-cache" })
       .then((response) => (response.ok ? response.json() : null))

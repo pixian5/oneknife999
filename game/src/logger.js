@@ -17,7 +17,7 @@
 //   logThrottled("autosave", 5000, "info", "save", "auto")    同键 5 秒内只记一次
 //   logSample("dmg", 10, "debug", "combat", "hit", data)      每 10 次记一次（带 sample 计数）
 
-export const LOG_LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
+const LOG_LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
 
 const DEFAULT_CAPACITY = 600;
 const DEFAULT_LEVEL = "info";
@@ -79,7 +79,7 @@ export function setLogContext(provider) {
   state.contextProvider = typeof provider === "function" ? provider : null;
 }
 
-export function logEnabled(level = "debug") {
+function logEnabled(level = "debug") {
   return levelWeight(level) >= levelWeight(state.level);
 }
 
@@ -171,7 +171,7 @@ function formatData(data) {
 }
 
 // 人类可读的一行格式，探针失败时直接打印，能按时间顺序还原现场。
-export function formatEntry(entry) {
+function formatEntry(entry) {
   const ctx = entry.ctx ? ` {${formatData(entry.ctx)}}` : "";
   return `[+${entry.t}ms] [${entry.level}] [${entry.cat}] ${entry.event}${ctx} ${formatData(entry.data)}`.trimEnd();
 }

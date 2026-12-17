@@ -272,7 +272,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.109";
+const CURRENT_APP_VERSION = "0.11.110";
 // 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
 const BUILD_VERSION = CURRENT_APP_VERSION;
 
@@ -1006,7 +1006,7 @@ export function resolveDamage(target, multiplier, skillName, kind, fxKey = null)
   return damage;
 }
 
-export function nearestTargets(range, limit = 1) {
+function nearestTargets(range, limit = 1) {
   return state.entities
     .filter(
       (entity) =>
@@ -1019,10 +1019,7 @@ export function nearestTargets(range, limit = 1) {
     .slice(0, limit);
 }
 
-// 0.8.47：自动接近的落点：只对“点普攻时选中的那只怪”生效，手动走位/换目标立即取消。
-export function clearAutoAttack() {
-  if (state?.player) state.player.autoAttackId = null;
-}
+// 0.8.47：自动接近只对“点普攻时选中的那只怪”生效，手动走位/换目标立即取消。
 
 function tickAutoAttack() {
   if (!state || pauseState.paused) return;
@@ -1168,7 +1165,7 @@ function finishCastWindup() {
 }
 
 // 打断取消（怪物 stun 命中玩家时由 applyOnHitPassives 调用）：零损取消 + 复述原因。
-export function interruptCast(reason) {
+function interruptCast(reason) {
   if ((state.player.castWindup || 0) <= 0 || state.player.pendingSkill === null || state.player.pendingSkill === undefined) return false;
   const skill = activeHero().skills[state.player.pendingSkill];
   state.player.castWindup = 0;
@@ -1752,7 +1749,7 @@ export function spawnDrop(source, roll = 0) {
 }
 
 // 战术节点激活：效果计算交给 drops.js，这里只负责写回、反馈与存档。
-export function activateSitePoint(point) {
+function activateSitePoint(point) {
   if (!point || point.kind !== "site") return false;
   const progress = mapProgress();
   if (progress.siteClaimed) {
@@ -1779,7 +1776,7 @@ export function activateSitePoint(point) {
 
 // 0.4.3 自动拾取（P1-5）：走过掉落点即自动拾取非装备类物品（药水/回元露/金币/印记/材料）；
 // 装备仍需按 F 手动拾取，保留 12 格背包的管理决策。材料走 stackMaterial 与手动拾取同规则。
-export function autoPickupPass() {
+function autoPickupPass() {
   if (!state || !state.drops.length) return;
   const nearby = state.drops.filter((drop) => distance(state.player, drop) < 60 && drop.slot && !EQUIPMENT_SLOT_KEYS.includes(drop.slot));
   if (!nearby.length) return;
@@ -2036,7 +2033,7 @@ export function applyOnHitPassives(attacker, damage) {
 }
 
 // 击退玩家（冲锋 / 击退形态）：沿怪物→玩家方向推开，落地后夹在地图内。
-export function pushPlayerAway(attacker, amount) {
+function pushPlayerAway(attacker, amount) {
   const map = activeMap();
   const dx = state.player.x - attacker.x;
   const dy = state.player.y - attacker.y;
@@ -2046,7 +2043,7 @@ export function pushPlayerAway(attacker, amount) {
 }
 
 // 拉近玩家（锁链拖拽形态）：把玩家拉向怪物，保留 40px 间距避免重叠。
-export function pullPlayerToward(attacker) {
+function pullPlayerToward(attacker) {
   const map = activeMap();
   const dx = attacker.x - state.player.x;
   const dy = attacker.y - state.player.y;
@@ -2057,7 +2054,7 @@ export function pullPlayerToward(attacker) {
 }
 
 // 冲锋形态的位移：沿怪物→玩家方向前进，夹在地图边界内。
-export function dashMonsterToward(attacker, amount) {
+function dashMonsterToward(attacker, amount) {
   const map = activeMap();
   const dx = state.player.x - attacker.x;
   const dy = state.player.y - attacker.y;
@@ -2909,7 +2906,7 @@ export function updateThreat(dt) {
 }
 
 // 生息法阵结算（0.3.4）：站在阵中每秒回 8% 最大生命，离开立即失效，4 秒后自然结束。
-export function updateHealZones(dt) {
+function updateHealZones(dt) {
   if (!state?.healZones?.length) return;
   state.healZones = state.healZones.filter((zone) => {
     const result = advanceHealZone({ zone, player: state.player, dt, maxHp: playerMaxHp() });
@@ -3091,7 +3088,7 @@ setSaveFailureHandler((issue) => {
   log(message, "warn");
 });
 
-export function autoSaveProgress(mapName) {
+function autoSaveProgress(mapName) {
   const saved = persistGame();
   logInfo("save", "autosave", { mapName, ok: saved, map: state.currentMapId });
   if (!saved) {

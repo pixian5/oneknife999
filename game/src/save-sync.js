@@ -139,7 +139,3 @@ export function installSaveSync(guard, onAhead) {
   }
   logInfo("save", "syncReady", { paused });
 }
-
-export function isSavePaused() {
-  return paused;
-}

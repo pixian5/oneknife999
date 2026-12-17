@@ -71,7 +71,7 @@ export async function offer(state) {
 
 // 显示三选一并等待玩家选择；返回选中的卡 id，卡池已满时返回 null。
 // 面板不提供关闭/跳过：清层奖励必须选 1 张，避免误触 Escape 把祝福丢掉。
-export function showAbyssBlessingChoice(run, floor, presetChoices = null) {
+function showAbyssBlessingChoice(run, floor, presetChoices = null) {
   const modal = $("abyssBlessingModal");
   const list = $("abyssBlessingCards");
   if (!modal || !list) return Promise.resolve(null);
