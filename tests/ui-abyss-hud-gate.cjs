@@ -176,7 +176,11 @@ function abyssSave(completed = false) {
     milestoneSave.mapProgress["abyss-F10"] = { ...milestoneSave.mapProgress["abyss-F2"] };
     await reseedAndReload(page, SAVE_KEY, milestoneSave);
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F10");
-    await page.waitForTimeout(180);
+    // 0.11.107：这里原先固定 waitForTimeout(180) 等 HUD 懒包写 DOM，宿主机一忙就抓到上一档的
+    // 「走出口切换」（0.11.107 全量 UI 首跑 abyss-hud 偶发红根因）。改成条件等待里程碑区域文案落地。
+    await page.waitForFunction(() => document.querySelector(".region-tip")?.textContent === "第 10 层 / 最深 10 层", null, {
+      timeout: 8000
+    });
     const milestone = await page.evaluate(() => ({
       region: document.querySelector(".region-tip")?.textContent,
       nodes: document.querySelector("#regionList")?.textContent,

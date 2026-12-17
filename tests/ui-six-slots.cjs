@@ -167,6 +167,18 @@ async function assertFits(page, width, expectedDisplay) {
 
     // 第 6 槽已启用：没有锁定目标时按 6 应提示先锁定，不扣法力、不进冷却。
     await page.setViewportSize({ width: 1440, height: 900 });
+    // 0.11.107：本段断言的前提是「场上没有可自动索敌的目标」。findTarget() 在未锁定时会自动选
+    // 310 内的最近敌人；布局断言期间若怪物游走到附近（或首领召出小怪），按 6 就会进入「正在进入
+    // 雷狱 的施法距离」分支（0.11.106 全量 UI 首跑 66/67 的 flaky 根因）。清空实体与 targetId，
+    // 把「无目标」前提显式固定下来，不依赖刷怪随机时序。
+    const clearedEntities = await page.evaluate(() => {
+      const state = window.__ONEKNIFE_E2E__.testApi.state();
+      state.player.targetId = null;
+      state.entities.length = 0;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+      return state.entities.length;
+    });
+    assert.equal(clearedEntities, 0, "无目标断言前应清空场上实体");
     const before = await page.evaluate(() => {
       const state = window.__ONEKNIFE_E2E__.testApi.state();
       return { resource: state.player.resource, cooldown6: state.player.cooldowns[5] || 0 };

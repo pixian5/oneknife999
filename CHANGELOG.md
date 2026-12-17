@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.107 — 修两处 UI flake：six-slots 固定「无目标」前提 + abyss-hud 里程碑改条件等待（只改用例）
+
+- **问题**：0.11.106 全量 UI 首跑 66/67，唯一红 `test:ui:six-slots` 断言「无目标按 6 提示先锁定」时实际 toast 为「正在进入 雷狱 的施法距离」。根因 `findTarget()` 未锁定时自动索敌 310 内最近敌人；用例连跑九档布局约 7 秒期间怪物游走到 310 内（或首领召小怪），按 6 时雷狱（范围 150）对距离 200 的目标走「目标超距 → 自动接近」分支，不扣法不进冷却只改 toast。
+- **做法**：`tests/ui-six-slots.cjs` 按 6 前 `state.player.targetId = null; state.entities.length = 0; testApi.renderAll()` 并断言清空成功（不暂停，因暂停会拦按键），把无目标前提显式固定；运行时代码零改动。
+- **证据**：单跑连续 **3 次 PASS**；对抗性复现——按 6 前往 `state.entities` 塞一只距玩家 200 的敌人时，旧版用例稳定 FAIL（`实际 "正在进入 雷狱 的施法距离"`，与 0.11.106 首跑一致），新版 PASS；临时副本已删。全量 UI 67/67（619s，0 重试）。
+- **问题二**：本轮全量 UI 首跑第 4 条 `test:ui:abyss-hud` 红在 `里程碑区域导航错误：走出口切换 ≠ 第 10 层 / 最深 10 层`——`reseedAndReload(milestoneSave)` 后固定 `waitForTimeout(180)` 就读 `.region-tip`，HUD 懒包未写 DOM 时读到上一档旧文案。改为 `waitForFunction` 等 `.region-tip` 等于「第 10 层 / 最深 10 层」（timeout 8000）；`npm run test:ui:abyss-hud` 单独连跑 3 次 PASS。
+- **数字**：首屏 **72,399B / 77,000B（余 4,601B）**（main 33,304B br，版本号流抖动）；critical 8,966B / deferred 55,007B 不变；菜单 HTML br 11,384B；开局三包 51,695B br；单测 **466/0**；`check` PASS（files=998 links=1981）。
+- **docs**：`docs/20261218-0057-ui-flake修复six-slots与abyss-hud-豆包.md`；README（当前版本/版本表/0.11.107 两节）、文档索引、经验 07（+1 节）同步。
+
 ## 0.11.106 — 死声明守卫补选择器列表拆分，清掉 10 条跨规则覆盖残留（deferred −143B）
 
 - **问题**：0.11.104 守卫按整条规则选择器串比较，漏掉了「后文单列规则 / 选择器列表成员用相同单个选择器覆盖」的声明。按单个选择器拆分后扫描出 **10 条**：critical 2 条（0.10.54 副本 `.world-panel` 的 `min-height:0`、`height:100%` 被后文 `.world-panel,.side-panel` 覆盖）；deferred 8 条（`.panel-block`/`.region-card` 的 `padding:13px 14px` 整规则删；`.equipment-grid`、`.inventory-grid` 的 `gap:5px`、`margin-top:12px`；`.skill-button` 的 `overflow:hidden`；`.keybind-row-info span` 的 `font-size:10px`）。
