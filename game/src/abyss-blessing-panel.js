@@ -1,0 +1,119 @@
+// 0.10.82 深层祝福三选一面板：只在清层后按需加载。
+// 负责三选一流程：渲染卡片、键盘 1/2/3、写回 blessings、重算数值并立即存档。
+// 整个流程都在懒包内，主包只保留“何时尝试弹出”的几行调用。
+import { drawBlessingChoices, getBlessing, addBlessing, summarizeBlessings } from "./abyss-blessings.js";
+
+const CATEGORY_LABELS = { offense: "攻击", defense: "生存", utility: "收益" };
+const $ = (id) => document.getElementById(id);
+let offering = false;
+
+// 当前卡已叠层数；未知/旧存档由 getBlessing 过滤，这里只读合法 id。
+function stacksOf(run, id) {
+  return (run?.blessings || []).find((entry) => entry.id === id)?.stacks || 0;
+}
+
+function cardHtml(id, index, run) {
+  const card = getBlessing(id);
+  if (!card) return "";
+  const stacks = stacksOf(run, id);
+  const next = Math.min(card.maxStacks, stacks + 1);
+  return (
+    `<button type="button" class="abyss-blessing-card ${card.category}" data-blessing-choice="${card.id}" aria-label="${index + 1} ${card.name}：${card.desc}，当前 ${stacks}/${card.maxStacks} 层">` +
+    `<span class="abyss-card-key">${index + 1}</span>` +
+    `<span class="abyss-card-glyph">${card.name.slice(0, 1)}</span>` +
+    `<span class="abyss-card-copy"><strong>${card.name}</strong><small>${CATEGORY_LABELS[card.category] || "祝福"} · ${stacks}/${card.maxStacks} 层 → ${next}/${card.maxStacks} 层</small><span>${card.desc} / 层</span></span>` +
+    `<span class="abyss-card-pick">点击选择</span>` +
+    `</button>`
+  );
+}
+
+// 三选一入口：每 5 层清层后由 main 调用；读档停在“已清层未选卡”时也会补弹。
+// 暂停/恢复复用现有暂停按钮与遮罩，避免主包为了传回调再增加首屏字节。
+export async function offer(state) {
+  const run = state?.abyssRun;
+  const floor = Math.max(0, Number(state?.abyssFloor) || 0);
+  if (!run || !floor || floor % 5 || Number(run.offerFloor) === floor) return;
+  const progress = state.mapProgress?.[state.currentMapId];
+  if (!progress?.completed || offering) return;
+  const choices = drawBlessingChoices({ runSeed: run.seed, floor, blessings: run.blessings });
+  // 卡池已满：只记本层，不暂停、不闪一下弹窗。
+  if (!choices.length) {
+    run.offerFloor = floor;
+    $("saveBtn")?.click();
+    return;
+  }
+  offering = true;
+  const wasPaused = document.body.classList.contains("paused");
+  if (!wasPaused) $("pauseBtn")?.click();
+  try {
+    const choice = await showAbyssBlessingChoice(run, floor, choices);
+    if (state.abyssRun !== run) return;
+    run.blessings = addBlessing(run.blessings, choice);
+    run.offerFloor = floor;
+    // 卡池模块与汇总函数同一个懒 chunk；这里直接重算，主包不再保留 refresh 回调。
+    const beforeMaxMult = run.stats?.maxHpMult || 1;
+    const beforeMaxHp = state.player.maxHp || 1;
+    run.stats = summarizeBlessings(run.blessings);
+    // 与 0.10.81 refreshAbyssRunStats 的“最大生命涨幅补当前血”保持一致：
+    // 选坚韧时当前血同步增加，不会出现上限涨了但血条比例掉一截。
+    const afterMaxHp = Math.round((beforeMaxHp * run.stats.maxHpMult) / beforeMaxMult);
+    state.player.maxHp = afterMaxHp;
+    state.player.hp = Math.min(afterMaxHp, state.player.hp + Math.max(0, afterMaxHp - beforeMaxHp));
+    // 走真实“保存”按钮，复用生产存档链与失败提示；面板打开期间没有其它输入可打断。
+    $("saveBtn")?.click();
+  } catch (error) {
+    console.error("[oneknife999] 深层祝福面板失败", error);
+  } finally {
+    offering = false;
+    if (!wasPaused) $("pauseOverlay")?.click();
+  }
+}
+
+// 显示三选一并等待玩家选择；返回选中的卡 id，卡池已满时返回 null。
+// 面板不提供关闭/跳过：清层奖励必须选 1 张，避免误触 Escape 把祝福丢掉。
+export function showAbyssBlessingChoice(run, floor, presetChoices = null) {
+  const modal = $("abyssBlessingModal");
+  const list = $("abyssBlessingCards");
+  if (!modal || !list) return Promise.resolve(null);
+  const choices = presetChoices || drawBlessingChoices({ runSeed: run.seed, floor, blessings: run.blessings });
+  if (!choices.length) return Promise.resolve(null);
+  $("abyssBlessingTitle").textContent = `第 ${floor} 层 · 三选一`;
+  $("abyssBlessingMeta").textContent = `本轮已获得 ${run.blessings?.length || 0} 张祝福 · 选择后立即存档`;
+  list.innerHTML = choices.map((id, index) => cardHtml(id, index, run)).join("");
+  modal.classList.remove("hidden");
+  // 焦点给第一张卡，键盘/读屏用户不需要先找按钮。
+  list.querySelector("[data-blessing-choice]")?.focus({ preventScroll: true });
+
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (id) => {
+      if (done) return;
+      done = true;
+      window.removeEventListener("keydown", onKey, true);
+      list.removeEventListener("click", onClick);
+      modal.classList.add("hidden");
+      list.innerHTML = "";
+      resolve(id || null);
+    };
+    const onClick = (event) => {
+      const button = event.target.closest?.("[data-blessing-choice]");
+      if (button) finish(button.dataset.blessingChoice);
+    };
+    const onKey = (event) => {
+      if (event.repeat) return;
+      if (event.key === "Escape") {
+        // 捕获阶段拦截，不能让 input.js 的全局 Escape 把游戏恢复并关掉暂停。
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      const index = Number(event.key);
+      if (!Number.isInteger(index) || index < 1 || index > choices.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      finish(choices[index - 1]);
+    };
+    window.addEventListener("keydown", onKey, true);
+    list.addEventListener("click", onClick);
+  });
+}
