@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.116 — 补静态 HTML 死钩子守卫（128 id / 144 class 全可达）
+
+- **问题**：0.11.114 清了 4 个 HTML 死钩子，但只有「JS 动态写 class 必须有 CSS」的守卫（`ui-state-classes`）；HTML 静态 `id`/`class` 无人引用没有拦截，新增属性会再变成化石。
+- **做法**：运行时代码零改动；新增 `tests/unit/ui-html-hooks.test.mjs` 4 条（单测 482→**486/0**）：剥 `<script>/<style>` 解析静态声明，引用源覆盖 `game/game.css` + 内联 `<style>`、`game/src/**/*.js` + 内联 `<script>`、`tests/` 与 `tools/`；断言 128 个静态 id（唯一 128）与 144 个 class token（274 处）无死引用、id 不重复、`for`/`aria-*` 不悬空；合成用例验证能抓死 id/class 与悬空引用，并放行 CSS/内联样式/JS 引用。
+- **反向验证**：临时回退到 0.11.113 HTML，立即报红点名 `normalAttackTooltip` / `viewZoomOptions` / `bestiary-list` / `hero-stats`；恢复后 4/0，`cmp` 逐字节一致。
+- **数字**：首屏 `check:boot-budget` 71,919→**71,944B / 77,000B（余 5,056B，+25B）**；开局三包 51,569→**51,594B br（main 33,184→33,209）**；菜单 HTML br 11,333B、critical 8,877B（build 8,878）/ deferred 55,174B 不变；素材 17.7MB / 707 文件；单测 **486/0**；全量 UI **67/67（532s，0 重试）**；`check` PASS（files=1008 links=1997）、`format:check` PASS。
+- **docs**：`docs/20261218-1420-静态HTML死钩子守卫-豆包.md`；README、文档索引、经验 01 同步。
+
 ## 0.11.115 — 清理 5 张共享化石素材（−142.2KB）+ 共享素材可达性守卫
 
 - **问题**：0.11.109 的贴图守卫只覆盖 `monster-full-*` / `boss-full-*`；用运行时解析链重建共享素材时发现 5 张无人引用的化石——`abyss-bg-01/02.webp`（0.11.66 改四带 `03~06` 后不再返回）、`prop-herbs.webp` / `prop-goldpile.webp`（美术批次入库但 `TACTICAL_PROP` / `LANDMARK_PROP` 从未映射）、`ui-divider.webp`（0.10.38 起改纯 CSS 渐变，文件一直遗留）。
