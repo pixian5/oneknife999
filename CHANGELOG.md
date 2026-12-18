@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.112 — 补全 CSS 简写展开与跨选择器匹配集合包含死声明守卫（清 1 条 `overflow:hidden`）
+
+- **问题**：0.11.104–0.11.108 后死声明守卫只做「同条件 + 完全相同单个选择器 + 已展开属性」覆盖，漏两类：① 简写→长写覆盖（`overflow:hidden` 后来被 `overflow-x/y` 全改掉）；② 不同选择器之间匹配集合相同/包含且特指度不降（如 `.a.b` 后文 `.b.a`、`.a>.b` 后文 `.a .b`）。
+- **做法**：`game/game.css` 删除 `.side-panel` 旧块残留的 `overflow: hidden;`（后文 0.8.14 同选择器块已设 `overflow-x:hidden;overflow-y:auto`，旧声明永远不生效）；扩展 `tests/unit/css-dead-declarations.test.mjs` 简写表（`overflow/flex/border 系/background/font/animation/transition/outline/place-items/text-decoration`），并新增无依赖选择器分析器（拆复合选择器链与组合器、算 `[id,class,attr,element]` 特指度、只在同链约束不增且组合器放宽 `>`→空格/`+`→`~`、后文特指度 ≥ 前文时判覆盖；含 `:not()/:is()/:where()/:has()`/转义保守跳过）。
+- **守卫/反向**：新增 2 条合成单测（单测 475→**477**）：简写覆盖正向命中 + 只覆盖 `border-color`/`flex-basis` 不算死；跨选择器正向命中 `.a>.b`→`.a .b`、`.p.q`→`.q.p`、列表分项覆盖，反向断言窄 `.x>.y` 盖不住宽 `.x .y`、低特指度 `.k` 盖不住 `.k.l`。删源码前跑守卫即红：`deferred 有 1 条死声明（同条件下后文已覆盖）：(base) || .side-panel → overflow:hidden`；删后 4/0。
+- **数字**：deferred CSS **55,007→54,991B（−16B）**；critical 8,877B（build 8,878）/ 菜单 HTML br 11,354B 不变；首屏 `check:boot-budget` **71,943→71,895B / 77,000B（余 5,057→5,105B，+48B）**；开局三包 51,627→**51,579B br（−48B：main 33,194 + vendor 16,368 + start 2,017）**；JS 原始总产物 334,198B 不变；单测 **477/0**；`check` PASS（files=1004 links=1989）；`format:check` PASS；`test:assets` PASS（17.8MB / 712 文件）；全量 UI **67/67（356s，0 重试）**。
+- **docs**：`docs/20261218-1028-简写与跨选择器死声明守卫-豆包.md`；README、文档索引、经验 08（+1 节）同步。
+
 ## 0.11.111 — 清理 7 处死局部变量/冗余计算（raw −113B）+ AST 死局部守卫
 
 - **问题**：0.11.110 的无用导出守卫只管跨文件 `export`；用 acorn 按词法作用域扫 `game/src/**/*.js` 发现 7 处本文件内零引用声明：`main.js` `BUILD_VERSION`（诊断实际直接用 `CURRENT_APP_VERSION`）、`loadMap` 的 `fromMap`、普攻分支算完未用的 `targetDist`；`render-hud-panels.js` `renderBestiary` 每次打开都白算的 `cleared = MAP_ORDER.filter(...)`；`render.js` 顶层 `wrap = document.querySelector("#canvasWrap")` 与 `drawExits` 每帧读后未用的 `target = MAPS[exit.target]`；`abyss-blessings.js` `mulberry32` 内部具名函数表达式 `next`。

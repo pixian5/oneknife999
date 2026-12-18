@@ -1523,7 +1523,6 @@ body {
 }
 .side-panel {
   grid-template-rows: auto auto auto auto minmax(66px, 1fr) auto;
-  overflow: hidden;
 }
 .player-card {
   padding: 10px 12px;
