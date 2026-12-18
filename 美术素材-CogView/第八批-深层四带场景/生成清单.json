@@ -1,0 +1,138 @@
+{
+  "model": "cogview-3-flash",
+  "items": [
+    {
+      "slug": "abyss-purple",
+      "name": "深层F1-80 幽紫地宫",
+      "size": "1344x768",
+      "prompt": "暗黑奇幻游戏地图背景，空旷的地下石殿场景，幽紫色发光晶簇从地面裂缝长出，断裂的巨型石柱与拱门，暗紫雾气贴地流动，远处微弱紫光，画面无人物无怪物无文字，广角远景，电影感，低饱和，2.5D俯视视角",
+      "file": "美术素材-CogView/第八批-深层四带场景/01-幽紫地宫.jpg",
+      "request_id": "202612132105391eb04bc053b6452c",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        1194,
+        699,
+        1344,
+        765
+      ],
+      "watermark_detected": true,
+      "watermark_method": "opencv-inpaint-telea",
+      "created_at": "2026-12-13T21:05:47"
+    },
+    {
+      "slug": "abyss-bronze",
+      "name": "深层F81-160 青铜祭坛",
+      "size": "1344x768",
+      "prompt": "暗黑奇幻游戏地图背景，空旷的远古青铜祭坛广场，中央巨大的青铜鼎与铜锈纹路，地面刻满磨损的符文沟槽泛暗金光，四周倒塌的青铜柱，绿色氧化铜锈与金色微光对比，画面无人物无怪物无文字，广角远景，电影感，低饱和，2.5D俯视视角",
+      "file": "美术素材-CogView/第八批-深层四带场景/02-青铜祭坛.jpg",
+      "request_id": "202612132105559d50a9a2c9f949d0",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        1194,
+        699,
+        1344,
+        765
+      ],
+      "watermark_detected": true,
+      "watermark_method": "opencv-inpaint-telea",
+      "created_at": "2026-12-13T21:06:04"
+    },
+    {
+      "slug": "abyss-bloodmoon",
+      "name": "深层F161-240 血月荒原",
+      "size": "1344x768",
+      "prompt": "暗黑奇幻游戏地图背景，空旷的血月荒原，天边一轮暗红巨大血月，枯骨与残破旗帜散落草原，暗红雾气与灰烬飘浮，远处残破石城墙剪影，画面无人物无怪物无文字，广角远景，电影感，低饱和，2.5D俯视视角",
+      "file": "美术素材-CogView/第八批-深层四带场景/03-血月荒原.jpg",
+      "request_id": "202612132106133d08652833844032",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        1194,
+        699,
+        1344,
+        765
+      ],
+      "watermark_detected": true,
+      "watermark_method": "edge-interpolation",
+      "created_at": "2026-12-13T21:06:20"
+    },
+    {
+      "slug": "abyss-void",
+      "name": "深层F241-330 虚空神殿",
+      "size": "1344x768",
+      "prompt": "暗黑奇幻游戏地图背景，空旷的虚空神殿，悬浮的黑色巨石神殿残骸，背景是紫黑色星空的裂隙与冷光边缘，无重力漂浮碎石缓慢环绕，地面镜面反射微弱冷光，画面无人物无怪物无文字，广角远景，电影感，低饱和，2.5D俯视视角",
+      "file": "美术素材-CogView/第八批-深层四带场景/04-虚空神殿.jpg",
+      "request_id": "20261213210629ae5467c1f7e3465e",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        1174,
+        695,
+        1344,
+        768
+      ],
+      "watermark_detected": false,
+      "watermark_method": "opencv-inpaint-telea",
+      "created_at": "2026-12-13T21:06:37"
+    },
+    {
+      "slug": "abyss-bloodmoon-v2",
+      "name": "血月荒原v2",
+      "size": "1344x768",
+      "prompt": "暗黑奇幻游戏地图背景，空旷的血月荒原，一轮暗红血月低垂在画面垂直正中的地平线上，月亮直径约占画面高度的三分之一，枯骨与残破旗帜散落草原，暗红雾气贴地，远处残破石城墙剪影，画面无人物无怪物无文字，广角远景，电影感，低饱和",
+      "file": "美术素材-CogView/第八批-深层四带场景/03b-血月荒原-v2.jpg",
+      "request_id": "202612132109473d7de393d4634277",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        1194,
+        699,
+        1344,
+        765
+      ],
+      "watermark_detected": true,
+      "watermark_method": "opencv-inpaint-telea",
+      "created_at": "2026-12-13T21:09:55"
+    },
+    {
+      "slug": "abyss-void-v2",
+      "name": "虚空神殿v2",
+      "size": "1344x768",
+      "prompt": "暗黑奇幻游戏地图背景，空旷的虚空神殿，画面垂直正中悬浮着一座黑色巨石神殿残骸，位于视平线高度，背景紫黑星空裂隙冷光，漂浮碎石环绕，底部镜面反射微弱冷光，画面无人物无怪物无文字，广角远景，电影感，低饱和",
+      "file": "美术素材-CogView/第八批-深层四带场景/04b-虚空神殿-v2.jpg",
+      "request_id": "20261213211003e476da64082a477c",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        1194,
+        699,
+        1344,
+        765
+      ],
+      "watermark_detected": true,
+      "watermark_method": "edge-interpolation",
+      "created_at": "2026-12-13T21:10:12"
+    },
+    {
+      "slug": "abyss-bloodmoon-v3",
+      "name": "血月荒原v3",
+      "size": "1024x1024",
+      "prompt": "暗黑奇幻游戏地图背景，正方形构图，一轮巨大的暗红血月正好位于画面垂直正中央，血月下方是空旷的血色荒原，枯骨与残破旗帜散落，暗红雾气贴地，远处残破石城墙剪影，画面无人物无怪物无文字，广角远景，电影感，低饱和",
+      "file": "美术素材-CogView/第八批-深层四带场景/03c-血月荒原-v3.jpg",
+      "request_id": "202612132111034216270d350f4b28",
+      "url_expires_hint": "临时下载地址，已本地保存；不要用远程 URL 做稳定引用",
+      "watermark": "已去除（自动检测修补）",
+      "watermark_region": [
+        837,
+        941,
+        1022,
+        1016
+      ],
+      "watermark_detected": true,
+      "watermark_method": "edge-interpolation",
+      "created_at": "2026-12-13T21:11:11"
+    }
+  ]
+}
