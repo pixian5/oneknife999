@@ -1,0 +1,80 @@
+{
+  "note": "0.10.97 v3-hardgate 口径基线（2026-12-08），0.10.98 补齐四条精英词缀后复测：仅战士药水 104→105，其余指标不变，封套全绿。0.11.2 修正危险区口径后，同 seed1 A/B 仅第 75 关 Boss 承伤变化（战士 766→721、法师 180→135、道士 184→138），死亡/时长/封套不变；默认种子入库基线补回 0.11.1 第 8 关改动后，战士药水 105→106，时长/死亡/极差不变。0.10.96 v2 基线保留在 balance-baseline-0.10.96.json，两者数字不可直接比较。默认回归模式只禁止“比这更差”，设计目标断言用 --strict。",
+  "measuredBy": "node tests/balance-sim.mjs && node tests/balance-envelope.mjs",
+  "caliber": "v3-hardgate",
+  "tolerance": {
+    "minutes": 0.08,
+    "last90": 0.2,
+    "bossShare": 0.05,
+    "potion": 0.25,
+    "gold": 0.25,
+    "spread": 1.1,
+    "potionAbs": 300
+  },
+  "spread": 1.257,
+  "stats": {
+    "warrior": {
+      "totalMinutes": 35.8,
+      "deaths": 1,
+      "zeroDeathMaps": 99,
+      "last90Avg": 20.8,
+      "bossShare": 0.649,
+      "potion": 105,
+      "goldEnd": 15491,
+      "chapters": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "mage": {
+      "totalMinutes": 45.0,
+      "deaths": 0,
+      "zeroDeathMaps": 100,
+      "last90Avg": 26.4,
+      "bossShare": 0.724,
+      "potion": 4,
+      "goldEnd": 16797,
+      "chapters": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "taoist": {
+      "totalMinutes": 38.0,
+      "deaths": 0,
+      "zeroDeathMaps": 100,
+      "last90Avg": 21.8,
+      "bossShare": 0.666,
+      "potion": 1,
+      "goldEnd": 86675,
+      "chapters": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}
