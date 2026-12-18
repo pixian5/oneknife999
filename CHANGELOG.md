@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.117 — 补运行时悬空钩子反向守卫（JS/CSS 引用必须存在）
+
+- **问题**：0.11.116 的静态 HTML 守卫只做「声明→引用」方向；运行时 `$("id")` / `getElementById` / `querySelector` / CSS `#id` / `[data-*]` 若拼错，查询静默返回 `null`，页面不报错也难被现有测试发现。
+- **做法**：运行时代码零改动；在 `tests/unit/ui-html-hooks.test.mjs` 增加反向守卫 4 条（单测 486→**490/0**），覆盖 `$`/`getElementById`/选择器字面量（拆 id/class/data-*）、`.dataset.x`、CSS 规则前导 `#id` 与 `[data-*]`，与 HTML 静态声明 + JS 模板产出（`id=`/`class=`/`setClass`/`setClassName`/`classList`/`className=`/模板 `data-x=`/`setAttribute`/`dataset.x =`）比对；当前 114 个唯一 id 引用、38 次选择器调用、27 个 data-* 钩子全部命中，悬空 0 条；模板拼接与模板插值保守跳过，CSS class 反向仍交给 `css-unused-selectors`。
+- **反向验证**：临时把 `render-hud.js` 的 `$("goldText")` 改成 `$("goldTextProbe117")`，立刻报红点名该 id；恢复后 `cmp` 逐字节一致，8/0。合成用例能抓 `ghost`/`gone-id`/`missing-id`/`missing-class`/`data-css-only`/`data-missing` 并放行模板动态产出。
+- **数字**：首屏 `check:boot-budget` **71,944→71,943B / 77,000B（余 5,057B，−1B）**；开局三包 51,594→**51,593B br**（main 33,209→33,208）；菜单 HTML br 11,333B、critical 8,877B（build 8,878）/ deferred 55,174B 不变；素材 17.7MB / 707 文件；单测 **490/0**；全量 UI **67/67（441s，0 重试）**；`check` PASS（files=1009 links=1999）、`format:check` PASS、`test:assets` PASS。
+- **docs**：`docs/20261218-1450-运行时悬空钩子反向守卫-豆包.md`；README、文档索引、经验 01 同步。
+
 ## 0.11.116 — 补静态 HTML 死钩子守卫（128 id / 144 class 全可达）
 
 - **问题**：0.11.114 清了 4 个 HTML 死钩子，但只有「JS 动态写 class 必须有 CSS」的守卫（`ui-state-classes`）；HTML 静态 `id`/`class` 无人引用没有拦截，新增属性会再变成化石。
