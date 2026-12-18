@@ -1,11 +1,19 @@
 # Changelog
 
+## 0.11.111 — 清理 7 处死局部变量/冗余计算（raw −113B）+ AST 死局部守卫
+
+- **问题**：0.11.110 的无用导出守卫只管跨文件 `export`；用 acorn 按词法作用域扫 `game/src/**/*.js` 发现 7 处本文件内零引用声明：`main.js` `BUILD_VERSION`（诊断实际直接用 `CURRENT_APP_VERSION`）、`loadMap` 的 `fromMap`、普攻分支算完未用的 `targetDist`；`render-hud-panels.js` `renderBestiary` 每次打开都白算的 `cleared = MAP_ORDER.filter(...)`；`render.js` 顶层 `wrap = document.querySelector("#canvasWrap")` 与 `drawExits` 每帧读后未用的 `target = MAPS[exit.target]`；`abyss-blessings.js` `mulberry32` 内部具名函数表达式 `next`。
+- **做法**：删除前 6 处声明/计算，`next` 改匿名函数表达式，行为不变；`CURRENT_APP_VERSION` 仍是版本工具唯一入口，`check-three-end-version.mjs` 的 `BUILD_VERSION` 备用正则不再命中时走 `CURRENT_APP_VERSION` 或产物唯一 semver 回退，无需改工具。
+- **守卫/反向**：新增 `tests/unit/unused-locals.test.mjs` 1 条（单测 474→**475**），acorn 两遍扫描建词法作用域（Program/function/block/for/catch/switch；`var` 与顶层函数提升）并按作用域链解析引用；参数、导入、`export` 声明分别跳过（现有 `unused-imports`/`unused-exports` 守卫）。新增直接开发依赖 `acorn ^8.19.0`（原为 terser 传递依赖，`npm ls` 显示直挂 + terser 侧 `deduped`，不新增安装包）。反向追加 `const deadProbe111 = 1;` → 红 `发现 1 处死局部声明：game/src/render.js:2254 const deadProbe111`，恢复后 1/0。
+- **数字**：JS 原始总产物 **334,311→334,198B（−113B）**：main 110,734→110,708（−26）、render 38,927→38,889（−38）、render-hud-panels 15,138→15,089（−49）；首屏 `check:boot-budget` **71,869→71,943B / 77,000B（余 5,131→5,057B，−74B；raw 下降但 main br 33,196→33,242 +46B 为变量编号前移的 brotli 流抖动）**；开局三包 51,581→51,627B br（vendor 16,368、start 2,017 不变）；菜单 HTML br 11,354B、critical 8,877B（build 8,878）/ deferred 55,007B 不变；单测 **475/0**；`check` PASS（files=1003 links=1987）；`test:assets` PASS；`format:check` PASS；全量 UI **67/67（619s，0 重试）**。
+- **docs**：`docs/20261218-0834-死局部变量清理与AST守卫-豆包.md`；README（当前版本/版本表/0.11.111 两节）、文档索引、经验 08（+1 节）同步。
+
 ## 0.11.110 — 清理 74 处死导出/仅内部导出（产物 −1,806B）+ 无用导出守卫
 
 - **问题**：0.11.109 遗留观察里的 5 个零调用函数 + 一批「仅本文件使用却 export」的符号，顺着全仓扫描共定位 **74 处无外部引用的 export**：5 个全仓零调用函数（`resolveEliteSpriteName`、`castCancelRefund`、`isSavePaused`、`clearAutoAttack`、`abyssEntryAvailable`）、5 个 `render-hud.js` 无人引用的 `requestPanel` 转发壳、63 个仅内部使用导出（main 9 / maps 10 / render 19 / render-hud 6 / assets 5 / keybinds 4 / logger 3 / runtime 3 等）、1 处 `export // 注释` 后接 `const labelCanvasCache` 的怪异写法。Rollup 把入口与动态 chunk 的导出名完整写进产物 export 列表，terser 不压导出名，无引用也占字节。
 - **做法**：63 处去掉 `export`（不改行为）；删除 10 个死函数；移除 `render.js` 因此空出的 `abyssProgress` / `MAP_ORDER` 导入；动态访问（`renderModule.xxx`、`module.offer`、`module[name]`、`requestPanel("render...")`）与源码字面量断言依赖的导出（`chooseClass` / `loadGame` / `drawHazards` / `drawHealZones`）保留。
 - **守卫/反向**：新增 `tests/unit/unused-exports.test.mjs` 1 条（单测 473→**474**）扫描 `game/src` 导出名并要求在本文件之外有出现；反向给 `normalizeKey` 加回 `export` → 红 `game/src/keybinds.js: normalizeKey`，恢复后 1/0。
-- **数字**：JS 产物原始总字节 **336,117→334,311B（−1,806B）**（main −337 / render −671 / render-hud −509 / maps −228 / panels −29 / abyss-blessing-panel −32）；首屏 `check:boot-budget` **72,443→71,869B / 77,000B（余量 4,557→5,131B，+574B）**；开局三包 51,739→**51,581B br（−158B）**（main 33,304→33,196、vendor 16,418→16,368、start 2,017 不变）；菜单 HTML br 11,355→11,354B；critical 8,877B（build 8,878）/ deferred 55,007B 不变；单测 **474/0**；`test:assets` PASS；`check` PASS（files=1002 links=1985）；全量 UI **67/67（527s，0 重试）**。
+- **数字**：JS 产物原始总字节 **336,117→334,311B（−1,806B）**（main −337 / render −671 / render-hud −509 / maps −228 / panels −29 / abyss-blessing-panel −32）；首屏 `check:boot-budget` **72,443→71,869B / 77,000B（余量 4,557→5,131B，+574B）**；开局三包 51,739→**51,581B br（−158B）**（main 33,304→33,196、vendor 16,418→16,368、start 2,017 不变）；菜单 HTML br 11,355→11,354B；critical 8,877B（build 8,878）/ deferred 55,007B 不变；单测 **474/0**；`test:assets` PASS；`check` PASS（files=1003 links=1987）；全量 UI **67/67（527s，0 重试）**。
 - **docs**：`docs/20261218-0635-死导出清理与无用导出守卫-豆包.md`；README（当前版本/版本表/0.11.110 两节）、文档索引、经验 08（+1 节）同步。
 
 

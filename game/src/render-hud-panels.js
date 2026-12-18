@@ -256,7 +256,6 @@ export function renderBestiary() {
   const modal = $("bestiaryModal");
   if (!modal || modal.classList.contains("hidden")) return;
   const bestiary = state.bestiary || {};
-  const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
   const chapterGroups = collectChapterGroups();
   const allNames = chapterGroups.flatMap((g) => g.names);
   const progress = bestiaryChapterProgress(chapterGroups, bestiary);

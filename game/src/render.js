@@ -319,7 +319,6 @@ export function spriteCacheStats() {
   };
 }
 const drawableReady = (source) => !!source && (source.naturalWidth ? source.complete && source.naturalWidth > 0 : source.width > 0);
-const wrap = document.querySelector("#canvasWrap");
 
 let dpr = 1;
 export let canvasSized = false;
@@ -1245,7 +1244,6 @@ function drawLandmarks(target, map, withProps = true) {
 function drawExits(map) {
   ctx.save();
   map.exits.forEach((exit) => {
-    const target = MAPS[exit.target];
     const forward = isForwardExit(exit, map.id);
     const unlocked = !forward || mapProgress(map.id).completed;
     const pulse = 0.4 + Math.sin(Date.now() / 400) * 0.2;

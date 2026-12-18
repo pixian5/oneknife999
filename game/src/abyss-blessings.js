@@ -205,7 +205,7 @@ export function hashBlessingSeed(runSeed, floor) {
 // mulberry32：轻量确定性 PRNG，避免依赖 Math.random 导致读档重 roll。
 function mulberry32(seed) {
   let state = seed >>> 0;
-  return function next() {
+  return function () {
     state = (state + 0x6d2b79f5) >>> 0;
     let value = state;
     value = Math.imul(value ^ (value >>> 15), value | 1);

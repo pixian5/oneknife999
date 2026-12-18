@@ -272,9 +272,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.110";
-// 0.8.7 构建版本：直接复用应用版本，避免两套版本号在诊断接口里各说各话。
-const BUILD_VERSION = CURRENT_APP_VERSION;
+const CURRENT_APP_VERSION = "0.11.111";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -610,7 +608,6 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   // 玩家一次失误就要把整条首领血条重打一遍（难度探针的 0/1/5 死波动也源于此）。
   // 只在「同图复活」时记录并回填；换图与首次进入仍按满血刷新。
   const previousEntities = state.entities;
-  const fromMap = state.currentMapId;
   state.currentMapId = mapId;
   // 0.10.80：深层祝福行程随地图切换管理；非深层地图立即清空，深层首次进入生成并固定 seed。
   // 0.10.81：旧档只有 blessings 没有 stats 时异步补算，补完前先按无加成结算。
@@ -1059,7 +1056,6 @@ export function normalAttack() {
     }
     return;
   }
-  const targetDist = Math.round(distance(state.player, target));
   if (distance(state.player, target) > hero.range) {
     state.player.targetId = target.id;
     // 0.8.47：点一次普攻 = 走近并在进入射程后自动打一次，不再让玩家反复点。
