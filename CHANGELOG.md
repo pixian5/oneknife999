@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.113 — 修复技能点角标永不显示 + 顶栏高亮 + 320 窄屏保位
+
+- **问题**：`#skillPointBadge` 预置 `class="point-badge hidden"`，`render-hud.js` 的 `renderPlayer()` 每帧只 `setText` 写数字、从未移除 `hidden`；`skillBtn` 的 `has-points` class 在 `game.css` 无任何规则。实测 `skillPoints=3` 时角标 `display:none`、按钮仍是默认灰色，玩家升级后无可见提示。
+- **做法**：`renderPlayer()` 按 `points <= 0` 切换角标 `hidden`；`.icon-button.has-points` 并入 `.icon-button.primary` 的琥珀高亮规则；`@media (max-width:360px)` 下角标绝对定位到按钮右上角（`pointer-events:none`），不占按钮宽度。
+- **回归/反向**：修复前无头实测 `hidden:true, display:none, btnColor:rgb(141,156,160)` → 修复后 `hidden:false, display:inline-block, btnColor:rgb(231,179,107)`；`ui-fixes-0831` 增加 `waitForDeferredCss` 并断言 1 点可见高亮→升级 0 点隐藏恢复；`ui-compact-portrait` 主档播种 99 点并断言 320×480 角标可见、顶栏高 ≤56（曾因角标占宽从 41 折成 74px 两行，绝对定位后恢复 41px）。
+- **数字**：deferred CSS **54,991→55,174B（+183B）**；critical 8,877B（build 8,878）不变；首屏 `check:boot-budget` **71,895→71,913B / 77,000B（余 5,087B）**；菜单 HTML br 11,354→11,366B；开局三包 51,579→51,569B br；render-hud chunk raw 21,430→21,474B（+44B）；单测 **477/0**；全量 UI **67/67（362s，0 重试）**；`check` PASS（files=1005 links=1991）。
+- **docs**：`docs/20261218-1055-技能点角标始终隐藏修复-豆包.md`；README、文档索引、经验 05 同步。
+
 ## 0.11.112 — 补全 CSS 简写展开与跨选择器匹配集合包含死声明守卫（清 1 条 `overflow:hidden`）
 
 - **问题**：0.11.104–0.11.108 后死声明守卫只做「同条件 + 完全相同单个选择器 + 已展开属性」覆盖，漏两类：① 简写→长写覆盖（`overflow:hidden` 后来被 `overflow-x/y` 全改掉）；② 不同选择器之间匹配集合相同/包含且特指度不降（如 `.a.b` 后文 `.b.a`、`.a>.b` 后文 `.a .b`）。

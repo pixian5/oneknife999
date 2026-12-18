@@ -332,8 +332,12 @@ export function renderPlayer() {
     setClass(sinEl, "red", sin >= PK_RULES.redNameThreshold);
   } else sinEl.classList.add("hidden");
   const points = state.player.skillPoints || 0;
+  // 0.11.113：技能点角标初始带 hidden 却从未被移除，`.has-points` 也没有对应样式，
+  // 导致升级拿到技能点后顶栏「技能」按钮仍无任何可见提示；这里按点数同步显隐与高亮。
   $("skillBtn").classList.toggle("has-points", points > 0);
-  setText($("skillPointBadge"), String(points));
+  const skillBadge = $("skillPointBadge");
+  skillBadge.classList.toggle("hidden", points <= 0);
+  setText(skillBadge, String(points));
   const questProgress = state.quest.completed ? 100 : (state.quest.kills / state.quest.need) * 70 + (state.quest.bossDefeated ? 30 : 0);
   setStyle($("questBar"), "width", `${questProgress}%`);
   setText($("questText"), `${state.quest.kills} / ${state.quest.need} 普通怪 · Boss ${state.quest.bossDefeated ? "已击败" : "未击败"}`);

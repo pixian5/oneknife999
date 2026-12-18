@@ -35,6 +35,8 @@ async function boot(browser) {
   save.abyssFloor = 0;
   save.player.x = 300;
   save.player.y = 700;
+  // 0.11.113：固定有 99 点技能点，顺带锁住「角标可见时 320 顶栏不被挤成两行」。
+  save.player.skillPoints = 99;
   await context.addInitScript(
     ({ key, seed }) => {
       if (sessionStorage.getItem("__compactSeeded")) return;
@@ -132,6 +134,20 @@ function readLayout(page) {
         return { visible: true, width: rect.width, height: rect.height };
       })(),
       topbar: box(".topbar"),
+      skillBadge: (() => {
+        const node = document.getElementById("skillPointBadge");
+        if (!node) return null;
+        const style = getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden") return { visible: false };
+        const rect = node.getBoundingClientRect();
+        return {
+          visible: true,
+          left: Number(rect.left.toFixed(1)),
+          top: Number(rect.top.toFixed(1)),
+          right: Number(rect.right.toFixed(1)),
+          bottom: Number(rect.bottom.toFixed(1))
+        };
+      })(),
       side: box(".side-panel"),
       actionBar: box(".action-bar"),
       slots: [...document.querySelectorAll(".skill-stack .skill-button")].map((node) => {
@@ -163,6 +179,16 @@ async function main() {
       // ① 存档必须被正确加载：level 41 是新档不可能有的值。这条同时防「误判坏档回退新档」
       //    与「测试播种没生效」——两者都会让后面所有布局断言失去意义。
       assert.equal(layout.player.level, 41, `${label}：读到的不是播种存档（level ${layout.player.level}）`);
+      assert.ok(layout.skillBadge?.visible, `${label}：99 点技能点时角标应可见`);
+      assert.ok(
+        layout.skillBadge.left >= 0 && layout.skillBadge.right <= layout.viewport.width,
+        `${label}：技能点角标（${layout.skillBadge.left}–${layout.skillBadge.right}）超出视口`
+      );
+      assert.ok(
+        layout.skillBadge.top >= 0 && layout.skillBadge.bottom <= layout.topbar.bottom + 0.5,
+        `${label}：技能点角标（top ${layout.skillBadge.top} / bottom ${layout.skillBadge.bottom}）超出顶栏底 ${layout.topbar.bottom}`
+      );
+      assert.ok(layout.topbar.height <= 56, `${label}：技能点角标可见时顶栏被挤成两行（高 ${layout.topbar.height}）`);
 
       // ② 画布 attr 与 rect 一致，且真的画了东西。
       assert.ok(layout.canvas, `${label}：找不到 #gameCanvas`);

@@ -1690,7 +1690,8 @@ body {
   font-weight: 700;
   text-align: center;
 }
-.icon-button.primary {
+.icon-button.primary,
+.icon-button.has-points {
   border-color: rgba(231, 179, 107, 0.55);
   color: var(--amber);
 }
@@ -2790,6 +2791,19 @@ body {
   }
   .top-actions .icon-button {
     padding: 6px 6px;
+  }
+  /* 0.11.113：320 宽下技能点角标若占位会把顶栏挤成两行（41→74px），
+     窄屏改成按钮右上角悬浮小角标，不参与按钮宽度；pointer-events 关闭避免挡邻按钮。 */
+  .top-actions .point-badge {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    min-width: 13px;
+    margin-left: 0;
+    padding: 0 3px;
+    font-size: 8px;
+    line-height: 12px;
+    pointer-events: none;
   }
   /* 0.8.75：状态图标条需要 102px 才露头，360 窄屏也必须给足 140px 侧栏，
      否则 .side-panel 的 overflow-y:hidden 会把玩家状态整行裁掉。 */
