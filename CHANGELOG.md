@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.115 — 清理 5 张共享化石素材（−142.2KB）+ 共享素材可达性守卫
+
+- **问题**：0.11.109 的贴图守卫只覆盖 `monster-full-*` / `boss-full-*`；用运行时解析链重建共享素材时发现 5 张无人引用的化石——`abyss-bg-01/02.webp`（0.11.66 改四带 `03~06` 后不再返回）、`prop-herbs.webp` / `prop-goldpile.webp`（美术批次入库但 `TACTICAL_PROP` / `LANDMARK_PROP` 从未映射）、`ui-divider.webp`（0.10.38 起改纯 CSS 渐变，文件一直遗留）。
+- **做法**：删 5 个运行时素材文件（共 145,606B / 142.2KB），`art-source/` 与历史文档不动；同步修正 `tools/build_abyss_backgrounds.py` 过期注释。
+- **守卫/反向**：新增 `tests/unit/assets-dead-shared.test.mjs` 3 条（单测 479→**482/0**）：从源码/HTML/CSS/manifest 字面量 + 底图/Boss 头像 resolver + 特效/物件映射表 + 装备/商品/技能/立绘命名规则重建可达集合，断言磁盘全部可达、可达全部存在、5 张化石不再回来。删前跑红并点名 5 个文件，删后 3/0；既有 `assets-dead-sprites` / `assets` 保持绿色。
+- **数字**：素材 **712→707 文件**，原始字节 **18,673,167→18,527,561B（−145,606B，−0.78%）**，`test:assets` 17.8→17.7MB；首屏 `check:boot-budget` 71,919B / 77,000B（余 5,081B）不变；菜单 HTML br 11,333B、critical 8,877B（build 8,878）/ deferred 55,174B、开局三包 51,569B br 不变；单测 **482/0**；全量 UI **67/67（570s，0 重试）**；`check` PASS（files=1007 links=1995）、`format:check` PASS、`test:assets` PASS。
+- **docs**：`docs/20261218-1255-共享素材可达性清理与守卫-豆包.md`；README、文档索引、经验 04 同步。
+
 ## 0.11.114 — 清理 UI 死钩子并加「动态状态 class 必须有 CSS」守卫
 
 - **问题**：0.11.113 修复的 `.has-points` 暴露了一类死钩子——JS 动态切换 class 却没有任何 CSS 规则；顺着扫 `game/src/**/*.js` 又发现 `render-hud.js:716` 的 `setClass(button, "on-cooldown", remaining > 0)` 全仓无 `.on-cooldown` 规则或测试，`renderMapHeader()` 的 `route-plan` class 也无样式；`game/index.html` 还有 2 个死 id（`normalAttackTooltip`、`viewZoomOptions`）与 2 个死 class（`hero-stats`、`bestiary-list`）。

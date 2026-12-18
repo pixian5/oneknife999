@@ -12,7 +12,7 @@ FONT = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 
 TARGET = (1600, 900)
 
-# 输出名、源文件、亮度、对比度、饱和度；编号接着既有 abyss-bg-01/02 往后排。
+# 输出名、源文件、亮度、对比度、饱和度；从 abyss-bg-03 起编号（旧 abyss-bg-01/02 调色图已于 0.11.115 清理）。
 ITEMS = [
     ("abyss-bg-03", "01-幽紫地宫.jpg", 0.92, 1.02, 0.95, None),
     ("abyss-bg-04", "02-青铜祭坛.jpg", 0.76, 1.03, 0.78, None),
