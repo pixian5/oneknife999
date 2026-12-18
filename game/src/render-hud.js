@@ -547,7 +547,7 @@ function renderMapHeader() {
       plan.type === "fork" || plan.type === "radial"
         ? `主路 ${plan.mainLength} · 支路 ${plan.branchLength}`
         : `${plan.summary} · ${plan.mainLength}`;
-    dynamics.push(`<span class="world-event route-plan"><i></i> ${routeText} · 首领入口缓冲 ${plan.bossEntryBuffer}px</span>`);
+    dynamics.push(`<span class="world-event"><i></i> ${routeText} · 首领入口缓冲 ${plan.bossEntryBuffer}px</span>`);
   }
   setHtml($("mapDynamics"), dynamics.join(""));
 }
@@ -713,7 +713,6 @@ function renderSkills() {
         setText(badge, remaining > 0 ? String(Math.ceil(remaining)) : "");
         setStyle(badge, "display", remaining > 0 ? "grid" : "none");
       }
-      setClass(button, "on-cooldown", remaining > 0);
       // 0.3.3：资源不足时按钮变暗，玩家不必点一下才知道放不出来。
       setClass(button, "no-resource", remaining <= 0 && state.player.resource < skill.cost);
       const shouldBeDisabled = remaining > 0;

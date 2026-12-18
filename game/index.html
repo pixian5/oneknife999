@@ -206,7 +206,7 @@
               </div>
               <div class="power-score"><span>战力</span><b id="powerText">0</b></div>
             </div>
-            <div class="stat-row hero-stats">
+            <div class="stat-row">
               <span>生命 <b id="hpStat">0</b></span
               ><span>攻击 <b id="attackStat">0</b></span
               ><span>防御 <b id="defenseStat">0</b></span>
@@ -335,7 +335,7 @@
         </div>
         <button class="normal-attack-button" id="normalAttackBtn" title="普通攻击">
           <img loading="lazy" decoding="async" fetchpriority="low" class="attack-icon" data-ui-src="assets/skill-attack.webp" alt="" /><span class="attack-key">X</span><strong>普攻</strong
-          ><small>100% 攻击</small><span class="skill-tooltip" id="normalAttackTooltip"></span>
+          ><small>100% 攻击</small><span class="skill-tooltip"></span>
         </button>
         <div class="skill-stack">
           <div class="action-resource">
@@ -397,7 +397,7 @@
         }
         // 0.10.65：点击后才用的 chunk 与主包并行；render/monster 不再串行。
         var criticalChunks = /* __ONEKNIFE_CRITICAL_CHUNKS__ */ ["chunks/class-warrior.js","chunks/class-mage.js","chunks/class-taoist.js","chunks/render.js"];
-        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render-hud-B90tUw5v.js","chunks/render-hud-panels.js"];
+        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render-hud-CAltuRMR.js","chunks/render-hud-panels.js"];
         var supportsPreload = !!(document.createElement("link").relList && document.createElement("link").relList.supports && document.createElement("link").relList.supports("modulepreload"));
         function preloadChunk(path, priority) {
           if (document.querySelector('link[data-prefetch="' + path + '"]')) return;
@@ -487,7 +487,7 @@
           <span><i class="section-icon">◈</i> 怪物图鉴</span><b id="bestiaryStats">0 / 0</b>
         </div>
         <p class="skill-modal-tip">击败过的怪物会记入图鉴。共 10 章 106 种，灰色为未收集。</p>
-        <div class="bestiary-list" id="bestiaryList"><button type="button" class="panel-retry" data-panel-retry="renderBestiary" hidden>面板加载失败，点此重试</button></div>
+        <div id="bestiaryList"><button type="button" class="panel-retry" data-panel-retry="renderBestiary" hidden>面板加载失败，点此重试</button></div>
       </div>
     </div>
 
@@ -501,7 +501,7 @@
         <p class="skill-modal-tip">普攻默认 X，紧邻技能键 1-4。移动固定为 WASD / 方向键；键位单独保存，重置游戏不会清除。</p>
         <div class="settings-scale-row">
           <span class="settings-save-label">画面缩放</span>
-          <div class="settings-scale-options" id="viewZoomOptions">
+          <div class="settings-scale-options">
             <button class="icon-button scale-option" type="button" data-view-zoom="1">100%</button>
             <button class="icon-button scale-option" type="button" data-view-zoom="1.25">125%</button>
             <button class="icon-button scale-option" type="button" data-view-zoom="1.5">150%</button>

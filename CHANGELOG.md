@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.114 — 清理 UI 死钩子并加「动态状态 class 必须有 CSS」守卫
+
+- **问题**：0.11.113 修复的 `.has-points` 暴露了一类死钩子——JS 动态切换 class 却没有任何 CSS 规则；顺着扫 `game/src/**/*.js` 又发现 `render-hud.js:716` 的 `setClass(button, "on-cooldown", remaining > 0)` 全仓无 `.on-cooldown` 规则或测试，`renderMapHeader()` 的 `route-plan` class 也无样式；`game/index.html` 还有 2 个死 id（`normalAttackTooltip`、`viewZoomOptions`）与 2 个死 class（`hero-stats`、`bestiary-list`）。
+- **做法**：删除 `on-cooldown` 切换（技能冷却已有 `:disabled` 灰化与 `.cooldown` 倒计时遮罩）、去掉 `route-plan` class、删 4 个死 HTML 钩子（`equipment-card` 被 `ui-inventory-hint` 当滚动选择器，保留）；新增 `tests/unit/ui-state-classes.test.mjs` 2 条，扫描 `classList add/remove/toggle/contains`、`setClass`、`setClassName`、`className =` 的字面量参数，要求全部在 `buildCriticalCss()+buildDeferredCss()` 的选择器里有规则，非字面量保守跳过，合成用例能抓到 `setClass(btn,"has-points",...)`。
+- **数字**：首屏 `check:boot-budget` **71,913→71,919B / 77,000B（余 5,081B）**；菜单 HTML br **11,366→11,333B（−33B）**；render-hud chunk raw **21,474→21,440B（−34B）**；开局三包 51,569B br、deferred 55,174B、critical 8,878B 不变；单测 **477→479/0**；全量 UI **67/67（568s，0 重试）**（首跑因并行跑静态检查 2 条 30s 超时，空闲复跑全绿）；`check` PASS（files=1006 links=1993）、`format:check` PASS、`test:assets` PASS（17.8MB / 712 文件）。
+- **docs**：`docs/20261218-1223-死状态钩子清理与动态class守卫-豆包.md`；README、文档索引、经验 01 同步。
+
 ## 0.11.113 — 修复技能点角标永不显示 + 顶栏高亮 + 320 窄屏保位
 
 - **问题**：`#skillPointBadge` 预置 `class="point-badge hidden"`，`render-hud.js` 的 `renderPlayer()` 每帧只 `setText` 写数字、从未移除 `hidden`；`skillBtn` 的 `has-points` class 在 `game.css` 无任何规则。实测 `skillPoints=3` 时角标 `display:none`、按钮仍是默认灰色，玩家升级后无可见提示。
