@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.118 — 清理只写不读的 data-* 并补产物消费守卫
+
+- **问题**：`render-hud-panels.js` 的空背包格模板写了两份下标属性 `data-item-index` 与 `data-slot-index`，后者全仓无任何消费，属只在 DOM 里占位的死钩子；0.11.116/0.11.117 的守卫只覆盖 id/class 与「引用必须有声明」，未覆盖「写了没人读」。
+- **做法**：删掉死属性；`tests/unit/ui-html-hooks.test.mjs` 增加 2 条（单测 490→**492/0**）：产出侧收静态 HTML 标签属性、JS 模板 `data-x="..."`、`setAttribute`、`dataset.x =`；消费侧收整串字符串参数（覆盖 `hydrateImages("data-boot-src")`）、`[data-x]` 选择器、`dataset.x`、`getAttribute`/`hasAttribute`；当前 32 个产物 / 31 个消费钩子，只写不读 0 条。
+- **反向验证**：把 `data-slot-index` 放回模板立刻报红点名，删除后 10/0；合成用例放行 `closest`/`dataset`/字符串参数消费，抓 `data-dead` 与无值布尔 `data-dead-boolean`。
+- **数字**：首屏 `check:boot-budget` **71,943→71,920B / 77,000B（余 5,080B，−23B）**；开局三包 51,593→**51,570B br**（main 33,208→33,185）；菜单 HTML br 11,333B、critical 8,877B（build 8,878）/ deferred 55,174B、素材 17.7MB / 707 文件不变；单测 **492/0**；`check` PASS（files=1009 links=1999）、`format:check` PASS；按 10 分钟收尾口径本轮未跑全量 UI。
+- **docs**：`docs/20261220-0239-只写不读data属性清理与守卫-豆包.md`；README、文档索引、经验 01 同步。
+
 ## 0.11.117 — 补运行时悬空钩子反向守卫（JS/CSS 引用必须存在）
 
 - **问题**：0.11.116 的静态 HTML 守卫只做「声明→引用」方向；运行时 `$("id")` / `getElementById` / `querySelector` / CSS `#id` / `[data-*]` 若拼错，查询静默返回 `null`，页面不报错也难被现有测试发现。

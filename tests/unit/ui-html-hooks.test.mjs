@@ -8,6 +8,9 @@
 // 2. 每个静态 class 必须出现在 CSS 选择器（含 inline style）或运行时/测试/工具引用中；
 // 3. id 不得重复，for / aria-labelledby / aria-describedby / aria-controls / aria-owns 不得指向不存在的 id。
 // tests/ui-inventory-hint.cjs 把 .equipment-card 当滚动选择器，属于合法测试钩子，不由本守卫误杀。
+// 0.11.118 起补「只写不读」守卫：HTML/JS 模板产出的 data-* 必须至少有一处消费
+// （closest/querySelector 的 [data-x]、dataset.x、getAttribute/hasAttribute，或 hydrateImages("data-x") 这类字符串参数），
+// 否则就是只躺在 DOM 里的化石属性。
 // 0.11.117 起补反向守卫：运行时 JS 里的 $("id") / getElementById / querySelector 字面量，
 // 以及 CSS 的 #id 选择器，必须能在静态 HTML 或 JS 字面量模板里找到对应声明/产出；
 // 否则拼错 id/class/data-* 时 querySelector 只会静默返回 null，没有测试会察觉。
@@ -265,6 +268,38 @@ test("守卫合成用例：能抓死 id/class 与悬空引用，并放行 CSS/JS
 });
 
 // ===== 0.11.117 反向守卫测试 =====
+
+// 收集所有 data-* 产出（静态 HTML 标签属性 + JS 模板属性 + setAttribute + dataset.x =）。
+function collectDataAttrProducers({ markup, runtimeJs }) {
+  const produced = new Set(markup.match(/(?<!\[)\bdata-[a-z0-9-]+\b/g) || []);
+  for (const match of runtimeJs.matchAll(/(?<!\[)\bdata-[a-z0-9-]+(?==["'`])/g)) produced.add(match[0]);
+  for (const match of runtimeJs.matchAll(/setAttribute\(\s*["'](data-[a-z0-9-]+)["']/g)) produced.add(match[1]);
+  for (const match of runtimeJs.matchAll(/\.dataset\.([A-Za-z0-9_]+)\s*=(?!=)/g)) {
+    produced.add(`data-${match[1].replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)}`);
+  }
+  return produced;
+}
+
+// 收集 data-* 消费：整串字符串参数、[data-x] 选择器、dataset.x、getAttribute/hasAttribute。
+function collectDataAttrReaders({ runtimeJs, cssText }) {
+  const read = new Set(runtimeJs.match(/["'](data-[a-z0-9-]+)["']/g)?.map((token) => token.slice(1, -1)) || []);
+  for (const source of [runtimeJs, cssText]) {
+    for (const match of source.matchAll(/\[(data-[a-z0-9-]+)/g)) read.add(match[1]);
+  }
+  for (const match of runtimeJs.matchAll(/(?:getAttribute|hasAttribute)\(\s*["'](data-[a-z0-9-]+)["']/g)) read.add(match[1]);
+  for (const match of runtimeJs.matchAll(/\.dataset\.([A-Za-z0-9_]+)/g)) {
+    read.add(`data-${match[1].replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)}`);
+  }
+  return read;
+}
+
+// 返回写了但无人读的 data-* 属性。
+function findWriteOnlyDataAttrs({ markup, runtimeJs, cssText }) {
+  const produced = collectDataAttrProducers({ markup, runtimeJs });
+  const read = collectDataAttrReaders({ runtimeJs, cssText });
+  return [...produced].filter((name) => !read.has(name)).sort();
+}
+
 const RUNTIME_CONTEXT = { markup: CONTEXT.markup, cssText: CONTEXT.cssText, runtimeJs: `${CONTEXT.runtimeJs}\n${CONTEXT.inlineJs}` };
 
 test("运行时 JS/CSS 字面量引用的 id 都能在 HTML/JS 里找到声明（无悬空 id）", () => {
@@ -296,4 +331,21 @@ test("反向守卫合成用例：能抓悬空 id/class/data-*，并放行 JS 模
   assert.deepEqual(missing.missingIds, ["ghost", "gone-id", "missing-id"]);
   assert.deepEqual(missing.missingClasses, ["missing-class"]);
   assert.deepEqual(missing.missingDataAttrs, ["data-css-only", "data-missing"]);
+});
+
+test("没有只写不读的 data-* 属性（产物必须有人消费）", () => {
+  const writeOnly = findWriteOnlyDataAttrs(RUNTIME_CONTEXT);
+  assert.deepEqual(writeOnly, [], `存在 ${writeOnly.length} 个只写不读的 data-*：${writeOnly.join(", ")}`);
+});
+
+test("只写不读守卫合成用例：能抓无消费的属性，并放行选择器/dataset/字符串参数消费", () => {
+  const markup = '<div data-used></div><div data-by-js="1"></div><div data-dead="2"></div><div data-dead-boolean></div>';
+  const runtimeJs = [
+    'closest("[data-used]");',
+    "el.dataset.byJs;",
+    'hydrateImages("data-hydrated");',
+    'const html = `<span data-hydrated="1" data-dead="3" data-dead-boolean></span>`;'
+  ].join("\n");
+  const writeOnly = findWriteOnlyDataAttrs({ markup, runtimeJs, cssText: "" });
+  assert.deepEqual(writeOnly, ["data-dead", "data-dead-boolean"]);
 });

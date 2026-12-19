@@ -134,7 +134,7 @@ export function renderInventory() {
     $("inventoryGrid"),
     Array.from({ length: 12 }, (_, slotIndex) => {
       const entry = visibleEntries[slotIndex];
-      if (!entry) return `<div class="inventory-slot empty" data-item-index="${slotIndex}" data-slot-index="${slotIndex}"></div>`;
+      if (!entry) return `<div class="inventory-slot empty" data-item-index="${slotIndex}"></div>`;
       const { item, index } = entry;
       if (item.slot === "material") {
         // 材料格：只显示数量（×N）与品质点，不显示战力（材料 power 0 无意义）。
