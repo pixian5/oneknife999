@@ -146,6 +146,28 @@ function readState(page) {
     assert.deepEqual(pageErrors, [], `页面异常 ${JSON.stringify(pageErrors)}`);
     // 深度段（默认开）：清剿拿到的金币真能在镇上花掉。
     // 归一化 → 进镇 → 开店 → 买一瓶药水，四步都必须成立，否则「打怪→掉钱→消费」这条闭环对玩家是断的。
+    const coords = () =>
+      page.evaluate(() => {
+        const text = document.querySelector("#coords")?.textContent || "";
+        const match = text.match(/(-?\d+)\s*,\s*(-?\d+)/);
+        return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
+      });
+    // 通用闭环走位：按主导轴逐段逼近目标坐标（HUD 坐标是玩家可见的唯一位置来源）。
+    const walkTo = async (target, tolerance = 26, maxSteps = 60) => {
+      for (let step = 0; step < maxSteps; step += 1) {
+        const here = await coords();
+        assert.ok(here, "读不到 HUD 坐标（#coords），无法导航");
+        const dx = target.x - here.x;
+        const dy = target.y - here.y;
+        if (Math.abs(dx) <= tolerance && Math.abs(dy) <= tolerance) return true;
+        const key = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "d" : "a") : dy > 0 ? "s" : "w";
+        const hold = Math.min(800, Math.max(180, (Math.abs(dx) > Math.abs(dy) ? Math.abs(dx) : Math.abs(dy)) * 2));
+        await page.keyboard.down(key);
+        await page.waitForTimeout(hold);
+        await page.keyboard.up(key);
+      }
+      return false;
+    };
     const DEEP = process.env.ONEKNIFE_BOSS_DEEP !== "0";
     if (DEEP) {
       const shopOpen = () =>
@@ -158,32 +180,16 @@ function readState(page) {
 
       // 0.11.144：改成闭环导航——读 HUD 的「坐标 X, Y」往镇中心走。
       // 之前用「先贴左上角再定时走」的盲走，线上被首领推挤/打退后就偏了（0.11.143 线上实测没进镇）。
-      const coords = () =>
-        page.evaluate(() => {
-          const text = document.querySelector("#coords")?.textContent || "";
-          const match = text.match(/(-?\d+)\s*,\s*(-?\d+)/);
-          return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
-        });
       // 灰烬村外 townRect = { x:150, y:950, w:360, h:300 }，内缩 28 后安全区是 178–482 / 978–1222，取中心 330,1100。
-      const TOWN = { x: 330, y: 1100 };
+      const atTown = await walkTo({ x: 330, y: 1100 });
       let navigated = false;
-      for (let step = 0; step < 44 && !navigated; step += 1) {
-        const here = await coords();
-        assert.ok(here, "读不到 HUD 坐标（#coords），无法导航进镇");
-        const dx = TOWN.x - here.x;
-        const dy = TOWN.y - here.y;
-        if (Math.abs(dx) <= 24 && Math.abs(dy) <= 24) {
-          await page.keyboard.press("f");
-          await page.waitForTimeout(250);
-          navigated = await shopOpen();
-          continue;
-        }
-        const key = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "d" : "a") : dy > 0 ? "s" : "w";
-        const hold = Math.min(800, Math.max(180, (Math.abs(dx) > Math.abs(dy) ? Math.abs(dx) : Math.abs(dy)) * 2));
-        await page.keyboard.down(key);
-        await page.waitForTimeout(hold);
-        await page.keyboard.up(key);
+      for (let attempt = 0; attempt < 3 && !navigated; attempt += 1) {
+        await page.keyboard.press("f");
+        await page.waitForTimeout(250);
+        navigated = await shopOpen();
+        if (!navigated) await page.waitForTimeout(150);
       }
+      assert.ok(atTown, "闭环走位没能走到镇中心（330,1100）");
       const opened = navigated || (await shopOpen());
       assert.ok(opened, "走到镇里按 F 也没打开商店面板（#shopCard 一直 hidden）");
 
@@ -219,8 +225,52 @@ function readState(page) {
       );
     }
 
+    // 首领本体（0.11.145）：走到固定刷点 (1980,760) 把「裂碑领主」打掉。
+    // 这是整张图最后一个 P0 链路：首领血量、阶段切换（1/2 → 2/2）、击破后的步骤 3 都在这一段里。
+    const bossAlert = () => page.evaluate(() => document.querySelector(".boss-alert")?.innerText?.replace(/\s+/g, " ") || "");
+    const bossPercent = async () => {
+      const text = await bossAlert();
+      const match = text.match(/(\d+)%/);
+      return match ? Number(match[1]) : text.includes("已击破") ? 0 : -1;
+    };
+    const atBoss = await walkTo({ x: 1980, y: 760 }, 70, 70);
+    assert.ok(atBoss, "闭环走位没能走到首领刷点（1980,760）");
+    let percent = await bossPercent();
+    assert.ok(percent > 0, `走到首领刷点但读不到首领血量（${await bossAlert()}）`);
+    const bossStart = Date.now();
+    while (Date.now() - bossStart < 180000) {
+      percent = await bossPercent();
+      if (percent === 0) break;
+      for (let i = 0; i < 6; i += 1) {
+        await page.keyboard.press("x");
+        await page.waitForTimeout(120);
+      }
+      const vitalsNow = await readState(page);
+      if (vitalsNow.hp > 0 && vitalsNow.hpMax > 0 && vitalsNow.hp / vitalsNow.hpMax < 0.5) {
+        await page.click("#potionBtn").catch(() => {});
+        await page.waitForTimeout(250);
+      }
+      // 被打退就再走回去：首领会把玩家顶开，光站着按 x 会空挥。
+      const drift = await page.evaluate(() => {
+        const text = document.querySelector("#coords")?.textContent || "";
+        const match = text.match(/(-?\d+)\s*,\s*(-?\d+)/);
+        return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
+      });
+      if (drift && Math.hypot(drift.x - 1980, drift.y - 760) > 80) {
+        await walkTo({ x: 1980, y: 760 }, 60, 6);
+      }
+    }
+    percent = await bossPercent();
+    assert.equal(percent, 0, `180s 内首领只打到 ${percent}% 血量`);
+    await page.waitForFunction(
+      () => (document.querySelector(".map-objective")?.textContent || "").includes("步骤 3"),
+      null,
+      { timeout: 10000 }
+    );
+    console.log(`[boss-smoke] 首领击破 OK：裂碑领主 100% → 0%（${((Date.now() - bossStart) / 1000).toFixed(0)}s），任务进入步骤 3`);
+
     console.log(
-      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? "、城镇购物 OK" : ""}、错误 0`
+      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? "、城镇购物 OK、首领击破 OK" : ""}、错误 0`
     );
   } catch (error) {
     status = 1;
