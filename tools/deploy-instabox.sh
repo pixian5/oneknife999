@@ -117,7 +117,8 @@ warm_public() {
   for ((i = 1; i <= PUBLIC_RETRIES; i++)); do
     code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$HOST/VERSION" || true)"
     if [[ "$code" == "200" ]]; then
-      [[ $i -gt 1 ]] && echo "[warm] 第 $i 次探活拿到 200"
+      # 注意：暖机消息必须走 stderr，否则被 fetch_public_text 的 $(...) 当成正文收走（0.11.133 修的坑）
+      [[ $i -gt 1 ]] && echo "[warm] 第 $i 次探活拿到 200" >&2
       return 0
     fi
     echo "[warm] 第 $i/$PUBLIC_RETRIES 次探活 code=${code:-000}，${PUBLIC_RETRY_DELAY}s 后重试" >&2
