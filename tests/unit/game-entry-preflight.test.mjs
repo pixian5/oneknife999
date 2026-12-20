@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
 
 const SOURCE = readFileSync(path.join(process.cwd(), "tests", "game-entry.cjs"), "utf8");
 
@@ -25,4 +27,37 @@ test("game-entry 的提示与真实启动命令一致（port 为位置参数，�
   const serveScript = JSON.parse(readFileSync(path.join(process.cwd(), "package.json"), "utf8")).scripts.serve;
   assert.ok(/serve_static\.py\s+4174\s+game/.test(serveScript), `serve 脚本已变，请同步提示文案：${serveScript}`);
   assert.ok(SOURCE.includes("serve_static.py 4174 game"), "提示里应写出真实命令，避免再出现 PORT=xxxx 这种不存在的用法");
+});
+
+// 0.11.126：单条 UI 脚本也要在开局前核对一次服务端版本（只警告不阻断）。
+test("preflightServer 对旧服务给出 mismatch，且同一进程只查一次", async () => {
+  const require = createRequire(import.meta.url);
+  const { preflightServer } = require("../game-entry.cjs");
+  // 模拟一个「跑到旧版本」的站点
+  const server = createServer((req, res) => {
+    if (req.url === "/asset-packs.json") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ version: "0.0.1" }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const baseUrl = `http://127.0.0.1:${server.address().port}/`;
+  const warn = console.warn;
+  const calls = [];
+  console.warn = (...args) => calls.push(args.join(" "));
+  try {
+    const first = await preflightServer(baseUrl);
+    assert.equal(first.status, "mismatch", "旧服务版本必须判 mismatch");
+    assert.equal(calls.length, 1, "第一次预检应打一条警告");
+    assert.match(calls[0], /0\.0\.1/, "警告里要有服务端版本号");
+    // 第二次调用命中缓存：不再请求、不再重复刷屏
+    const second = await preflightServer(baseUrl);
+    assert.equal(second, first);
+    assert.equal(calls.length, 1, "同一进程只应警告一次");
+  } finally {
+    console.warn = warn;
+    await new Promise((done) => server.close(done));
+  }
 });

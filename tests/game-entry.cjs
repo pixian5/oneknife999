@@ -1,6 +1,42 @@
+// 0.11.126：单条 UI 脚本也做一次「服务端版本」预检。
+// 背景：0.11.125 只让 ui-suite 在复用 4174 前核对版本；直接跑 `node tests/ui-smoke.cjs` 这类单条脚本时，
+// 站点是谁完全没人管——旧进程/别的 checkout 同样能开局，结果可能假通过。
+// 这里用一次性 promise 做预检（同一进程多条用例只打一次），只警告不阻断，避免误伤跨版本调试。
+let serverCheckPromise = null;
+function preflightServer(baseUrl) {
+  if (!serverCheckPromise) {
+    serverCheckPromise = (async () => {
+      try {
+        const { checkServerVersion } = await import("../tools/server-version-check.mjs");
+        const { readFileSync } = await import("node:fs");
+        const { join } = await import("node:path");
+        const root = process.cwd();
+        let localVersion = "";
+        try {
+          localVersion = readFileSync(join(root, "VERSION"), "utf8").trim();
+        } catch {
+          localVersion = "";
+        }
+        const verdict = await checkServerVersion({ baseUrl, localVersion });
+        if (verdict.status === "mismatch") {
+          console.warn(`[game-entry] 警告：${verdict.message}`);
+        } else if (verdict.status === "unknown" && verdict.reason) {
+          console.warn(`[game-entry] 提示：无法读取服务端版本（${verdict.reason}），跳过版本核对`);
+        }
+        return verdict;
+      } catch (error) {
+        console.warn(`[game-entry] 提示：版本预检本身失败（${error?.message || error}），继续执行用例`);
+        return null;
+      }
+    })();
+  }
+  return serverCheckPromise;
+}
+
 // 0.8.76：macOS Chrome 偶发首屏不落 DOM / 职业卡不可交互。
 // 统一入口只重试「加载页面 + 选职业」，不吞任何业务断言。
 async function enterGame(page, baseUrl) {
+  await preflightServer(baseUrl);
   let lastError = null;
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(String(error && error.message ? error.message : error)));
@@ -203,4 +239,4 @@ async function ensureDeferredCss(page, { timeout = 30000 } = {}) {
   await waitForDeferredCss(page, { timeout });
 }
 
-module.exports = { enterGame, waitForDeferredCss, ensureDeferredCss };
+module.exports = { enterGame, waitForDeferredCss, ensureDeferredCss, preflightServer };
