@@ -59,20 +59,25 @@ fi
 # 主通道守卫：源分支/工作区检查之后即可部署，不再需要显式放行变量。
 # 需要临时改用腾讯云时执行 bash tools/deploy-tencent.sh。
 
-# 固定 7 个首屏请求；render-hud 与 panels 的 hash 每次构建都会变，按模式解析。
-RENDER_HUD="$(find game/chunks -maxdepth 1 -name 'render-hud-*.js' ! -name 'render-hud-panels-*' -print -quit)"
+# 首屏请求集合的唯一来源是 tools/boot-request-set.mjs（0.11.131 修正）：
+# 旧实现硬编码 find 'warrior-*.js' 等 glob，菜单先行改造后 warrior 已改名 class-warrior.js，
+# 于是 find 返回空串、脚本在“构建产物缺失”处直接退出，66 个版本因此积压无法部署。
+# 现在直接调用 boot-request-set 解析，缺文件/重复匹配/数量不对都会按同一口径报错。
+mapfile -t SEVEN_REL < <(node --input-type=module -e "
+import { resolveBootRequestFiles } from './tools/boot-request-set.mjs';
+for (const f of resolveBootRequestFiles('game')) console.log(f.file.replace(/\.br$/, ''));
+")
 PANEL="$(find game/chunks -maxdepth 1 -name 'render-hud-panels*.js' -print -quit)"
-WARRIOR="$(find game/chunks -maxdepth 1 -name 'warrior-*.js' -print -quit)"
-MONSTER="$(find game/chunks -maxdepth 1 -name 'monster-data-*.js' -print -quit)"
-SEVEN=(
-  "game/main.js"
-  "game/vendor.js"
-  "game/chunks/start-map.js"
-  "$WARRIOR"
-  "game/chunks/render.js"
-  "$MONSTER"
-  "$RENDER_HUD"
-)
+SEVEN=()
+for rel in "${SEVEN_REL[@]}"; do
+  [[ -n "$rel" ]] || continue
+  SEVEN+=("game/$rel")
+done
+COUNT="${#SEVEN[@]}"
+if [[ "$COUNT" -lt 1 ]]; then
+  echo "错误：boot-request-set 解析出 0 个首屏文件" >&2
+  exit 1
+fi
 for f in "${SEVEN[@]}" "$PANEL"; do
   if [[ -z "$f" || ! -f "$f" || ! -f "$f.br" ]]; then
     echo "错误：构建产物缺失：${f:-<空>} 或 ${f:-<空>}.br；先跑 npm run build" >&2
@@ -91,7 +96,7 @@ done
 
 echo "== 部署计划 =="
 echo "commit=$COMMIT version=$VERSION host=$HOST remote=$REMOTE_DIR"
-echo "首屏 7 请求期望 br=$EXPECTED_BYTES"
+echo "首屏 $COUNT 请求期望 br=$EXPECTED_BYTES"
 for f in "${SEVEN[@]}"; do printf '  %-40s %8sB\n' "${f#game/}.br" "$(stat -c%s "$f.br")"; done
 printf '  %-40s %8sB\n' "${PANEL#game/}.br" "$(stat -c%s "$PANEL.br")"
 
@@ -142,13 +147,13 @@ remote "cd '$REMOTE_DIR' && git fetch origin main && git reset --hard '$COMMIT' 
 echo "== 2/5 远端重建 .js.gz 并自检 =="
 remote_full "cd '$REMOTE_DIR' && python3 '$SIDECARS' sync --root '$REMOTE_DIR/game' && python3 '$SIDECARS' check --root '$REMOTE_DIR/game'"
 
-echo "== 3/5 上传 8 个 .br 侧车 =="
+echo "== 3/5 上传 $((COUNT + 1)) 个 .br 侧车 =="
 for f in "${SEVEN[@]}" "$PANEL"; do
   rel="${f#game/}"
   b64="$(base64 "$f.br" | tr -d '\n')"
   remote "mkdir -p '$REMOTE_DIR/game/$(dirname "$rel")' && printf '%s' '$b64' | base64 -d > '$REMOTE_DIR/game/$rel.br' && test \"\$(stat -c%s '$REMOTE_DIR/game/$rel.br')\" = '$(stat -c%s "$f.br")' && printf 'uploaded %s %sB\\n' '$rel.br' \"\$(stat -c%s '$REMOTE_DIR/game/$rel.br')\""
 done
-echo "== 4/5 公网回读 VERSION 与 7 请求字节 =="
+echo "== 4/5 公网回读 VERSION 与 $COUNT 请求字节 =="
 PUBLIC_VERSION="$(curl -fsS --max-time 30 "$HOST/VERSION" | tr -d '\r\n')"
 if [[ "$PUBLIC_VERSION" != "$VERSION" ]]; then
   echo "错误：公网 VERSION=$PUBLIC_VERSION，期望 $VERSION" >&2
@@ -163,11 +168,11 @@ for f in "${SEVEN[@]}"; do
   ACTUAL_BYTES=$((ACTUAL_BYTES + size))
 done
 if [[ "$ACTUAL_BYTES" != "$EXPECTED_BYTES" ]]; then
-  echo "错误：公网 7 请求 br=$ACTUAL_BYTES，期望 $EXPECTED_BYTES" >&2
+  echo "错误：公网 $COUNT 请求 br=$ACTUAL_BYTES，期望 $EXPECTED_BYTES" >&2
   exit 1
 fi
 
 echo "== 5/5 公网 gzip/哈希/版本断言 =="
 python3 "$SIDECARS" http-check --base-url "$HOST" --root game --version "$VERSION" --all --require-gzip --retries 2 --retry-delay 2
 
-echo "DEPLOY PASS version=$VERSION commit=$COMMIT sevenBr=$ACTUAL_BYTES host=$HOST"
+echo "DEPLOY PASS version=$VERSION commit=$COMMIT bootBr=$ACTUAL_BYTES bootReqs=$COUNT host=$HOST"
