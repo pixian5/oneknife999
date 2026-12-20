@@ -16,6 +16,7 @@
 # 退出码：0 全部通过；1 有缺失/哈希不符/孤儿/HTTP 断言失败。
 
 import argparse
+import concurrent.futures
 import gzip
 import hashlib
 import os
@@ -226,13 +227,34 @@ def http_one(opener, base: str, root: Path, rel: str, version: str, require_gzip
     }
 
 
-def http_check(base_url: str, root: Path, version: str, require_gzip: bool, retries: int, retry_delay: int, files):
+def http_check(
+    base_url: str,
+    root: Path,
+    version: str,
+    require_gzip: bool,
+    retries: int,
+    retry_delay: int,
+    files,
+    jobs: int = 1,
+):
+    """公网断言。
+
+    0.11.135：新增 jobs 并发。串行跑 66 个文件在限流箱上要 14 分钟以上，
+    部署脚本常常「内容已上线、脚本还没退出」。默认仍 1（向后兼容），
+    deploy-instabox.sh 传 --jobs 4；结果顺序按 files 保持，报告可读性不变。
+    """
     base = base_url.rstrip("/")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     files = files or default_http_files(root)
+    workers = max(1, min(int(jobs or 1), max(1, len(files))))
     results = []
     for attempt in range(1, retries + 2):
-        results = [http_one(opener, base, root, rel, version, require_gzip) for rel in files]
+        if workers == 1:
+            results = [http_one(opener, base, root, rel, version, require_gzip) for rel in files]
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                # map 保序，报告顺序与 files 一致
+                results = list(pool.map(lambda rel: http_one(opener, base, root, rel, version, require_gzip), files))
         if all(item["ok"] for item in results):
             break
         if attempt <= retries:
@@ -280,6 +302,7 @@ def main() -> int:
     p_http.add_argument("--retry-delay", type=int, default=2)
     p_http.add_argument("--all", action="store_true", help="校验 root 下全部 .js；默认只校验 9 个关键入口")
     p_http.add_argument("--files", nargs="*", default=None)
+    p_http.add_argument("--jobs", type=int, default=1, help="并发抓取数；默认 1（串行），部署脚本用 4")
 
     args = parser.parse_args()
     root = Path(args.root).resolve()
@@ -294,13 +317,14 @@ def main() -> int:
     if files is None:
         files = all_js_rel(root) if args.all else default_http_files(root)
     return http_check(
-        args.base_url,
-        root,
-        args.version,
-        args.require_gzip,
-        max(0, args.retries),
-        max(0, args.retry_delay),
-        files,
+        base_url=args.base_url,
+        root=root,
+        version=args.version,
+        require_gzip=args.require_gzip,
+        retries=max(0, args.retries),
+        retry_delay=max(0, args.retry_delay),
+        files=files,
+        jobs=max(0, args.jobs),
     )
 
 

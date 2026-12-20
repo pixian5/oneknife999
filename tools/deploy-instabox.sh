@@ -224,6 +224,6 @@ if [[ "$ACTUAL_BYTES" != "$EXPECTED_BYTES" ]]; then
 fi
 
 echo "== 5/5 公网 gzip/哈希/版本断言 =="
-python3 "$SIDECARS" http-check --base-url "$HOST" --root game --version "$VERSION" --all --require-gzip --retries 2 --retry-delay 2
+python3 "$SIDECARS" http-check --base-url "$HOST" --root game --version "$VERSION" --all --require-gzip --retries 2 --retry-delay 2 --jobs "${ONEKNIFE_HTTP_JOBS:-4}"
 
 echo "DEPLOY PASS version=$VERSION commit=$COMMIT bootBr=$ACTUAL_BYTES bootReqs=$COUNT host=$HOST"
