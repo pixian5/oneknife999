@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.138 — 线上冒烟加入「真实战斗」：打死一只普通怪
+
+- **新增**：`smoke:online` 在商店断言之后插入战斗步骤——聚焦画布、按住 `d` 走 1.5s、连按 `x` 12 次，断言 `.map-objective` 的普通怪击杀数 +1；`d/s/a/w/d` 依次尝试兜底。
+- **窄屏双口径**：≤760px 时 `#mapObjectiveText` 为 `display:none`，innerText 只剩「○ 普通怪 0/8」，故正则先认「当前 N/8」再退到「普通怪 N/8」。
+- **冷箱韧性**：`warmPublic` 8→12 次、`gotoWithRetry` 3→4 次（连续三次 `ERR_TIMED_OUT` 后仍能跑完）。
+- **验证**：unit 514 全绿、check 全绿、`smoke:online` 3/3 档 `击杀 0→1`。
+
 ## 0.11.137 — 线上冒烟补「存档续玩」，商店降级为诚实弱断言
 
 - **新增**：`smoke:online` 点卡进战后刷新整页，必须直接续上——画布有像素 + `#classModal` 三种收起形态 + `localStorage["oneknife999-prototype-save-v4"]` 非空 + 不再要求选职业。

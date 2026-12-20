@@ -23,7 +23,7 @@ const VIEWPORTS = [
 const SHOTS_DIR = (process.argv.find((arg) => arg.startsWith("--shots=")) || "").split("=")[1] || "";
 
 // 免费箱冷却时首探常 000 / 首跳超时（0.11.132 踩过同一坑）：先探活，再带重试进页面。
-async function warmPublic(url, attempts = 8) {
+async function warmPublic(url, attempts = 12) {
   const version = new URL("/VERSION", url).toString();
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
@@ -42,7 +42,7 @@ async function warmPublic(url, attempts = 8) {
   throw new Error(`${version} 经 ${attempts} 次探活仍不可读，线上可能仍在冷却`);
 }
 
-async function gotoWithRetry(page, url, attempts = 3) {
+async function gotoWithRetry(page, url, attempts = 4) {
   let lastError = null;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
@@ -147,7 +147,41 @@ async function runViewport(browser, viewport) {
   assert.equal(shopEntry.cardHidden, true, `${viewport.name}：商店面板默认应当收起`);
   assert.equal(shopEntry.hasInteract, true, `${viewport.name}：缺少触屏交互入口 #interactBtn`);
 
-  // 3.6) 存档续玩：刷新页面必须直接续上，不能再弹职业卡（线上存档只在 localStorage）。
+  // 3.6) 真实战斗：走出出生点打掉一只普通怪，目标卡计数必须 +1。
+  // 依据：出生点在「灰烬村外」，右前方就有怪；按 d 走 1.4s 后连按 x 即可击杀（0.11.138 实测 0/8→1/8）。
+  // 不用 E2E 桥，也不用摆坐标——这就是普通玩家开局的第一分钟。
+  const killsText = () =>
+    page.evaluate(() => {
+      const obj = document.querySelector(".map-objective");
+      const text = obj ? obj.innerText.replace(/\s+/g, " ") : "";
+      // 桌面端有「当前 N/8。」整句，窄屏 CSS 会把这段 #mapObjectiveText 隐藏（display:none），
+      // innerText 里只剩「○ 普通怪 N/8」，所以两种口径都要认，否则窄屏假红。
+      const match = text.match(/当前 (\d+)\/(\d+)/) || text.match(/普通怪 (\d+)\/(\d+)/);
+      return { text: text.slice(0, 120), killed: match ? Number(match[1]) : -1 };
+    });
+  await page.click("#gameCanvas").catch(() => {});
+  const before = await killsText();
+  assert.ok(before.killed >= 0, `${viewport.name}：目标卡里读不到「当前 N/8」进度（${before.text}）`);
+  const approaches = ["d", "s", "a", "w", "d"];
+  let after = before;
+  for (const key of approaches) {
+    if (after.killed > before.killed) break;
+    await page.keyboard.down(key);
+    await page.waitForTimeout(1500);
+    await page.keyboard.up(key);
+    for (let i = 0; i < 12 && after.killed === before.killed; i += 1) {
+      await page.keyboard.press("x");
+      await page.waitForTimeout(150);
+      after = await killsText();
+    }
+    after = await killsText();
+  }
+  assert.ok(
+    after.killed > before.killed,
+    `${viewport.name}：走位 + 普攻没能打死普通怪（${before.killed} → ${after.killed}，目标卡「${after.text}」）`
+  );
+
+  // 3.7) 存档续玩：刷新页面必须直接续上，不能再弹职业卡（线上存档只在 localStorage）。
   await page.reload({ waitUntil: "load", timeout: 60000 });
   await page.waitForFunction(
     () => {
@@ -186,7 +220,7 @@ async function runViewport(browser, viewport) {
   await context.close();
   assert.deepEqual(pageErrors, [], `${viewport.name}：页面报错——${pageErrors.join(" | ")}`);
   assert.deepEqual(badResponses, [], `${viewport.name}：有失败资源——${badResponses.slice(0, 3).join(" | ")}`);
-  return { viewport: viewport.name, layout, resumed, pageErrors: pageErrors.length, badResponses: badResponses.length };
+  return { viewport: viewport.name, layout, resumed, kills: { before: before.killed, after: after.killed }, pageErrors: pageErrors.length, badResponses: badResponses.length };
 }
 
 (async () => {
@@ -203,7 +237,7 @@ async function runViewport(browser, viewport) {
       const result = await runViewport(browser, viewport);
       results.push(result);
       console.log(
-        `PASS ${viewport.name} 画布 ${result.layout.canvasW}×${result.layout.canvasH}、动作条底 ${result.layout.barBottom}、商店入口 OK、续玩 OK、错误 0、坏请求 0`
+        `PASS ${viewport.name} 画布 ${result.layout.canvasW}×${result.layout.canvasH}、动作条底 ${result.layout.barBottom}、商店入口 OK、击杀 ${result.kills.before}→${result.kills.after}、续玩 OK、错误 0、坏请求 0`
       );
     }
   } finally {
