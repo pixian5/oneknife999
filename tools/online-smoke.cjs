@@ -147,6 +147,54 @@ async function runViewport(browser, viewport) {
   assert.equal(shopEntry.cardHidden, true, `${viewport.name}：商店面板默认应当收起`);
   assert.equal(shopEntry.hasInteract, true, `${viewport.name}：缺少触屏交互入口 #interactBtn`);
 
+  // 3.55) 真实受击 + 喝药：走进怪堆挨打，点一次药水按钮，血必须回升、药水数必须 -1。
+  // 依据：出生点向右走约 2–3 秒即进入「腐烬矿工」攻击范围（0.11.141 实测 368→354→338），
+  // 此时点 #potionBtn 一次回到 351、药水 3→2。这条链路此前从未在线上被断言过。
+  const vitals = () =>
+    page.evaluate(() => {
+      const num = (sel) => {
+        const text = document.querySelector(sel)?.textContent || "";
+        const match = text.match(/(\d+)\s*\/\s*(\d+)/);
+        return match ? { cur: Number(match[1]), max: Number(match[2]) } : null;
+      };
+      return {
+        hp: num("#hpStat"),
+        potions: Number((document.querySelector("#potionCount")?.textContent || "").trim()) || 0
+      };
+    });
+  let hurt = await vitals();
+  for (const key of ["d", "s", "a", "w"]) {
+    if (hurt.hp && hurt.hp.cur < hurt.hp.max) break;
+    await page.keyboard.down(key);
+    for (let i = 0; i < 10 && hurt.hp && hurt.hp.cur === hurt.hp.max; i += 1) {
+      await page.waitForTimeout(700);
+      hurt = await vitals();
+    }
+    await page.keyboard.up(key);
+  }
+  assert.ok(hurt.hp && hurt.hp.cur > 0, `${viewport.name}：读不到血量（#hpStat）`);
+  assert.ok(
+    hurt.hp.cur < hurt.hp.max,
+    `${viewport.name}：走位 4 个方向都没挨到打（${hurt.hp.cur}/${hurt.hp.max}），药水链路无法验证`
+  );
+  assert.ok(hurt.potions > 0, `${viewport.name}：开局药水数 ${hurt.potions}，无法验证喝药`);
+  const hpBeforePotion = hurt.hp.cur;
+  await page.click("#potionBtn");
+  await page.waitForTimeout(700);
+  const healed = await vitals();
+  assert.equal(
+    healed.potions,
+    hurt.potions - 1,
+    `${viewport.name}：喝了药水但数量没减（${hurt.potions} → ${healed.potions}）`
+  );
+  assert.ok(
+    healed.hp.cur > hpBeforePotion,
+    `${viewport.name}：喝了药水血量没回升（${hpBeforePotion} → ${healed.hp.cur}）`
+  );
+  console.log(
+    `[online-smoke] ${viewport.name} 受击/喝药 OK：HP ${hurt.hp.max}→${hpBeforePotion}→${healed.hp.cur}，药水 ${hurt.potions}→${healed.potions}`
+  );
+
   // 3.6) 真实战斗：走出出生点打掉一只普通怪，目标卡计数必须 +1。
   // 依据：出生点在「灰烬村外」，右前方就有怪；按 d 走 1.4s 后连按 x 即可击杀（0.11.138 实测 0/8→1/8）。
   // 不用 E2E 桥，也不用摆坐标——这就是普通玩家开局的第一分钟。
@@ -247,7 +295,7 @@ async function runViewport(browser, viewport) {
       const result = await runViewport(browser, viewport);
       results.push(result);
       console.log(
-        `PASS ${viewport.name} 画布 ${result.layout.canvasW}×${result.layout.canvasH}、动作条底 ${result.layout.barBottom}、商店入口 OK、击杀 ${result.kills.before}→${result.kills.after}（经验 ${result.kills.expBefore}→${result.kills.expAfter}）、续玩 OK、错误 0、坏请求 0`
+        `PASS ${viewport.name} 画布 ${result.layout.canvasW}×${result.layout.canvasH}、动作条底 ${result.layout.barBottom}、商店入口 OK、喝药 OK、击杀 ${result.kills.before}→${result.kills.after}（经验 ${result.kills.expBefore}→${result.kills.expAfter}）、续玩 OK、错误 0、坏请求 0`
       );
     }
   } finally {
