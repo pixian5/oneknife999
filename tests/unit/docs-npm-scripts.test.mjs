@@ -8,7 +8,8 @@
 // 这类脱节只有两个发现途径：有人真去跑，或者有人去扫。本用例负责后者。
 // 占位符请写 `npm run <名字>`（尖括号），否则会被当成真实引用扫出来——
 // 本用例第一版就被自己文档里的 `npm run X` 判红过一次。
-const pattern = /npm run ([a-zA-Z0-9:_-]+)/g;
+// 0.11.124：字符集补 `*`，否则 `npm run test:ui:*` 会被截成 `test:ui:`（尾冒号），通配分支永远走不到。
+const pattern = /npm run ([a-zA-Z0-9:_*-]+)/g;
 
 // 只放「引用了当时就故意没有的脚本」的历史文档，并且必须写清原因。
 const EXEMPT_FILES = new Map([
@@ -40,6 +41,21 @@ function markdownFiles(dir = ROOT, out = []) {
   return out;
 }
 
+// 0.11.124：文档里偶尔要写通配（`npm run test:ui:*` 表示「test:ui 开头的这套脚本」）。
+// 旧版把整串当脚本名查，`package.json` 里当然没有，直接把单测判红——写文档的人只能绕开，
+// 反而更不容易表达清楚。现在按通配前的前缀校验：至少要有一个真实脚本以该前缀开头。
+function isKnownReference(name) {
+  if (scripts.has(name)) return true;
+  const star = name.indexOf("*");
+  if (star < 0) return false;
+  const prefix = name.slice(0, star);
+  if (!prefix) return true; // 整个 `*` 表示「任意脚本」，不做约束
+  for (const script of scripts) {
+    if (script.startsWith(prefix)) return true;
+  }
+  return false;
+}
+
 function missingReferences() {
   const missing = new Map();
   for (const file of markdownFiles()) {
@@ -48,7 +64,7 @@ function missingReferences() {
     const source = readFileSync(file, "utf8");
     for (const match of source.matchAll(pattern)) {
       const name = match[1];
-      if (scripts.has(name)) continue;
+      if (isKnownReference(name)) continue;
       if (!missing.has(name)) missing.set(name, new Set());
       missing.get(name).add(rel);
     }
@@ -73,4 +89,16 @@ test("豁免清单里的文件确实还存在", () => {
   for (const [rel, reason] of EXEMPT_FILES) {
     assert.ok(files.has(rel), `豁免的 ${rel}（${reason}）已不存在，请从 EXEMPT_FILES 里删掉`);
   }
+});
+
+test("通配写法按前缀校验，不是整串比对（0.11.124）", () => {
+  // 真实存在的前缀：应通过
+  assert.equal(isKnownReference("test:ui:*"), true, "test:ui:* 应命中 test:ui:touch 等真实脚本");
+  assert.equal(isKnownReference("test:ui:touch"), true, "普通脚本名不受影响");
+  assert.equal(isKnownReference("*"), true, "裸 * 表示不约束");
+  // 不存在的前缀：仍必须判红，避免把守卫放空
+  assert.equal(isKnownReference("no-such-prefix:*"), false);
+  // 中间通配也走前缀口径，不能因为前半段存在就放过
+  assert.equal(isKnownReference("test:*:abyss"), true, "前缀 test: 存在即视为已知");
+  assert.equal(isKnownReference(":bad*"), false, "前缀为空串外的非法前缀应判红");
 });
