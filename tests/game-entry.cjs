@@ -10,7 +10,9 @@ function preflightServer(baseUrl) {
         const { checkServerVersion } = await import("../tools/server-version-check.mjs");
         const { readFileSync } = await import("node:fs");
         const { join } = await import("node:path");
-        const root = process.cwd();
+        // 0.11.127：按本文件位置找仓库根，不用 process.cwd()。
+        // 从子目录（如 tests/）或任意工作目录跑用例时，cwd 不是仓库根 → 读不到 VERSION → 预检静默失效。
+        const root = join(__dirname, "..");
         let localVersion = "";
         try {
           localVersion = readFileSync(join(root, "VERSION"), "utf8").trim();

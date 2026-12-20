@@ -10,6 +10,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
+import { readFileSync as readSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 const SOURCE = readFileSync(path.join(process.cwd(), "tests", "game-entry.cjs"), "utf8");
 
@@ -58,6 +60,36 @@ test("preflightServer 对旧服务给出 mismatch，且同一进程只查一次"
     assert.equal(calls.length, 1, "同一进程只应警告一次");
   } finally {
     console.warn = warn;
+    await new Promise((done) => server.close(done));
+  }
+});
+
+// 0.11.127：本地版本必须按「脚本所在仓库根」读，而不是 process.cwd()。
+// 从子目录跑单条用例是常见操作（例如 cd tests && node ui-smoke.cjs），旧实现会读不到 VERSION → 预检静默失效。
+test("preflightServer 不依赖 cwd：换到临时目录仍能读到本地版本", async () => {
+  const require = createRequire(import.meta.url);
+  const modulePath = require.resolve("../game-entry.cjs");
+  const localVersion = readSync(new URL("../../VERSION", import.meta.url), "utf8").trim();
+  const server = createServer((req, res) => {
+    if (req.url === "/asset-packs.json") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ version: localVersion }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const baseUrl = `http://127.0.0.1:${server.address().port}/`;
+  const originalCwd = process.cwd();
+  delete require.cache[modulePath]; // 清掉一次性 promise，重新走预检
+  try {
+    process.chdir(tmpdir());
+    const { preflightServer } = require("../game-entry.cjs");
+    const verdict = await preflightServer(baseUrl);
+    assert.equal(verdict.status, "match", "cwd 不是仓库根时也必须读到本地 VERSION 并判 match");
+  } finally {
+    process.chdir(originalCwd);
+    delete require.cache[modulePath];
     await new Promise((done) => server.close(done));
   }
 });
