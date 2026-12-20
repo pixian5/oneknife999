@@ -269,8 +269,35 @@ function readState(page) {
     );
     console.log(`[boss-smoke] 首领击破 OK：裂碑领主 100% → 0%（${((Date.now() - bossStart) / 1000).toFixed(0)}s），任务进入步骤 3`);
 
+    // 换图链路（0.11.146）：击破首领后按 T 进「雾松林」，确认框要点「仍要进入」。
+    // 换图涉及存档写盘、地图资源按需加载、HUD 重建三件事，是「一关打完能不能继续玩」的分界。
+    const mapTitle = () => page.evaluate(() => (document.querySelector("#mapTitle")?.textContent || "").trim());
+    const titleBefore = await mapTitle();
+    // 步骤 3 后目标卡上会出现「前往出口 ▶」（#travelBtn）。点它比按 T 可靠。
+    // 注意：确认弹层只在「等级 < 目标图门槛 - 2」时出现（`tryTravel` 里的低等级保护），
+    // 所以这里不能死等弹层——先点按钮，若弹层出现就点「仍要进入」，没出现说明直接换图。
+    await page.click(".map-objective .objective-travel", { timeout: 5000 });
+    await page.waitForTimeout(500);
+    const needsConfirm = await page.evaluate(() => {
+      const dialog = document.querySelector("#travelConfirm");
+      return Boolean(dialog) && !dialog.classList.contains("hidden");
+    });
+    if (needsConfirm) {
+      await page.click("#travelConfirm [data-travel-ok]");
+    }
+    await page.waitForFunction(
+      () => /雾松林/.test(document.querySelector("#mapTitle")?.textContent || ""),
+      null,
+      { timeout: 30000 }
+    );
+    const titleAfter = await mapTitle();
+    assert.notEqual(titleAfter, titleBefore, `换图后地图标题没变（仍是「${titleAfter}」）`);
+    const arrived = await readState(page);
+    assert.ok(arrived.killed >= 0, `换图后读不到新关卡进度（${arrived.objective}）`);
+    console.log(`[boss-smoke] 换图 OK：「${titleBefore}」→「${titleAfter}」，新关卡 ${arrived.killed}/${arrived.total}`);
+
     console.log(
-      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? "、城镇购物 OK、首领击破 OK" : ""}、错误 0`
+      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? "、城镇购物 OK、首领击破 OK、换图 OK" : ""}、错误 0`
     );
   } catch (error) {
     status = 1;
