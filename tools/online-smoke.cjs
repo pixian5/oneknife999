@@ -162,6 +162,11 @@ async function runViewport(browser, viewport) {
         potions: Number((document.querySelector("#potionCount")?.textContent || "").trim()) || 0
       };
     });
+  // 窄屏揭示/首帧比桌面慢，HUD 文本可能还没写进去（线上 mobile 档曾在这里读到空串）。
+  // 等 #hpStat 出现「N / M」再开始，避免把「还没渲染」误判成「读不到血量」。
+  await page
+    .waitForFunction(() => /\d+\s*\/\s*\d+/.test(document.querySelector("#hpStat")?.textContent || ""), null, { timeout: 15000 })
+    .catch(() => {});
   let hurt = await vitals();
   for (const key of ["d", "s", "a", "w"]) {
     if (hurt.hp && hurt.hp.cur < hurt.hp.max) break;
