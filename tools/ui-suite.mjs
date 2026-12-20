@@ -22,8 +22,18 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkServerVersion } from "./server-version-check.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+// 本地版本：`VERSION` 文件是唯一事实源（release:bump 会同步到 package.json / sw 等）。
+function localVersion() {
+  try {
+    return readFileSync(join(ROOT, "VERSION"), "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
 const PORT = 4174;
 const BASE = `http://127.0.0.1:${PORT}/`;
 const args = process.argv.slice(2);
@@ -85,7 +95,13 @@ async function serverAlive() {
 }
 
 async function ensureServer() {
-  if (await serverAlive()) return null;
+  if (await serverAlive()) {
+    // 0.11.125：复用前确认版本，避免拿旧进程/别的 checkout 当被测站点。
+    const verdict = await checkServerVersion({ baseUrl: BASE, localVersion: localVersion() });
+    if (verdict.status === "mismatch") console.warn(`[ui-suite] 警告：${verdict.message}`);
+    else if (verdict.status === "unknown") console.warn(`[ui-suite] 提示：无法读取服务端 /VERSION（${verdict.reason}），跳过版本核对`);
+    return null;
+  }
   const child = spawn("python3", ["tools/serve_static.py", String(PORT), "game"], {
     cwd: ROOT,
     detached: true,

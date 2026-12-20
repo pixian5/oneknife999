@@ -1,10 +1,16 @@
 # Changelog
 
+## 0.11.125 — ui-suite 复用旧服务前核对版本
+
+- **问题**：`ensureServer()` 只要 `/` 返回 ok 就复用 4174，不看服务的是谁——旧进程、别的 checkout、任意静态服务器都会被当成「已就绪」，整批 UI 用例跑在与本地源码无关的站点上，可能假通过。
+- **做法**：新增 `tools/server-version-check.mjs`：读 `game/asset-packs.json` 的 `version`（仓库根 `VERSION` 不对外，`/VERSION` 会 404），与本地 `VERSION` 比对；不一致打印「它服务的是 X，本地是 Y」警告，读不到版本只提示不阻断。
+- **验证**：新增 5 条单测（含真实 http 旧服务/404 两种）；真服务复用无警告 `--only=touch` **2/2 PASS 10s**，假旧服务占位时确实打印警告；单测 **506/506**；`check` PASS（files=1032 links=2172）；boot **72,012B / 77,000B（余 4,988B）**、三包 51,662B br（main 33,277）。
+
 ## 0.11.124 — 文档脚本守卫支持 `npm run <前缀>:*` 通配
 
 - **问题**：`docs-npm-scripts` 用 `/npm run ([a-zA-Z0-9:_-]+)/g` 抓脚本名，字符集不含 `*`，所以文档里的 `npm run test:ui:*` 会被截成 `test:ui:`（尾冒号）再拿去 `package.json` 查，必然判红——0.11.123 写待办时就吃过这一下。既表达不了「这套脚本」，又把写通配的人逼去改文案。
 - **做法**：字符集补 `*`；新增 `isKnownReference()`：精确命中通过、含 `*` 时按 `*` 前前缀校验「至少一个真实脚本以它开头」、裸 `*` 不约束、假前缀照旧判红。
-- **验证**：单测 **501/501**（新增 1 条 7 断言）；端到端反向验证：文档写 `npm run test:ui:*` 4 条全 PASS，写 `no-such:*`（假前缀） 仍报 `no-such:*`；`check` PASS（files=1029 links=2166）；`check:boot-budget` **71,947B / 77,000B（余 5,053B）**、三包 51,597B br（main 33,212）。
+- **验证**：单测 **501/501**（新增 1 条 7 断言）；端到端反向验证：文档写 `npm run test:ui:*` 4 条全 PASS，写 `no-such:*`（假前缀） 仍报 `no-such:*`；`check` PASS（files=1032 links=2172）；`check:boot-budget` **71,947B / 77,000B（余 5,053B）**、三包 51,597B br（main 33,212）。
 
 ## 0.11.123 — 快失败提示补「ui-suite 自拉起」路径，并更正一条假待办
 
