@@ -49,6 +49,10 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.139 当前开发进度
+
+360 窄屏连「普通怪 0/8」这行都被省掉，击杀计数改为三档兜底（innerText「当前 N/M」→ innerText「普通怪 N/M」→ textContent）。详见 [冒烟口径三档兜底](docs/20261221-0502-冒烟口径三档兜底-豆包.md)。
+
 ### 0.11.138 当前开发进度
 
 线上冒烟终于能自证「线上真的能打死怪」：开局点卡进战后按住 `d` 走 1.5s、连按 `x`，`.map-objective` 的普通怪击杀数必须从 0 变 1（三档视口 desktop / 390×844 / 360×640 全过，`击杀 0→1`）。窄屏必须用「普通怪 N/8」口径兜底——≤760px 时 `#mapObjectiveText` 被 `display:none`，只认「当前 N/8」会假红。详见 [0.11.138 线上冒烟加入真实战斗](docs/20261221-0426-线上冒烟加入真实战斗-豆包.md)。

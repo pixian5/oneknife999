@@ -153,11 +153,16 @@ async function runViewport(browser, viewport) {
   const killsText = () =>
     page.evaluate(() => {
       const obj = document.querySelector(".map-objective");
-      const text = obj ? obj.innerText.replace(/\s+/g, " ") : "";
-      // 桌面端有「当前 N/8。」整句，窄屏 CSS 会把这段 #mapObjectiveText 隐藏（display:none），
-      // innerText 里只剩「○ 普通怪 N/8」，所以两种口径都要认，否则窄屏假红。
-      const match = text.match(/当前 (\d+)\/(\d+)/) || text.match(/普通怪 (\d+)\/(\d+)/);
-      return { text: text.slice(0, 120), killed: match ? Number(match[1]) : -1 };
+      // 三档口径都要认：
+      //  - 桌面端 innerText 含「击败 8 只普通怪物，当前 0/8。」；
+      //  - ≤760px 时 #mapObjectiveText 被 display:none，innerText 只剩「○ 普通怪 0/8」；
+      //  - ≤400px 连「普通怪 0/8」都被省略，只剩「清剿区域怪物」。
+      // 兜底用 textContent：display:none 的节点 textContent 仍在，能读到「当前 N/8」整句。
+      const inner = obj ? obj.innerText.replace(/\s+/g, " ") : "";
+      const raw = obj ? (obj.textContent || "").replace(/\s+/g, " ") : "";
+      const pick = (text) => text.match(/当前 (\d+)\/(\d+)/) || text.match(/普通怪 (\d+)\/(\d+)/);
+      const match = pick(inner) || pick(raw);
+      return { text: `${inner} || ${raw}`.slice(0, 200), killed: match ? Number(match[1]) : -1 };
     });
   await page.click("#gameCanvas").catch(() => {});
   const before = await killsText();
