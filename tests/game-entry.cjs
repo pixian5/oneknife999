@@ -80,7 +80,7 @@ async function enterGame(page, baseUrl) {
       // 只会把「忘了 npm run serve」伪装成 30s 超时。这里直接快失败并给出可执行指令。
       if (String(error?.message || error).includes("ERR_CONNECTION_REFUSED")) {
         throw new Error(
-          `无法连接 ${baseUrl}：本地静态服务没有启动。先另开一个终端运行 \`npm run serve\`（即 \`python3 tools/serve_static.py 4174 game\`，默认 http://127.0.0.1:4174），再跑本用例。`
+          `无法连接 ${baseUrl}：本地静态服务没有启动。两种跑法：① 先另开一个终端运行 \`npm run serve\`（即 \`python3 tools/serve_static.py 4174 game\`，默认 http://127.0.0.1:4174）再跑本用例；② 直接用 \`node tools/ui-suite.mjs --only=<关键字>\`，它会自己拉起并在结束时关闭。`
         );
       }
       lastError = error;

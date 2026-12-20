@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.123 — 快失败提示补「ui-suite 自拉起」路径，并更正一条假待办
+
+- **改动**：`tests/game-entry.cjs` 快失败提示从「先跑 `npm run serve`」扩成两种跑法：① 另开终端 `npm run serve`；② 直接用 `node tools/ui-suite.mjs --only=<关键字>`（套件自己拉起 4174、结束只关自己起的那个）。单条脚本的路径不必知道 `serve_static.py` 的位置参数细节。
+- **更正**：上一轮（0.11.122）在 README/下一步文档里写的「`tools/ui-suite.mjs` 可考虑自检端口、自动拉起」是**假待办**——该能力 0.11.30 起就在（`ensureServer()` + `spawn("python3", ["tools/serve_static.py","4174","game"])`，10s 就绪）。已把那一条改成「已实现」并附实测数字。
+- **验证**：无服务跑 `ui-smoke` → 立刻打印两条路径（0 重试）；`node tools/ui-suite.mjs --only=touch --retries=0` → 自动起服务、`PASS 01/2 test:ui:touch 4.3s`、`PASS 02/2 test:ui:guide-touch 9.2s`、**通过 2/2，用时 14s**。单测 **500/500**、`check` PASS（files=1023 links=2154）、`check:boot-budget` **71,954B / 77,000B（余 5,046B）**、三包 51,604B br（main 33,219）。
+
 ## 0.11.122 — UI 用例「服务没起」不再伪装成 30s 超时
 
 - **问题**：所有 UI 用例经 `tests/game-entry.cjs` 的 `enterGame()` 开局。忘了 `npm run serve` 时 goto 只得到 `ERR_CONNECTION_REFUSED`，旧逻辑当普通失败处理：记 `lastError` → `reload` → 再试，共 **3 轮 × 20s**，最后抛一段超时栈，看起来像页面坏了。0.11.121 复核时踩了两次，白等约 40 秒。
