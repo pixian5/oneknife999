@@ -4,9 +4,11 @@
 // 保留 0 字节检查——那是文件损坏，不是体积限制。
 // 用法：node tools/asset-budget.mjs
 import { readdirSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join, relative, resolve } from "node:path";
 
-const ASSETS = join(resolve(process.cwd()), "game", "assets");
+const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const ASSETS = join(ROOT, "game", "assets");
 const MB = 1024 * 1024;
 const KB = 1024;
 

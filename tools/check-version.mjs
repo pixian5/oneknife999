@@ -1,9 +1,10 @@
 // 版本一致性检查：VERSION / package / 应用内版本 / PWA 缓存 / 首屏 bundle / SW 壳清单。
 // 用法：node tools/check-version.mjs
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join, resolve } from "node:path";
 
-const ROOT = resolve(process.cwd());
+const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const errors = [];
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
 

@@ -1,9 +1,10 @@
 // 0.10.36：章节素材包完整性与首包边界校验。
 // 断言：章节 1–10 各 6 张（章节图 + 5 张地图）；boot 6 张；路径存在、无重复。
 import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
-const root = resolve(process.cwd());
+const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const version = readFileSync(resolve(root, "VERSION"), "utf8").trim();
 const packs = JSON.parse(readFileSync(resolve(root, "game/asset-packs.json"), "utf8"));
 const errors = [];

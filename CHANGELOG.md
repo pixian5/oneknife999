@@ -1,28 +1,34 @@
 # Changelog
 
+## 0.11.128 — tools 全部改按脚本位置找仓库根
+
+- **问题**：顺着 0.11.127 排查发现 7 个 `tools/*.mjs` 仍用 `process.cwd()` 当仓库根（check-version / check-asset-packs / check-syntax / check-doc-links / asset-budget / release-e2e-cache / release-preflight-creds）。经 npm 脚本调用时 cwd 恰好是仓库根所以没暴露；从子目录或别的目录调用就会读错路径、崩在「文件不存在」上。
+- **做法**：统一 `const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)))`；新增 `tests/unit/tools-root-not-cwd.test.mjs` 2 条守卫（不得出现 `process.cwd()` + 7 个脚本必须写 `new URL("..", import.meta.url)`）。
+- **验证**：**反向验证**把 `check-version.mjs` 改回旧写法 → 两条立刻红，恢复后绿；从 `/tmp` 调用 6 个工具全部正常（版本一致性 / asset-packs PASS / 语法 297 文件 / doc-links 1038-2184 / asset-budget / e2e-cache 指纹）。单测 **510/510**；`check` PASS；boot **72,046B / 77,000B（余 4,954B）**、三包 51,696B br（main 33,311）。
+
 ## 0.11.127 — UI 服务预检不再依赖 cwd
 
 - **问题**：0.11.126 的 `preflightServer()` 用 `process.cwd()/VERSION` 读本地版本。从子目录跑（`cd tests && node ui-smoke.cjs`）就 readFileSync 失败 → `localVersion=""` → 判 `unknown` → 只打一句「跳过版本核对」，**预检静默失效**。
 - **做法**：改用 `join(__dirname, "..")` 按脚本位置找仓库根；预检只读 `VERSION` 一个文件，改完即与工作目录彻底解耦。
-- **验证**：新增单测（清 require 缓存 + `process.chdir(tmpdir())` → 断言 `match`）；**反向验证**：改回 `process.cwd()` 该条立刻变红（3 pass / 1 fail），改回后 4/4 绿。端到端从 `tests/` 目录跑 `ui-smoke` **3/3 PASS**。单测 **508/508**；`check` PASS（files=1038 links=2184）；boot **71,951B / 77,000B（余 5,049B）**、三包 51,601B br（main 33,216）。
+- **验证**：新增单测（清 require 缓存 + `process.chdir(tmpdir())` → 断言 `match`）；**反向验证**：改回 `process.cwd()` 该条立刻变红（3 pass / 1 fail），改回后 4/4 绿。端到端从 `tests/` 目录跑 `ui-smoke` **3/3 PASS**。单测 **508/508**；`check` PASS（files=1041 links=2190）；boot **71,951B / 77,000B（余 5,049B）**、三包 51,601B br（main 33,216）。
 
 ## 0.11.126 — 单条 UI 脚本也做服务端版本预检
 
 - **问题**：0.11.125 只让 ui-suite 复用前核对版本；日常最常跑的是单条脚本（`node tests/ui-smoke.cjs` 等），它们经 `game-entry.cjs` 直接 goto，站点是谁没人管——旧进程/别的 checkout 同样能开局，用例可能假通过。
 - **做法**：`tests/game-entry.cjs` 新增 `preflightServer()`：模块级一次性 promise（同进程只查一次、只警告一次），动态 import `tools/server-version-check.mjs`，比对 `cwd/VERSION` 与服务端 `asset-packs.json`；`mismatch` 打警告，读不到只提示，预检自身失败也不阻断。
-- **验证**：新单测 1 条（假站点 → mismatch + 只警告一次）；端到端真服务 `ui-smoke` **3/3 PASS 无警告**，假旧服务占位打印 `[game-entry] 警告：… 0.0.1 … 本地是 0.11.125`；单测 **507/507**；`check` PASS（files=1038 links=2184）；boot **71,929B / 77,000B（余 5,071B）**、三包 51,579B br（main 33,194）。
+- **验证**：新单测 1 条（假站点 → mismatch + 只警告一次）；端到端真服务 `ui-smoke` **3/3 PASS 无警告**，假旧服务占位打印 `[game-entry] 警告：… 0.0.1 … 本地是 0.11.125`；单测 **507/507**；`check` PASS（files=1041 links=2190）；boot **71,929B / 77,000B（余 5,071B）**、三包 51,579B br（main 33,194）。
 
 ## 0.11.125 — ui-suite 复用旧服务前核对版本
 
 - **问题**：`ensureServer()` 只要 `/` 返回 ok 就复用 4174，不看服务的是谁——旧进程、别的 checkout、任意静态服务器都会被当成「已就绪」，整批 UI 用例跑在与本地源码无关的站点上，可能假通过。
 - **做法**：新增 `tools/server-version-check.mjs`：读 `game/asset-packs.json` 的 `version`（仓库根 `VERSION` 不对外，`/VERSION` 会 404），与本地 `VERSION` 比对；不一致打印「它服务的是 X，本地是 Y」警告，读不到版本只提示不阻断。
-- **验证**：新增 5 条单测（含真实 http 旧服务/404 两种）；真服务复用无警告 `--only=touch` **2/2 PASS 10s**，假旧服务占位时确实打印警告；单测 **506/506**；`check` PASS（files=1038 links=2184）；boot **72,012B / 77,000B（余 4,988B）**、三包 51,662B br（main 33,277）。
+- **验证**：新增 5 条单测（含真实 http 旧服务/404 两种）；真服务复用无警告 `--only=touch` **2/2 PASS 10s**，假旧服务占位时确实打印警告；单测 **506/506**；`check` PASS（files=1041 links=2190）；boot **72,012B / 77,000B（余 4,988B）**、三包 51,662B br（main 33,277）。
 
 ## 0.11.124 — 文档脚本守卫支持 `npm run <前缀>:*` 通配
 
 - **问题**：`docs-npm-scripts` 用 `/npm run ([a-zA-Z0-9:_-]+)/g` 抓脚本名，字符集不含 `*`，所以文档里的 `npm run test:ui:*` 会被截成 `test:ui:`（尾冒号）再拿去 `package.json` 查，必然判红——0.11.123 写待办时就吃过这一下。既表达不了「这套脚本」，又把写通配的人逼去改文案。
 - **做法**：字符集补 `*`；新增 `isKnownReference()`：精确命中通过、含 `*` 时按 `*` 前前缀校验「至少一个真实脚本以它开头」、裸 `*` 不约束、假前缀照旧判红。
-- **验证**：单测 **501/501**（新增 1 条 7 断言）；端到端反向验证：文档写 `npm run test:ui:*` 4 条全 PASS，写 `no-such:*`（假前缀） 仍报 `no-such:*`；`check` PASS（files=1038 links=2184）；`check:boot-budget` **71,947B / 77,000B（余 5,053B）**、三包 51,597B br（main 33,212）。
+- **验证**：单测 **501/501**（新增 1 条 7 断言）；端到端反向验证：文档写 `npm run test:ui:*` 4 条全 PASS，写 `no-such:*`（假前缀） 仍报 `no-such:*`；`check` PASS（files=1041 links=2190）；`check:boot-budget` **71,947B / 77,000B（余 5,053B）**、三包 51,597B br（main 33,212）。
 
 ## 0.11.123 — 快失败提示补「ui-suite 自拉起」路径，并更正一条假待办
 

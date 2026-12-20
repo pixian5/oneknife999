@@ -2,9 +2,10 @@
 // 用法：node tools/check-syntax.mjs
 import { execFileSync } from "node:child_process";
 import { readdirSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join, relative, resolve } from "node:path";
 
-const ROOT = resolve(process.cwd());
+const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const TARGET_DIRS = ["game/src", "game/chunks", "tests", "tools"];
 const EXTENSIONS = new Set([".js", ".cjs", ".mjs"]);
 const EXTRA_FILES = ["game/sw.js", "game/main.js", "game/vendor.js"];

@@ -12,13 +12,14 @@
 //   node tools/release-e2e-cache.mjs clear
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const CACHE_NAME = "release-e2e-cache.json";
 const SCHEMA = 1;
 const TTL_SECONDS = 7 * 24 * 60 * 60;
-const ROOT = process.cwd();
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const argv = process.argv.slice(2);
 const command = argv[0] || "check";
 

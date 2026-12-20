@@ -6,10 +6,11 @@
 // 4) GitHub / GitCode 推送凭证能否通过 dry-run push 认证（不创建 ref）
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
 
 const execFileAsync = promisify(execFile);
-const ROOT = process.cwd();
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const HF_BASE = process.env.ONEKNIFE_HF_URL || "https://xbzsb-oneknife999.static.hf.space";
 const INSTABOX_RUN = process.env.INSTABOX_RUN || "/home/user/instabox-run.js";
 const PROBE_REF = `refs/heads/__creds_check_${Date.now()}_${process.pid}__`;

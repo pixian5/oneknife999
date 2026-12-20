@@ -4,9 +4,10 @@
 // 因为历史 aka 分享短链会自然过期，不能放进 CI 门禁。
 import { execFileSync, spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkMarkdown } from "./doc-links.mjs";
 
-const ROOT = resolve(process.cwd());
+const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const args = process.argv.slice(2);
 const unknown = args.filter((arg) => arg !== "--quiet");
 if (unknown.length > 0) {
