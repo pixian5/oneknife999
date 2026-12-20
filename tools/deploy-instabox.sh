@@ -105,9 +105,59 @@ if [[ "$DRY_RUN" == "1" ]]; then
   exit 0
 fi
 
-# 冷却中直接失败并打印 409 正文，避免把旧版本当成部署成功。
-if ! PUBLIC_VERSION="$(curl -fsS --max-time 20 "$HOST/VERSION" 2>/dev/null)"; then
-  echo "错误：$HOST/VERSION 不可读，Instabox 可能仍在冷却：" >&2
+# 免费箱冷却/节流时的探活与重试（0.11.132）：
+# Instabox 免费箱长时间无请求会冷却，首探常 HTTP 000，回暖后偶发 504。
+# 旧实现只有一次 --max-time 20 读取，冷却当场就判失败，把「还没暖机」误报成「部署坏了」。
+PUBLIC_RETRIES="${ONEKNIFE_PUBLIC_RETRIES:-6}"
+PUBLIC_RETRY_DELAY="${ONEKNIFE_PUBLIC_RETRY_DELAY:-3}"
+
+# 探活：最多 $PUBLIC_RETRIES 轮，拿到 200 即返回；用于部署前与每次回读前的暖机。
+warm_public() {
+  local i code
+  for ((i = 1; i <= PUBLIC_RETRIES; i++)); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$HOST/VERSION" || true)"
+    if [[ "$code" == "200" ]]; then
+      [[ $i -gt 1 ]] && echo "[warm] 第 $i 次探活拿到 200"
+      return 0
+    fi
+    echo "[warm] 第 $i/$PUBLIC_RETRIES 次探活 code=${code:-000}，${PUBLIC_RETRY_DELAY}s 后重试" >&2
+    sleep "$PUBLIC_RETRY_DELAY"
+  done
+  return 1
+}
+
+# 读公网文本：自带暖机 + 重试，成功时把正文写到 stdout。
+fetch_public_text() {
+  local url="$1" max_time="${2:-45}" attempt body
+  for ((attempt = 1; attempt <= PUBLIC_RETRIES; attempt++)); do
+    if body="$(curl -fsS --max-time "$max_time" "$url" 2>/dev/null)"; then
+      printf '%s' "$body"
+      return 0
+    fi
+    echo "[retry] 读取 $url 失败（第 $attempt/$PUBLIC_RETRIES 次），暖机后重试" >&2
+    warm_public || true
+  done
+  return 1
+}
+
+# 读公网字节数：同样带重试；失败时输出 -1。
+fetch_public_size() {
+  local url="$1" attempt size
+  for ((attempt = 1; attempt <= PUBLIC_RETRIES; attempt++)); do
+    if size="$(curl -fsS --max-time 60 -o /dev/null -w '%{size_download}' "$url" 2>/dev/null)"; then
+      printf '%s' "$size"
+      return 0
+    fi
+    echo "[retry] 读取 $url 字节失败（第 $attempt/$PUBLIC_RETRIES 次），暖机后重试" >&2
+    warm_public || true
+  done
+  printf '%s' "-1"
+  return 0
+}
+
+# 冷却是可恢复状态：先暖机重试，仍读不到才判失败并打印原始响应。
+if ! PUBLIC_VERSION="$(fetch_public_text "$HOST/VERSION")"; then
+  echo "错误：$HOST/VERSION 经 $PUBLIC_RETRIES 次重试仍不可读，Instabox 可能仍在冷却：" >&2
   curl -sS --max-time 10 "$HOST/VERSION" >&2 || true
   echo >&2
   exit 1
@@ -154,7 +204,7 @@ for f in "${SEVEN[@]}" "$PANEL"; do
   remote "mkdir -p '$REMOTE_DIR/game/$(dirname "$rel")' && printf '%s' '$b64' | base64 -d > '$REMOTE_DIR/game/$rel.br' && test \"\$(stat -c%s '$REMOTE_DIR/game/$rel.br')\" = '$(stat -c%s "$f.br")' && printf 'uploaded %s %sB\\n' '$rel.br' \"\$(stat -c%s '$REMOTE_DIR/game/$rel.br')\""
 done
 echo "== 4/5 公网回读 VERSION 与 $COUNT 请求字节 =="
-PUBLIC_VERSION="$(curl -fsS --max-time 30 "$HOST/VERSION" | tr -d '\r\n')"
+PUBLIC_VERSION="$(fetch_public_text "$HOST/VERSION" | tr -d '\r\n')"
 if [[ "$PUBLIC_VERSION" != "$VERSION" ]]; then
   echo "错误：公网 VERSION=$PUBLIC_VERSION，期望 $VERSION" >&2
   exit 1
@@ -163,7 +213,7 @@ fi
 ACTUAL_BYTES=0
 for f in "${SEVEN[@]}"; do
   rel="${f#game/}"
-  size="$(curl -fsS --max-time 60 -o /dev/null -w '%{size_download}' "$HOST/$rel.br")"
+  size="$(fetch_public_size "$HOST/$rel.br")"
   printf '  %-40s %8sB\n' "$rel.br" "$size"
   ACTUAL_BYTES=$((ACTUAL_BYTES + size))
 done
