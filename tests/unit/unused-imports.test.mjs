@@ -8,8 +8,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-const SRC = path.join(process.cwd(), "game", "src");
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const SRC = path.join(ROOT, "game", "src");
 const SKIP_NAMES = new Set(["$"]);
 
 function importSpecifiers(code) {

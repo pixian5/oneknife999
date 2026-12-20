@@ -12,8 +12,11 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { readFileSync as readSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 
-const SOURCE = readFileSync(path.join(process.cwd(), "tests", "game-entry.cjs"), "utf8");
+// 0.11.129：按本文件位置定位仓库根，不用 process.cwd()（从子目录跑也能找到）。
+const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const SOURCE = readFileSync(path.join(REPO_ROOT, "tests", "game-entry.cjs"), "utf8");
 
 test("game-entry 对 ERR_CONNECTION_REFUSED 直接快失败，不重试", () => {
   const index = SOURCE.indexOf("ERR_CONNECTION_REFUSED");
@@ -26,7 +29,7 @@ test("game-entry 对 ERR_CONNECTION_REFUSED 直接快失败，不重试", () => 
 
 test("game-entry 的提示与真实启动命令一致（port 为位置参数，不是环境变量）", () => {
   // `npm run serve` = `python3 tools/serve_static.py 4174 game`；早先版本曾误写成 `PORT=xxxx`，这里钉住。
-  const serveScript = JSON.parse(readFileSync(path.join(process.cwd(), "package.json"), "utf8")).scripts.serve;
+  const serveScript = JSON.parse(readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")).scripts.serve;
   assert.ok(/serve_static\.py\s+4174\s+game/.test(serveScript), `serve 脚本已变，请同步提示文案：${serveScript}`);
   assert.ok(SOURCE.includes("serve_static.py 4174 game"), "提示里应写出真实命令，避免再出现 PORT=xxxx 这种不存在的用法");
 });

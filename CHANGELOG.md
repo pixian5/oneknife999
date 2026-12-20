@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.129 — tests 目录去掉 cwd 依赖
+
+- **问题**：0.11.128 清完 `tools/*.mjs` 后普查 `tests/`，还有 8 个单测用 `process.cwd()` 拼仓库路径（`ROOT = process.cwd()` 4 个、`path.join(process.cwd(), "game","src")` 1 个、`spawnSync({cwd: process.cwd()})` 拉平衡模拟器 2 个、读 `game-entry.cjs`/`package.json` 1 个）。从子目录跑会读错路径或子进程起不来。
+- **做法**：统一 `fileURLToPath(new URL("../..", import.meta.url))`；`game-entry-preflight` 里 `process.cwd()` 的存档/恢复保留（那条用例就是要 chdir 验证）。守卫扩第 3 条扫 `tests/**/*.cjs|mjs`，**先剥注释**再判定，白名单 2 条写理由；顺带修守卫自己「尾斜杠导致 slice 啃掉首字母」的偏移 bug。
+- **验证**：反向验证（加一行 `process.cwd()` → 立刻红）；`cd /tmp` 用绝对路径跑 9 个用例全绿（含两个平衡模拟器）；单测 **511/511**；`check` PASS；boot **71,991B / 77,000B（余 5,009B）**、三包 51,641B br（main 33,256）。
+
 ## 0.11.128 — tools 全部改按脚本位置找仓库根
 
 - **问题**：顺着 0.11.127 排查发现 7 个 `tools/*.mjs` 仍用 `process.cwd()` 当仓库根（check-version / check-asset-packs / check-syntax / check-doc-links / asset-budget / release-e2e-cache / release-preflight-creds）。经 npm 脚本调用时 cwd 恰好是仓库根所以没暴露；从子目录或别的目录调用就会读错路径、崩在「文件不存在」上。

@@ -10,8 +10,9 @@ import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-const ROOT = process.cwd();
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const DOCS = path.join(ROOT, "docs");
 const INDEX = path.join(ROOT, "文档索引.md");
 

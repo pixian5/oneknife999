@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 function runSim(name, extraArgs) {
   const out = join(tmpdir(), `oneknife-affix-${name}-${process.pid}.csv`);
@@ -22,7 +23,7 @@ function runSim(name, extraArgs) {
       `--out=${out}`,
       ...extraArgs
     ],
-    { cwd: process.cwd(), encoding: "utf8", timeout: 120000 }
+    { cwd: fileURLToPath(new URL("../..", import.meta.url)), encoding: "utf8", timeout: 120000 }
   );
   assert.equal(run.status, 0, run.stderr || run.stdout);
   return readFileSync(out, "utf8");

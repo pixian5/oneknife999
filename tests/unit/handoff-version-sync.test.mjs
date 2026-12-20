@@ -9,8 +9,9 @@ import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-const ROOT = process.cwd();
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const VERSION = readFileSync(path.join(ROOT, "VERSION"), "utf8").trim();
 const HANDOFF = path.join(ROOT, "docs", "HANDOFF.md");
 const BUDGET = JSON.parse(readFileSync(path.join(ROOT, "tools", "boot-budget.json"), "utf8"));
