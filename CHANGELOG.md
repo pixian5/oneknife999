@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.137 — 线上冒烟补「存档续玩」，商店降级为诚实弱断言
+
+- **新增**：`smoke:online` 点卡进战后刷新整页，必须直接续上——画布有像素 + `#classModal` 三种收起形态 + `localStorage["oneknife999-prototype-save-v4"]` 非空 + 不再要求选职业。
+- **商店**：线上出生点在「灰烬村外」，`nearTown()` 为假，按 F 只会 toast「附近没有可拾取物品」；面板要走进 `townRect` 才开，线上无 E2E 桥不可达。故只断言 `#shopCard` 默认收起、`#interactBtn` 存在，真链路留在本地 `ui-shop`。
+- **踩坑**：存档键名不能猜（`game/src/config.js` 的 `STORAGE_KEY` 才是真的）；`#classModal` 收起有三种表现，只看 `hidden` 会假红。
+
 ## 0.11.136 — 部署 5/5 重试只重跑失败项
 
 - **问题**：0.11.135 并发化后重试仍是整轮，66 个文件里 1 个 504 就要全量重扫（单轮 4–5 分钟）。

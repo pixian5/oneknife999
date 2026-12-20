@@ -132,6 +132,52 @@ async function runViewport(browser, viewport) {
   assert.ok(layout.canvasW > 100 && layout.canvasH > 60, `${viewport.name}：画布 ${layout.canvasW}×${layout.canvasH} 太小`);
   assert.ok(layout.barBottom !== null && layout.barBottom <= viewport.height + 1, `${viewport.name}：动作条超出视口（bottom=${layout.barBottom}）`);
 
+  // 3.5) 商店：线上出生点在「灰烬村外」，nearTown() 为假，按 F 只会提示「附近没有可拾取物品」。
+  // 面板必须走进 townRect 才能开，而线上没有 E2E 桥可以摆坐标——改成只断言「入口可点、面板默认收起」，
+  // 真正的开店链路留给本地 ui-shop（有桥，能定位到城镇）。别为了凑步骤按 F 假开。
+  const shopEntry = await page.evaluate(() => {
+    const card = document.querySelector("#shopCard");
+    const btn = document.querySelector("#interactBtn");
+    return {
+      cardHidden: !card || card.classList.contains("hidden"),
+      hasInteract: !!btn,
+      interactVisible: !!btn && getComputedStyle(btn).display !== "none"
+    };
+  });
+  assert.equal(shopEntry.cardHidden, true, `${viewport.name}：商店面板默认应当收起`);
+  assert.equal(shopEntry.hasInteract, true, `${viewport.name}：缺少触屏交互入口 #interactBtn`);
+
+  // 3.6) 存档续玩：刷新页面必须直接续上，不能再弹职业卡（线上存档只在 localStorage）。
+  await page.reload({ waitUntil: "load", timeout: 60000 });
+  await page.waitForFunction(
+    () => {
+      const canvas = document.getElementById("gameCanvas");
+      if (!canvas || !canvas.width) return false;
+      const modal = document.querySelector("#classModal");
+      const modalHidden = !modal || modal.hidden || getComputedStyle(modal).display === "none";
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let colored = 0;
+      for (let i = 0; i < data.length; i += 64) {
+        if (data[i] || data[i + 1] || data[i + 2]) colored += 1;
+        if (colored > 200) return modalHidden;
+      }
+      return false;
+    },
+    null,
+    { timeout: 40000 }
+  ).catch(() => {
+    throw new Error(`${viewport.name}：刷新后没续上存档（职业卡仍在或画布没画）`);
+  });
+  const resumed = await page.evaluate(() => {
+    const raw = localStorage.getItem("oneknife999-prototype-save-v4") || "";
+    // #classModal 收起有三种表现（hidden 属性 / aria-hidden / display:none），本地 ui-smoke 也是三条一起看。
+    const modal = document.querySelector("#classModal");
+    const cardVisible = !!modal && !modal.hidden && modal.getAttribute("aria-hidden") !== "true" && getComputedStyle(modal).display !== "none";
+    return { hasSave: raw.length > 50, cardVisible };
+  });
+  assert.ok(resumed.hasSave, `${viewport.name}：刷新后 localStorage 里没有存档`);
+  assert.equal(resumed.cardVisible, false, `${viewport.name}：刷新后又要求选职业，存档没续上`);
+
   if (SHOTS_DIR) {
     fs.mkdirSync(SHOTS_DIR, { recursive: true });
     await page.screenshot({ path: path.join(SHOTS_DIR, `online-${viewport.name}.png`) });
@@ -140,7 +186,7 @@ async function runViewport(browser, viewport) {
   await context.close();
   assert.deepEqual(pageErrors, [], `${viewport.name}：页面报错——${pageErrors.join(" | ")}`);
   assert.deepEqual(badResponses, [], `${viewport.name}：有失败资源——${badResponses.slice(0, 3).join(" | ")}`);
-  return { viewport: viewport.name, layout, pageErrors: pageErrors.length, badResponses: badResponses.length };
+  return { viewport: viewport.name, layout, resumed, pageErrors: pageErrors.length, badResponses: badResponses.length };
 }
 
 (async () => {
@@ -157,7 +203,7 @@ async function runViewport(browser, viewport) {
       const result = await runViewport(browser, viewport);
       results.push(result);
       console.log(
-        `PASS ${viewport.name} 画布 ${result.layout.canvasW}×${result.layout.canvasH}、动作条底 ${result.layout.barBottom}、错误 0、坏请求 0`
+        `PASS ${viewport.name} 画布 ${result.layout.canvasW}×${result.layout.canvasH}、动作条底 ${result.layout.barBottom}、商店入口 OK、续玩 OK、错误 0、坏请求 0`
       );
     }
   } finally {
