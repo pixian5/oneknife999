@@ -42,7 +42,7 @@
 - **已撤回的假设**：药水经济不是瓶颈（掉落权重降到 0.02、补给清零仍 0 死）；受击禁药 2.35s 的「44 死」是 `player.elapsed` 跨关重置污染，作废。
 - **已上线的唯一线上改动**：0.11.15 受击即仇恨（`resolveDamage` 扣血后普通怪/精英置 `aggro`）；0.11.19 加了 `?bossChase=<倍率>` 开关（默认 0，整段不执行）。
 - **模拟器补齐口径**：地图五类威胁（heat/storm/rot/dust/tide）、近战反伤、危险区几何落点 + `HAZARD_REACT`、首领召唤、`seed-sweep` 100 种子、CSV 承伤口径自检。
-- **测试基建**：0.11.42 给首屏静态职业卡加了同源契约（文案 vs 职业模块逐字比对），0.11.43 又给紧凑横屏媒体查询加了三处一致性契约；UI 全量 `npm run test:ui:all` **67 条**（`tools/ui-suite.mjs` 只认 `package.json` 的 `test:ui*`）；单测 **507 条**；文档 1041 文件 / 2190 链接；`seed-sweep` 可 `--seed-from` 接力。
+- **测试基建**：0.11.42 给首屏静态职业卡加了同源契约（文案 vs 职业模块逐字比对），0.11.43 又给紧凑横屏媒体查询加了三处一致性契约；UI 全量 `npm run test:ui:all` **67 条**（`tools/ui-suite.mjs` 只认 `package.json` 的 `test:ui*`）；单测 **512 条**；文档 1047 文件 / 2202 链接；全量 UI 最近一次 **67/67 PASS（0.11.130、525s、--retries=0、0 FLAKY）**；`seed-sweep` 可 `--seed-from` 接力。
 - **首屏文案漂移**：0.11.42 发现静态职业卡写「法师 生命 235」、数值自 0.11.7 起就是 90，已修并加契约测试（首屏内联文案都是手抄副本，改数值时最容易漏）。
 - **宽屏手机横屏**：0.11.43 把紧凑横屏的宽度上限 760→1000（`game.css` / `render-hud-panels.js` / `main.js` 三处），844×390 与 892×412 的画布从 450×148 / 498×148 变成 826×161 / 874×207；注意这三处是字面量副本，改动必须同步，`tests/unit/compact-landscape-query.test.mjs` 会拦。
 - **画布越界**：0.11.44 修掉「视口比地图大」时相机钳到 0、右侧露出 171px 纯色空地的问题；缩放改为 `max(画布适配, canvasW/mapW, canvasH/mapH)`，并加 `worldView()` 探针与像素扫描断言。
@@ -174,7 +174,7 @@ cd /home/user/repo-local
 npm run check                 # 语法/版本/素材包/内联 CSS/文档链接
 npm run check:boot-budget     # 首屏 br 预算（当前余 432B）
 npm run test:unit             # 411 条
-ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium node tools/ui-suite.mjs --retries=0   # 67 条，约 350–650s（2 核，期间别再并行跑 node 检查）
+ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium node tools/ui-suite.mjs --retries=0   # 67 条，约 350–650s（0.11.130 实测 525s；2 核，期间别再并行跑 node 检查）
 ```
 
 - 动首屏代码前必须先 `check:boot-budget`；动战斗/数值要跑 `tools/seed-sweep.mjs`（至少 20 种子）。
