@@ -4,7 +4,7 @@
 
 - **问题**：`docs-npm-scripts` 用 `/npm run ([a-zA-Z0-9:_-]+)/g` 抓脚本名，字符集不含 `*`，所以文档里的 `npm run test:ui:*` 会被截成 `test:ui:`（尾冒号）再拿去 `package.json` 查，必然判红——0.11.123 写待办时就吃过这一下。既表达不了「这套脚本」，又把写通配的人逼去改文案。
 - **做法**：字符集补 `*`；新增 `isKnownReference()`：精确命中通过、含 `*` 时按 `*` 前前缀校验「至少一个真实脚本以它开头」、裸 `*` 不约束、假前缀照旧判红。
-- **验证**：单测 **501/501**（新增 1 条 7 断言）；端到端反向验证：文档写 `npm run test:ui:*` 4 条全 PASS，写 `no-such:*`（假前缀） 仍报 `no-such:*`；`check` PASS（files=1026 links=2160）；`check:boot-budget` **71,947B / 77,000B（余 5,053B）**、三包 51,597B br（main 33,212）。
+- **验证**：单测 **501/501**（新增 1 条 7 断言）；端到端反向验证：文档写 `npm run test:ui:*` 4 条全 PASS，写 `no-such:*`（假前缀） 仍报 `no-such:*`；`check` PASS（files=1029 links=2166）；`check:boot-budget` **71,947B / 77,000B（余 5,053B）**、三包 51,597B br（main 33,212）。
 
 ## 0.11.123 — 快失败提示补「ui-suite 自拉起」路径，并更正一条假待办
 
