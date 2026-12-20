@@ -165,6 +165,9 @@ async function runViewport(browser, viewport) {
       return { text: `${inner} || ${raw}`.slice(0, 200), killed: match ? Number(match[1]) : -1 };
     });
   await page.click("#gameCanvas").catch(() => {});
+  // 顺带把「升级进度」也量一份：击杀必须给经验，否则击杀可能只是 UI 计数在动。
+  const expText = () => page.evaluate(() => document.querySelector("#expText")?.textContent?.trim() || "");
+  const expBefore = await expText();
   const before = await killsText();
   assert.ok(before.killed >= 0, `${viewport.name}：目标卡里读不到「当前 N/8」进度（${before.text}）`);
   const approaches = ["d", "s", "a", "w", "d"];
@@ -181,6 +184,8 @@ async function runViewport(browser, viewport) {
     }
     after = await killsText();
   }
+  const expAfter = await expText();
+  assert.notEqual(expAfter, expBefore, `${viewport.name}：击杀后「升级进度」没变（${expBefore} → ${expAfter}），经验没结算`);
   assert.ok(
     after.killed > before.killed,
     `${viewport.name}：走位 + 普攻没能打死普通怪（${before.killed} → ${after.killed}，目标卡「${after.text}」）`
@@ -225,7 +230,7 @@ async function runViewport(browser, viewport) {
   await context.close();
   assert.deepEqual(pageErrors, [], `${viewport.name}：页面报错——${pageErrors.join(" | ")}`);
   assert.deepEqual(badResponses, [], `${viewport.name}：有失败资源——${badResponses.slice(0, 3).join(" | ")}`);
-  return { viewport: viewport.name, layout, resumed, kills: { before: before.killed, after: after.killed }, pageErrors: pageErrors.length, badResponses: badResponses.length };
+  return { viewport: viewport.name, layout, resumed, kills: { before: before.killed, after: after.killed, expBefore, expAfter }, pageErrors: pageErrors.length, badResponses: badResponses.length };
 }
 
 (async () => {
@@ -242,7 +247,7 @@ async function runViewport(browser, viewport) {
       const result = await runViewport(browser, viewport);
       results.push(result);
       console.log(
-        `PASS ${viewport.name} 画布 ${result.layout.canvasW}×${result.layout.canvasH}、动作条底 ${result.layout.barBottom}、商店入口 OK、击杀 ${result.kills.before}→${result.kills.after}、续玩 OK、错误 0、坏请求 0`
+        `PASS ${viewport.name} 画布 ${result.layout.canvasW}×${result.layout.canvasH}、动作条底 ${result.layout.barBottom}、商店入口 OK、击杀 ${result.kills.before}→${result.kills.after}（经验 ${result.kills.expBefore}→${result.kills.expAfter}）、续玩 OK、错误 0、坏请求 0`
       );
     }
   } finally {

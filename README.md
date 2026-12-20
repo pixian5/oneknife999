@@ -49,6 +49,10 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.140 当前开发进度
+
+冒烟补上「击杀必须真的结算经验」：击杀前后各读 `#expText`，三档实测 `0 / 100 → 13 / 100`。全量 UI 基线 **67/67 PASS（631s）**。详见 [冒烟断言击杀结算经验](docs/20261221-0522-冒烟断言击杀结算经验-豆包.md)。
+
 ### 0.11.139 当前开发进度
 
 360 窄屏连「普通怪 0/8」这行都被省掉，击杀计数改为三档兜底（innerText「当前 N/M」→ innerText「普通怪 N/M」→ textContent）。详见 [冒烟口径三档兜底](docs/20261221-0502-冒烟口径三档兜底-豆包.md)。
