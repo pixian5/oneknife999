@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-20（0.11.129 轮）
+> 更新时间：2026-12-20（0.11.130 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,15 +8,15 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **0.11.129** |
-| 代码提交 | 见 `git log -1 --oneline`（0.11.129 tests 目录也去掉 cwd 依赖） |
-| Tag | `v0.11.129`（本地 + GitCode + GitHub 镜像同名 tag） |
+| 当前版本 | **0.11.130** |
+| 代码提交 | 见 `git log -1 --oneline`（0.11.130 服务没起时预检保持安静） |
+| Tag | `v0.11.130`（本地 + GitCode + GitHub 镜像同名 tag） |
 | 线上主入口 | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
 | 线上内容版本 | **0.11.8**（0.11.9–0.11.120 均为模拟器/诊断/UI/工具链/文档治理，未改玩法未部署；累计 **56 版**待发） |
 | GitHub 镜像 | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
 | 三端一致性 | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑） |
-| 首屏预算 | **71,991B / 77,000B（余 5,009B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
-| 开局三包 | **51,641B br**（main 33,256 + vendor 16,368 + start-map 2,017，3 请求） |
+| 首屏预算 | **71,954B / 77,000B（余 5,046B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 开局三包 | **51,604B br**（main 33,219 + vendor 16,368 + start-map 2,017，3 请求） |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
 
@@ -110,7 +110,7 @@
 - `tools/seed-sweep.mjs`：多种子汇总（`--seed-from` 接力、峰值承伤、死亡关分布）。
 - `tests/ui-*.cjs` + `tools/ui-suite.mjs`：UI 全量 **67** 条（截至 0.11.121），`--only/--list/--json/--retries/--keep`。
 - `tests/seed-save.cjs`：`gotoWithSave()` / `reseedAndReload()`，UI 用例统一用启动前注入。
-- `tests/unit/`：**511** 条单测（截至 0.11.129，`npm run test:unit`）。
+- `tests/unit/`：**512** 条单测（截至 0.11.130，`npm run test:unit`）。
 
 ### 发布与校验工具
 

@@ -2,6 +2,11 @@
 // 背景：0.11.125 只让 ui-suite 在复用 4174 前核对版本；直接跑 `node tests/ui-smoke.cjs` 这类单条脚本时，
 // 站点是谁完全没人管——旧进程/别的 checkout 同样能开局，结果可能假通过。
 // 这里用一次性 promise 做预检（同一进程多条用例只打一次），只警告不阻断，避免误伤跨版本调试。
+// 连接被拒（服务没起）不算「读不到版本」这种需要提示的异常，交给 enterGame 的快失败统一说明。
+function isConnectionRefused(reason) {
+  return /ECONNREFUSED|fetch failed|connect ECONNREFUSED|connection refused/i.test(String(reason || ""));
+}
+
 let serverCheckPromise = null;
 function preflightServer(baseUrl) {
   if (!serverCheckPromise) {
@@ -22,7 +27,9 @@ function preflightServer(baseUrl) {
         const verdict = await checkServerVersion({ baseUrl, localVersion });
         if (verdict.status === "mismatch") {
           console.warn(`[game-entry] 警告：${verdict.message}`);
-        } else if (verdict.status === "unknown" && verdict.reason) {
+        } else if (verdict.status === "unknown" && verdict.reason && !isConnectionRefused(verdict.reason)) {
+          // 0.11.130：服务根本没起时不要再喊「读不到版本」——紧接着 goto 会抛 ERR_CONNECTION_REFUSED，
+          // 已有快失败提示（npm run serve / ui-suite --only=）；多打一行只会把真正原因埋掉。
           console.warn(`[game-entry] 提示：无法读取服务端版本（${verdict.reason}），跳过版本核对`);
         }
         return verdict;
@@ -241,4 +248,4 @@ async function ensureDeferredCss(page, { timeout = 30000 } = {}) {
   await waitForDeferredCss(page, { timeout });
 }
 
-module.exports = { enterGame, waitForDeferredCss, ensureDeferredCss, preflightServer };
+module.exports = { enterGame, waitForDeferredCss, ensureDeferredCss, preflightServer, isConnectionRefused };

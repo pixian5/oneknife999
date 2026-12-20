@@ -19,8 +19,10 @@ const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SOURCE = readFileSync(path.join(REPO_ROOT, "tests", "game-entry.cjs"), "utf8");
 
 test("game-entry 对 ERR_CONNECTION_REFUSED 直接快失败，不重试", () => {
-  const index = SOURCE.indexOf("ERR_CONNECTION_REFUSED");
-  assert.notEqual(index, -1, "tests/game-entry.cjs 必须识别 ERR_CONNECTION_REFUSED");
+  // 注意：注释里也会出现这个字样，不能取第一次出现的位置；以「真正判定连接拒绝的那行」为锚点。
+  const anchor = 'if (String(error?.message || error).includes("ERR_CONNECTION_REFUSED"))';
+  const index = SOURCE.indexOf(anchor);
+  assert.notEqual(index, -1, "tests/game-entry.cjs 必须识别 ERR_CONNECTION_REFUSED（判定写在 catch 里）");
   const tail = SOURCE.slice(index, index + 600);
   assert.ok(tail.includes("throw new Error"), "识别到连接拒绝后必须直接 throw，而不是记 lastError 继续重试");
   // 提示里必须给出可执行的启动命令，否则和原始超时栈没区别。
@@ -94,5 +96,28 @@ test("preflightServer 不依赖 cwd：换到临时目录仍能读到本地版本
     process.chdir(originalCwd);
     delete require.cache[modulePath];
     await new Promise((done) => server.close(done));
+  }
+});
+
+// 0.11.130：服务没起时，预检不该再喊「读不到版本」，否则会把 enterGame 的快失败提示埋掉。
+test("服务没起时预检保持安静，不刷「无法读取版本」", async () => {
+  const require = createRequire(import.meta.url);
+  const modulePath = require.resolve("../game-entry.cjs");
+  // 挑一个几乎不可能被监听的高位端口，模拟「服务没起」
+  const baseUrl = "http://127.0.0.1:59999/";
+  const warn = console.warn;
+  const calls = [];
+  console.warn = (...args) => calls.push(args.join(" "));
+  delete require.cache[modulePath];
+  try {
+    const { preflightServer, isConnectionRefused } = require("../game-entry.cjs");
+    assert.equal(isConnectionRefused("fetch failed"), true, "fetch failed 应识别为连接被拒");
+    assert.equal(isConnectionRefused("HTTP 500"), false, "HTTP 错误不是连接被拒，仍应提示");
+    const verdict = await preflightServer(baseUrl);
+    assert.equal(verdict.status, "unknown", "连不上时只能是 unknown");
+    assert.deepEqual(calls, [], "服务没起时预检不应打印任何提示，交给 enterGame 快失败统一说明");
+  } finally {
+    console.warn = warn;
+    delete require.cache[modulePath];
   }
 });

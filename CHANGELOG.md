@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.130 — 服务没起时版本预检保持安静
+
+- **问题**：忘了起服务时，0.11.126 的预检先打「提示：无法读取服务端版本（fetch failed）」；紧接着 goto 抛 `ERR_CONNECTION_REFUSED` 走快失败提示。两行提示叠在一起，第一行是纯噪声，把「服务没起、请这么跑」顶到下面。
+- **做法**：新增 `isConnectionRefused()`（`ECONNREFUSED` / `connection refused` / `fetch failed`），`unknown` 分支在连接被拒时**不打印**；404、JSON 结构不对、预检异常等「真读不到」仍提示。
+- **验证**：新单测第 5 条（无人监听端口 → `unknown` 且 warn 零调用；同时钉住 `HTTP 500` 不算连接被拒）；端到端无服务只剩一条快失败提示、起服务 `ui-smoke` **3/3 PASS**；顺带修老守卫 `indexOf` 取首次出现导致注释污染误红。单测 **512/512**；`check` PASS；boot **71,954B / 77,000B（余 5,046B）**、三包 51,604B br（main 33,219）。
+
 ## 0.11.129 — tests 目录去掉 cwd 依赖
 
 - **问题**：0.11.128 清完 `tools/*.mjs` 后普查 `tests/`，还有 8 个单测用 `process.cwd()` 拼仓库路径（`ROOT = process.cwd()` 4 个、`path.join(process.cwd(), "game","src")` 1 个、`spawnSync({cwd: process.cwd()})` 拉平衡模拟器 2 个、读 `game-entry.cjs`/`package.json` 1 个）。从子目录跑会读错路径或子进程起不来。
