@@ -49,6 +49,10 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.144 当前开发进度
+
+`smoke:boss` 补「进镇购物」：清完 8 只怪（金币 157–210）后读 HUD 坐标闭环走进 `townRect`，按 F 开店买药，断言金币减少、药水 +1（线上 `210→120，3→4`）。盲走改闭环的原因见 [进镇购物](docs/20261221-0650-首领冒烟加城镇购物-豆包.md)。
+
 ### 0.11.143 当前开发进度
 
 新增 `npm run smoke:boss`：线上真打清掉 8 只普通怪，断言任务面板从「步骤 1」翻到「步骤 2 击败裂碑领主」（本地 37s / 线上 52s）。主冒烟仍保持三档 30–60 秒的轻量节奏。详见 [首领线独立冒烟](docs/20261221-0620-首领线独立冒烟-豆包.md)。

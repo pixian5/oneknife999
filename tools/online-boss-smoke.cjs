@@ -144,8 +144,83 @@ function readState(page) {
     const finalState = await readState(page);
     assert.ok(finalState.objective.includes("裂碑领主"), `步骤 2 里没提到裂碑领主（${finalState.objective}）`);
     assert.deepEqual(pageErrors, [], `页面异常 ${JSON.stringify(pageErrors)}`);
+    // 深度段（默认开）：清剿拿到的金币真能在镇上花掉。
+    // 归一化 → 进镇 → 开店 → 买一瓶药水，四步都必须成立，否则「打怪→掉钱→消费」这条闭环对玩家是断的。
+    const DEEP = process.env.ONEKNIFE_BOSS_DEEP !== "0";
+    if (DEEP) {
+      const shopOpen = () =>
+        page.evaluate(() => {
+          const card = document.querySelector("#shopCard");
+          return Boolean(card) && !card.classList.contains("hidden") && getComputedStyle(card).display !== "none";
+        });
+      const gold = () => page.evaluate(() => Number((document.querySelector("#goldText")?.textContent || "").match(/\d+/)?.[0] || -1));
+      const potions = () => page.evaluate(() => Number((document.querySelector("#potionCount")?.textContent || "").trim() || -1));
+
+      // 0.11.144：改成闭环导航——读 HUD 的「坐标 X, Y」往镇中心走。
+      // 之前用「先贴左上角再定时走」的盲走，线上被首领推挤/打退后就偏了（0.11.143 线上实测没进镇）。
+      const coords = () =>
+        page.evaluate(() => {
+          const text = document.querySelector("#coords")?.textContent || "";
+          const match = text.match(/(-?\d+)\s*,\s*(-?\d+)/);
+          return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
+        });
+      // 灰烬村外 townRect = { x:150, y:950, w:360, h:300 }，内缩 28 后安全区是 178–482 / 978–1222，取中心 330,1100。
+      const TOWN = { x: 330, y: 1100 };
+      let navigated = false;
+      for (let step = 0; step < 44 && !navigated; step += 1) {
+        const here = await coords();
+        assert.ok(here, "读不到 HUD 坐标（#coords），无法导航进镇");
+        const dx = TOWN.x - here.x;
+        const dy = TOWN.y - here.y;
+        if (Math.abs(dx) <= 24 && Math.abs(dy) <= 24) {
+          await page.keyboard.press("f");
+          await page.waitForTimeout(250);
+          navigated = await shopOpen();
+          continue;
+        }
+        const key = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "d" : "a") : dy > 0 ? "s" : "w";
+        const hold = Math.min(800, Math.max(180, (Math.abs(dx) > Math.abs(dy) ? Math.abs(dx) : Math.abs(dy)) * 2));
+        await page.keyboard.down(key);
+        await page.waitForTimeout(hold);
+        await page.keyboard.up(key);
+      }
+      const opened = navigated || (await shopOpen());
+      assert.ok(opened, "走到镇里按 F 也没打开商店面板（#shopCard 一直 hidden）");
+
+      const goods = await page.evaluate(() =>
+        [...document.querySelectorAll("#shopCard .shop-good")].map((el) => ({
+          name: el.querySelector("strong")?.textContent?.trim() || "",
+          price: Number((el.querySelector(".link-button")?.textContent || "").match(/\d+/)?.[0] || 0),
+          disabled: Boolean(el.querySelector(".link-button")?.disabled)
+        }))
+      );
+      assert.ok(goods.length >= 3, `商店货架只有 ${goods.length} 件，明显没渲染全`);
+      const goldBefore = await gold();
+      const potionsBefore = await potions();
+      assert.ok(goldBefore >= 0, "读不到金币（#goldText）");
+      const affordable = goods.findIndex((good) => !good.disabled && good.price > 0);
+      assert.ok(affordable >= 0, `金币 ${goldBefore}，货架上没有一件买得起`);
+      const bought = goods[affordable];
+
+      await page.evaluate((index) => {
+        const buttons = [...document.querySelectorAll("#shopCard .shop-good .link-button")];
+        buttons[index].click();
+      }, affordable);
+      await page.waitForTimeout(700);
+      const goldAfter = await gold();
+      const potionsAfter = await potions();
+      assert.equal(goldAfter, goldBefore - bought.price, `买了「${bought.name}」（${bought.price} 金币）后金币 ${goldBefore} → ${goldAfter}`);
+      // 生命药水会直接进背包数（#potionCount），其它材料只扣钱；两种都接受，只要钱真的扣了。
+      if (bought.name.includes("生命药水")) {
+        assert.equal(potionsAfter, potionsBefore + 1, `买了药水但数量没涨（${potionsBefore} → ${potionsAfter}）`);
+      }
+      console.log(
+        `[boss-smoke] 城镇购物 OK：${bought.name} ${bought.price} 金币，金币 ${goldBefore}→${goldAfter}，药水 ${potionsBefore}→${potionsAfter}`
+      );
+    }
+
     console.log(
-      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）、错误 0`
+      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? "、城镇购物 OK" : ""}、错误 0`
     );
   } catch (error) {
     status = 1;
