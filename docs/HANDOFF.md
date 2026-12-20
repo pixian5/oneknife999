@@ -215,6 +215,14 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 
 回滚后回读 Instabox 的 `/VERSION`、`/healthz`、`/asset-packs.json` 与 SW `oneknife999-v<版本>`。
 
+## 11.5 0.11.138 / 0.11.139 轮（线上冒烟自证真实战斗）
+
+- **0.11.138**：`tools/online-smoke.cjs` 新增步骤 3.6「真实战斗」——点卡进战后聚焦画布，按 `d` 走 1.5s、连按 `x` 12 次（每次 150ms，每按回读），断言 `.map-objective` 普通怪击杀数 +1；`d/s/a/w/d` 依次兜底。PASS 行打印 `击杀 0→1`。
+- **0.11.139**：360 窄屏连「普通怪 0/8」都被省略，击杀计数改三档兜底（innerText「当前 N/M」→ innerText「普通怪 N/M」→ `textContent`）。**改任何目标卡断言前先看这一段**：三个断点文案量不同。
+- **冷箱策略**：`warmPublic` 12 次 × 3s、`gotoWithRetry` 4 次；部署后立刻跑冒烟常被判超时，先 `curl /VERSION` 探活再跑。
+- **实测坐标事实**：线上出生点「灰烬村外」向右（`d` 1.4–1.5s）即进怪的攻击范围，6–12 次 `x` 可杀一只「腐烬矿工」（151 HP 量级）。
+- **线上状态**：0.11.139 已部署，`smoke:online` 3/3 档 `击杀 0→1`；commit `5a513b9`、tag `v0.11.139`，GitCode / GitHub 均同步。
+
 ## 11. 接手注意事项
 
 1. **构建产物不要手改**：`game/main.js`、`vendor.js`、`index.html`、`sw.js`、`asset-packs.json` 由 `npm run build` 生成。
