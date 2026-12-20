@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.131 — 部署脚本首屏请求集改由 boot-request-set 解析（打通 66 版部署积压）
+
+- **问题**：`tools/deploy-instabox.sh` 里首屏文件靠硬编码 `find game/chunks -name 'warrior-*.js'` 等 glob 解析。菜单先行改造后战士包改名为 `class-warrior.js`，`find` 返回空串，脚本在「构建产物缺失：<空> 或 <空>.br」处直接退出——0.11.9 之后的所有版本因此全部卡在本地，线上一直停在 0.11.8。
+- **做法**：删掉 5 个 glob 与 `SEVEN` 硬编码，改 `mapfile` 调 `resolveBootRequestFiles('game')`（`tools/boot-request-set.mjs`，首屏请求集合的唯一来源），只去掉 `.br` 后缀；数量、顺序、重复匹配全部复用同一守卫。日志里的「7 请求」改为按实际 `$COUNT` 打印（当前 6：main / vendor / start-map / class-warrior / render / render-hud）。
+- **验证**：`--dry-run` 打印 6 个文件 br 合计 71,959B；真部署在线回读 `VERSION=0.11.131`、`sw.js` CACHE_VERSION `oneknife999-v0.11.131`、`index.html` 200（45,717B）、6 个 `.br` 字节全部与本地一致（33,224 / 16,368 / 2,017 / 516 / 12,526 / 7,308）。
+- **坑**：Instabox 免费箱冷却时网关先 000 后 200，同一台箱在读 `.br` 中途会甩 504；脚本的「部署前读 VERSION」20s 超时太紧，本轮靠人工探活绕开，尚未改脚本重试策略（待办）。
+
+# Changelog
+
 ## 0.11.130 — 服务没起时版本预检保持安静
 
 - **问题**：忘了起服务时，0.11.126 的预检先打「提示：无法读取服务端版本（fetch failed）」；紧接着 goto 抛 `ERR_CONNECTION_REFUSED` 走快失败提示。两行提示叠在一起，第一行是纯噪声，把「服务没起、请这么跑」顶到下面。
