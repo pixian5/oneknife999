@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.133 — 暖机日志改走 stderr（修 0.11.132 自己引入的假失败）
+
+- **问题**：0.11.132 的 `warm_public` 把「第 N 次探活拿到 200」echo 到 stdout，而 `fetch_public_text` 用 `$(...)` 捕获该函数输出，公网 VERSION 被拼成 `[warm]…[warm]…0.11.132`，4/5 版本断言假失败（远端其实已对齐）。
+- **做法**：暖机消息一律 `>&2`；顺带在这一轮完成线上 0.11.133 部署与三项回读（VERSION / sw CACHE_VERSION / index 200）。
+- **经验**：凡是被命令替换捕获的 shell 函数，日志只能走 stderr。
+
+## 0.11.132 — 部署脚本加探活与回读重试
+
+- **问题**：Instabox 免费箱冷却时首探 HTTP 000，回暖后大 `.br` 也会偶发 504；旧脚本 `--max-time 20` 单次读取失败即弃，把「没暖机」误报成「部署坏了」。
+- **做法**：新增 `warm_public` / `fetch_public_text` / `fetch_public_size`，默认 6 次重试 × 3s（`ONEKNIFE_PUBLIC_RETRIES` / `ONEKNIFE_PUBLIC_RETRY_DELAY` 可覆盖）；部署前与 4/5 回读全部走重试，重试仍失败才退出并打印原始响应。
+- **验证**：本地负例（无人监听端口）按预期 2 次后干净失败；真部署 1–4 步通过（66 侧车重建、7 个 `.br` 上传、6 个首屏字节全等）。
+
 ## 0.11.131 — 部署脚本首屏请求集改由 boot-request-set 解析（打通 66 版部署积压）
 
 - **问题**：`tools/deploy-instabox.sh` 里首屏文件靠硬编码 `find game/chunks -name 'warrior-*.js'` 等 glob 解析。菜单先行改造后战士包改名为 `class-warrior.js`，`find` 返回空串，脚本在「构建产物缺失：<空> 或 <空>.br」处直接退出——0.11.9 之后的所有版本因此全部卡在本地，线上一直停在 0.11.8。
