@@ -247,19 +247,28 @@ def http_check(
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     files = files or default_http_files(root)
     workers = max(1, min(int(jobs or 1), max(1, len(files))))
-    results = []
+
+    def fetch(batch):
+        if workers == 1 or len(batch) == 1:
+            return [http_one(opener, base, root, rel, version, require_gzip) for rel in batch]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(workers, len(batch))) as pool:
+            # map 保序，报告顺序与 files 一致
+            return list(pool.map(lambda rel: http_one(opener, base, root, rel, version, require_gzip), batch))
+
+    # 0.11.136：重试只重跑失败项。旧实现只要有一个 504 就要把 66 个文件整体重扫一遍，
+    # 限流箱上单次重试就是 4–5 分钟；现在成功的项一次成败即钉住，重试只打剩下的。
+    by_rel = {}
+    pending = list(files)
     for attempt in range(1, retries + 2):
-        if workers == 1:
-            results = [http_one(opener, base, root, rel, version, require_gzip) for rel in files]
-        else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-                # map 保序，报告顺序与 files 一致
-                results = list(pool.map(lambda rel: http_one(opener, base, root, rel, version, require_gzip), files))
-        if all(item["ok"] for item in results):
+        for item in fetch(pending):
+            by_rel[item["rel"]] = item
+        pending = [rel for rel in files if not by_rel.get(rel, {}).get("ok")]
+        if not pending:
             break
         if attempt <= retries:
-            print(f"[http] retry {attempt}/{retries}，{retry_delay}s 后重试")
+            print(f"[http] retry {attempt}/{retries}，只重跑 {len(pending)} 个失败项，{retry_delay}s 后重试")
             time.sleep(retry_delay)
+    results = [by_rel[rel] for rel in files if rel in by_rel]
 
     passed = 0
     for item in results:
