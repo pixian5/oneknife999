@@ -76,6 +76,13 @@ async function enterGame(page, baseUrl) {
       await page.waitForTimeout(200);
       return;
     } catch (error) {
+      // 0.11.122：本地服务没起时，goto 只会得到 ERR_CONNECTION_REFUSED，重试 3 次毫无意义，
+      // 只会把「忘了 npm run serve」伪装成 30s 超时。这里直接快失败并给出可执行指令。
+      if (String(error?.message || error).includes("ERR_CONNECTION_REFUSED")) {
+        throw new Error(
+          `无法连接 ${baseUrl}：本地静态服务没有启动。先另开一个终端运行 \`npm run serve\`（即 \`python3 tools/serve_static.py 4174 game\`，默认 http://127.0.0.1:4174），再跑本用例。`
+        );
+      }
       lastError = error;
       // 0.10.39：CI 冷环境下若 E2E 桥/职业弹窗未就绪，留下页面状态与资源时间线，避免只看到 30s 超时。
       const diagnostic = await page

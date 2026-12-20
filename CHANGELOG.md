@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.122 — UI 用例「服务没起」不再伪装成 30s 超时
+
+- **问题**：所有 UI 用例经 `tests/game-entry.cjs` 的 `enterGame()` 开局。忘了 `npm run serve` 时 goto 只得到 `ERR_CONNECTION_REFUSED`，旧逻辑当普通失败处理：记 `lastError` → `reload` → 再试，共 **3 轮 × 20s**，最后抛一段超时栈，看起来像页面坏了。0.11.121 复核时踩了两次，白等约 40 秒。
+- **做法**：catch 分支最前面识别 `ERR_CONNECTION_REFUSED` 直接 `throw`，提示写明 `npm run serve`（即 `python3 tools/serve_static.py 4174 game`）。新增 `tests/unit/game-entry-preflight.test.mjs` 2 条守卫：必须快失败（不许回落重试）、提示里的命令必须与 `package.json` 的 serve 脚本一致——首版提示曾编出 `PORT=xxxx npm run serve`，而本仓端口是位置参数，`PORT` 完全不起作用。
+- **验证**：无服务 → 立即输出提示、0 重试；起服务后 `ui-smoke` **3/3 PASS**（1440×900 / 390×844 / 360×640），确认不误伤正常路径。
+- **数字**：单测 **498→500/0**；`check` PASS（files=1020 links=2148）；`format:check` PASS；首屏 **71,903→72,035B / 77,000B（余 4,965B）**——`game/main.js` 与上版仅差版本串三字符（diff 1 行 1 增 1 删），属 deflate 抖动；三包 51,685B br（main 33,300）；素材 17.7MB/707 文件；按 10 分钟口径不跑全量 UI、不部署。
+- **docs**：`docs/20261220-1535-UI用例服务未起快失败-豆包.md` + `…-当前开发进度-豆包.md` / `…-下一步待实现-豆包.md`；README、文档索引、HANDOFF（版本与单测条数）、经验 03 同步。
+
 ## 0.11.121 — 交接文档过期 46 版：补主线 + 加版本同步守卫
 
 - **问题**：README 第 6 行写着「先读交接文档」，但 `docs/HANDOFF.md` 停在 **0.11.74**（实际 0.11.121）：首屏写「76,827B / 留 173B」（实为 71,903B / 留 5,097B）、口径写 7 请求（0.11.90 起是 6）、单测 413 / UI 52 条（实为 498 / 67）、线上未部署写「0.11.9–0.11.46」（实为 0.11.9–0.11.120 共 56 版）。「只剩 173B」会让人不敢做首屏优化，属于会带错前提的过期。
