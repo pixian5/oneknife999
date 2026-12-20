@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-14（0.11.74 轮）
+> 更新时间：2026-12-20（0.11.121 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,15 +8,31 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **0.11.74** |
-| 代码提交 | 见 `git log -1 --oneline`（0.11.74 窄屏弹窗标题行与缩放按钮） |
-| Tag | `v0.11.74`（本地 + GitCode + GitHub 镜像同名 tag） |
+| 当前版本 | **0.11.121** |
+| 代码提交 | 见 `git log -1 --oneline`（0.11.121 HANDOFF 版本同步守卫） |
+| Tag | `v0.11.121`（本地 + GitCode + GitHub 镜像同名 tag） |
 | 线上主入口 | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.8**（0.11.9–0.11.46 均为模拟器/诊断/UI、暂停语义与测试夹具，未改玩法未部署） |
+| 线上内容版本 | **0.11.8**（0.11.9–0.11.120 均为模拟器/诊断/UI/工具链/文档治理，未改玩法未部署；累计 **56 版**待发） |
 | GitHub 镜像 | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
-| 三端一致性 | `node tools/check-three-end.mjs` → **drift 0**（0.11.70 后需重跑） |
-| 首屏预算 | **76,827B / 77,000B（余 173B）**，口径 7 请求 br 合计；余量偏紧，动首屏前先量 |
-| 开局三包 | **51,765B br**（main + vendor + start-map，3 请求） |
+| 三端一致性 | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑） |
+| 首屏预算 | **71,903B / 77,000B（余 5,097B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 开局三包 | **51,553B br**（main 33,168 + vendor 16,368 + start-map 2,017，3 请求） |
+
+## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
+
+> 上面第 2 节只写到 0.11.74。之后 46 版没有一条改过玩法数值，全是**首屏/布局/测试基建/死代码清理/文档治理**，按主题看即可，细节逐版在 `docs/` 索引里。
+
+- **首屏关键 CSS 分段（0.11.79–0.11.83）**：critical 19.4KB→14.5KB，深层祝福与六技能槽样式移入 deferred；视口 HUD 覆写整批移出关键 CSS；浏览器外框移出（再回收 1.9KB），并加首帧视觉守卫。
+- **请求数收口（0.11.90）**：`monster-data` 移出首屏 → **7 请求收成 6**，首屏口径从此按 6 请求算。
+- **布局长跑（0.11.84–0.11.102）**：窄竖屏引导横幅从吃 38% 画布压到 8%；引导条挪到画布底部不压目标卡；目标卡单行档扩到 320×480 / 360×640 / 375×667（覆盖 57.4%→17.9%、28.9%→9.1%）；761–900 宽竖屏平板目标卡改到首领卡下方（152×140 竖塔→300×105）；3D 怪物 tooltip 改为按像素折行。
+- **画布绘制层纳入自动断言（0.11.92 / 0.11.95）**：tooltip 布局探针 + 血条与掉落光柱绘制断言——此前画布层只有截图肉眼验收。
+- **首帧与终态一致性（0.11.81 / 0.11.103）**：禁止「靠固定 sleep 等 deferred CSS」，改条件等待；首帧视口骨架与 deferred 终态对齐，加 15 档守卫。
+- **裸样式窗口（0.11.101）**：deferred CSS 提前到选职业/读档并发拉，4G 下裸样式窗口 1.5s→0.2s（仍未归零，待拍板）。
+- **死代码清理（0.11.104–0.11.118）**：deferred CSS 93 条死声明（−1,984B）、6 个化石类名（−607B）、critical 5 个未引用自定义属性、**236 张不可达怪物/Boss 贴图**（顺带修掉深渊化怪 404）、74 处死导出、7 处死局部变量、5 张共享化石素材（−142KB）、UI 死钩子。
+- **静态守卫体系（同期建立，当前 12 个 Unit 守卫文件）**：死声明（含简写展开与跨选择器匹配集合包含）、无用选择器/自定义属性、无用导出/导入/局部（acorn AST）、动态状态 class 必须有 CSS、静态素材与共享素材可达性、HTML 钩子双向（声明↔引用）、`data-*` 只写不读、文档索引链接覆盖、HANDOFF 版本同步。
+- **文案与内容补齐（0.11.91 / 0.11.113）**：86 个首领介绍逐条补齐（深层回响不再回退成「当前区域的首领」）；技能点角标此前永不显示已修。
+- **UI flake 治理（0.11.107 等）**：`six-slots` 固定「无目标」前提、`abyss-hud` 里程碑改条件等待；2 核机跑全量 UI 期间**不要并行执行其它 node 检查**（0.11.114 因此首跑假红）。
+- **文档治理（0.11.119–0.11.120）**：补录 18 份漏收文档；索引里 109 份裸路径全部转成链接，`docs/` **987 份文档 100% 可点**、死链 0。
 
 ## 2. 0.11.8 之后发生了什么（一句话版）
 
@@ -26,7 +42,7 @@
 - **已撤回的假设**：药水经济不是瓶颈（掉落权重降到 0.02、补给清零仍 0 死）；受击禁药 2.35s 的「44 死」是 `player.elapsed` 跨关重置污染，作废。
 - **已上线的唯一线上改动**：0.11.15 受击即仇恨（`resolveDamage` 扣血后普通怪/精英置 `aggro`）；0.11.19 加了 `?bossChase=<倍率>` 开关（默认 0，整段不执行）。
 - **模拟器补齐口径**：地图五类威胁（heat/storm/rot/dust/tide）、近战反伤、危险区几何落点 + `HAZARD_REACT`、首领召唤、`seed-sweep` 100 种子、CSV 承伤口径自检。
-- **测试基建**：0.11.42 给首屏静态职业卡加了同源契约（文案 vs 职业模块逐字比对），0.11.43 又给紧凑横屏媒体查询加了三处一致性契约；UI 全量 `npm run test:ui:all` **52 条**（`tools/ui-suite.mjs` 只认 `package.json` 的 `test:ui*`）；单测 **413 条**；`seed-sweep` 可 `--seed-from` 接力。
+- **测试基建**：0.11.42 给首屏静态职业卡加了同源契约（文案 vs 职业模块逐字比对），0.11.43 又给紧凑横屏媒体查询加了三处一致性契约；UI 全量 `npm run test:ui:all` **67 条**（`tools/ui-suite.mjs` 只认 `package.json` 的 `test:ui*`）；单测 **495 条**；`seed-sweep` 可 `--seed-from` 接力。
 - **首屏文案漂移**：0.11.42 发现静态职业卡写「法师 生命 235」、数值自 0.11.7 起就是 90，已修并加契约测试（首屏内联文案都是手抄副本，改数值时最容易漏）。
 - **宽屏手机横屏**：0.11.43 把紧凑横屏的宽度上限 760→1000（`game.css` / `render-hud-panels.js` / `main.js` 三处），844×390 与 892×412 的画布从 450×148 / 498×148 变成 826×161 / 874×207；注意这三处是字面量副本，改动必须同步，`tests/unit/compact-landscape-query.test.mjs` 会拦。
 - **画布越界**：0.11.44 修掉「视口比地图大」时相机钳到 0、右侧露出 171px 纯色空地的问题；缩放改为 `max(画布适配, canvasW/mapW, canvasH/mapH)`，并加 `worldView()` 探针与像素扫描断言。
@@ -92,7 +108,7 @@
 
 - `tests/balance-sim.mjs`：平衡模拟器（`NO_THREAT`/`NO_REFLECT`/`NO_SUMMON`/`HAZARD_LEGACY`/`BOSS_REACH_BY_CHAPTER`/`SUPPLY_BY_CHAPTER`/`HP_ENTRY_CAP`/`BOSS_CHASE` 等开关）。
 - `tools/seed-sweep.mjs`：多种子汇总（`--seed-from` 接力、峰值承伤、死亡关分布）。
-- `tests/ui-*.cjs` + `tools/ui-suite.mjs`：UI 全量 52 条，`--only/--list/--json/--retries/--keep`。
+- `tests/ui-*.cjs` + `tools/ui-suite.mjs`：UI 全量 **67** 条（截至 0.11.121），`--only/--list/--json/--retries/--keep`。
 - `tests/seed-save.cjs`：`gotoWithSave()` / `reseedAndReload()`，UI 用例统一用启动前注入。
 - `tests/unit/`：411 条单测。
 
@@ -158,7 +174,7 @@ cd /home/user/repo-local
 npm run check                 # 语法/版本/素材包/内联 CSS/文档链接
 npm run check:boot-budget     # 首屏 br 预算（当前余 432B）
 npm run test:unit             # 411 条
-ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium npm run test:ui:all   # 52 条，约 260–460s
+ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium node tools/ui-suite.mjs --retries=0   # 67 条，约 350–650s（2 核，期间别再并行跑 node 检查）
 ```
 
 - 动首屏代码前必须先 `check:boot-budget`；动战斗/数值要跑 `tools/seed-sweep.mjs`（至少 20 种子）。
