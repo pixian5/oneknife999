@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+// 线上冒烟（0.11.134）：不依赖 E2E 桥，按真实玩家路径量线上站点。
+// 背景：0.11.9–0.11.133 一直在本地验证，线上从 0.11.8 直接跳到 0.11.131，缺「线上真机」证据。
+// 用法：
+//   node tools/online-smoke.cjs                       # 默认打线上 Instabox
+//   ONEKNIFE_URL=https://.../ node tools/online-smoke.cjs
+//   node tools/online-smoke.cjs --shots=out           # 额外存截图
+// 判定：三档视口都要「3 张职业卡 → 点卡进战 → 画布有像素 → 动作条可见」，且 0 pageerror、0 个 4xx/5xx 资源。
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("../tests/browser-options.cjs");
+// 线上同样要等 deferred 样式表落地：只带 critical 时画布会被撑高，动作条被顶出视口（本地 ui-smoke 也踩过）。
+const { ensureDeferredCss } = require("../tests/game-entry.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/";
+const VIEWPORTS = [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "mobile", width: 390, height: 844 },
+  { name: "mobile-360", width: 360, height: 640 }
+];
+const SHOTS_DIR = (process.argv.find((arg) => arg.startsWith("--shots=")) || "").split("=")[1] || "";
+
+// 免费箱冷却时首探常 000 / 首跳超时（0.11.132 踩过同一坑）：先探活，再带重试进页面。
+async function warmPublic(url, attempts = 8) {
+  const version = new URL("/VERSION", url).toString();
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(version, { signal: AbortSignal.timeout(25000) });
+      if (response.ok) {
+        const value = (await response.text()).trim();
+        if (attempt > 1) console.log(`[warm] 第 ${attempt} 次探活拿到 200（${value}）`);
+        return value;
+      }
+    } catch {
+      // 冷却中：继续等
+    }
+    console.log(`[warm] 第 ${attempt}/${attempts} 次探活失败，${3}s 后重试`);
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+  throw new Error(`${version} 经 ${attempts} 次探活仍不可读，线上可能仍在冷却`);
+}
+
+async function gotoWithRetry(page, url, attempts = 3) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      await page.goto(url, { waitUntil: "load", timeout: 60000 });
+      return;
+    } catch (error) {
+      lastError = error;
+      console.log(`[retry] 第 ${attempt}/${attempts} 次进入页面失败：${error?.message || error}`);
+      await warmPublic(url).catch(() => {});
+    }
+  }
+  throw lastError;
+}
+
+async function runViewport(browser, viewport) {
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  const pageErrors = [];
+  const badResponses = [];
+  page.on("pageerror", (error) => pageErrors.push(String(error && error.message ? error.message : error)));
+  page.on("response", (response) => {
+    if (response.status() >= 400) badResponses.push(`${response.status()} ${response.url()}`);
+  });
+
+  await gotoWithRetry(page, BASE_URL);
+
+  // 1) 选职业屏：三张卡都在，尺寸没塌（线上没有 E2E 桥，只能靠 DOM 契约）。
+  await page.waitForFunction(
+    () => document.querySelectorAll("#classOptions .class-option").length === 3,
+    null,
+    { timeout: 30000 }
+  );
+  const cards = await page.evaluate(() =>
+    [...document.querySelectorAll("#classOptions .class-option")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { w: +r.width.toFixed(1), h: +r.height.toFixed(1) };
+    })
+  );
+  assert.equal(cards.length, 3, `${viewport.name}：职业卡不是 3 张`);
+  for (const [index, card] of cards.entries()) {
+    assert.ok(card.w > 40 && card.h > 40, `${viewport.name} 卡 ${index}：尺寸 ${card.w}×${card.h}，明显塌了`);
+  }
+
+  // 2) 点第一张卡进战（真实玩家路径，不走 TEST_MODE 的桥）。
+  await page.click("#classOptions .class-option");
+  await page.waitForFunction(
+    () => {
+      const modal = document.querySelector("#classModal");
+      return !modal || modal.hidden || modal.getAttribute("aria-hidden") === "true" || getComputedStyle(modal).display === "none";
+    },
+    null,
+    { timeout: 30000 }
+  );
+
+  // 2.5) 等 deferred 样式表生效，否则量到的是「只有 critical」的半成品布局。
+  await ensureDeferredCss(page, { timeout: 30000 }).catch((error) => {
+    console.log(`[warn] ${viewport.name}：deferred 样式未等到（${error?.message || error}）`);
+  });
+
+  // 3) 画布必须真的画了东西，动作条必须在视口内。
+  await page.waitForFunction(
+    () => {
+      const canvas = document.getElementById("gameCanvas");
+      if (!canvas || !canvas.width || !canvas.height) return false;
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let colored = 0;
+      for (let i = 0; i < data.length; i += 64) {
+        if (data[i] || data[i + 1] || data[i + 2]) colored += 1;
+        if (colored > 200) return true;
+      }
+      return false;
+    },
+    null,
+    { timeout: 30000 }
+  );
+  const layout = await page.evaluate(() => {
+    const canvas = document.getElementById("gameCanvas").getBoundingClientRect();
+    const bar = document.querySelector(".action-bar");
+    const barRect = bar ? bar.getBoundingClientRect() : null;
+    return {
+      canvasW: +canvas.width.toFixed(1),
+      canvasH: +canvas.height.toFixed(1),
+      barBottom: barRect ? +barRect.bottom.toFixed(1) : null,
+      version: (document.querySelector('meta[name="app-version"]') || {}).content || ""
+    };
+  });
+  assert.ok(layout.canvasW > 100 && layout.canvasH > 60, `${viewport.name}：画布 ${layout.canvasW}×${layout.canvasH} 太小`);
+  assert.ok(layout.barBottom !== null && layout.barBottom <= viewport.height + 1, `${viewport.name}：动作条超出视口（bottom=${layout.barBottom}）`);
+
+  if (SHOTS_DIR) {
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    await page.screenshot({ path: path.join(SHOTS_DIR, `online-${viewport.name}.png`) });
+  }
+
+  await context.close();
+  assert.deepEqual(pageErrors, [], `${viewport.name}：页面报错——${pageErrors.join(" | ")}`);
+  assert.deepEqual(badResponses, [], `${viewport.name}：有失败资源——${badResponses.slice(0, 3).join(" | ")}`);
+  return { viewport: viewport.name, layout, pageErrors: pageErrors.length, badResponses: badResponses.length };
+}
+
+(async () => {
+  console.log(`[online-smoke] 目标 ${BASE_URL}`);
+  const onlineVersion = await warmPublic(BASE_URL).catch((error) => {
+    console.log(`[warm] 探活失败：${error?.message || error}`);
+    return "";
+  });
+  if (onlineVersion) console.log(`[online-smoke] 线上 VERSION=${onlineVersion}`);
+  const browser = await chromium.launch(browserLaunchOptions());
+  const results = [];
+  try {
+    for (const viewport of VIEWPORTS) {
+      const result = await runViewport(browser, viewport);
+      results.push(result);
+      console.log(
+        `PASS ${viewport.name} 画布 ${result.layout.canvasW}×${result.layout.canvasH}、动作条底 ${result.layout.barBottom}、错误 0、坏请求 0`
+      );
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(`[online-smoke] ${results.length}/${VIEWPORTS.length} 档通过`);
+})().catch((error) => {
+  console.error(`[online-smoke] FAIL ${error?.message || error}`);
+  process.exit(1);
+});
