@@ -278,7 +278,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.173";
+const CURRENT_APP_VERSION = "0.11.174";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3041,22 +3041,45 @@ export function update(dt) {
 // 0.11.172：物品详情条同理（它盖住画布下半截，弹暂停遮罩会盖住条本身）。
 const PAUSE_OVERLAY_SUPPRESSED_REASONS = new Set(["settings", "panel", "shop", "sheet"]);
 
+// 0.11.174：同一个时刻只认「最上面那一层」为暂停原因。
+// 之前只挡住了商店 / 详情条（0.11.171 / 0.11.172），但浮层是可以叠的：商店开着再打开设置，
+// setPaused(true,"settings") 因为「已经暂停」直接返回，reason 停在 "shop"——玩家在设置页里
+// 看到的提示写着商店、喝药也照旧放行；更要命的是商店的关闭是懒包异步的，它稍后解冻时
+// 设置页还盖在画面上，世界就在设置页后面跑起来了（实测 paused=false / settings=true）。
+// 这条函数按「越靠上越优先」返回当前真正盖住画面的那一层。
+function coveredPauseReason() {
+  if (!$("settingsModal")?.classList.contains("hidden")) return "settings";
+  if (!$("skillModal")?.classList.contains("hidden") || !$("bestiaryModal")?.classList.contains("hidden")) return "panel";
+  if (document.body.classList.contains("sheet-open")) return "sheet";
+  if (state?.shopOpen && nearTown()) return "shop";
+  return "";
+}
+
 // 0.8.45 暂停/继续：清空输入残留，避免恢复后角色继续沿暂停前的方向走。
 // reason=settings / panel 时暂停覆盖层不显示，因为对应的弹窗本身已经盖住画面。
 export function setPaused(paused, reason = "manual") {
   let next = Boolean(paused);
-  // 0.11.171：商店浮层还开着时，世界一律不许恢复跑动。关设置页、按 M 静音这类旁路
-  // 都可能顺手 setPaused(false)，若不拦住，玩家就在浮层后面白白挨打。
-  // 0.11.172：物品详情条开着时同理，不许把世界解冻（条盖住画布下半截，玩家在条后面挨打）。
+  // 0.11.171 / 0.11.172 / 0.11.174：只要还有浮层盖着画面，就一律不许恢复跑动。
+  // 关设置页、按 M 静音、懒包异步关店这类旁路都可能顺手 setPaused(false)，
+  // 若不拦住，玩家就在浮层后面白白挨打；reason 同步落到那一层，保证它关掉时有人认领。
   if (!next) {
-    const shopBlock = Boolean(state?.shopOpen && nearTown());
-    const sheetBlock = document.body.classList.contains("sheet-open");
-    if (shopBlock || sheetBlock) {
+    const covered = coveredPauseReason();
+    if (covered) {
       next = true;
-      reason = shopBlock ? "shop" : "sheet";
+      reason = covered;
     }
   }
-  if (next === pauseState.paused) return pauseState.paused;
+  if (next === pauseState.paused) {
+    // 已经处于暂停：只有「换了一层」时才更新 reason（例如商店开着再开设置 → 记 settings），
+    // 否则关闭面板后没人认领这次暂停，玩家会卡在「面板关了但世界不动」。
+    if (next && pauseState.reason !== reason) {
+      pauseState.reason = reason;
+      const overlayNow = $("pauseOverlay");
+      if (overlayNow) overlayNow.classList.toggle("hidden", PAUSE_OVERLAY_SUPPRESSED_REASONS.has(reason));
+      logInfo("pause", "reason", { reason });
+    }
+    return pauseState.paused;
+  }
   const previousReason = pauseState.reason;
   pauseState.paused = next;
   pauseState.reason = next ? reason : "";
@@ -3301,7 +3324,11 @@ export function setupClasses() {
 }
 
 export function usePotion() {
-  if (pauseState.paused) return; // 0.8.45 暂停期间不接任何战斗动作
+  // 0.11.174：商店开着时世界是冻着的（0.11.171），但「在店里喝药」恰恰是补给的最后一环——
+  // 刚买完药就地喝一瓶再看下一步，比「关店 → 按 1 → 再开店」少两次操作，也没有任何风险。
+  // 其余暂停层（手动 / 设置 / 面板 / 详情条 / 后台）仍然一律拒绝，避免暂停期偷做战斗动作。
+  const shopPotion = pauseState.reason === "shop" && Boolean(state?.shopOpen);
+  if (pauseState.paused && !shopPotion) return; // 0.8.45 暂停期间不接任何战斗动作
   if (!state || state.player.potion <= 0) {
     showToast("生命药水已用完");
     return;

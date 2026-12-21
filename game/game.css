@@ -692,6 +692,41 @@ p {
   padding: 0;
   font-size: 10px;
 }
+/* 0.11.174：商店浮层标题行右侧「喝药 + 关闭」两个按钮。喝药要能一眼看见、能点中，
+ * 所以它是独立的胶囊样式（不是 .link-button 的纯文字），并用 ::after 把命中区上下各扩 10px，
+ * 视觉高度保持 30 左右，触屏有效高度 ≈50。 */
+.shop-head-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.shop-potion-btn {
+  position: relative;
+  padding: 4px 9px;
+  border: 1px solid rgba(120, 182, 236, 0.5);
+  background: rgba(120, 182, 236, 0.12);
+  color: #b9d8f4;
+  font-size: 11px;
+  cursor: pointer;
+  transition: 0.2s ease;
+  white-space: nowrap;
+}
+.shop-potion-btn::after {
+  content: "";
+  position: absolute;
+  inset: -10px -6px;
+}
+.shop-potion-btn:hover:not(:disabled) {
+  border-color: var(--teal);
+  color: var(--ink);
+  background: rgba(98, 213, 198, 0.12);
+}
+.shop-potion-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 /* 0.11.70：装备卡右上角「背包 x/12」在手机上实测只有 42×15（320 档卡片 198px 宽，
  * 直接把按钮抬到 44 会把 12 个 26px 装备格挤出卡片）。改成把它自己的命中区上下一扩，
  * 吃掉标题行的 13px 留白与卡片上边距，视觉尺寸与布局完全不变。 */

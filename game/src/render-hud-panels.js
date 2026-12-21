@@ -177,6 +177,15 @@ export function renderShopPanel() {
   const scrolls = state.player.reforgeScroll || 0;
   const marks = state.player.marks || 0;
   setText($("shopTip"), `金币 ${formatNumber(gold)} · 词缀重铸卷 ×${scrolls} · 首领印记 ${formatNumber(marks)}（按 F 关闭）`);
+  // 0.11.174：商店浮层里直接喝药（世界已暂停，喝药不会推进时间）。只在有药时可点，
+  // 「生命值已满」由 usePotion 自己提示，这里不重复判血量，免得与 main 的 maxHp 口径打架。
+  const potionBtn = $("shopPotionBtn");
+  if (potionBtn) {
+    const potions = Math.max(0, Number(state.player.potion) || 0);
+    setText(potionBtn, `喝药 ×${potions}`);
+    potionBtn.disabled = potions <= 0;
+    potionBtn.title = potions > 0 ? "立即喝一瓶生命药水（Q）" : "没有生命药水了，先在下方购买";
+  }
   // 签名包含金币、卷轴与已穿戴装备的词缀状态：任一变化都重建商品 / 重铸列表。
   // 0.8.7：重铸后的 2 秒高亮不再进签名——此前它每帧都变，导致高亮期内整个重铸列表每帧重建，
   // 按钮在 pointerdown 与 pointerup 之间被替换，真实点击与自动化点击都会丢事件。

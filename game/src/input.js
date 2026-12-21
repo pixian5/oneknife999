@@ -83,7 +83,7 @@ const PAUSE_HINTS = {
   manual: "游戏已暂停：点一下画布上的「已暂停」或按 Esc 继续",
   background: "切到后台时已暂停：按 Esc 或点「已暂停」继续",
   settings: "键位设置开着：按 Esc 或点「关闭」回到战斗",
-  panel: "面板开着：按 Esc（或 K）收起面板继续",
+  panel: "面板开着：按 Esc 或点面板上的「关闭」收起继续",
   shop: "商店开着：按 Esc 或按 F（点「关闭」）离店继续",
   sheet: "物品详情开着：按 Esc 或点「关闭」收起继续"
 };
@@ -249,8 +249,11 @@ export function setupInput() {
     // 0.11.171：商店打开的暂停（reason=shop）必须放行「交互」——F 是玩家默认的关店键，
     // 拦住它就等于把人锁在店里。其余动作照旧拒绝。
     const shopEscape = pauseState.paused && pauseState.reason === "shop" && action === "pickup";
+    // 0.11.174：商店开着时额外放行「喝药」——浮层里买了药就能就地喝一瓶，
+    // 不用关店再开店；其余暂停层（手动 / 设置 / 面板 / 详情条 / 后台）仍拒绝喝药。
+    const shopPotionEscape = pauseState.paused && pauseState.reason === "shop" && action === "potion";
     // 0.8.45 暂停期间只允许开面板/静音/改键；攻击、技能、药水、拾取、传送全部拒绝。
-    if (pauseState.paused && !panelOnly && !shopEscape) {
+    if (pauseState.paused && !panelOnly && !shopEscape && !shopPotionEscape) {
       showToast(pauseHintFor(pauseState.reason));
       return;
     }
@@ -408,6 +411,10 @@ export function setupInput() {
   });
   $("settingsBtn").addEventListener("click", () => {
     keybindCapture.action = null;
+    // 0.11.174：设置浮层盖住整个画面，不许与商店叠在一起。叠着的话 reason 会停在 "shop"，
+    // 于是「设置开着」时提示写商店、喝药放行也照旧生效——玩家会以为是设置页在纵容。
+    // 打开设置就先把店收掉（closeShop 自己会解冻），随后由设置自己接管 reason。
+    if (state?.shopOpen) closeShop();
     $("skillModal").classList.add("hidden");
     // 0.11.45：先收掉技能面板造成的暂停，再让设置面板自己接管暂停 reason，
     // 否则“技能面板暂停中→点设置”会保留 reason=panel，关设置后 sync 把玩家直接解暂停。
@@ -683,6 +690,11 @@ export function setupInput() {
   });
   // 城镇杂货商（0.3.5）：购买与词缀重铸都走事件委托，面板重建不需要重绑。
   $("shopClose").addEventListener("click", closeShop);
+  // 0.11.174：商店浮层里的「喝药」按钮，与按 1 走同一个 usePotion（按钮文案与禁用态由 renderShopPanel 维护）。
+  $("shopPotionBtn").addEventListener("click", () => {
+    usePotion();
+    renderAll();
+  });
   // 0.11.62：目标卡完成态的「前往出口」，触屏端换图的唯一入口。
   $("travelBtn").addEventListener("click", runTravelAction);
   // 0.11.61：画布左下的「F 交互」按钮——手机没有键盘，这是拾取 / 宝箱 / 传送门 / 商店的唯一触摸入口。

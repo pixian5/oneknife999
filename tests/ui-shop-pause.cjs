@@ -55,6 +55,10 @@ const probe = (page) =>
       x: Math.round(snapshot.player.x),
       y: Math.round(snapshot.player.y),
       potion: snapshot.player.potion,
+      hp: Math.round(snapshot.player.hp),
+      maxHp: snapshot.player.maxHp,
+      potionText: document.querySelector("#shopPotionBtn")?.textContent || "",
+      potionDisabled: Boolean(document.querySelector("#shopPotionBtn")?.disabled),
       gold: snapshot.player.gold,
       // 怪/召唤物的坐标串：世界停住时它必须逐字节不变
       entities: snapshot.entities.map((entity) => `${Math.round(entity.x)},${Math.round(entity.y)}`).join("|")
@@ -118,6 +122,33 @@ async function runDesktop(browser) {
   assert.equal(bought.potion, opened.potion + 1, `A：暂停期间买药没加药（${opened.potion} → ${bought.potion}）`);
   assert.equal(bought.paused, true, "A：买完药就把暂停解掉了");
 
+  // 0.11.174：暂停期间还能在店里直接喝药——刚买完就地补一口，不用「关店 → 按 Q → 再开店」。
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__.testApi;
+    api.state().player.hp = 100; // 压到低血量，保证喝药一定有效
+    api.renderAll();
+  });
+  await page.waitForTimeout(200);
+  const beforeDrink = await probe(page);
+  assert.match(
+    beforeDrink.potionText,
+    new RegExp(`×${beforeDrink.potion}$`),
+    `A：商店「喝药」按钮没显示药水数，实际「${beforeDrink.potionText}」`
+  );
+  await page.locator("#shopPotionBtn").click();
+  await page.waitForTimeout(300);
+  const drank = await probe(page);
+  assert.equal(drank.potion, beforeDrink.potion - 1, `A：店里点「喝药」没扣药水（${beforeDrink.potion} → ${drank.potion}）`);
+  assert.ok(drank.hp > beforeDrink.hp, `A：店里点「喝药」没回血（${beforeDrink.hp} → ${drank.hp}）`);
+  assert.equal(drank.paused, true, "A：店里喝药把世界解冻了");
+  assert.equal(drank.entities, beforeDrink.entities, "A：店里喝药时世界跑了（怪坐标变了）");
+  // 喝药键 Q 在商店暂停下同样放行（手机上没键盘，桌面有）
+  await page.keyboard.press("q");
+  await page.waitForTimeout(300);
+  const drankKey = await probe(page);
+  assert.equal(drankKey.potion, drank.potion - 1, `A：商店开着时按 Q 没喝成药（${drank.potion} → ${drankKey.potion}）`);
+  assert.equal(drankKey.paused, true, "A：按 Q 喝药把世界解冻了");
+
   // 旁路不能把世界解冻：技能面板（K）关掉时会 syncReadPanelPause() → setPaused(false)。
   // 商店还开着时这一下必须被拦住（0.11.171 在 setPaused 里加了不变量），否则世界在浮层后面跑起来。
   await page.keyboard.press("k");
@@ -142,7 +173,7 @@ async function runDesktop(browser) {
 
   assert.equal(errors.length, 0, `A：页面报错 ${errors.join(" | ")}`);
   console.log(
-    `[shop-pause] A 桌面 1280×800 OK：开店 paused=true/无遮罩，暂停下不动、怪冻结 1.2s、买药 ${opened.gold}→${bought.gold} 金币 ${opened.potion}→${bought.potion} 瓶，F 关店后恢复走位与刷怪`
+    `[shop-pause] A 桌面 1280×800 OK：开店 paused=true/无遮罩，暂停下不动、怪冻结 1.2s、买药 ${opened.gold}→${bought.gold} 金币 ${opened.potion}→${bought.potion} 瓶、店里喝药 ${beforeDrink.potion}→${drankKey.potion} 瓶（HP ${beforeDrink.hp}→${drankKey.hp}）且世界仍冻结，F 关店后恢复走位与刷怪`
   );
   await context.close();
 }

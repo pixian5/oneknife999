@@ -156,6 +156,34 @@ async function expectEscResume(page, label) {
   await expectEscResume(page, "E 物品详情");
   console.log(`[pause-esc] E 物品详情 OK：提示「${sheetHint}」，Esc 收条并恢复`);
 
+  // F 商店上再压一层设置：reason 必须落到设置那一层，而且商店的懒包异步关闭
+  // 不许把世界在设置页后面解冻（0.11.174 修的就是这条）。
+  // 前面几段按 D 走了几趟，人已经离开城镇安全点——先回到城镇，否则 F 会被「需要回到城镇」挡住。
+  await page.evaluate(
+    (payload) => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.player.x = payload.x;
+      st.player.y = payload.y;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    },
+    { x: entry.safePoint.x, y: entry.safePoint.y }
+  );
+  await page.waitForTimeout(300);
+  await page.keyboard.press("f");
+  await page.waitForFunction(() => !document.getElementById("shopCard").classList.contains("hidden"), null, { timeout: 15000 });
+  await page.waitForTimeout(400);
+  await page.locator("#settingsBtn").click();
+  await page.waitForTimeout(600); // 留出商店懒包异步关闭的时间
+  const stacked = await world(page);
+  assert.equal(stacked.paused, true, "F：商店开着再打开设置，世界被解冻了（设置页后面在跑）");
+  assert.equal(stacked.settingsOpen, true, "F：设置没打开");
+  assert.equal(stacked.shopOpen, false, "F：打开设置后商店没收掉（两层叠着，提示会写错层）");
+  await page.keyboard.press("x");
+  const stackedHint = await waitToast(page, "键位设置", "F");
+  assert.match(stackedHint, /Esc/, `F：叠层提示没说清怎么退，实际「${stackedHint}」`);
+  await expectEscResume(page, "F 商店上压设置");
+  console.log(`[pause-esc] F 商店+设置 OK：提示「${stackedHint}」，商店已被收掉且世界没解冻，Esc 全收起`);
+
   assert.equal(errors.length, 0, `页面报错 ${errors.join(" | ")}`);
   await browser.close();
   console.log(JSON.stringify({ ok: true, shopAfter }, null, 2));
