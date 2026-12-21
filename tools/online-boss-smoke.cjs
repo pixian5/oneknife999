@@ -604,8 +604,88 @@ function readState(page) {
       `[boss-smoke] 第二关战斗 OK：「${titleAfter}」击杀 ${beforeKills} → ${nowKills}/${arrived.total}（本轮 +${nowKills - beforeKills}，目标 ${targetKills}）`
     );
 
+    // 第二关首领（0.11.163）：只打小怪证明不了「换图后整条战斗链还在」——
+    // 第二关首领是独立配置（森林巨猿 1400 HP、2 阶段、logs 特技），刷点 (1980,700) 与首图不同。
+    // 默认开启，ONEKNIFE_BOSS_SECOND_BOSS=0 可跳过（用于只想快速验换图的场合）。
+    let secondBossResult = "SKIP";
+    if (process.env.ONEKNIFE_BOSS_SECOND_BOSS !== "0") {
+      const atSecondBoss = await walkTo({ x: 1980, y: 700 }, 70, 80);
+      assert.ok(atSecondBoss, "雾松林走不到第二关首领刷点（1980,700）");
+      let secondPercent = await bossPercent();
+      // 刚走到可能刚好在警戒圈外，给 6 秒等面板出现。
+      for (let i = 0; i < 12 && secondPercent < 0; i += 1) {
+        await page.waitForTimeout(500);
+        secondPercent = await bossPercent();
+      }
+      assert.ok(secondPercent > 0, `走到雾松林首领刷点但读不到首领血量（${await bossAlert()}）`);
+      const secondStart = Date.now();
+      let died = false;
+      while (Date.now() - secondStart < 180000) {
+        secondPercent = await bossPercent();
+        if (secondPercent === 0) break;
+        for (let i = 0; i < 6; i += 1) {
+          await page.keyboard.press("x");
+          await page.waitForTimeout(120);
+        }
+        const vitals = await readState(page);
+        if (vitals.hp <= 0) {
+          died = true;
+          break;
+        }
+        if (vitals.hp / vitals.hpMax < 0.55) {
+          await page.click("#potionBtn").catch(() => {});
+          await page.waitForTimeout(250);
+        }
+        const driftTo = await coords();
+        if (driftTo && Math.hypot(driftTo.x - 1980, driftTo.y - 700) > 80) {
+          await walkTo({ x: 1980, y: 700 }, 60, 8);
+        }
+      }
+      assert.equal(died, false, "打第二关首领时被打死（玩家强度不够，需要平衡或换更强的路线）");
+      secondPercent = await bossPercent();
+      assert.equal(secondPercent, 0, `180s 内雾松林首领只打到 ${secondPercent}% 血量`);
+      const secondObjective = await page.evaluate(() =>
+        (document.querySelector(".map-objective")?.textContent || "").replace(/\s+/g, " ").trim()
+      );
+      // 第二关的「步骤」按清剿计数推进，打首领不会推进它——所以这里不能断言步骤。
+      // 之前写成 /步骤 3|出口/ 是错的：它靠文本里偶然出现的「出口」蒙对，等于假绿。
+      assert.ok(secondObjective.length > 0, "第二关首领击破后任务面板读不到内容（HUD 崩了）");
+      const bossGone = await page.evaluate(() => {
+        const text = (document.querySelector(".boss-alert")?.innerText || "").replace(/\s+/g, " ");
+        return /已击破/.test(text) || text.trim() === "";
+      });
+      assert.ok(bossGone, `第二关首领血量归零但面板没显示击破（${await bossAlert()}）`);
+      secondBossResult = `${((Date.now() - secondStart) / 1000).toFixed(0)}s`;
+      // 收尾闭环：进度条件是「击杀数达标 && 首领已击破」，两者都满足才会进步骤 3（前往出口）。
+      // 这里接着把普通怪清到 10，验证「先打首领再清怪」这种乱序玩法同样能通关（不会卡死）。
+      const secondClearDeadline = Date.now() + 180000;
+      let clearKills = (await readState(page)).killed;
+      let sweepX = 1200;
+      while (Date.now() < secondClearDeadline && clearKills < arrived.total) {
+        await walkTo({ x: sweepX, y: 800 }, 120, 25);
+        for (let i = 0; i < 14; i += 1) {
+          await page.keyboard.press("x");
+          await page.waitForTimeout(110);
+        }
+        const vitals = await readState(page);
+        if (vitals.hp > 0 && vitals.hpMax > 0 && vitals.hp / vitals.hpMax < 0.45) {
+          await page.click("#potionBtn").catch(() => {});
+          await page.waitForTimeout(300);
+        }
+        clearKills = vitals.killed;
+        if (clearKills >= arrived.total) break;
+        sweepX = sweepX >= 2100 ? 600 : sweepX + 350;
+      }
+      assert.equal(clearKills, arrived.total, `第二关首领已死但普通怪只清到 ${clearKills}/${arrived.total}`);
+      await page.waitForFunction(() => /步骤 3/.test(document.querySelector(".map-objective")?.textContent || ""), null, {
+        timeout: 15000
+      });
+      console.log(`[boss-smoke] 第二关通关 OK：首领先死 + 普通怪 ${clearKills}/${arrived.total} → 步骤 3（前往出口）`);
+      console.log(`[boss-smoke] 第二关首领 OK：「森林巨猿」击破（${secondBossResult}），任务面板「${secondObjective.slice(0, 40)}」`);
+    }
+
     console.log(
-      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? `、升级 OK、城镇购物 OK、首领击破 OK、装备拾取穿戴 ${gearResult}、强化 ${enhanceResult}、换图 OK、第二关战斗 OK` : ""}、错误 0`
+      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? `、升级 OK、城镇购物 OK、首领击破 OK、装备拾取穿戴 ${gearResult}、强化 ${enhanceResult}、换图 OK、第二关战斗 OK、第二关首领 ${secondBossResult}、第二关通关 OK` : ""}、错误 0`
     );
   } catch (error) {
     status = 1;
