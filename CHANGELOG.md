@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.178 — 难度面板：三档一次看全
+
+- 新：`#difficultyModal`（复用 skill-modal 骨架，零新增 CSS）列出常规 / 烬火 / 灰烬，行内状态写「当前 / 可切换 / 未解锁：<缺口>」。
+- 改：`cycleDifficulty()` → `setDifficulty(tierId)`；未解锁出缺口提示，同档只提示不重进图，正常切换保留原链路（静默换图 + 落盘）。
+- 改：难度面板纳入 `READ_PANEL_IDS` 与 `coveredPauseReason()`（打开即暂停世界），Esc 一并收起；`testApi.paused()` 只读 getter。
+- 测：`tests/ui-difficulty.cjs` 重写为面板四段。
+
 ## 0.11.177 — 灰烬难度双门槛（百图 100 + 深层第 10 层）
 
 - 修：`ashen` 档 `unlockAt: 130` 但主线只有 100 张图，纯死亡配置——永远解锁不了。改为 `unlockAt: 100` + `abyssAt: 10` 双门槛。

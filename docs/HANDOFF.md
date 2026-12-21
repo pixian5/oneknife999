@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-22（0.11.177 轮）
+> 更新时间：2026-12-22（0.11.178 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,11 +8,11 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.177**                                                                                                     |
-| 代码提交     | `97cb062`（0.11.177 灰烬难度双门槛 + 锁定提示写明缺口）                                                                   |
-| Tag          | `v0.11.177`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.178**                                                                                                     |
+| 代码提交     | 见 `git log`（0.11.178 难度面板）                                                                   |
+| Tag          | `v0.11.178`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.177**（`DEPLOY PASS` + 线上 `smoke:boss` 通过 + `/VERSION` 一致）                                                         |
+| 线上内容版本 | **0.11.177**（0.11.178 待发：本轮改的是难度面板）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
 | 首屏预算     | **74,536B / 77,000B（余 2,464B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -244,6 +244,23 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 5. **UI 套件靠 `package.json` 枚举**：新增 `tests/ui-*.cjs` 必须同时加 `test:ui:*` 脚本，否则全量看不到。
 6. **任何全局加压先过战士红线**：战士后段仍 0 死但峰值已 144%，140% 以上要先看 100 种子。
 7. **`docs/HANDOFF.md`（本文件）与仓库外的逐轮巡检流水分开维护**：前者给人读，后者每轮追加一条。
+
+## 11.26 0.11.178 轮（难度面板：三档一次看全，不再盲点轮转）
+
+- 现场：`#difficultyBtn` 只是「点一下轮转一档」，解锁条件全在 `title` 里——手机没有 hover，
+  玩家既不知道下一档是什么，也不知道灰烬要深层 10 层；曾经还出现「按一下莫名降回常规」。
+- 改法：新增 `#difficultyModal`（复用 `skill-modal` 骨架，零新增 CSS），三行分别是常规 / 烬火 / 灰烬：
+  - 行内状态写作「当前 / 可切换 / 未解锁：通关 100 张图（当前 X/100）…」；
+  - 按钮 `data-pick-difficulty` 在「当前」「未解锁」时 disabled，只有「可切换」能点；
+  - 顶部 `当前：<档位>`，由 `resolveDifficulty` 现算，不读可能越级的 `state.difficulty`。
+- 代码：`main.js` 的 `cycleDifficulty()` 换成 `setDifficulty(tierId)`（越级 → 提示缺口；同档 → 只提示不重进图）；
+  `render-hud-panels.js` 新增 `renderDifficultyModal()`（`panelChanged` 签名 `当前档|cleared|abyssBest`）；
+  `input.js` 按钮改为开关面板 + 委托点击 + Esc 收起；`READ_PANEL_IDS` 与 `coveredPauseReason()` 都加上该面板（打开即暂停）。
+- e2e 桥：`testApi.paused()` 只读 getter（面板打开时世界必须真的暂停）。
+- 测试：`tests/ui-difficulty.cjs` 重写为面板四段（A 三档列全 + 面板暂停 / B 百图深层 0 能切烬火且灰烬仍锁 /
+  C 百图深层 10 能切灰烬 / D 关闭后世界恢复）；含旧的 seed 三字段与 toast 账本写法。
+- 验证：单测 **521/521**；`check` 全 PASS（0.11.178）；首屏 **74,536B / 77,000B（余 2,464B）**，开局三包 54,258B br；
+  全量 UI **81/81**（详见发布记录）。
 
 ## 11.25 0.11.177 轮（灰烬难度双门槛：百图 100 + 深层第 10 层）
 
