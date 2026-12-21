@@ -245,6 +245,27 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 6. **任何全局加压先过战士红线**：战士后段仍 0 死但峰值已 144%，140% 以上要先看 100 种子。
 7. **`docs/HANDOFF.md`（本文件）与仓库外的逐轮巡检流水分开维护**：前者给人读，后者每轮追加一条。
 
+## 11.22 0.11.174 轮（商店内喝药 + 暂停叠层 reason 提升）
+
+- 新：商店浮层标题行加「喝药 ×N」按钮（视觉 58×26，`::after` 撑到触屏 ≈46），`usePotion()` 在
+  `reason="shop"` 放行、Q 键同样可用；其余暂停层照旧拒绝。`#shopPotionBtn` 的文案/禁用态由
+  `renderShopPanel()` 维护；「生命值已满」交给 `usePotion()` 提示，渲染层不重复判血量（拿不到 `playerMaxHp()`）。
+- 修（严重）：商店开着再打开设置，世界会在设置页后面跑起来。链路：`closeShop()` 是 main.js 的**懒包包装**
+  （`import()` 后才 `state.shopOpen=false`）→ 同一拍 `setPaused(true,"settings")` 因已暂停 early-return、
+  `reason` 停在 `shop` → 懒包随后真关店，`syncShopPause()` 见 `reason==="shop"` 就解冻。
+- 修法：`coveredPauseReason()`（`settings > panel > sheet > shop`）——`setPaused(false)` 只要还有浮层盖着
+  就不许解冻并把 `reason` 落到那一层；已暂停时 `setPaused(true, 新 reason)` **提升** reason 并同步遮罩
+  （否则旧层关掉后没人认领暂停，玩家卡在「面板关了世界不动」）。`#settingsBtn` 打开时先 `closeShop()`。
+- 修：`PAUSE_HINTS.panel` 去掉「或 K」——图鉴没有键位，K 只会再叠一层技能面板。
+- 测试：`test:ui:shop-pause` A 段加喝药断言（按钮 + Q 键：药水 4→2、HP 100→336、怪坐标冻结）；
+  `test:ui:pause-esc` 加 F 段（商店上压设置：paused 仍 true、商店被收掉、提示写设置、Esc 全收起）。
+- 验证：单测 520/520；`check` 全 PASS（版本 0.11.174）；全量 UI **80/80（481s，`abyss-hud` 首跑失败重试通过）**；
+  首屏 74,289B / 77,000B（余 2,711B），开局三包 54,041B br（main 35,616 + vendor 16,408 + start 2,017）。
+- 发布：`3f904b9`（代码）+ `4e87550`（文档）+ tag `v0.11.174`，drift 0；
+  Instabox `DEPLOY PASS version=0.11.174 commit=4e87550 bootBr=74289 bootReqs=6`（弱机第 2 次探活 200）；
+  线上 `smoke:boss` PASS（清剿 46s / 城镇购物 / 关店 OK / 裂碑 16s / 强化 / 装备穿戴 / 换图 / 第二关 10/10 /
+  森林巨猿 72s / 错误 0）。
+
 ## 11.21 0.11.173 轮（暂停提示按层说明 + Esc 真正能退出）
 
 - 缺陷：0.11.171/0.11.172 把商店与详情条纳入暂停后，暂停期的动作拒绝提示仍是那句
