@@ -359,6 +359,7 @@ function readState(page) {
       return Boolean(card) && getComputedStyle(card).display !== "none";
     });
     let gearResult = "无面板";
+    let enhanceResult = "无装备";
     if (!bagVisible) {
       // 窄屏侧栏收进抽屉，脚本不点开它（避免与「不遮挡战斗区」的移动端布局打架）。
       console.log("[boss-smoke] 当前视口没有常驻背包面板，跳过装备拾取/穿戴");
@@ -463,6 +464,53 @@ function readState(page) {
         );
         assert.ok(equippedTitles.includes(slot.name), `装备栏里找不到刚穿的「${slot.name}」`);
         gearResult = "OK";
+        // 强化链路（0.11.152）：装备槽点击是两段式——第一次只弹报价，3 秒内再点一次才真扣钱执行。
+        // +1 的成功率固定 100%，所以这里可以断言「金币正好少一个报价、装备出现 +1」。
+        const slotKey = await page.evaluate((name) => {
+          const button = [...document.querySelectorAll("#equipmentGrid .equipment-slot")].find((el) =>
+            (el.getAttribute("title") || "").includes(name)
+          );
+          return button ? button.dataset.equipSlot : null;
+        }, slot.name);
+        enhanceResult = "跳过";
+        if (slotKey) {
+          // 购物那段定义的 gold() 在它自己的块作用域里，这里另起一个同口径读数。
+          const goldNow = () =>
+            page.evaluate(() => Number((document.querySelector("#goldText")?.textContent || "").match(/\d+/)?.[0] || -1));
+          const goldBeforeEnhance = await goldNow();
+          const slotSelector = `#equipmentGrid [data-equip-slot="${slotKey}"]`;
+          await page.click(slotSelector);
+          await page.waitForTimeout(220);
+          // toast 是队列，「首领结算完成 / 已通关」等消息会顶在前面，报价文案不一定能在 3 秒窗口内读到。
+          // 所以判据用按钮自己的两段式确认态（`dataset.confirm = "1"`），金额只按前后金币差断言。
+          const quoteState = await page.evaluate((selector) => {
+            const button = document.querySelector(selector);
+            return {
+              confirming: button?.dataset.confirm === "1",
+              toast: (document.querySelector("#toast")?.textContent || "").trim()
+            };
+          }, slotSelector);
+          if (/金币不足|需要 1 件材料/.test(quoteState.toast) && !quoteState.confirming) {
+            enhanceResult = "SKIP";
+            console.log(`[boss-smoke] 强化 SKIP：报价被拒（${quoteState.toast}）`);
+          } else {
+            assert.ok(quoteState.confirming, `点装备槽没进入强化确认态（toast「${quoteState.toast}」）`);
+            await page.click(slotSelector);
+            await page.waitForTimeout(700);
+            const goldAfterEnhance = await goldNow();
+            assert.ok(
+              goldAfterEnhance >= 0 && goldAfterEnhance < goldBeforeEnhance,
+              `强化 +1 后金币没减少（${goldBeforeEnhance} → ${goldAfterEnhance}）`
+            );
+            const slotText = await page.evaluate((selector) => document.querySelector(selector)?.textContent || "", slotSelector);
+            assert.match(slotText, /\+1/, `强化后装备槽没显示 +1（「${slotText}」）`);
+            const enhanceToast = await page.evaluate(() => (document.querySelector("#toast")?.textContent || "").trim());
+            console.log(
+              `[boss-smoke] 强化 OK：「${slot.name}」+1，金币 ${goldBeforeEnhance}→${goldAfterEnhance}（-${goldBeforeEnhance - goldAfterEnhance}，toast「${enhanceToast}」）`
+            );
+            enhanceResult = "OK";
+          }
+        }
         const powerAfter = await powerValue();
         console.log(
           `[boss-smoke] 装备 OK：拾取「${slot.name}」，背包 ${gearBefore}→${gearNow}→${gearAfter}，战力 ${powerBefore}→${powerAfter}`
@@ -523,7 +571,7 @@ function readState(page) {
     console.log(`[boss-smoke] 第二关战斗 OK：「${titleAfter}」击杀 ${beforeKills} → ${nowKills}/${arrived.total}`);
 
     console.log(
-      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? `、升级 OK、城镇购物 OK、首领击破 OK、装备拾取穿戴 ${gearResult}、换图 OK、第二关战斗 OK` : ""}、错误 0`
+      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? `、升级 OK、城镇购物 OK、首领击破 OK、装备拾取穿戴 ${gearResult}、强化 ${enhanceResult}、换图 OK、第二关战斗 OK` : ""}、错误 0`
     );
   } catch (error) {
     status = 1;
