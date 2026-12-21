@@ -1,0 +1,236 @@
+// 0.11.171 回归：商店浮层打开时，世界必须真的停下来。
+//
+// 背景：0.11.170 把竖屏商店抬成了满宽浮层（横屏/短屏早就是覆盖画布的浮层）。浮层一盖，
+// 玩家既看不见战斗也没法走位，只能在比价、重铸、买药的时候被怪贴脸打——这不是「难度」，
+// 是玩不了。现在打开商店即 setPaused(true, "shop")：不弹暂停遮罩（浮层自己就是遮罩），
+// 关店（关闭键 / F / 暂停键 / 离开城镇）一律解冻。
+//
+// 关键约束（本用例重点盯）：
+//   1. 暂停期间交易必须还能用（买药扣钱加药），否则等于把人锁在一个点不动的商店里；
+//   2. F 是玩家默认的关店键，暂停期间必须放行，而且要能把暂停解掉，不能只关 UI；
+//   3. 任何旁路 setPaused(false)（关设置页等）都不能在浮层还开着时把世界解冻。
+// 本用例验：
+//   A. 1280×800 桌面：F 开店 → paused=true、无暂停遮罩、body.paused；暂停下按 D 不走、怪坐标冻结 1.2s；
+//      暂停下买药成功；再按 F → 关店且 paused=false，按 D 能走、怪重新开始动。
+//   B. 390×844 竖屏（没有 F 键）：点画布左下「交互」开店 → paused=true；点浮层里的「关闭」→ paused=false。
+//      满宽浮层盖住画布按钮是有意的（0.11.170），这里只断言两者口径一致。
+//   C. 640×360 横屏：右侧窄浮层露出画布「交互」，这条点击链路走 collectDrops 的暂停门，
+//      必须放行：再点一次就能关店并解冻。
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("./browser-options.cjs");
+const { enterGame, waitForDeferredCss } = require("./game-entry.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+
+// 进到第一张地图的城镇安全点，并给足金币（买药要 90）
+async function enterTown(page) {
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__.maps.ready, null, { timeout: 30000 });
+  const entry = (await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog()))[0];
+  await page.evaluate((payload) => window.__ONEKNIFE_E2E__.testApi.loadMap(payload.id, payload.x, payload.y, true), {
+    id: entry.id,
+    x: entry.safePoint.x,
+    y: entry.safePoint.y
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__.testApi;
+    api.state().player.gold = 500;
+    api.renderAll();
+  });
+}
+
+const probe = (page) =>
+  page.evaluate(() => {
+    const snapshot = window.__ONEKNIFE_E2E__.snapshot();
+    const card = document.querySelector("#shopCard");
+    const overlay = document.querySelector("#pauseOverlay");
+    return {
+      paused: window.__ONEKNIFE_E2E__.meta().paused,
+      shopOpen: Boolean(window.__ONEKNIFE_E2E__.testApi.state().shopOpen),
+      cardVisible: Boolean(card) && !card.classList.contains("hidden"),
+      overlayHidden: Boolean(overlay) && overlay.classList.contains("hidden"),
+      bodyPaused: document.body.classList.contains("paused"),
+      x: Math.round(snapshot.player.x),
+      y: Math.round(snapshot.player.y),
+      potion: snapshot.player.potion,
+      gold: snapshot.player.gold,
+      // 怪/召唤物的坐标串：世界停住时它必须逐字节不变
+      entities: snapshot.entities.map((entity) => `${Math.round(entity.x)},${Math.round(entity.y)}`).join("|")
+    };
+  });
+
+const waitShop = (page, open) =>
+  page.waitForFunction(
+    (want) => {
+      const card = document.querySelector("#shopCard");
+      return Boolean(card) && !card.classList.contains("hidden") === want;
+    },
+    open,
+    { timeout: 15000 }
+  );
+
+// 按住方向键 600ms，返回玩家是否真的移动了
+async function holdRight(page) {
+  const before = await probe(page);
+  await page.keyboard.down("d");
+  await page.waitForTimeout(600);
+  await page.keyboard.up("d");
+  await page.waitForTimeout(100);
+  const after = await probe(page);
+  return { moved: before.x !== after.x || before.y !== after.y, before, after };
+}
+
+async function runDesktop(browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await enterGame(page, BASE_URL);
+  await waitForDeferredCss(page);
+  await enterTown(page);
+
+  const idle = await probe(page);
+  assert.equal(idle.paused, false, "A：进图后不该是暂停状态");
+
+  await page.keyboard.press("f");
+  await waitShop(page, true);
+  await page.waitForTimeout(300);
+  const opened = await probe(page);
+  assert.equal(opened.paused, true, "A：商店打开后世界没有暂停（浮层后面还在挨打）");
+  assert.equal(opened.overlayHidden, true, "A：商店打开时弹出了暂停遮罩，抢了商店的点击");
+  assert.equal(opened.bodyPaused, true, "A：商店打开后动作栏没进入暂停态，玩家会点到“假按钮”");
+
+  // 暂停期间：走不动、怪不动
+  const frozen = await holdRight(page);
+  assert.equal(frozen.moved, false, "A：商店打开时按 D 还在移动（世界没停住）");
+  await page.waitForTimeout(1200);
+  const later = await probe(page);
+  assert.equal(later.entities, opened.entities, "A：商店打开 1.2s 后怪物标变了，世界还在跑");
+
+  // 暂停期间：还能买药（点得动、扣钱、加药）
+  const potionButton = page.locator('#shopGoods [data-buy="potion"]').first();
+  await potionButton.click();
+  await page.waitForTimeout(300);
+  const bought = await probe(page);
+  assert.ok(bought.gold < opened.gold, `A：暂停期间买药没扣钱（${opened.gold} → ${bought.gold}）`);
+  assert.equal(bought.potion, opened.potion + 1, `A：暂停期间买药没加药（${opened.potion} → ${bought.potion}）`);
+  assert.equal(bought.paused, true, "A：买完药就把暂停解掉了");
+
+  // 旁路不能把世界解冻：技能面板（K）关掉时会 syncReadPanelPause() → setPaused(false)。
+  // 商店还开着时这一下必须被拦住（0.11.171 在 setPaused 里加了不变量），否则世界在浮层后面跑起来。
+  await page.keyboard.press("k");
+  await page.waitForTimeout(200);
+  await page.keyboard.press("k");
+  await page.waitForTimeout(300);
+  const bypass = await probe(page);
+  assert.equal(bypass.shopOpen, true, "A：开技能面板把商店关掉了（不该）");
+  assert.equal(bypass.paused, true, "A：关技能面板这一下把商店暂停解掉了，世界在浮层后面跑起来了");
+
+  // F 关店 → 解冻 → 真的能动、怪真的动
+  await page.keyboard.press("f");
+  await waitShop(page, false);
+  await page.waitForTimeout(300);
+  const closed = await probe(page);
+  assert.equal(closed.paused, false, "A：按 F 关店后世界仍暂停（永远冻住）");
+  const resumed = await holdRight(page);
+  assert.equal(resumed.moved, true, "A：关店后按 D 走不动（输入没恢复）");
+  await page.waitForTimeout(1000);
+  const resumedLater = await probe(page);
+  assert.notEqual(resumedLater.entities, closed.entities, "A：关店 1s 后怪物标没变，世界没有恢复跑动");
+
+  assert.equal(errors.length, 0, `A：页面报错 ${errors.join(" | ")}`);
+  console.log(
+    `[shop-pause] A 桌面 1280×800 OK：开店 paused=true/无遮罩，暂停下不动、怪冻结 1.2s、买药 ${opened.gold}→${bought.gold} 金币 ${opened.potion}→${bought.potion} 瓶，F 关店后恢复走位与刷怪`
+  );
+  await context.close();
+}
+
+async function runPortrait(browser) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await enterGame(page, BASE_URL);
+  await waitForDeferredCss(page);
+  await enterTown(page);
+
+  // 竖屏没有 F：用画布左下的「交互」开店
+  await page.locator("#interactBtn").click();
+  await waitShop(page, true);
+  await page.waitForTimeout(300);
+  const opened = await probe(page);
+  assert.equal(opened.paused, true, "B：竖屏点「交互」开店后世界没暂停");
+  assert.equal(opened.overlayHidden, true, "B：竖屏商店打开时弹了暂停遮罩");
+  assert.equal(opened.cardVisible, true, "B：竖屏商店没显示出来");
+
+  // 满宽浮层盖住画布左下的「交互」是有意的（0.11.170），所以竖屏关店走浮层里的「关闭」
+  const covered = await page.evaluate(() => {
+    const button = document.querySelector("#interactBtn").getBoundingClientRect();
+    const card = document.querySelector("#shopCard").getBoundingClientRect();
+    const hit = document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2);
+    return {
+      cardBottom: Math.round(card.bottom),
+      buttonTop: Math.round(button.top),
+      hitInCard: Boolean(hit) && Boolean(hit.closest("#shopCard"))
+    };
+  });
+  assert.equal(covered.hitInCard, true, "B：竖屏浮层没盖住画布左下的「交互」按钮，与 0.11.170 的浮层口径不一致");
+  await page.locator("#shopClose").click();
+  await waitShop(page, false);
+  await page.waitForTimeout(300);
+  const closedByButton = await probe(page);
+  assert.equal(closedByButton.paused, false, "B：点「关闭」后世界仍暂停");
+
+  assert.equal(errors.length, 0, `B：页面报错 ${errors.join(" | ")}`);
+  console.log(
+    `[shop-pause] B 竖屏 390×844 OK：交互开店 paused=true，「关闭」解冻；浮层底 ${covered.cardBottom} 盖住画布按钮顶 ${covered.buttonTop}（0.11.170 口径）`
+  );
+  await context.close();
+}
+
+// C：横屏 640×360 是右侧窄浮层，画布左下的「交互」仍然露着——
+// 这条点击链路走的是 collectDrops() 的暂停门，必须放行并真的关店解冻。
+async function runLandscape(browser) {
+  const context = await browser.newContext({ viewport: { width: 640, height: 360 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await enterGame(page, BASE_URL);
+  await waitForDeferredCss(page);
+  await enterTown(page);
+
+  await page.locator("#interactBtn").click();
+  await waitShop(page, true);
+  await page.waitForTimeout(300);
+  const opened = await probe(page);
+  assert.equal(opened.paused, true, "C：横屏点「交互」开店后世界没暂停");
+  const hit = await page.evaluate(() => {
+    const button = document.querySelector("#interactBtn").getBoundingClientRect();
+    return Boolean(document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2)?.closest?.("#interactBtn"));
+  });
+  assert.equal(hit, true, "C：横屏窄浮层下「交互」按钮被盖住，用例前提不成立");
+
+  await page.locator("#interactBtn").click();
+  await waitShop(page, false);
+  await page.waitForTimeout(300);
+  const closed = await probe(page);
+  assert.equal(closed.paused, false, "C：横屏点「交互」关店后世界仍暂停（collectDrops 的暂停门没放行）");
+
+  assert.equal(errors.length, 0, `C：页面报错 ${errors.join(" | ")}`);
+  console.log("[shop-pause] C 横屏 640×360 OK：窄浮层下「交互」可点，开店 paused=true、再点关店解冻");
+  await context.close();
+}
+
+(async () => {
+  const browser = await chromium.launch(browserLaunchOptions());
+  await runDesktop(browser);
+  await runPortrait(browser);
+  await runLandscape(browser);
+  await browser.close();
+  console.log(JSON.stringify({ ok: true }, null, 2));
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

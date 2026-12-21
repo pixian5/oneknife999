@@ -278,7 +278,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.170";
+const CURRENT_APP_VERSION = "0.11.171";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1821,7 +1821,12 @@ export function advanceGuide(nextStep) {
 }
 
 export function collectDrops() {
-  if (pauseState.paused) return; // 0.8.45 暂停期间不接任何战斗动作
+  // 0.11.171：商店打开时世界是暂停的（reason="shop"），但 F / 「交互」仍是玩家最顺手的关店入口，
+  // 这一路要放行——此时按 F 的语义是「关店」，不是拾取。其它暂停原因（手动/后台/设置）照旧拒绝。
+  if (pauseState.paused) {
+    if (pauseState.reason === "shop" && state && nearTown()) toggleShop();
+    return;
+  }
   const nearby = state.drops.filter((drop) => distance(state.player, drop) < 85);
   if (!nearby.length) {
     const cache = (activeMap().tacticalPoints || []).find(
@@ -3032,12 +3037,19 @@ export function update(dt) {
 }
 
 // reason 落在“盖住画面的弹层”里时不显示暂停覆盖层：设置（0.8.45）与只读面板（0.11.45）。
-const PAUSE_OVERLAY_SUPPRESSED_REASONS = new Set(["settings", "panel"]);
+// 0.11.171：商店打开时也暂停世界（浮层自己盖着画面），同样不弹暂停遮罩。
+const PAUSE_OVERLAY_SUPPRESSED_REASONS = new Set(["settings", "panel", "shop"]);
 
 // 0.8.45 暂停/继续：清空输入残留，避免恢复后角色继续沿暂停前的方向走。
 // reason=settings / panel 时暂停覆盖层不显示，因为对应的弹窗本身已经盖住画面。
 export function setPaused(paused, reason = "manual") {
-  const next = Boolean(paused);
+  let next = Boolean(paused);
+  // 0.11.171：商店浮层还开着时，世界一律不许恢复跑动。关设置页、按 M 静音这类旁路
+  // 都可能顺手 setPaused(false)，若不拦住，玩家就在浮层后面白白挨打。
+  if (!next && state?.shopOpen && nearTown()) {
+    next = true;
+    reason = "shop";
+  }
   if (next === pauseState.paused) return pauseState.paused;
   const previousReason = pauseState.reason;
   pauseState.paused = next;
@@ -3066,12 +3078,15 @@ export function setPaused(paused, reason = "manual") {
     // 恢复时重置计时基准，避免把暂停期间的真实时间算成一帧超大 dt。
     lastTime = performance.now();
     // 0.11.45：只读面板（技能/图鉴）开关频繁，恢复时不弹“继续游戏”，免得盖住玩家刚点的按钮。
-    if (previousReason !== "panel") showToast("继续游戏");
+    // 0.11.171：关店同理——刚买完东西的提示还在队列里，再弹一条“继续游戏”只会盖掉它。
+    if (previousReason !== "panel" && previousReason !== "shop") showToast("继续游戏");
   }
   return pauseState.paused;
 }
 
 export function togglePause() {
+  // 0.11.171：商店暂停期间点暂停键，语义上是「关店」而不是「解冻」。
+  if (pauseState.paused && pauseState.reason === "shop") return closeShop();
   return setPaused(!pauseState.paused, "manual");
 }
 
@@ -3570,7 +3585,9 @@ function shopContext() {
     sfx,
     textAt,
     floatYAbovePlayer,
-    activeHero
+    activeHero,
+    setPaused,
+    pauseState
   };
 }
 function runShopUi(name, args) {

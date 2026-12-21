@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-21（0.11.170 轮）
+> 更新时间：2026-12-22（0.11.171 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,15 +8,15 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.170**                                                                                                     |
-| 代码提交     | 见 `git log -1 --oneline`（0.11.170 竖屏商店抬成浮层）                                                           |
-| Tag          | `v0.11.170`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.171**                                                                                                     |
+| 代码提交     | 见 `git log -1 --oneline`（0.11.171 商店打开时暂停世界）                                                           |
+| Tag          | `v0.11.171`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.170**（逐版发布，当前线上与本地一致，无待发积压）                                                         |
+| 线上内容版本 | **0.11.171**（逐版发布，当前线上与本地一致，无待发积压）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
-| 首屏预算     | **73,755B / 77,000B（余 3,245B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
-| 开局三包     | **53,507B br**（main 35,082 + vendor 16,408 + start-map 2,017，3 请求）                                          |
+| 首屏预算     | **73,863B / 77,000B（余 3,137B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 开局三包     | **53,615B br**（main 35,190 + vendor 16,408 + start-map 2,017，3 请求）                                          |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
 
@@ -243,6 +243,27 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 5. **UI 套件靠 `package.json` 枚举**：新增 `tests/ui-*.cjs` 必须同时加 `test:ui:*` 脚本，否则全量看不到。
 6. **任何全局加压先过战士红线**：战士后段仍 0 死但峰值已 144%，140% 以上要先看 100 种子。
 7. **`docs/HANDOFF.md`（本文件）与仓库外的逐轮巡检流水分开维护**：前者给人读，后者每轮追加一条。
+
+## 11.19 0.11.171 轮（商店打开时暂停世界）
+
+- 缺陷：0.11.170 把竖屏商店抬成满宽浮层（横屏窄浮层同样盖画布），但世界照跑——玩家比价、看词缀、
+  重铸、买药的十几秒里被怪贴脸打，且看不见战场、也没法走位。商店是唯一补给入口，一开就掉血不合理。
+- 修法：新增第三类「盖住画面的浮层暂停」`reason="shop"`。
+  - `shop-ui.js` 内部 `syncShopPause()`：`shopOpen` 真 → `setPaused(true,"shop")`，假且 reason 还是 shop → 解冻；
+    挂在 `toggleShop()` / `closeShop()` / `buyMarksGood()` 的「不在城镇」分支，任何关店路径都解冻。
+  - `main.js`：`PAUSE_OVERLAY_SUPPRESSED_REASONS` 加 `shop`；`shopContext()` 注入 `setPaused` / `pauseState`；
+    `setPaused` 加不变量——`state.shopOpen && nearTown()` 时不许解冻（挡 `syncReadPanelPause()`：按一下 K 就能解冻）；
+    `togglePause()` 在 shop 暂停下等价于 `closeShop()`；恢复到 `previousReason !== "shop"` 才弹「继续游戏」。
+- 坑（必须记住）：`collectDrops()` 开头就有暂停门，F 与画布「交互」都走它——不单独放行，商店一暂停就把玩家锁死在店里。
+  现两处放行：`collectDrops()` 里 `reason === "shop" && nearTown()` → `toggleShop()` 后返回；
+  `input.js` 的动作门 `shopEscape = paused && reason === "shop" && action === "pickup"`（也不弹「游戏已暂停」提示）。
+- 连带修：`tools/online-boss-smoke.cjs` 城镇购物后必须按 F 关店（不关店走不动，后面还要走去打首领），并断言真关掉。
+- 新用例 `test:ui:shop-pause`（第 79 条）：A 桌面 1280×800（开店 paused=true、无遮罩、按 D 不走、怪坐标 1.2s 不变、
+  买药 500→410 金币 / 3→4 瓶、K 开关面板后仍 paused=true、F 关店后能走且怪重新动）；B 竖屏 390×844
+  （画布「交互」开店 → 浮层「关闭」解冻，并断言满宽浮层确实盖住画布按钮）；C 横屏 640×360（窄浮层下「交互」可点，
+  再点关店解冻——覆盖 `collectDrops` 的暂停门）。
+- 验证：单测 520/520；`check` 全 PASS（版本 0.11.171、语法 317 文件、文档 1158 文件 / 2,399 链接）；
+  全量 UI **79/79**；首屏 73,863B / 77,000B（余 3,137B），开局三包 53,615B br（main 35,190）。
 
 ## 11.18 0.11.170 轮（竖屏商店抬成浮层）
 

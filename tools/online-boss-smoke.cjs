@@ -329,6 +329,14 @@ function readState(page) {
       console.log(
         `[boss-smoke] 城镇购物 OK：${bought.name} ${bought.price} 金币，金币 ${goldBefore}→${goldAfter}，药水 ${potionsBefore}→${potionsAfter}`
       );
+      // 0.11.171：商店打开时世界是暂停的，不关店就走不动（下面还要走去打首领）。
+      // F 在 reason="shop" 下被放行，按一下即关店 + 解冻。
+      if (await shopOpen()) {
+        await page.keyboard.press("f");
+        await page.waitForTimeout(500);
+        assert.equal(await shopOpen(), false, "按 F 没能关掉商店（0.11.171 起不关店就走不动）");
+        console.log("[boss-smoke] 关店 OK：F 关闭商店并解冻世界");
+      }
     }
 
     // 首领本体（0.11.145）：走到固定刷点 (1980,760) 把「裂碑领主」打掉。

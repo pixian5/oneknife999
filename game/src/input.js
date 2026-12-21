@@ -229,8 +229,11 @@ export function setupInput() {
       showToast("请先选择职业开始游戏");
       return;
     }
+    // 0.11.171：商店打开的暂停（reason=shop）必须放行「交互」——F 是玩家默认的关店键，
+    // 拦住它就等于把人锁在店里。其余动作照旧拒绝。
+    const shopEscape = pauseState.paused && pauseState.reason === "shop" && action === "pickup";
     // 0.8.45 暂停期间只允许开面板/静音/改键；攻击、技能、药水、拾取、传送全部拒绝。
-    if (pauseState.paused && !panelOnly) {
+    if (pauseState.paused && !panelOnly && !shopEscape) {
       showToast("游戏已暂停，点击画面或按 Esc 继续");
       return;
     }

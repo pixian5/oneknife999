@@ -6,11 +6,41 @@ import { buyShopItem, reforgeQuote, reforgeAffix, buyMarksSetItem, MARKS_SET_ID 
 
 // 每次调用把当前 state 与 main 注入的依赖绑定到模块级临时变量，避免 7 个函数重复解构。
 let state, nearTown, showToast, renderAll, logDebug, logInfo, logWarn, log, persistGame, sfx, textAt, floatYAbovePlayer, activeHero;
+let setPaused, pauseState;
 function bind(ctx) {
-  ({ state, nearTown, showToast, renderAll, logDebug, logInfo, logWarn, log, persistGame, sfx, textAt, floatYAbovePlayer, activeHero } = {
+  ({
+    state,
+    nearTown,
+    showToast,
+    renderAll,
+    logDebug,
+    logInfo,
+    logWarn,
+    log,
+    persistGame,
+    sfx,
+    textAt,
+    floatYAbovePlayer,
+    activeHero,
+    setPaused,
+    pauseState
+  } = {
     ...ctx,
     state: ctx.getState()
   });
+}
+
+// 0.11.171：商店打开时暂停世界。手机竖屏/横屏的商店都是盖住画布的浮层，
+// 不暂停的话玩家在比价、重铸时会被怪贴脸打死，而且根本看不到。
+// reason="shop" 在 main.js 里被列为「不弹暂停遮罩」，浮层自己就是遮罩；
+// 关店（任何路径：关闭键 / F / 离开城镇）都要把暂停解掉，否则世界永远冻住。
+function syncShopPause() {
+  if (!state) return;
+  if (state.shopOpen) {
+    if (!pauseState.paused) setPaused(true, "shop");
+    return;
+  }
+  if (pauseState.reason === "shop") setPaused(false);
 }
 
 export function toggleShop(ctx) {
@@ -24,6 +54,7 @@ export function toggleShop(ctx) {
   state.shopOpen = !state.shopOpen;
   logInfo("shop", "toggle", { open: state.shopOpen, gold: state.player.gold });
   renderAll();
+  syncShopPause();
   if (state.shopOpen) {
     showToast("杂货商：可用金币购买药水、材料与词缀重铸卷");
     // 0.11.61：手机侧栏是横向滚动的一排卡片，商店卡排在第 5 页之后——点了「商」不滚过去
@@ -42,6 +73,7 @@ export function closeShop(ctx) {
   state.shopOpen = false;
   logDebug("shop", "close");
   renderAll();
+  syncShopPause();
 }
 
 // 0.8.25：首领印记兑换（docs/07）——绑定过渡橙装，扣印记并入背包，与杂货商共用入城守卫。
@@ -54,6 +86,7 @@ export function buyMarksGood(ctx, slotKey) {
     logDebug("shop", "marksBlocked", { reason: "notInTown", slotKey });
     showToast("离开城镇后杂货商不再营业");
     renderAll();
+    syncShopPause();
     return;
   }
   const ownedSlots = [...Object.values(state.player.equipment || {}), ...(state.inventory || [])]
