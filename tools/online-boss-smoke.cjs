@@ -85,25 +85,32 @@ function readState(page) {
   const context = await browser.newContext({ viewport: { width: VIEWPORT.width, height: VIEWPORT.height } });
   const page = await context.newPage();
   const pageErrors = [];
+  // 0.11.160 自检开关：把商店分块的首个请求打挂，用来验证「8 次开店全败 → 刷新兜底」这条路真的通。
+  // 只打挂前 N 次（默认 1 次）：Chrome module map 会让同一 URL 不再发请求，1 次足够让整局开不了店。
+  const shopAbortCount = Number(process.env.ONEKNIFE_BOSS_SHOP_ABORT || 0);
+  let shopAbortUsed = 0;
+  if (shopAbortCount > 0) {
+    await page.route("**/chunks/shop-ui-*.js", async (route) => {
+      if (shopAbortUsed < shopAbortCount) {
+        shopAbortUsed += 1;
+        await route.abort("failed");
+        return;
+      }
+      await route.continue();
+    });
+    console.log(`[boss-smoke] 自检：打挂商店分块前 ${shopAbortCount} 次请求，验证刷新兜底`);
+  }
   page.on("pageerror", (error) => pageErrors.push(String(error && error.message ? error.message : error)));
 
   let status = 0;
   try {
     await gotoWithRetry(page, BASE_URL);
-    await page.waitForFunction(
-      () => document.querySelectorAll("#classOptions .class-option").length === 3,
-      null,
-      { timeout: 30000 }
-    );
+    await page.waitForFunction(() => document.querySelectorAll("#classOptions .class-option").length === 3, null, { timeout: 30000 });
     await page.click("#classOptions .class-option");
     await ensureDeferredCss(page);
     await page.waitForFunction(() => document.querySelector("#classModal")?.hidden !== false, null, { timeout: 15000 }).catch(() => {});
     // 窄屏 HUD 文本写入晚于职业卡收起（0.11.142 踩过），这里先等血量可读再动手。
-    await page.waitForFunction(
-      () => /\d+\s*\/\s*\d+/.test(document.querySelector("#hpStat")?.textContent || ""),
-      null,
-      { timeout: 20000 }
-    );
+    await page.waitForFunction(() => /\d+\s*\/\s*\d+/.test(document.querySelector("#hpStat")?.textContent || ""), null, { timeout: 20000 });
     await page.click("#gameCanvas").catch(() => {});
 
     const start = Date.now();
@@ -136,11 +143,9 @@ function readState(page) {
     assert.equal(state.total, 8, `普通怪总数不是 8（${state.objective}）`);
     assert.equal(state.killed, state.total, `${CLEAR_TIMEOUT_MS / 1000}s 内只清掉 ${state.killed}/${state.total}（${state.objective}）`);
     // 步骤必须真的翻页：这是「清剿完成 → 首领阶段」的唯一玩家可见证据。
-    await page.waitForFunction(
-      () => (document.querySelector(".map-objective")?.textContent || "").includes("步骤 2"),
-      null,
-      { timeout: 10000 }
-    );
+    await page.waitForFunction(() => (document.querySelector(".map-objective")?.textContent || "").includes("步骤 2"), null, {
+      timeout: 10000
+    });
     const finalState = await readState(page);
     assert.ok(finalState.objective.includes("裂碑领主"), `步骤 2 里没提到裂碑领主（${finalState.objective}）`);
     assert.deepEqual(pageErrors, [], `页面异常 ${JSON.stringify(pageErrors)}`);
@@ -214,17 +219,24 @@ function readState(page) {
       const expAfter = await expState();
       // 补杀触发升级时经验必须回落（96+12 越过 100）；若清怪阶段已升级，经验条已经是新一轮进度，不做回落断言。
       if (!badgeBefore.visible) {
-        assert.ok(expAfter && expAfter.exp < expBefore.next, `升级后经验条没有回落（${JSON.stringify(expBefore)} → ${JSON.stringify(expAfter)}）`);
+        assert.ok(
+          expAfter && expAfter.exp < expBefore.next,
+          `升级后经验条没有回落（${JSON.stringify(expBefore)} → ${JSON.stringify(expAfter)}）`
+        );
       }
       // 技能面板：点顶栏「技能」必须打开展示可用点数（升级后的技能点对玩家可见、可用）。
       await page.click("#skillBtn");
-      await page.waitForFunction(() => document.querySelector("#skillModal")?.classList.contains("hidden") === false, null, { timeout: 8000 });
+      await page.waitForFunction(() => document.querySelector("#skillModal")?.classList.contains("hidden") === false, null, {
+        timeout: 8000
+      });
       const pointsText = await page.evaluate(() => (document.querySelector("#skillModalPoints")?.textContent || "").trim());
       assert.match(pointsText, /可用技能点：[1-9]/, `技能面板没显示可用技能点（${pointsText}）`);
       // 关闭走面板内的「关闭」按钮：弹层覆盖顶栏，再点 #skillBtn 会被拦截。
       await page.click("#skillModal [data-close-modal]");
       await page.waitForFunction(() => document.querySelector("#skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
-      console.log(`[boss-smoke] 升级 OK：经验 ${expBefore.exp}/${expBefore.next} → ${expAfter.exp}/${expAfter.next}，技能点角标 ${(await skillBadge()).points}，面板「${pointsText}」`);
+      console.log(
+        `[boss-smoke] 升级 OK：经验 ${expBefore.exp}/${expBefore.next} → ${expAfter.exp}/${expAfter.next}，技能点角标 ${(await skillBadge()).points}，面板「${pointsText}」`
+      );
       const shopOpen = () =>
         page.evaluate(() => {
           const card = document.querySelector("#shopCard");
@@ -239,28 +251,46 @@ function readState(page) {
       // 0.11.147：只用一次 F 会偶发失败（线上实测 1 失败 1 通过）——大概率是到点时刚好被怪顶到边缘，
       // 或 F 被「拾取」分支吃掉。改成「走准 + 抖动重试 + 读 toast」，把偶发压掉。
       const toastText = () => page.evaluate(() => (document.querySelector("#toast")?.textContent || "").trim());
-      let navigated = false;
-      for (let attempt = 0; attempt < 8 && !navigated; attempt += 1) {
-        // 每次重试都重新对准镇中心（容差收到 16，避免站边线上被判定为镇外）。
-        await walkTo({ x: 330, y: 1100 }, 16, 20);
-        // F 在城镇里是「开/关」开关：如果面板已经开着再按一次就等于关掉。
-        // 所以按之前先看一次，按之后再多等几帧（窄屏 renderAll 有排期），避免自己把刚打开的面板关掉。
-        await page.waitForTimeout(200);
-        if (await shopOpen()) { navigated = true; break; }
-        await page.keyboard.press("f");
-        await page.waitForTimeout(700);
-        navigated = await shopOpen();
-        if (process.env.ONEKNIFE_BOSS_DEBUG) console.log(`[boss-smoke][debug] 开店第 ${attempt + 1} 次：坐标 ${JSON.stringify(await coords())}，toast「${await toastText()}」`);
-        if (navigated) break;
-        // 换个小方向挪一点再试：怪物推挤会让人刚好卡在 townRect 内缩边界外。
-        const nudge = ["d", "s", "a", "w"][attempt % 4];
-        await page.keyboard.down(nudge);
-        await page.waitForTimeout(220);
-        await page.keyboard.up(nudge);
-      }
+      // 0.11.160：把「开店」抽成可复用重试，并在 8 次全败后做一次刷新兜底。
+      // 背景：0.11.157 的商店事故证明「懒包一局内可能永久打不开」，玩家可恢复路径只有刷新；
+      // 冒烟脚本如果直接把这种状态判红，会把「玩家刷新就能继续」误报成版本回归。
+      const tryOpenShop = async (attempts) => {
+        for (let attempt = 0; attempt < attempts; attempt += 1) {
+          // 每次重试都重新对准镇中心（容差收到 16，避免站边线上被判定为镇外）。
+          await walkTo({ x: 330, y: 1100 }, 16, 20);
+          // F 在城镇里是「开/关」开关：如果面板已经开着再按一次就等于关掉。
+          // 所以按之前先看一次，按之后再多等几帧（窄屏 renderAll 有排期），避免自己把刚打开的面板关掉。
+          await page.waitForTimeout(200);
+          if (await shopOpen()) return true;
+          await page.keyboard.press("f");
+          await page.waitForTimeout(700);
+          if (await shopOpen()) return true;
+          if (process.env.ONEKNIFE_BOSS_DEBUG)
+            console.log(
+              `[boss-smoke][debug] 开店第 ${attempt + 1} 次：坐标 ${JSON.stringify(await coords())}，toast「${await toastText()}」`
+            );
+          // 换个小方向挪一点再试：怪物推挤会让人刚好卡在 townRect 内缩边界外。
+          const nudge = ["d", "s", "a", "w"][attempt % 4];
+          await page.keyboard.down(nudge);
+          await page.waitForTimeout(220);
+          await page.keyboard.up(nudge);
+        }
+        return await shopOpen();
+      };
+      let navigated = await tryOpenShop(8);
       if (!navigated) {
-        const here = await coords();
-        console.log(`[boss-smoke] 开店失败：坐标 ${JSON.stringify(here)}，toast「${await toastText()}」`);
+        // 刷新兜底：存档已在，刷新后自动续玩；module map 重置后商店分块能重新拉到。
+        console.log(`[boss-smoke] 开店 8 次全败：坐标 ${JSON.stringify(await coords())}，toast「${await toastText()}」→ 刷新后重试`);
+        await page.reload({ waitUntil: "load" });
+        await page.waitForFunction(() => /\d+\s*\/\s*\d+/.test(document.querySelector("#hpStat")?.textContent || ""), null, {
+          timeout: 40000
+        });
+        await page.waitForFunction(() => /-?\d+\s*,\s*-?\d+/.test(document.querySelector("#coords")?.textContent || ""), null, {
+          timeout: 20000
+        });
+        await page.waitForTimeout(1200);
+        navigated = await tryOpenShop(4);
+        console.log(`[boss-smoke] 刷新兜底：${navigated ? "开店成功" : "仍然失败"}`);
       }
       const opened = navigated || (await shopOpen());
       assert.ok(opened, "走到镇里按 F 也没打开商店面板（#shopCard 一直 hidden）");
@@ -287,7 +317,11 @@ function readState(page) {
       await page.waitForTimeout(700);
       const goldAfter = await gold();
       const potionsAfter = await potions();
-      assert.equal(goldAfter, goldBefore - bought.price, `买了「${bought.name}」（${bought.price} 金币）后金币 ${goldBefore} → ${goldAfter}`);
+      assert.equal(
+        goldAfter,
+        goldBefore - bought.price,
+        `买了「${bought.name}」（${bought.price} 金币）后金币 ${goldBefore} → ${goldAfter}`
+      );
       // 生命药水会直接进背包数（#potionCount），其它材料只扣钱；两种都接受，只要钱真的扣了。
       if (bought.name.includes("生命药水")) {
         assert.equal(potionsAfter, potionsBefore + 1, `买了药水但数量没涨（${potionsBefore} → ${potionsAfter}）`);
@@ -337,11 +371,10 @@ function readState(page) {
     // 首领是主动追击的，死亡点不一定是固定刷点（实测会离刷点 100px 以上）。
     // 掉落生成在「尸体坐标 ±30/±24」，而拾取半径 85——所以记下击破瞬间的玩家坐标当搜索中心。
     const corpsePoint = (await coords()) || { x: 1980, y: 760 };
-    await page.waitForFunction(
-      () => (document.querySelector(".map-objective")?.textContent || "").includes("步骤 3"),
-      null,
-      { timeout: 10000 }
-    );
+    // 0.11.160：刷新兜底之后这一跳会慢一些（续玩 + 重新拉分块），10s 曾不够，放到 20s。
+    await page.waitForFunction(() => (document.querySelector(".map-objective")?.textContent || "").includes("步骤 3"), null, {
+      timeout: 20000
+    });
     console.log(`[boss-smoke] 首领击破 OK：裂碑领主 100% → 0%（${((Date.now() - bossStart) / 1000).toFixed(0)}s），任务进入步骤 3`);
 
     // 装备拾取 / 穿戴（0.11.149）：首领必掉装备，但装备不会自动拾取——必须走近按 F 才进背包，
@@ -446,9 +479,7 @@ function readState(page) {
       } else {
         const slot = await page.evaluate(() => {
           const slots = [...document.querySelectorAll("#inventoryGrid [data-item-index]")];
-          const target = slots.find(
-            (el) => !el.classList.contains("empty") && (el.getAttribute("title") || "").includes("有效战力")
-          );
+          const target = slots.find((el) => !el.classList.contains("empty") && (el.getAttribute("title") || "").includes("有效战力"));
           if (!target) return null;
           return { index: Number(target.dataset.itemIndex), name: (target.getAttribute("title") || "").split("：")[0] };
         });
@@ -458,9 +489,7 @@ function readState(page) {
         const gearAfter = await gearCount();
         assert.equal(gearAfter, gearNow - 1, `穿戴后背包格数没减少（${gearNow} → ${gearAfter}）`);
         const equippedTitles = await page.evaluate(() =>
-          [...document.querySelectorAll("#equipmentGrid .equipment-slot")]
-            .map((el) => el.getAttribute("title") || "")
-            .join(" | ")
+          [...document.querySelectorAll("#equipmentGrid .equipment-slot")].map((el) => el.getAttribute("title") || "").join(" | ")
         );
         assert.ok(equippedTitles.includes(slot.name), `装备栏里找不到刚穿的「${slot.name}」`);
         gearResult = "OK";
@@ -534,11 +563,7 @@ function readState(page) {
     if (needsConfirm) {
       await page.click("#travelConfirm [data-travel-ok]");
     }
-    await page.waitForFunction(
-      () => /雾松林/.test(document.querySelector("#mapTitle")?.textContent || ""),
-      null,
-      { timeout: 30000 }
-    );
+    await page.waitForFunction(() => /雾松林/.test(document.querySelector("#mapTitle")?.textContent || ""), null, { timeout: 30000 });
     const titleAfter = await mapTitle();
     assert.notEqual(titleAfter, titleBefore, `换图后地图标题没变（仍是「${titleAfter}」）`);
     const arrived = await readState(page);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.160 — 冒烟开店失败改刷新兜底 + 自检开关
+
+- `tools/online-boss-smoke.cjs`：开店重试抽成 `tryOpenShop()`，8 次全败自动刷新一次再试 4 次，仍失败才判红。
+- 新开关 `ONEKNIFE_BOSS_SHOP_ABORT=N`：打挂商店分块前 N 次请求，用于验证刷新兜底这条路（本轮实测全绿）。
+- 「首领击破 → 步骤 3」等待 10s → 20s（刷新续玩后这一跳更慢）。
+
 ## 0.11.159 — 绘制层失败自动重试 + 进游戏后失败可见
 
 - `loadRender` 首次失败自动用 `?renderRetry=N` 再试一次（绕开浏览器对失败 URL 的 module map 缓存）。

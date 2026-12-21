@@ -49,6 +49,10 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.160 当前开发进度
+
+冒烟 `smoke:boss` 不再把「开店 8 次全败」直接判红：改成刷新兜底（存档续玩 + module map 重置后重试），刷新后仍失败才红；新增 `ONEKNIFE_BOSS_SHOP_ABORT=1` 自检开关，实测「全败 → 刷新 → 开店成功 → 后续段全绿」。详见 [冒烟开店刷新兜底](docs/20261221-1700-冒烟开店刷新兜底-豆包.md)、[当前开发进度](docs/20261221-1700-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1700-下一步待实现-豆包.md)。
+
 ### 0.11.159 当前开发进度
 
 绘制层（`chunks/render.js`）弱网自愈：首次加载失败自动换 `?renderRetry=1` 重试一次，仍失败才提示「刷新页面」（此前进游戏后失败是**空白画布且无提示**，因为 boot 兜底卡在 boot-ready 后失效）。新用例 `test:ui:render-chunk-retry` 三段。详见 [绘制层失败自动重试](docs/20261221-1607-绘制层失败自动重试-豆包.md)、[当前开发进度](docs/20261221-1607-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1607-下一步待实现-豆包.md)。
