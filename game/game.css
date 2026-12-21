@@ -1380,9 +1380,11 @@ p {
   transform: translateY(0);
 }
 /* 0.11.166：物品详情条打开时，toast 会压在条上（条 z 26 > toast z 20）。
-   按详情条实测高度把 toast 抬到条上方，免得「确认拆解」这类提示被条挡住。 */
+   按详情条实测高度把 toast 抬到条上方，免得「确认拆解」这类提示被条挡住。
+   0.11.176：起始高度取「能力条高度」与「底部失败重试条占位（--sheet-bottom）」的较大者——
+   重试条两行时比能力条高，只用能力条高度会把 toast 埋进重试条里。 */
 body.sheet-open .toast {
-  bottom: calc(var(--actionbar-h, 88px) + var(--sheet-h, 0px) + 12px);
+  bottom: calc(max(var(--actionbar-h, 88px), var(--sheet-bottom, 0px)) + var(--sheet-h, 0px) + 12px);
 }
 @keyframes pulse {
   50% {
@@ -3611,6 +3613,12 @@ body.paused .action-bar {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* 0.11.176：横屏的提示条靠 top 定位。详情条打开时 body.sheet-open .toast 会补一个 bottom，
+     top 与 bottom 同时生效会把提示条从 36px 一路拉到详情条顶部（844×390 实测 130px 高的空块，
+     640×360 是 100px），把画面上半部分糊住。横屏本来就不该用 bottom 落位，这里收回去。 */
+  body.sheet-open .toast {
+    bottom: auto;
   }
   .combat-hint {
     display: none;

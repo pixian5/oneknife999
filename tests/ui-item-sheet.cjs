@@ -247,8 +247,44 @@ const inventoryState = (page) =>
   );
   await wide.context.close();
 
+  // E. 0.11.176：横屏（顶栏 36px）提示条是贴着顶栏定位的（top:36 / bottom:auto）。
+  //    详情条打开时关键 CSS 会给 .toast 补 bottom，两条同时生效会把提示条从 36px 一直拉到详情条顶部
+  //    （640×360 实测变成 100px 高的空块，压在画面上）。横屏侧栏只有 58px 横条、没有背包分区，
+  //    这里按真实条件摆好类名与变量，锁住级联结果。
+  const landCtx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  const landPage = await landCtx.newPage();
+  const landErrors = [];
+  landPage.on("pageerror", (error) => landErrors.push(error.message));
+  await enterGame(landPage, BASE_URL);
+  await waitForDeferredCss(landPage);
+  const landToast = await landPage.evaluate(async () => {
+    document.body.classList.add("sheet-open");
+    document.body.style.setProperty("--sheet-h", "140px");
+    const el = document.getElementById("toast");
+    el.textContent = "横屏提示";
+    el.classList.add("show");
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const r = el.getBoundingClientRect();
+    return {
+      top: r.top,
+      bottom: r.bottom,
+      height: r.height,
+      width: r.width,
+      viewportHeight: window.innerHeight,
+      computedBottom: getComputedStyle(el).bottom
+    };
+  });
+  assert.ok(
+    landToast.height <= 44,
+    `横屏详情条打开时提示条被拉长到 ${Math.round(landToast.height)}px（应保持单行高度，bottom=${landToast.computedBottom}）`
+  );
+  assert.ok(landToast.top >= 35, `横屏提示条没贴在顶栏下方（top=${Math.round(landToast.top)}）`);
+  assert.equal(landErrors.length, 0, `横屏页面报错：${landErrors.join(" | ")}`);
+  console.log(`[item-sheet] E OK：横屏详情条打开时提示条高度 ${Math.round(landToast.height)}px（top=${Math.round(landToast.top)}）`);
+  await landCtx.close();
+
   await browser.close();
-  console.log(JSON.stringify({ ok: true, geo, afterLong, materialSheet, wideSheet }, null, 2));
+  console.log(JSON.stringify({ ok: true, geo, afterLong, materialSheet, wideSheet, landToast }, null, 2));
 })().catch((error) => {
   console.error(error);
   process.exit(1);
