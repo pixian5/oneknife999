@@ -250,6 +250,7 @@ function readState(page) {
         await page.keyboard.press("f");
         await page.waitForTimeout(700);
         navigated = await shopOpen();
+        if (process.env.ONEKNIFE_BOSS_DEBUG) console.log(`[boss-smoke][debug] 开店第 ${attempt + 1} 次：坐标 ${JSON.stringify(await coords())}，toast「${await toastText()}」`);
         if (navigated) break;
         // 换个小方向挪一点再试：怪物推挤会让人刚好卡在 townRect 内缩边界外。
         const nudge = ["d", "s", "a", "w"][attempt % 4];

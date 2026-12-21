@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.150 — 开店重试加调试日志
+
+- `tools/online-boss-smoke.cjs`：`ONEKNIFE_BOSS_DEBUG=1` 时打印每次开店尝试的 HUD 坐标与 toast。
+- 验证：线上连跑 4 次 4/4 PASS（37s / 39s / 45s / 64s），开店均首次成功。
+
 ## 0.11.149 — `smoke:boss` 补「装备拾取 + 穿戴」
 
 - `tools/online-boss-smoke.cjs`：首领击破后按半径 0/60/120/180 的同心环扫掠按 `F` 捡装备；点背包格穿戴，断言背包格数 -1、`#equipmentGrid` 出现该装备名。
