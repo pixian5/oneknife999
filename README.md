@@ -49,6 +49,15 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.184 当前开发进度
+
+- **导入存档也改成两段式确认**：`importSave(file)` 会覆盖当前存档，原来单击「导入」就开文件框、选完即覆盖。
+  现在重置与导入共用一套确认工厂（`createTwoStageConfirm`）：首点只进确认态（顶栏 + 设置面板两颗按钮一起变红 + toast），
+  5 秒内再点一次才执行，超时自动撤销；**文件选择放在第二次点击之后**。
+- `tests/ui-import-confirm.cjs`（第 85 条）用 `filechooser` 事件判「有没有真的弹框」；`reset-confirm` 仍 PASS。
+- 质量：单测 521/521、`npm run check` 全 PASS、全量 UI 85/85。
+- 详见 [导入两段式确认](docs/2026-12-22-0729-导入两段式确认-豆包.md)、[当前开发进度](docs/2026-12-22-0729-当前开发进度-豆包.md)、[下一步待实现](docs/2026-12-22-0729-下一步待实现-豆包.md)。
+
 ### 0.11.183 当前开发进度
 
 - **重置存档改成两段式确认**：`resetGame()` 会直接清空本地存档并回到选职业页，原来单击「重置」就执行（不可逆、无确认，顶栏与设置面板两处入口都可能误触）。

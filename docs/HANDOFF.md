@@ -8,14 +8,14 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.183**                                                                                                     |
-| 代码提交     | 见 `git log`（0.11.183 重置两段式确认）                                                                   |
-| Tag          | `v0.11.183`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.184**                                                                                                     |
+| 代码提交     | 见 `git log`（0.11.184 导入两段式确认）                                                                   |
+| Tag          | `v0.11.184`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.183**（`DEPLOY PASS` + 线上 `smoke:boss` PASS + `/VERSION` 一致 + 重置两段式无 e2e 桥实测）                                                         |
+| 线上内容版本 | **0.11.183**（0.11.184 部署后按 `DEPLOY PASS` + `/VERSION` 复核）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
-| 首屏预算     | **74,950B / 77,000B（余 2,050B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 首屏预算     | **74,964B / 77,000B（余 2,036B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
 | 开局三包     | **约 54.6KB br**（main 35,903 + vendor 16,531 + start-map 2,017，3 请求）                                          |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
@@ -624,3 +624,14 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 连带：`tests/e2e-100-shots.cjs`、`tests/e2e-ten-clear-runs.cjs` 里的 `#resetBtn` 单击改成点两下（这两条是长跑脚本，未在本轮全量里跑）。
 - 教训：不可逆操作（清档 / 拆解 / 卖装备）一律两段式；`[data-save-action]` 这种「代理点击别的按钮」的写法，
   一旦目标按钮自己也有监听，就会一次点击穿过两层——确认类逻辑必须在代理层就分流，不要再转一次 click。
+
+### 11.32 0.11.184 导入存档两段式确认（2026-12-22 07:29）
+
+- 缺陷：`importBtn → importFile.click() → importSave(file)` 直接**覆盖**当前存档，单击即开文件框、选完即覆盖；
+  与重置同级（旧档找不回），0.11.183 漏了这一项。
+- 改法：把重置的确认逻辑抽成 `createTwoStageConfirm({ selector, message, onConfirm })`，重置 / 导入共用：
+  首点进确认态（selector 命中的所有按钮一起 `.confirming` + `aria-label` + toast），窗口内二次才执行，超时撤销。
+  **文件选择放在第二次点击之后**——不要先让玩家挑文件再拦回来。
+- 测试：新增 `tests/ui-import-confirm.cjs`（全量 UI 第 **85** 条），用 `page.waitForEvent("filechooser")` 判「有没有真的弹框」；
+  反向验证：handler 首行插 `onConfirm()` → A 段红。`test:ui:reset-confirm` 仍 PASS（换工厂不改行为）。
+- 教训：抽工厂时先让旧用例跑一遍——重置那颗若被顺手改坏，`reset-confirm` 的 A/B/C 三段会立刻指出。- 验证：单测 521/521；check 全 PASS；全量 UI **85/85（564s，首跑即绿）**；首屏 **74,964B / 77,000B（余 2,036B）**。

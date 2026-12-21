@@ -1,6 +1,6 @@
 {
   "name": "oneknife999",
-  "version": "0.11.183",
+  "version": "0.11.184",
   "private": true,
   "type": "module",
   "description": "《一刀999》浏览器百图原型：十章 100 图纵向切片，纯前端 Canvas 实现",
@@ -134,6 +134,7 @@
     "test:ui:item-sheet-banner": "node tests/ui-item-sheet-banner.cjs",
     "test:ui:item-sheet": "node tests/ui-item-sheet.cjs",
     "test:ui:difficulty": "node tests/ui-difficulty.cjs",
+    "test:ui:import-confirm": "node tests/ui-import-confirm.cjs",
     "test:ui:reset-confirm": "node tests/ui-reset-confirm.cjs",
     "test:ui:panel-scroll": "node tests/ui-panel-scroll.cjs",
     "test:ui:bestiary-collapse": "node tests/ui-bestiary-collapse.cjs",

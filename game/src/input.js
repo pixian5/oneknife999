@@ -390,62 +390,82 @@ export function setupInput() {
   });
   refreshMuteLabel();
   $("exportBtn").addEventListener("click", exportSave);
-  $("importBtn").addEventListener("click", () => $("importFile").click());
+  $("importBtn").addEventListener("click", () => handleImportIntent());
   $("importFile").addEventListener("change", (event) => {
     const file = event.target.files?.[0];
     if (file) importSave(file);
     event.target.value = "";
   });
 
-  // 0.11.183：重置确认态。两个按钮（顶栏 `#resetBtn`、设置面板 `[data-save-action="reset"]`）共用一份状态，
-  // 任一入口进入确认态时两个按钮一起变样，避免「左上看不出来、右下已经在等你再点」。
-  let resetArmedUntil = 0;
-  let resetTimer = null;
-  function resetButtons() {
-    return [...document.querySelectorAll("#resetBtn, [data-save-action='reset']")];
-  }
-  function paintResetArmed(armed) {
-    resetButtons().forEach((button) => {
-      if (armed) {
-        button.classList.add("confirming");
-        button.dataset.confirm = "1";
-        button.setAttribute("aria-label", "再次点击确认清除存档");
-      } else {
-        button.classList.remove("confirming");
-        delete button.dataset.confirm;
-        button.removeAttribute("aria-label");
+  // 0.11.184：把「两段式确认」抽成通用工厂——重置（0.11.183）与导入（本版）共用一套状态与样式。
+  // 第一次点击只进确认态（按钮变红 + toast 说明后果），CONFIRM_WINDOW_MS 内第二次才真正执行，超时自动撤销。
+  // 所有入口（顶栏按钮 / 设置面板存档行）共用一份状态，一起变样——否则「左上看不出来、右下已经在等你再点」。
+  function createTwoStageConfirm({ selector, message, onConfirm }) {
+    let armedUntil = 0;
+    let timer = null;
+    const buttons = () => [...document.querySelectorAll(selector)];
+    const paint = (armed) => {
+      buttons().forEach((button) => {
+        button.classList.toggle("confirming", armed);
+        if (armed) {
+          button.dataset.confirm = "1";
+          button.setAttribute("aria-label", message);
+        } else {
+          delete button.dataset.confirm;
+          button.removeAttribute("aria-label");
+        }
+      });
+    };
+    const clear = () => {
+      armedUntil = 0;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      paint(false);
+    };
+    const handler = () => {
+      if (performance.now() < armedUntil) {
+        clear();
+        onConfirm();
+        return;
       }
-    });
+      armedUntil = performance.now() + CONFIRM_WINDOW_MS;
+      paint(true);
+      showToast(message);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(clear, CONFIRM_WINDOW_MS);
+    };
+    handler.clear = clear;
+    return handler;
   }
-  function clearResetArmed() {
-    resetArmedUntil = 0;
-    if (resetTimer) clearTimeout(resetTimer);
-    resetTimer = null;
-    paintResetArmed(false);
-  }
-  function handleResetIntent() {
-    if (performance.now() < resetArmedUntil) {
-      clearResetArmed();
-      resetGame();
-      return;
-    }
-    resetArmedUntil = performance.now() + CONFIRM_WINDOW_MS;
-    paintResetArmed(true);
-    showToast("再点一次「重置」会清除本地存档，无法恢复");
-    if (resetTimer) clearTimeout(resetTimer);
-    resetTimer = setTimeout(clearResetArmed, CONFIRM_WINDOW_MS);
-  }
+
+  // 重置：resetGame() 直接 clearStorage + 回选职业页，不可逆，必须两段式。
+  const handleResetIntent = createTwoStageConfirm({
+    selector: '#resetBtn, [data-save-action="reset"]',
+    message: "再点一次「重置」会清除本地存档，无法恢复",
+    onConfirm: resetGame
+  });
+  // 导入：选定文件后会**覆盖**当前存档，和重置同级，同样两段式（真正的文件选择放在第二次点击之后）。
+  const handleImportIntent = createTwoStageConfirm({
+    selector: '#importBtn, [data-save-action="import"]',
+    message: "再点一次「导入」会用所选文件覆盖当前存档",
+    onConfirm: () => $("importFile").click()
+  });
 
   // 0.8.14：窄屏顶栏只留高频按钮，导出/导入/保存/重置移入设置面板。
   // 这里做点击代理而不是复制逻辑，保证两条入口永远走同一段代码。
   document.querySelectorAll("[data-save-action]").forEach((button) => {
     button.addEventListener("click", () => {
-      // 重置走同一段确认逻辑，不再 source.click()——否则一次点击要穿过两层监听，确认态会来回翻转。
+      // 重置 / 导入走同一段确认逻辑，不再 source.click()——目标按钮自己也绑了监听时，
+      // 一次点击会穿过两层：第一层进确认态、第二层当场执行，确认形同不存在。
       if (button.dataset.saveAction === "reset") {
         handleResetIntent();
         return;
       }
-      const source = { export: "exportBtn", import: "importBtn", save: "saveBtn" }[button.dataset.saveAction];
+      if (button.dataset.saveAction === "import") {
+        handleImportIntent();
+        return;
+      }
+      const source = { export: "exportBtn", save: "saveBtn" }[button.dataset.saveAction];
       if (source) $(source).click();
     });
   });
