@@ -155,7 +155,13 @@ export function renderInventory() {
       const title = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}：${item.desc}${affixText ? `；词缀：${affixText}` : ""}；有效战力 ${powerValue}${setHint ? `\n${setHint}` : ""}${previewText ? `\n${previewText}` : ""}`;
       // 背包格图标按物品类型映射（消耗品/货币/材料用各自图，装备用部位图，左右手镯/戒指共用）
       const invIcon = equipIconKey(item.slot || "weapon");
-      return `<div class="inventory-slot" data-item-index="${index}" title="${title}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-${invIcon}.webp" alt="">${item.enhance ? `<span class="enhance">+${item.enhance}</span>` : ""}<span class="slot-power">${powerValue}</span><button class="salvage-btn" data-salvage-id="${item.id}" title="拆解：返还 1 黑铁矿石与 10% 价值金币">拆</button></div>`;
+      // 0.11.155：只有装备能拆。消耗品 / 货币此前也挂了「拆」按钮，点下去只会弹「该物品不能拆解」，
+      // 是纯误导——按钮按槽位类型渲染，和 salvageItem 的白名单保持一致。
+      const canSalvage = EQUIPMENT_SLOT_KEYS.includes(item.slot);
+      const salvageBtn = canSalvage
+        ? `<button class="salvage-btn" data-salvage-id="${item.id}" title="拆解：返还 1 黑铁矿石与 10% 价值金币">拆</button>`
+        : "";
+      return `<div class="inventory-slot" data-item-index="${index}" title="${title}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-${invIcon}.webp" alt="">${item.enhance ? `<span class="enhance">+${item.enhance}</span>` : ""}<span class="slot-power">${powerValue}</span>${salvageBtn}</div>`;
     }).join("")
   );
 }

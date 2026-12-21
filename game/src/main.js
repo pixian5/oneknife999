@@ -272,7 +272,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.154";
+const CURRENT_APP_VERSION = "0.11.155";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3765,6 +3765,8 @@ if (TEST_MODE) {
       return enhanceRollOverride;
     },
     enhance: (slotKey) => enhanceItem(slotKey),
+    // 0.11.155：仅 e2e——直接调用拆解，验证返还与拒绝分支（UI 点击另有用例）。
+    salvage: (itemId) => salvageItem(itemId),
     // 0.10.86：地图目录只在测试时用，拆懒包；evaluate 会自动等待 Promise。
     catalog: () => import("./e2e-catalog.js").then((module) => module.catalog()),
     // 相机 / 视口 / 职业基础数据：e2e 直接读取游戏侧几何，替代测试内镜像实现。

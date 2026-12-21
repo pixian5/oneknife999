@@ -110,6 +110,51 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   assert.equal(success.enhance, 11, `骰子 0 时应成功到 +11，实际 +${success.enhance}`);
   assert.ok(success.goldSpent > 0, "强化成功也要扣金币，实际没扣");
 
+  // 第四段（0.11.155）：三条拒绝分支——上限 +15 / 金币不足 / +8 起缺材料。
+  // 拒绝必须「一分钱不扣、等级不动」，否则玩家会在点不动的情况下看着金币掉。
+  const rejects = await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    const item = st.player.equipment.weapon;
+    const snapshot = () => ({ gold: st.player.gold, enhance: item.enhance, blessing: item.blessing || 0 });
+
+    // ① 上限 +15
+    item.enhance = 15;
+    item.blessing = 0;
+    st.player.gold = 100000;
+    (st.inventory || []).push({ id: "e2e-material-3", slot: "material", name: "黑铁矿石", count: 1, quality: "blue", power: 0 });
+    const atCapBefore = snapshot();
+    api.setEnhanceRoll(0);
+    api.enhance("weapon");
+    const atCapAfter = snapshot();
+
+    // ② 金币不足（+14→+15 报价 round(70×1.5^15)=30667）
+    item.enhance = 14;
+    st.player.gold = 100;
+    const poorBefore = snapshot();
+    api.enhance("weapon");
+    const poorAfter = snapshot();
+
+    // ③ +8 起缺材料（+9→+10 需要 1 件材料）
+    item.enhance = 9;
+    st.player.gold = 100000;
+    st.inventory = (st.inventory || []).filter((entry) => entry.slot !== "material");
+    const noMatBefore = snapshot();
+    api.enhance("weapon");
+    const noMatAfter = snapshot();
+
+    // 收尾把武器换成正常可强化状态，避免影响后续人工调试。
+    item.enhance = 5;
+    item.blessing = 0;
+    st.player.gold = 100000;
+    st.inventory.push({ id: "e2e-material-4", slot: "material", name: "黑铁矿石", count: 2, quality: "blue", power: 0 });
+    api.testApi.renderAll();
+    return { atCap: [atCapBefore, atCapAfter], poor: [poorBefore, poorAfter], noMat: [noMatBefore, noMatAfter] };
+  });
+  assert.deepEqual(rejects.atCap[1], rejects.atCap[0], "已到 +15 上限仍被扣费或改等级");
+  assert.deepEqual(rejects.poor[1], rejects.poor[0], "金币不足时被扣费或改等级");
+  assert.deepEqual(rejects.noMat[1], rejects.noMat[0], "+8 起缺材料时被扣费或改等级");
+
   // 收尾：把骰子恢复真实随机，避免影响同页面后续断言。
   await page.evaluate(() => window.__ONEKNIFE_E2E__.setEnhanceRoll(null));
 
