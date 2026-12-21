@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.182 设置面板存档操作上移）                                                                   |
 | Tag          | `v0.11.182`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.181**（0.11.182 部署后按 `DEPLOY PASS` + `/VERSION` 复核）                                                         |
+| 线上内容版本 | **0.11.182**（`DEPLOY PASS` + 线上 `smoke:boss` PASS + `/VERSION` 一致 + 设置面板顺序实测）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
 | 首屏预算     | **74,786B / 77,000B（余 2,214B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -607,3 +607,6 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 验证：单测 521/521；check 全 PASS（critical 9,026 / deferred 58,746）；全量 UI **83/83**；
   首屏 **74,786B / 77,000B（余 2,214B）**，三包 54,516B br（比 0.11.181 多 65B，来自 DOM 顺序变化后的压缩差）。
 - 教训：往既有 UI 脚本追加「未滚动」断言前必须显式归零滚动位置——上一段常把同一面板滚到过底，否则量到的是中途位置。
+- 发布：`DEPLOY PASS version=0.11.182 commit=7db7a85 bootBr=74786 bootReqs=6`，线上 `smoke:boss` PASS
+  （清剿 8/8 66s / 巨猿 73s / 拾取穿戴 OK / 强化 OK / 错误 0），`/VERSION=0.11.182`；
+  线上 320×568 实测存档四键底部 345（重置 395）≤ 框底 517，键位列表从 455 起，页面错误 0。
