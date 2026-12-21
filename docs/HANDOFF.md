@@ -8,15 +8,15 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.182**                                                                                                     |
-| 代码提交     | 见 `git log`（0.11.182 设置面板存档操作上移）                                                                   |
-| Tag          | `v0.11.182`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.183**                                                                                                     |
+| 代码提交     | 见 `git log`（0.11.183 重置两段式确认）                                                                   |
+| Tag          | `v0.11.183`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.182**（`DEPLOY PASS` + 线上 `smoke:boss` PASS + `/VERSION` 一致 + 设置面板顺序实测）                                                         |
+| 线上内容版本 | **0.11.182**（0.11.183 部署后按 `DEPLOY PASS` + `/VERSION` 复核）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
-| 首屏预算     | **74,786B / 77,000B（余 2,214B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
-| 开局三包     | **54,516B br**（main 35,903 + vendor 16,531 + start-map 2,017，3 请求）                                          |
+| 首屏预算     | **74,950B / 77,000B（余 2,050B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 开局三包     | **约 54.6KB br**（main 35,903 + vendor 16,531 + start-map 2,017，3 请求）                                          |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
 
@@ -610,3 +610,17 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 发布：`DEPLOY PASS version=0.11.182 commit=7db7a85 bootBr=74786 bootReqs=6`，线上 `smoke:boss` PASS
   （清剿 8/8 66s / 巨猿 73s / 拾取穿戴 OK / 强化 OK / 错误 0），`/VERSION=0.11.182`；
   线上 320×568 实测存档四键底部 345（重置 395）≤ 框底 517，键位列表从 455 起，页面错误 0。
+
+### 11.31 0.11.183 重置存档两段式确认（2026-12-22 07:16）
+
+- 缺陷：`resetGame()` 直接 `clearStorage()` + 回选职业页，而 `#resetBtn` 原来单击就执行——**不可逆操作没有确认**。
+  两个入口（顶栏按钮、设置面板存档行）都会误触，0.11.182 把存档行提到首屏后误触概率更高。
+- 改法：与拆解 / 强化同款两段式。`resetArmedUntil` + `CONFIRM_WINDOW_MS`（5 秒）：
+  第一次点击进确认态（两颗按钮一起加 `.confirming` + `aria-label`，toast 说明不可恢复），窗口内第二次才 `resetGame()`，
+  超时自动撤销。设置面板那颗不再 `source.click()` 转顶栏（两层监听会让确认态当场被第二轮执行掉）。
+- CSS：`.icon-button.confirming`（红框红底）追加在 `game.css` 末尾（deferred 的 tail 段，不进首屏）。
+- 测试：新增 `tests/ui-reset-confirm.cjs`（全量 UI 第 84 条，A 首次不清档 / B 5.4s 自动撤销 / C 二次清档 / D 顶栏入口同规则）。
+  反向验证：在 `handleResetIntent()` 首行插 `resetGame()` → A 段立刻红「第一次点重置就清了存档」。
+- 连带：`tests/e2e-100-shots.cjs`、`tests/e2e-ten-clear-runs.cjs` 里的 `#resetBtn` 单击改成点两下（这两条是长跑脚本，未在本轮全量里跑）。
+- 教训：不可逆操作（清档 / 拆解 / 卖装备）一律两段式；`[data-save-action]` 这种「代理点击别的按钮」的写法，
+  一旦目标按钮自己也有监听，就会一次点击穿过两层——确认类逻辑必须在代理层就分流，不要再转一次 click。

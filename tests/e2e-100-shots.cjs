@@ -680,6 +680,8 @@ async function assertLegacyMigration(browser) {
   if (!stored.v2 || stored.v4?.saveVersion !== 4 || stored.v4?.player?.migrationLevelFloor !== 16)
     throw new Error(`v2 迁移存储错误：${JSON.stringify(stored)}`);
   process.stdout.write("MIGRATION v2->v4 SAVED+RESTORED\n");
+  // 0.11.183：重置改为两段式确认——第一次只进确认态，第二次才清档，所以这里点两下。
+  await page.locator("#resetBtn").click();
   await page.locator("#resetBtn").click();
   const resetStorage = await page.evaluate(() => ({
     v2: localStorage.getItem("oneknife999-prototype-save-v2"),

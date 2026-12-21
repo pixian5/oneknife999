@@ -373,7 +373,15 @@ export function setupInput() {
   });
   $("potionBtn").addEventListener("click", usePotion);
   $("saveBtn").addEventListener("click", saveGame);
-  $("resetBtn").addEventListener("click", resetGame);
+  // 0.11.183：重置是**不可逆**的（resetGame 直接 clearStorage + 清状态回选职业页），原来单击就执行。
+  // 顶栏和设置面板两处入口都能被误触，而 0.11.182 刚把存档行提到设置面板首屏，误触代价更高。
+  // 改成与拆解 / 强化同款的两段式：第一次只进确认态（CONFIRM_WINDOW_MS 内不再点自动撤销），第二次才清档。
+  // 只绑顶栏这一颗：设置面板里的 [data-save-action="reset"] 由下面 #0.8.14 的点击代理统一转进来，
+  // 两边都绑会让一次点击穿过两层监听——第一层进确认态、第二层立刻执行，等于没有确认。
+  $("resetBtn").addEventListener("click", (event) => {
+    event.preventDefault();
+    handleResetIntent();
+  });
   $("muteBtn").addEventListener("click", () => {
     const muted = toggleMute();
     refreshMuteLabel();
@@ -388,11 +396,56 @@ export function setupInput() {
     if (file) importSave(file);
     event.target.value = "";
   });
+
+  // 0.11.183：重置确认态。两个按钮（顶栏 `#resetBtn`、设置面板 `[data-save-action="reset"]`）共用一份状态，
+  // 任一入口进入确认态时两个按钮一起变样，避免「左上看不出来、右下已经在等你再点」。
+  let resetArmedUntil = 0;
+  let resetTimer = null;
+  function resetButtons() {
+    return [...document.querySelectorAll("#resetBtn, [data-save-action='reset']")];
+  }
+  function paintResetArmed(armed) {
+    resetButtons().forEach((button) => {
+      if (armed) {
+        button.classList.add("confirming");
+        button.dataset.confirm = "1";
+        button.setAttribute("aria-label", "再次点击确认清除存档");
+      } else {
+        button.classList.remove("confirming");
+        delete button.dataset.confirm;
+        button.removeAttribute("aria-label");
+      }
+    });
+  }
+  function clearResetArmed() {
+    resetArmedUntil = 0;
+    if (resetTimer) clearTimeout(resetTimer);
+    resetTimer = null;
+    paintResetArmed(false);
+  }
+  function handleResetIntent() {
+    if (performance.now() < resetArmedUntil) {
+      clearResetArmed();
+      resetGame();
+      return;
+    }
+    resetArmedUntil = performance.now() + CONFIRM_WINDOW_MS;
+    paintResetArmed(true);
+    showToast("再点一次「重置」会清除本地存档，无法恢复");
+    if (resetTimer) clearTimeout(resetTimer);
+    resetTimer = setTimeout(clearResetArmed, CONFIRM_WINDOW_MS);
+  }
+
   // 0.8.14：窄屏顶栏只留高频按钮，导出/导入/保存/重置移入设置面板。
   // 这里做点击代理而不是复制逻辑，保证两条入口永远走同一段代码。
   document.querySelectorAll("[data-save-action]").forEach((button) => {
     button.addEventListener("click", () => {
-      const source = { export: "exportBtn", import: "importBtn", save: "saveBtn", reset: "resetBtn" }[button.dataset.saveAction];
+      // 重置走同一段确认逻辑，不再 source.click()——否则一次点击要穿过两层监听，确认态会来回翻转。
+      if (button.dataset.saveAction === "reset") {
+        handleResetIntent();
+        return;
+      }
+      const source = { export: "exportBtn", import: "importBtn", save: "saveBtn" }[button.dataset.saveAction];
       if (source) $(source).click();
     });
   });

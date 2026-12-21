@@ -4727,3 +4727,11 @@ body.paused .action-bar {
     letter-spacing: 0;
   }
 }
+
+/* 0.11.183：重置两段式确认态（顶栏 `#resetBtn` 与设置面板存档行共用一份状态）。
+   红框 + 红底，和拆解 / 强化的 `.confirming` 同一套语义：第一次点击只是「举手」，第二次才真动手。 */
+.icon-button.confirming {
+  border-color: rgba(241, 109, 102, 0.8);
+  background: rgba(241, 109, 102, 0.18);
+  color: #ffd9d6;
+}
