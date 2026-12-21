@@ -252,6 +252,8 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 长按触发后抑制 700ms 内 click，否则「弹条 + 立刻穿上」。
 - 测试：新增 `test:ui:item-sheet`；`test:ui:salvage-confirm` 改双流（触屏长按 / 桌面格内）。全量 UI **74/74 PASS 405s**，单测 520/520。
 - 首屏 73,499B / 77,000B（余 3,501B），main +579B、内联 +86B。
+- 线上 `DEPLOY PASS bootBr=73499`，`smoke:boss` PASS（清剿 49s / 裂碑 23s / 第二关首领 24s / 乱序通关）。
+- 线上 `?e2e=1` 不挂 E2E 桥（`e2e:false`），`test:ui:*` 类用例只能本地跑。
 
 ## 11.11 0.11.163 轮（第二关闭环冒烟）
 
