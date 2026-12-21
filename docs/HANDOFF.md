@@ -12,10 +12,10 @@
 | 代码提交     | 见 `git log`（0.11.181 图鉴按章节折叠）                                                                   |
 | Tag          | `v0.11.181`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.181**（发布后核对 `/VERSION` 与 `smoke:boss`）                                                         |
+| 线上内容版本 | **0.11.181**（`DEPLOY PASS` + 线上 `smoke:boss` PASS + `/VERSION` 一致 + 图鉴折叠无 e2e 桥实测）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
-| 首屏预算     | **74,759B / 77,000B（余 2,241B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 首屏预算     | **74,745B / 77,000B（余 2,255B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
 | 开局三包     | **54,451B br**（main 35,903 + vendor 16,531 + start-map 2,017，3 请求）                                          |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
@@ -261,7 +261,10 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   C 点开第 3 章只展开该章、出现「???（未收集）」、高度变大、顺序不乱；D 跨关开保留 + 收起回 637。
   反向验证：把 `expanded` 临时写死 true 重建，A 段报「默认应全部折叠，实际展开 10 章」。
 - 验证：单测 **521/521**；`check` 全 PASS（critical **9,026** / deferred **58,746**）；全量 UI **83/83（507s）**；
-  首屏 **74,759B / 77,000B（余 2,241B）**，三包 54,451B br。
+  首屏 **74,745B / 77,000B（余 2,255B）**，三包 54,451B br。
+- 发布：`DEPLOY PASS version=0.11.181 commit=74c1664 bootBr=74745 bootReqs=6`，线上 `smoke:boss` PASS
+  （清剿 8/8 44s / 裂碑领主 / 换图 / 二关 / 巨猿 39s / 错误 0），`/VERSION=0.11.181`；
+  线上真实入口 320×568 实测图鉴 10 章默认全折叠 637/464、点开第 5 章 9 条 802、页面错误 0。
 
 ## 11.28 0.11.180 轮（四套信息弹窗统一「下滑查看更多」）
 
