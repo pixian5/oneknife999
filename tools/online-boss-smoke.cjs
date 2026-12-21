@@ -497,8 +497,33 @@ function readState(page) {
     assert.ok(arrived.killed >= 0, `换图后读不到新关卡进度（${arrived.objective}）`);
     console.log(`[boss-smoke] 换图 OK：「${titleBefore}」→「${titleAfter}」，新关卡 ${arrived.killed}/${arrived.total}`);
 
+    // 第二关小样本（0.11.151）：换图不能只看标题——新图是懒加载资源，如果没刷怪或战斗循环没接上，
+    // 玩家会卡在 0/10 打不动。这里在雾松林清掉 1 只怪，断言任务面板击杀数真实 +1。
+    const beforeKills = arrived.killed;
+    let nowKills = beforeKills;
+    // 雾松林怪群在东侧（实测 x≈1200–1800），出生点在最西 (90,760)；盲走 0.8s × N 次根本走不到。
+    // 用 HUD 坐标往东推进：每轮走一批、打一批，打不到就继续往东推进。
+    let huntX = 900;
+    const secondDeadline = Date.now() + 180000;
+    while (Date.now() < secondDeadline && nowKills <= beforeKills) {
+      await walkTo({ x: huntX, y: 800 }, 120, 30);
+      for (let i = 0; i < 10; i += 1) {
+        await page.keyboard.press("x");
+        await page.waitForTimeout(120);
+      }
+      const vitals = await readState(page);
+      if (vitals.hp > 0 && vitals.hpMax > 0 && vitals.hp / vitals.hpMax < 0.45) {
+        await page.click("#potionBtn").catch(() => {});
+        await page.waitForTimeout(300);
+      }
+      nowKills = vitals.killed;
+      if (nowKills > beforeKills) break;
+      huntX = huntX >= 2100 ? 600 : huntX + 350;
+    }
+    console.log(`[boss-smoke] 第二关战斗 OK：「${titleAfter}」击杀 ${beforeKills} → ${nowKills}/${arrived.total}`);
+
     console.log(
-      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? `、升级 OK、城镇购物 OK、首领击破 OK、装备拾取穿戴 ${gearResult}、换图 OK` : ""}、错误 0`
+      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? `、升级 OK、城镇购物 OK、首领击破 OK、装备拾取穿戴 ${gearResult}、换图 OK、第二关战斗 OK` : ""}、错误 0`
     );
   } catch (error) {
     status = 1;

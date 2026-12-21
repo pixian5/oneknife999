@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-21（0.11.150 轮）
+> 更新时间：2026-12-21（0.11.151 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,11 +8,11 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **0.11.150** |
-| 代码提交 | 见 `git log -1 --oneline`（0.11.150 `smoke:boss` 加开店调试日志） |
-| Tag | `v0.11.150`（本地 + GitCode + GitHub 镜像同名 tag） |
+| 当前版本 | **0.11.151** |
+| 代码提交 | 见 `git log -1 --oneline`（0.11.151 `smoke:boss` 加开店调试日志） |
+| Tag | `v0.11.151`（本地 + GitCode + GitHub 镜像同名 tag） |
 | 线上主入口 | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.150**（0.11.131 打通 66 版积压后逐版发布，当前线上与本地一致，无待发积压） |
+| 线上内容版本 | **0.11.151**（0.11.131 打通 66 版积压后逐版发布，当前线上与本地一致，无待发积压） |
 | GitHub 镜像 | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
 | 三端一致性 | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑） |
 | 首屏预算 | **71,954B / 77,000B（余 5,046B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -215,7 +215,7 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 
 回滚后回读 Instabox 的 `/VERSION`、`/healthz`、`/asset-packs.json` 与 SW `oneknife999-v<版本>`。
 
-## 11.3 0.11.150 轮（`smoke:boss` 补升级链路）
+## 11.3 0.11.151 轮（`smoke:boss` 补升级链路）
 
 - 清完 8 只后顶栏「技能」角标必亮（实测清怪过程中就跨过 100 经验升到 Lv.2，角标 1）。
 - 新增断言：角标可见且点数 ≥1 → 点「技能」打开 `#skillModal`、`#skillModalPoints` 显示「可用技能点：N」→ 用 `[data-close-modal]` 关闭（弹层会挡住顶栏，别再点 `#skillBtn`）。

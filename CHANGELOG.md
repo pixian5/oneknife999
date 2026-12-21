@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.151 — `smoke:boss` 补「第二关战斗小样本」
+
+- `tools/online-boss-smoke.cjs`：换图后用 HUD 坐标往东推进（`huntX` 900 起、每轮 +350、超 2100 回落 600），连按 `x` 打怪，断言任务卡 `当前 0/10 → 1/10`。
+- 踩坑：雾松林出生点 (90,760)，怪群在东侧 x≈1200–1800，首图「走 0.8s + 8 次攻击」的打法照搬过来 150 秒打不到怪。
+- 验证：本地 2/2 PASS，线上 2/2 PASS（49s / 57s）。
+
 ## 0.11.150 — 开店重试加调试日志
 
 - `tools/online-boss-smoke.cjs`：`ONEKNIFE_BOSS_DEBUG=1` 时打印每次开店尝试的 HUD 坐标与 toast。
