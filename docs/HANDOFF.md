@@ -262,6 +262,10 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   必须 `waitForFunction(text.includes(关键词))` 轮询。
 - 验证：单测 520/520；`check` 全 PASS（版本 0.11.173）；全量 UI **80/80**；
   首屏 74,091B / 77,000B（余 2,909B），开局三包 53,843B br（main 35,418 + vendor 16,408 + start 2,017）。
+- 发布：`aa5ae58`（代码）+ `d2de15e`（文档）+ tag `v0.11.173`，三端 drift 0（均 d2de15e）；
+  Instabox `DEPLOY PASS version=0.11.173 commit=d2de15e bootBr=74091 bootReqs=6`（68/68 文件 200，暖机第 4 次探活）；
+  线上 `smoke:boss` PASS（首跳 goto 超时后第 2 次进入；清剿 38s / 城镇购物 / 关店 OK / 裂碑领主 22s /
+  强化 / 装备穿戴 / 换图 / 第二关 10/10 / 森林巨猿 31s / 错误 0）。
 
 ## 11.20 0.11.172 轮（物品详情条打开时暂停世界）
 
