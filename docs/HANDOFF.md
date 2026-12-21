@@ -252,6 +252,9 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   CSS 改 `bottom: calc(var(--actionbar-h, 88px) + 12px)`（88+12 = 旧 100px 兜底），`body.sheet-open` 同步叠加 `--sheet-h`。
 - 新用例 `test:ui:toast-over-actionbar`（第 77 条）：390×640 / 1280×800 / 320×640 三档断言 toast 底边 ≤ 条顶、不越视口，
   并连点两次确认真的强化（金币减少、`enhance +1`）。
+- 发布：`d95a4c6` + tag `v0.11.168`，双远端同 sha，`check-three-end` drift 0；
+  Instabox `DEPLOY PASS version=0.11.168 commit=d95a4c6 bootBr=73813 bootReqs=6`（68/68 文件 200）；
+  线上 `smoke:boss` PASS（清剿 44s / 裂碑领主 / 城镇购物 / 装备拾取穿戴 / 强化 / 换图 / 第二关 10/10 / 森林巨猿 22s / 错误 0）。
 - 验证：单测 520/520；`check` 全 PASS（版本 0.11.168）；全量 UI **77/77（429s）**（新增 `test:ui:toast-over-actionbar` 第 77 条）；
   `item-sheet-banner` 复跑 PASS；首屏 73,813B / 77,000B（余 3,187B），开局三包 53,565B br（main 35,140）。
 
