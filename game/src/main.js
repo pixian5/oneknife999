@@ -272,7 +272,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.152";
+const CURRENT_APP_VERSION = "0.11.153";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3302,6 +3302,11 @@ export function usePotion() {
   persistGame();
 }
 
+// 0.11.153：强化成功率的那一次骰子。生产恒用 Math.random；
+// 只有 e2e（TEST_MODE 下的 setEnhanceRoll）能注入定值——否则 +6 起的失败分支
+// （70% / 40% / 20%）在自动化里全靠运气，跑几十次也未必覆盖到「失败不降级 + 祝福值」。
+let enhanceRollOverride = null;
+
 // 强化当前穿戴的装备（docs/03：+1~+5 必成，失败不降级不销毁，+10 起失败积累祝福值）。
 export function enhanceItem(slotKey) {
   if (!state) return;
@@ -3333,7 +3338,9 @@ export function enhanceItem(slotKey) {
     if (count > 1) material.count = count - 1;
     else state.inventory.splice(materialIndex, 1);
   }
-  const success = quote.rate >= 1 || Math.random() < quote.rate;
+  // 定值注入只在 e2e 生效；roll 一并写进日志，失败分支排查时能看出骰子点数。
+  const roll = enhanceRollOverride ?? Math.random();
+  const success = quote.rate >= 1 || roll < quote.rate;
   if (success) {
     item.enhance = (item.enhance || 0) + 1;
     item.blessing = 0;
@@ -3344,6 +3351,7 @@ export function enhanceItem(slotKey) {
       power: effectiveItemPower(item),
       cost: quote.cost,
       rate: quote.rate,
+      roll: Number(roll.toFixed(3)),
       goldLeft: state.player.gold
     });
     sfx.enhanceSuccess();
@@ -3360,6 +3368,7 @@ export function enhanceItem(slotKey) {
       target,
       rate: quote.rate,
       blessing: item.blessing || 0,
+      roll: Number(roll.toFixed(3)),
       cost: quote.cost,
       goldLeft: state.player.gold
     });
@@ -3749,6 +3758,14 @@ if (TEST_MODE) {
       if (!target || !target.alive) return 0;
       return applyParalysis(target, seconds, "e2e");
     },
+    // 0.11.153：仅 e2e——注入强化骰子与直接调用强化。
+    // 传 0~1 固定点数，传 null 恢复真实 Math.random；正式包不暴露。
+    setEnhanceRoll: (value) => {
+      enhanceRollOverride =
+        typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
+      return enhanceRollOverride;
+    },
+    enhance: (slotKey) => enhanceItem(slotKey),
     // 0.10.86：地图目录只在测试时用，拆懒包；evaluate 会自动等待 Promise。
     catalog: () => import("./e2e-catalog.js").then((module) => module.catalog()),
     // 相机 / 视口 / 职业基础数据：e2e 直接读取游戏侧几何，替代测试内镜像实现。

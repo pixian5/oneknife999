@@ -1,3 +1,9 @@
+## 0.11.153 — 强化失败分支可注入验证
+
+- `enhanceItem` 的随机数抽成 `enhanceRollOverride`：生产恒 `Math.random`，仅 `TEST_MODE` 下 `__ONEKNIFE_E2E__.setEnhanceRoll()` 可注入；新增 `__ONEKNIFE_E2E__.enhance(slotKey)`。
+- 强化成功/失败日志补 `roll` 字段。
+- 新用例 `test:ui:enhance-fail`：失败不降级 + 祝福值 +12 + 扣金币材料；祝福满 100 必成；成功扣费。
+
 # Changelog
 
 ## 0.11.152 — `smoke:boss` 补「装备强化」

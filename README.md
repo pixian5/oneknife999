@@ -49,6 +49,10 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.153 当前开发进度
+
+强化失败分支首次可自证：`__ONEKNIFE_E2E__.setEnhanceRoll(0~1)` 注入骰子（生产恒 `Math.random`），新用例 `npm run test:ui:enhance-fail` 锁住「+9→+10 失败不降级、祝福值 +12、扣 4037 金币与 1 件材料」「祝福满 100 必成且清零」「骰子 0 成功 +11 扣 6055」。详见 [强化失败分支验证](docs/20261221-1410-强化失败分支e2e验证-豆包.md)、[当前开发进度](docs/20261221-1410-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1410-下一步待实现-豆包.md)。
+
 ### 全量 UI 基线（0.11.152）
 
 `npm run test:ui:all` → **67/67 PASS，366s，0 FAIL**（补上自 0.11.140 起欠跑的十三轮）。线上 0.11.152 部署后 `smoke:boss` 八段全绿。详见 [全量 UI 67 条回归](docs/20261221-1330-全量UI67条回归-豆包.md)、[当前开发进度](docs/20261221-1330-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1330-下一步待实现-豆包.md)。
