@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-22（0.11.172 轮）
+> 更新时间：2026-12-22（0.11.173 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,11 +8,11 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.172**                                                                                                     |
-| 代码提交     | 见 `git log -1 --oneline`（0.11.172 物品详情条打开时暂停世界）                                                   |
-| Tag          | `v0.11.172`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.173**                                                                                                     |
+| 代码提交     | 见 `git log -1 --oneline`（0.11.173 暂停提示文案与 Esc 出口）                                                    |
+| Tag          | `v0.11.173`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.172**（逐版发布，当前线上与本地一致，无待发积压）                                                         |
+| 线上内容版本 | **0.11.173**（逐版发布，当前线上与本地一致，无待发积压）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
 | 首屏预算     | **73,957B / 77,000B（余 3,043B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -243,6 +243,25 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 5. **UI 套件靠 `package.json` 枚举**：新增 `tests/ui-*.cjs` 必须同时加 `test:ui:*` 脚本，否则全量看不到。
 6. **任何全局加压先过战士红线**：战士后段仍 0 死但峰值已 144%，140% 以上要先看 100 种子。
 7. **`docs/HANDOFF.md`（本文件）与仓库外的逐轮巡检流水分开维护**：前者给人读，后者每轮追加一条。
+
+## 11.21 0.11.173 轮（暂停提示按层说明 + Esc 真正能退出）
+
+- 缺陷：0.11.171/0.11.172 把商店与详情条纳入暂停后，暂停期的动作拒绝提示仍是那句
+  「游戏已暂停，点击画面或按 Esc 继续」——**两个出口在 shop / sheet 两层都是假的**：画布 `pointerdown`
+  自身有暂停门（点画面被拒），Esc 分支当时也不关商店，`setPaused(false)` 还会被「浮层开着不许解冻」
+  的不变量挡回，按下去毫无反应，比不提示更糟（玩家以为卡死）。
+- 修法一：`game/src/input.js` 新增 `PAUSE_HINTS` + `pauseHintFor(reason)`，六个 reason 各一句
+  （manual / background / settings / panel / shop / sheet），未知 reason 兜底指向 Esc；
+  动作门里硬编码的那句改成 `showToast(pauseHintFor(pauseState.reason))`。
+- 修法二：Esc 分支在「收起三面板」之后、`setPaused(false)` 之前插入 `if (state?.shopOpen) closeShop();`。
+  **顺序不可反**：先解冻会被 `state.shopOpen && nearTown()` 不变量挡回，造成「店关了世界还冻着」。
+  `closeShop()` 自己回调解冻，后面那句 `setPaused(false)` 退化成幂等空操作。
+- 测试：新增 `tests/ui-pause-esc.cjs`（`test:ui:pause-esc`，全量第 **80** 条），1280×800，五层逐层验：
+  动作被拒时提示含该层专属词且含 Esc → Esc 后 paused=false / 该层 DOM 关净 → 按 D 玩家坐标真的变。
+  口径坑：`#toast` 是队列，即时读 `textContent` 拿到的是上一条（本轮首版探测五条全读成商店开场语），
+  必须 `waitForFunction(text.includes(关键词))` 轮询。
+- 验证：单测 520/520；`check` 全 PASS（版本 0.11.173）；全量 UI **80/80**；
+  首屏 74,091B / 77,000B（余 2,909B），开局三包 53,843B br（main 35,418 + vendor 16,408 + start 2,017）。
 
 ## 11.20 0.11.172 轮（物品详情条打开时暂停世界）
 

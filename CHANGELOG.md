@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.173 — 暂停提示按层说明 + Esc 真正能退出
+
+- 修：暂停期的拒绝提示一律写「游戏已暂停，点击画面或按 Esc 继续」，但商店 / 详情条暂停时点画布是被拒的，Esc 当时也不关商店（还会被暂停不变量挡回），这句话在两层都是假话。
+- 新增 `PAUSE_HINTS` + `pauseHintFor(reason)`：manual / background / settings / panel / shop / sheet 各一句说清「这一层怎么退」，未知 reason 兜底指向 Esc。
+- Esc 分支补 `if (state?.shopOpen) closeShop();`，位置在收起三面板之后、`setPaused(false)` 之前——先关店再解冻，反过来会被「商店开着不许解冻」的不变量挡回。
+- 新增 `npm run test:ui:pause-esc`（全量第 80 条）：商店 / 手动 / 设置 / 技能面板 / 详情条五层，各验提示关键词、Esc 后各层关净、世界解冻且按 D 能走。
+- 测试口径：`#toast` 是队列，即时读 `textContent` 拿到上一条，必须 `waitForFunction` 轮询等关键词。
+
 ## 0.11.172 — 物品详情条打开时世界暂停
 
 - 修：长按弹出的物品详情条盖住画布 24%–64%（320×568 实测 123/190px），世界照跑，玩家看不见战场还在掉血。
