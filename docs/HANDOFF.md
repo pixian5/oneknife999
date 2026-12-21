@@ -254,6 +254,9 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 修真实触屏缺陷：重铸词缀锁定芯片原为 54×18 / 57×18（10px 字 + 1px 内边距），触屏点不准，而锁定会把重铸报价
   抬到 ×1.8（点错直接多花钱）。`@media (pointer: coarse)` 下改成 88×44、芯片间 6px 间隔、`touch-action: manipulation`；
   桌面保持紧凑。新用例 `test:ui:reforge-lock-touch`（触屏尺寸/不重叠/不压重铸按钮/点一下锁定再点解锁 + 桌面不变）。
+- 发布：`35a3267` + tag `v0.11.167`，双远端 `ls-remote` 同 sha，`check-three-end` drift 0；
+  Instabox `DEPLOY PASS version=0.11.167 commit=35a3267 bootBr=73682 bootReqs=6`（67/67 文件 200）；
+  线上 `smoke:boss` PASS（清剿 44s / 裂碑领主击破 / 城镇购物 / 换图 / 第二关 10/10 / 森林巨猿 28s / 错误 0；装备拾取段 SKIP = 本轮无掉落）。
 - 验证：单测 520/520；`npm run check` 全 PASS（版本 0.11.167、asset-packs 0.11.167、doc-links 1,146 文件/2,377 链接）；
   全量 UI **76/76（465s）**（新增 `test:ui:reforge-lock-touch` 第 76 条）；`smoke:maps` 100/100（20.0s）；
   `smoke:deep` 3/3；`tools/check_touch_targets.py` 不合格 0 项。首屏 73,682B / 77,000B（余 3,318B），开局三包 53,434B br（main 35,009）。
