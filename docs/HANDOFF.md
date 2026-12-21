@@ -255,6 +255,9 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 新用例 `test:ui:item-sheet-banner`（route.abort 商店懒包 → 按 F → 长按背包格）：不相交 + 三按钮 `elementFromPoint` 命中自己
   - toast 不压 + 关闭复位 + 重试后按 F 真能开店。
 - 单测 520/520、全量 UI 75/75；首屏 73,664B / 77,000B（余 3,336B），开局三包 53,416B br（main 34,991）。
+- `ui-shop-chunk-retry` 的恢复段改成「点重试自愈」，顺带成为本 bug 的回归口径。
+- 发布：提交 `22d7871`、tag `v0.11.166`，双远端同 sha；`DEPLOY PASS bootBr=73664`；线上 `smoke:boss` PASS
+  （清剿 51s / 森林巨猿 54s / 乱序通关，错误 0；装备拾取穿戴 SKIP = 本轮无掉落）。
 
 ## 11.13 0.11.165 轮（全图扫掠冒烟）
 
