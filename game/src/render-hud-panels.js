@@ -283,13 +283,39 @@ function toggleBestiaryChapter(chapter) {
   renderBestiary();
 }
 
+// 0.11.185：一键「全部展开 / 全部收起」。
+// 默认全折叠只解决「找得到某一章」，但玩家想横向比较「哪一章差得多」时要点 10 下。
+// 全部展开 = 106 条全渲染（2,387px，靠 0.11.180 的提示条兜住），是玩家自己按出来的，不怕长。
+function allBestiaryChaptersExpanded() {
+  const chapters = collectChapterGroups().map((group) => String(group.chapter));
+  return chapters.length > 0 && chapters.every((chapter) => expandedBestiaryChapters.has(chapter));
+}
+
+function toggleAllBestiaryChapters() {
+  const chapters = collectChapterGroups().map((group) => String(group.chapter));
+  const expand = !allBestiaryChaptersExpanded();
+  expandedBestiaryChapters.clear();
+  if (expand) chapters.forEach((chapter) => expandedBestiaryChapters.add(chapter));
+  renderBestiary();
+}
+
 // 0.11.181：章节标题在渲染时才存在，事件用委托挂在列表容器上（懒包加载时容器已在 DOM 里）。
+// 0.11.185：「全部展开 / 收起」按钮在列表**外面**（说明行里），委托挂到面板本身；懒包失败重试可能再执行一次本模块，
+// 用 dataset 标记防重复绑定（重复绑定会让一次点击切换两次 = 看着没反应）。
 if (typeof document !== "undefined") {
   document.querySelector("#bestiaryList")?.addEventListener("click", (event) => {
     const head = event.target.closest?.("[data-toggle-chapter]");
     if (!head) return;
     toggleBestiaryChapter(head.dataset.toggleChapter);
   });
+  const bestiaryModalEl = document.querySelector("#bestiaryModal");
+  if (bestiaryModalEl && bestiaryModalEl.dataset.toggleAllBound !== "1") {
+    bestiaryModalEl.dataset.toggleAllBound = "1";
+    bestiaryModalEl.addEventListener("click", (event) => {
+      if (!event.target.closest?.("[data-toggle-all-chapters]")) return;
+      toggleAllBestiaryChapters();
+    });
+  }
 }
 
 export function renderBestiary() {
@@ -308,6 +334,12 @@ export function renderBestiary() {
   const progress = bestiaryChapterProgress(chapterGroups, bestiary);
   const stats = bestiaryStats(bestiary, allNames);
   setText($("bestiaryStats"), `${stats.seen} / ${stats.total}（${Math.round(stats.ratio * 100)}%）`);
+  // 0.11.185：按钮文案跟着状态走——全展开时提示「全部收起」，否则玩家不知道这一步能收回来。
+  const toggleAllButton = document.querySelector("[data-toggle-all-chapters]");
+  if (toggleAllButton) {
+    setText(toggleAllButton, allBestiaryChaptersExpanded() ? "全部收起" : "全部展开");
+    toggleAllButton.setAttribute("aria-label", allBestiaryChaptersExpanded() ? "收起全部章节" : "展开全部章节");
+  }
   // 折叠状态也要进签名，否则点开关后 renderAll 认为「没变化」而不重绘。
   const expandedKey = [...expandedBestiaryChapters].sort().join(",");
   const signature = `${stats.seen}|${stats.total}|${progress.title}|${Object.values(bestiary).reduce((a, b) => a + b, 0)}|${expandedKey}`;

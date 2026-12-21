@@ -5,7 +5,8 @@
 //   A. 默认全折叠：10 个章节标题、0 个网格、总高比旧版长条大幅下降；
 //   B. 标题是触屏规格按钮（≥40 高、整行可点、中心点命中自己、aria-expanded 与箭头一致）；
 //   C. 点开/收起单章：只展开该章、条目真的出现（含未收集占位）、高度随之变化、其它章不受影响；
-//   D. 折叠状态跨开关保留（同一次会话内），章节顺序不因折叠打乱。
+//   D. 折叠状态跨开关保留（同一次会话内），章节顺序不因折叠打乱；
+//   E. 0.11.185：说明行的一键「全部展开 / 全部收起」与文案联动。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -128,10 +129,31 @@ const closeBestiary = async (page) => {
   assert.equal(closed.expanded, 0, "收起后仍有章节展开");
   assert.ok(closed.scrollH <= MAX_COLLAPSED_SCROLL, `收起后高度未回落：${closed.scrollH}`);
 
+  // E. 0.11.185：一键「全部展开 / 全部收起」。
+  // 默认全折叠只解决「找得到某一章」；想横向比较各章缺多少时点 10 下太蠢，所以给一个总开关。
+  const toggleAll = page.locator("[data-toggle-all-chapters]");
+  assert.equal((await toggleAll.textContent()).trim(), "全部展开", "折叠态下总开关文案应为「全部展开」");
+  await toggleAll.click();
+  await page.waitForFunction(() => document.querySelectorAll("#bestiaryList .bestiary-grid").length === 10, null, {
+    timeout: 8000
+  });
+  const allOpen = await readBestiary(page);
+  assert.equal(allOpen.expanded, 10, `全部展开后应 10 章都展开：${allOpen.expanded}`);
+  assert.ok(allOpen.scrollH > 1500, `全部展开后高度应回到长条量级：${allOpen.scrollH}`);
+  assert.equal((await toggleAll.textContent()).trim(), "全部收起", "展开态下总开关文案应为「全部收起」");
+  await toggleAll.click();
+  await page.waitForFunction(() => document.querySelectorAll("#bestiaryList .bestiary-grid").length === 0, null, {
+    timeout: 8000
+  });
+  const allClosed = await readBestiary(page);
+  assert.equal(allClosed.expanded, 0, `全部收起后仍有章节展开：${allClosed.expanded}`);
+  assert.ok(allClosed.scrollH <= MAX_COLLAPSED_SCROLL, `全部收起后高度未回落：${allClosed.scrollH}`);
+
   assert.deepEqual(errors, [], `页面报错：${JSON.stringify(errors)}`);
   console.log(
     `PASS 图鉴章节折叠：10 章默认全折叠 ${collapsed.scrollH}/${collapsed.clientH}（旧版 2,387），` +
-      `展开第 3 章 ${opened.entries} 条（未收集 ${opened.unknown}）→ ${opened.scrollH}，重开后保留，收起回 ${closed.scrollH}`
+      `展开第 3 章 ${opened.entries} 条（未收集 ${opened.unknown}）→ ${opened.scrollH}，重开后保留，收起回 ${closed.scrollH}；` +
+      `全部展开 ${allOpen.scrollH} → 全部收起 ${allClosed.scrollH}`
   );
   await browser.close();
 })();
