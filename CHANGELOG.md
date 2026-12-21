@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.175 — 暂停提示按真实顶层 + 两段式确认 5 秒
+
+- 修：拒绝提示读的是 `pauseState.reason`，叠层时会写错层（商店开着按 K 开面板仍提示「商店开着…按 F 离店」，而 F 只关店）。改为 `pauseHintFor(coveredPauseReason() || pauseState.reason)`，`coveredPauseReason()` 由 main.js 导出。
+- 改：两段式确认窗口 3 秒 → 5 秒（`CONFIRM_WINDOW_MS = 5000`，格内拆 / 条内拆 / 格内强化三处统一），仍强制二次确认。
+- 测试：`test:ui:pause-esc` 增 G 段（面板压商店，提示必须是「面板开着」）；`test:ui:salvage-confirm` 等待与断言同步 5 秒。
+
 ## 0.11.174 — 商店内喝药 + 暂停叠层 reason 提升
 
 - 新：商店浮层标题行加「喝药 ×N」按钮（触屏有效高度 ≈46），`usePotion()` 在 `reason="shop"` 放行，Q 键同样可用；其余暂停层照旧拒绝。
