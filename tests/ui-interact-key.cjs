@@ -123,8 +123,28 @@ async function audit(browser, viewport) {
     { timeout: 3000 }
   );
 
-  // 5) 再点一次关店
-  await page.click("#interactBtn");
+  // 5) 关店。
+  // 0.11.170 起竖屏的商店被抬成视口浮层，浮层会盖住画布左下的「交互」按钮——
+  // 这是有意的（浮层上首行就是 44px 的「关闭」）。所以先判断按钮是否真能被点到：
+  // 被盖住就点浮层里的「关闭」，没被盖住仍走原来的「交互」按钮切换。
+  const interactCovered = await page.evaluate(() => {
+    const btn = document.querySelector("#interactBtn");
+    const r = btn.getBoundingClientRect();
+    const hit = document.elementFromPoint(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
+    const card = document.querySelector("#shopCard");
+    return Boolean(hit && card && card.contains(hit));
+  });
+  if (interactCovered) {
+    await page.click("#shopClose");
+  } else {
+    await page.click("#interactBtn");
+  }
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__.testApi.state().shopOpen === false, null, { timeout: 3000 });
+
+  // 6) 键盘 F 仍要能开店 / 关店（浮层盖住画布时，F 是玩家唯一的切换入口）
+  await page.keyboard.press("f");
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__.testApi.state().shopOpen === true, null, { timeout: 3000 });
+  await page.keyboard.press("f");
   await page.waitForFunction(() => window.__ONEKNIFE_E2E__.testApi.state().shopOpen === false, null, { timeout: 3000 });
 
   assert.equal(errors.length, 0, `${viewport.name}：页面报错 ${errors.join(" | ")}`);
