@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.177 — 灰烬难度双门槛（百图 100 + 深层第 10 层）
+
+- 修：`ashen` 档 `unlockAt: 130` 但主线只有 100 张图，纯死亡配置——永远解锁不了。改为 `unlockAt: 100` + `abyssAt: 10` 双门槛。
+- 增：`difficultyUnlocked(tier, cleared, abyssBest)` / `difficultyLockHint(...)`，锁定提示一律写明当前值。
+- 改：`cycleDifficulty()` 轮转回低档时，同一条 toast 补「上面那档还差什么」，不再无声降难度；日志增 `lockedNext`。
+- 改：`#difficultyBtn` title 与档位配置对齐；`resolveDifficulty` / `unlockedDifficulties` 均按双门槛判定，越级存档自动回退常规。
+- 测：`tests/unit/endgame.test.mjs` 门槛断言改「不降 + 至少一项更高」并新增 5 组组合用例；新增 `tests/ui-difficulty.cjs` 三段。
+
 ## 0.11.176 — 横屏提示条不再被详情条拉成长块
 
 - 修：横屏 `.toast{top:36px;bottom:auto}` 与 `body.sheet-open .toast{bottom:calc(...)}` 同时生效，固定定位按上下边拉伸——844×390 下 22px 的单行变成 130px 高的空块（640×360 是 100px）。横屏媒体块补 `body.sheet-open .toast{bottom:auto}`。

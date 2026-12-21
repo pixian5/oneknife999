@@ -135,6 +135,9 @@ import {
   upgradeQuality,
   recordBestiary,
   unlockedDifficulties,
+  difficultyUnlocked,
+  difficultyLockHint,
+  DIFFICULTY_TIERS,
   abyssMultipliers,
   capAbyssBossAttack,
   abyssQualityBonus,
@@ -278,7 +281,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.176";
+const CURRENT_APP_VERSION = "0.11.177";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -337,7 +340,11 @@ export function createEntities(map) {
   const result = [];
   // 0.6.0 P2：难度模式对怪物生命 / 攻击的缩放（常规难度倍率恒为 1，行为完全不变）。
   // 无尽深层（abyssFloor > 0）在难度倍率之上再叠一层层数成长。
-  const difficulty = resolveDifficulty(state?.difficulty, MAP_ORDER.filter((id) => state?.mapProgress?.[id]?.completed).length);
+  const difficulty = resolveDifficulty(
+    state?.difficulty,
+    MAP_ORDER.filter((id) => state?.mapProgress?.[id]?.completed).length,
+    state?.abyssBest || 0
+  );
   const abyss = state?.abyssFloor > 0 ? abyssMultipliers(state.abyssFloor) : { hp: 1, attack: 1, exp: 1 };
   // 0.8.13 精英：每张图最多 3 只，位置与词缀由「地图 id + 刷怪点序号」确定性生成，
   // 玩家重进关卡不会看到精英换位（e2e / 探针也能复现）。
@@ -1553,7 +1560,11 @@ export function defeat(target) {
   // 0.6.0 P2 图鉴：记录击杀过的怪物种类（覆盖 106 种，驱动收集感）。
   state.bestiary = recordBestiary(state.bestiary || {}, target.name);
   // 0.6.0 P2 难度模式：烬火 / 灰烬难度下击杀经验加成。
-  const difficulty = resolveDifficulty(state.difficulty, MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length);
+  const difficulty = resolveDifficulty(
+    state.difficulty,
+    MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length,
+    state.abyssBest || 0
+  );
   const abyssExp = state.abyssFloor > 0 ? abyssMultipliers(state.abyssFloor).exp : 1;
   // 0.8.31：精英 expMult 此前从未进入结算，导致 ELITE_TUNING.expMult 成为死配置。
   const eliteExp = target.elite ? ELITE_TUNING.expMult : 1;
@@ -1724,7 +1735,11 @@ export function spawnDrop(source, roll = 0) {
   });
   // 0.6.0 P2 难度模式：烬火 / 灰烬难度掉落的品质整体提档（docs/03 高品质地面表现随之变化）。
   if (item.quality) {
-    const difficulty = resolveDifficulty(state.difficulty, MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length);
+    const difficulty = resolveDifficulty(
+      state.difficulty,
+      MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length,
+      state.abyssBest || 0
+    );
     const abyssBonus = state.abyssFloor > 0 ? abyssQualityBonus(state.abyssFloor) : 0;
     item.quality = upgradeQuality(item.quality, difficulty.qualityBonus + abyssBonus);
   }
@@ -3547,23 +3562,38 @@ export function enterAbyss() {
 export function cycleDifficulty() {
   if (!state) return;
   const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
-  const unlocked = unlockedDifficulties(cleared);
+  const abyssBest = state.abyssBest || 0;
+  const unlocked = unlockedDifficulties(cleared, abyssBest);
   if (unlocked.length <= 1) {
-    logInfo("difficulty", "blocked", { reason: "locked", cleared, unlocked: unlocked.length });
-    showToast(`难度需通关百图后解锁（当前 ${cleared}/100）`);
+    // 0.11.177：提示要写清「还差什么」，玩家才知道该去推深层还是继续清图。
+    const nextTier = DIFFICULTY_TIERS.find(
+      (tier) => (tier.unlockAt > 0 || tier.abyssAt > 0) && !difficultyUnlocked(tier, cleared, abyssBest)
+    );
+    const hint = nextTier ? difficultyLockHint(nextTier, cleared, abyssBest) : "";
+    logInfo("difficulty", "blocked", { reason: "locked", cleared, abyssBest, unlocked: unlocked.length });
+    showToast(hint ? `难度需${hint}` : `难度需通关百图后解锁（当前 ${cleared}/100）`);
     return;
   }
   const currentIndex = unlocked.findIndex((tier) => tier.id === (state.difficulty || "normal"));
   const next = unlocked[(currentIndex + 1) % unlocked.length];
+  // 0.11.177：按「已解锁档位」轮转时，往上还有锁着的档位，轮回会把玩家送回低档。
+  // 提示必须同时说清「切到了哪」和「上面那档还差什么」，否则按一下莫名降难度、玩家不知道原因。
+  const ladderIndex = Math.max(
+    0,
+    DIFFICULTY_TIERS.findIndex((tier) => tier.id === (state.difficulty || "normal"))
+  );
+  const blockedTier = DIFFICULTY_TIERS.find((tier, index) => index > ladderIndex && !difficultyUnlocked(tier, cleared, abyssBest));
+  const nextLockedHint = blockedTier ? difficultyLockHint(blockedTier, cleared, abyssBest) : "";
   logInfo("difficulty", "switch", {
     from: state.difficulty || "normal",
     to: next.id,
     cleared,
-    unlocked: unlocked.map((tier) => tier.id)
+    unlocked: unlocked.map((tier) => tier.id),
+    lockedNext: blockedTier ? blockedTier.id : null
   });
   state.difficulty = next.id;
   log(`<b>难度切换</b>：${next.label} —— ${next.desc}。`, "warn");
-  showToast(`难度已切换为「${next.label}」`);
+  showToast(nextLockedHint ? `难度已切换为「${next.label}」；${nextLockedHint}` : `难度已切换为「${next.label}」`);
   loadMap(state.currentMapId, state.player.x, state.player.y, true);
   persistGame();
   renderAll();

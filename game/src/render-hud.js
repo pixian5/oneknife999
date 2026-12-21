@@ -348,7 +348,7 @@ export function renderPlayer() {
 export function renderEndgameLine(clearedMaps = 0) {
   const el = $("endgameLine");
   if (!el) return;
-  const difficulty = resolveDifficulty(state.difficulty, clearedMaps);
+  const difficulty = resolveDifficulty(state.difficulty, clearedMaps, state.abyssBest || 0);
   const stats = bestiaryStats(state.bestiary || {}, allMonsterNames());
   const counts = setCounts(state.player.equipment || {});
   const setEntries = Object.entries(counts).sort((a, b) => b[1] - a[1]);

@@ -6,6 +6,7 @@ import {
   DIFFICULTY_TIERS,
   resolveDifficulty,
   unlockedDifficulties,
+  difficultyLockHint,
   scaleForDifficulty,
   upgradeQuality,
   ABYSS_RULES,
@@ -31,22 +32,30 @@ test("resolveDifficulty：未解锁时回退常规难度，通关百图后解锁
   assert.equal(resolveDifficulty("ember", 0).id, "normal", "未通关不能进烬火");
   assert.equal(resolveDifficulty("ember", 99).id, "normal", "99 关仍锁定");
   assert.equal(resolveDifficulty("ember", 100).id, "ember", "100 关解锁");
-  assert.equal(resolveDifficulty("ashen", 129).id, "normal", "灰烬需要 130");
-  assert.equal(resolveDifficulty("ashen", 130).id, "ashen");
-  assert.equal(resolveDifficulty("不存在的难度", 200).id, "normal", "未知难度回退常规");
+  // 0.11.177：灰烬的口径从「通关 130 张图」（主线只有 100 张，永远达不到）改成
+  // 「百图 + 深层 10 层」，所以这里按 (cleared, abyssBest) 两个参数断言。
+  assert.equal(resolveDifficulty("ashen", 50, 99).id, "normal", "不到百图，深层再深也不解锁灰烬");
+  assert.equal(resolveDifficulty("ashen", 100, 9).id, "normal", "深层不到 10 层不解锁灰烬");
+  assert.equal(resolveDifficulty("ashen", 100, 10).id, "ashen", "百图 + 深层 10 层解锁灰烬");
+  assert.equal(resolveDifficulty("不存在的难度", 200, 99).id, "normal", "未知难度回退常规");
 });
 
-test("unlockedDifficulties：随通关数递增解锁数量", () => {
+test("unlockedDifficulties：随通关数与深层层数递增解锁数量", () => {
   assert.deepEqual(
     unlockedDifficulties(0).map((t) => t.id),
     ["normal"]
   );
   assert.deepEqual(
-    unlockedDifficulties(100).map((t) => t.id),
+    unlockedDifficulties(100, 0).map((t) => t.id),
     ["normal", "ember"]
   );
   assert.deepEqual(
-    unlockedDifficulties(200).map((t) => t.id),
+    unlockedDifficulties(100, 9).map((t) => t.id),
+    ["normal", "ember"],
+    "深层 9 层时灰烬仍未解锁"
+  );
+  assert.deepEqual(
+    unlockedDifficulties(100, 30).map((t) => t.id),
     ["normal", "ember", "ashen"]
   );
 });
@@ -193,10 +202,34 @@ test("DIFFICULTY_TIERS：等级递进且常规档倍率恒为 1", () => {
   assert.equal(DIFFICULTY_TIERS[0].monsterHp, 1);
   assert.equal(DIFFICULTY_TIERS[0].monsterAttack, 1);
   for (let i = 1; i < DIFFICULTY_TIERS.length; i += 1) {
-    assert.ok(DIFFICULTY_TIERS[i].monsterHp > DIFFICULTY_TIERS[i - 1].monsterHp, "难度越高生命倍率越大");
-    assert.ok(DIFFICULTY_TIERS[i].unlockAt > DIFFICULTY_TIERS[i - 1].unlockAt, "解锁门槛递增");
+    const prev = DIFFICULTY_TIERS[i - 1];
+    const tier = DIFFICULTY_TIERS[i];
+    assert.ok(tier.monsterHp > prev.monsterHp, "难度越高生命倍率越大");
+    // 0.11.177：门槛不再只按「通关张数」单增——主线只有 100 张图，跟着写成递增就等于
+    // 把灰烬档写成永远解不开。改成「张数不降 + 深层层数不降，且两档之间至少有一项真的更高」。
+    assert.ok(tier.unlockAt >= prev.unlockAt, "通关门槛不能比上一档低");
+    assert.ok((tier.abyssAt || 0) >= (prev.abyssAt || 0), "深层门槛不能比上一档低");
+    assert.ok(tier.unlockAt > prev.unlockAt || (tier.abyssAt || 0) > (prev.abyssAt || 0), `${tier.id} 与上一档门槛完全一样（等于没门槛）`);
   }
   assert.equal(ABYSS_RULES.bossEvery, 10);
+});
+
+test("0.11.177：难度档在「百图 + 深层」双门槛下真的能解锁", () => {
+  const ids = (cleared, best) => unlockedDifficulties(cleared, best).map((tier) => tier.id);
+  assert.deepEqual(ids(0, 0), ["normal"], "没通关只有常规");
+  assert.deepEqual(ids(99, 999), ["normal"], "未满百图时深层再深也不放烬火");
+  assert.deepEqual(ids(100, 0), ["normal", "ember"], "百图通关解锁烬火");
+  assert.deepEqual(ids(100, 9), ["normal", "ember"], "深层不足 10 层不解灰烬");
+  assert.deepEqual(ids(100, 10), ["normal", "ember", "ashen"], "百图 + 深层 10 层解锁灰烬");
+  // 主线只有 100 张图：老口径 unlockAt=130 永远达不到，这就是 0.11.177 修掉的死档。
+  assert.deepEqual(ids(100, 0).includes("ashen"), false);
+  assert.equal(resolveDifficulty("ashen", 100, 9).id, "normal", "未解锁的难度必须回退常规");
+  assert.equal(resolveDifficulty("ashen", 100, 10).id, "ashen");
+  assert.equal(resolveDifficulty("ember", 100, 0).id, "ember");
+  assert.equal(resolveDifficulty("ember", 50, 30).id, "normal", "深层再深也不能跳过百图");
+  assert.match(difficultyLockHint(DIFFICULTY_TIERS[2], 100, 3), /深层推进到第 10 层（当前最深 3 层）/);
+  assert.match(difficultyLockHint(DIFFICULTY_TIERS[1], 42, 0), /通关 100 张图（当前 42\/100）/);
+  assert.equal(difficultyLockHint(DIFFICULTY_TIERS[2], 100, 10), "", "已解锁不该再给缺口提示");
 });
 
 // ============ 0.8.27 图鉴称号（零数值收集反馈） ============

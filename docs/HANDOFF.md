@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-22（0.11.176 轮）
+> 更新时间：2026-12-22（0.11.177 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,15 +8,15 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.176**                                                                                                     |
+| 当前版本     | **0.11.177**                                                                                                     |
 | 代码提交     | `2dfb7be`（0.11.176 横屏提示条不被详情条拉长）                                                                   |
 | Tag          | `v0.11.176`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.176**（逐版发布，当前线上与本地一致，无待发积压）                                                         |
+| 线上内容版本 | **0.11.177**（逐版发布，当前线上与本地一致，无待发积压）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
-| 首屏预算     | **74,250B / 77,000B（余 2,750B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
-| 开局三包     | **54,002B br**（main 35,577 + vendor 16,408 + start-map 2,017，3 请求）                                          |
+| 首屏预算     | **74,536B / 77,000B（余 2,464B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 开局三包     | **54,268B br**（main 35,720 + vendor 16,531 + start-map 2,017，3 请求）                                          |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
 
@@ -244,6 +244,25 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 5. **UI 套件靠 `package.json` 枚举**：新增 `tests/ui-*.cjs` 必须同时加 `test:ui:*` 脚本，否则全量看不到。
 6. **任何全局加压先过战士红线**：战士后段仍 0 死但峰值已 144%，140% 以上要先看 100 种子。
 7. **`docs/HANDOFF.md`（本文件）与仓库外的逐轮巡检流水分开维护**：前者给人读，后者每轮追加一条。
+
+## 11.25 0.11.177 轮（灰烬难度双门槛：百图 100 + 深层第 10 层）
+
+- 现场：`#difficultyBtn` 的 title 承诺「百图通关解锁灰烬」，但 `ashen.unlockAt = 130`，主线只有 100 张图，
+  `cleared = MAP_ORDER.filter(completed).length` 封顶 100 → 灰烬是**死档**，永远解锁不了。
+- 改法：三档统一加 `abyssAt`（normal 0 / ember 0 / ashen **10**），ashen `unlockAt` 改 **100**；
+  新增 `difficultyUnlocked()` / `difficultyLockHint()`（缺口文案写当前值与目标值）；
+  `resolveDifficulty` / `unlockedDifficulties` 都按双门槛判定，越级存档自动回退常规。
+- 改法（交互）：`cycleDifficulty()` 按已解锁档位轮转，往上还锁着时轮回会把玩家送回低档——
+  现在同一条 toast 补「上面那档还差什么」（例：`难度已切换为「常规」；深层推进到第 10 层（当前最深 0 层）`），
+  日志增 `lockedNext` 字段。
+- 测试：单测 520 → **521**（门槛断言改「不降 + 至少一项更高」，新增 5 组组合用例）；
+  新增 `tests/ui-difficulty.cjs`（A 未通关提示 / B 百图深层 0 能切烬火且轮转带缺口 / C 百图深层 10 能到灰烬），UI 80 → **81**。
+- 踩坑：① toast 是 1.8s 队列，点完立刻读会拿旧条 → 用 `MutationObserver` 记账；
+  ② 同一关键词前一次就弹过 → 点前记 `toastCount`，只搜新条目；③ seed 只写 `completed` 会被 `mapProgress()` 用
+  `kills>=need && bossDefeated` 纠正回 false（实测 cleared 94/100），必须同时写 `bossDefeated` 与 `kills`；
+  ④ `waitForFunction` 出现过「账本有、谓词 false」的假超时，改成 Node 侧轮询并把账本写进错误信息。
+- 验证：单测 **521/521**；`check` 全 PASS；全量 UI **81/81**（499s，`test:ui:abyss-hud` 首跑失败重试通过，属既有 flake）；
+  首屏 **74,536B / 77,000B（余 2,464B）**，开局三包 54,268B br（main 35,720）。
 
 ## 11.24 0.11.176 轮（横屏提示条不被详情条拉长）
 

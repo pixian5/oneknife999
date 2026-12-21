@@ -4,12 +4,27 @@
 // ============ 难度模式 ============
 // 通关百图后解锁烬火难度：怪物数值放大、掉落品质提升、经验加成，可重复挑战。
 // 难度不改变掉落池与掉落率（保持经济稳定），只调整数值与经验。
+// 0.11.177：灰烬档原本要求 unlockAt=130，但主线只有 100 张图（MAP_ORDER 固定 100），
+// 按「通关 X 张图」算到 100 就封顶 —— 这一档永远解锁不了，玩家只能看到常规 / 烬火，
+// 切换难度的 tooltip 却还写着「百图通关后解锁烬火 / 灰烬」。
+// 改成双门槛：百图通关 + 无尽深层历史最深 ≥ abyssAt 层（state.abyssBest 本来就在存档里）。
 export const DIFFICULTY_TIERS = [
-  { id: "normal", label: "常规", unlockAt: 0, monsterHp: 1, monsterAttack: 1, expBonus: 0, qualityBonus: 0, desc: "百图原始难度" },
+  {
+    id: "normal",
+    label: "常规",
+    unlockAt: 0,
+    abyssAt: 0,
+    monsterHp: 1,
+    monsterAttack: 1,
+    expBonus: 0,
+    qualityBonus: 0,
+    desc: "百图原始难度"
+  },
   {
     id: "ember",
     label: "烬火",
     unlockAt: 100,
+    abyssAt: 0,
     monsterHp: 1.5,
     monsterAttack: 1.4,
     expBonus: 0.25,
@@ -19,25 +34,41 @@ export const DIFFICULTY_TIERS = [
   {
     id: "ashen",
     label: "灰烬",
-    unlockAt: 130,
+    unlockAt: 100,
+    abyssAt: 10,
     monsterHp: 2.2,
     monsterAttack: 1.9,
     expBonus: 0.6,
     qualityBonus: 2,
-    desc: "怪物生命 +120% / 攻击 +90%，经验 +60%，掉落品质 +2 档"
+    desc: "怪物生命 +120% / 攻击 +90%，经验 +60%，掉落品质 +2 档（需深层 10 层）"
   }
 ];
 
+// 单档是否解锁：主线通关数与深层历史最深两个门槛都要满足。
+export function difficultyUnlocked(tier, clearedMaps = 0, abyssBest = 0) {
+  if (!tier) return false;
+  return clearedMaps >= (tier.unlockAt || 0) && abyssBest >= (tier.abyssAt || 0);
+}
+
+// 未解锁时缺什么：给 UI 一句能照做的提示（不让玩家对着「130 张图」这种数字干瞪眼）。
+export function difficultyLockHint(tier, clearedMaps = 0, abyssBest = 0) {
+  if (difficultyUnlocked(tier, clearedMaps, abyssBest)) return "";
+  const parts = [];
+  if (clearedMaps < (tier.unlockAt || 0)) parts.push(`通关 ${tier.unlockAt} 张图（当前 ${clearedMaps}/100）`);
+  if (abyssBest < (tier.abyssAt || 0)) parts.push(`深层推进到第 ${tier.abyssAt} 层（当前最深 ${abyssBest} 层）`);
+  return parts.join("，并");
+}
+
 // 解析难度：未解锁时回退常规。返回难度配置对象。
-export function resolveDifficulty(tierId, clearedMaps = 0) {
+export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
   const tier = DIFFICULTY_TIERS.find((entry) => entry.id === tierId) || DIFFICULTY_TIERS[0];
-  if (clearedMaps < tier.unlockAt) return DIFFICULTY_TIERS[0];
+  if (!difficultyUnlocked(tier, clearedMaps, abyssBest)) return DIFFICULTY_TIERS[0];
   return tier;
 }
 
-// 已解锁的难度列表（供 UI 展示）。
-export function unlockedDifficulties(clearedMaps = 0) {
-  return DIFFICULTY_TIERS.filter((tier) => clearedMaps >= tier.unlockAt);
+// 已解锁的难度列表（供 UI 展示与循环切换）。
+export function unlockedDifficulties(clearedMaps = 0, abyssBest = 0) {
+  return DIFFICULTY_TIERS.filter((tier) => difficultyUnlocked(tier, clearedMaps, abyssBest));
 }
 
 // 难度对怪物数值的缩放：一次算出 hp / attack / exp 的新值。
