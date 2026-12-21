@@ -188,6 +188,8 @@ import { PASSIVE_FX, SKILL_FX, ULTIMATE_FX } from "./assets.js";
 import { prefetchNextChapter } from "./asset-packs.js";
 import { sfx } from "./audio.js";
 import { setupInput } from "./input.js";
+// 0.11.180：信息弹窗的「下滑查看更多」提示（纯 DOM class 同步，不碰状态）。
+import { initScrollHints } from "./scroll-hint.js";
 import { trackActionBarHeight } from "./overlay-metrics.js";
 import { keyLabel } from "./keybinds.js";
 import {
@@ -281,7 +283,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.179";
+const CURRENT_APP_VERSION = "0.11.180";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -4069,6 +4071,8 @@ if (!pendingClass || !CLASSES[pendingClass]) setupClasses();
 setupInput();
 // 0.11.168：能力条高度写入 --actionbar-h，toast 才能贴到能力条上方而不是压在按键上。
 trackActionBarHeight();
+// 0.11.180：四个信息弹窗挂滚动提示；只绑一次监听，面板开合 / 懒渲染 / 尺寸变化都会重算。
+initScrollHints();
 // 0.10.26：画布尺寸初始化会同步重排整页，放到首帧再做，先让职业卡进入可点击状态。
 // 读档 / 选职业会走 loadMap()，那里会补一次 resize，不会带着 0×0 画布进游戏。
 window.addEventListener("resize", () => scheduleResize());

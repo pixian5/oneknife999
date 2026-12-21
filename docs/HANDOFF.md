@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-22（0.11.179 轮）
+> 更新时间：2026-12-22（0.11.180 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,15 +8,15 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.179**                                                                                                     |
-| 代码提交     | `24f0281`（0.11.179 难度面板短屏收口）                                                                   |
-| Tag          | `v0.11.179`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.180**                                                                                                     |
+| 代码提交     | 见 `git log`（0.11.180 面板滚动提示）                                                                   |
+| Tag          | `v0.11.180`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.179**（`DEPLOY PASS` + 线上 `smoke:boss` 通过 + `/VERSION` 一致）                                                         |
+| 线上内容版本 | **0.11.180**（发布后核对 `/VERSION` 与 `smoke:boss`）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
-| 首屏预算     | **74,541B / 77,000B（余 2,459B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
-| 开局三包     | **54,268B br**（main 35,720 + vendor 16,531 + start-map 2,017，3 请求）                                          |
+| 首屏预算     | **74,550B / 77,000B（余 2,450B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 开局三包     | **54,441B br**（main 35,893 + vendor 16,531 + start-map 2,017，3 请求）                                          |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
 
@@ -244,6 +244,25 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 5. **UI 套件靠 `package.json` 枚举**：新增 `tests/ui-*.cjs` 必须同时加 `test:ui:*` 脚本，否则全量看不到。
 6. **任何全局加压先过战士红线**：战士后段仍 0 死但峰值已 144%，140% 以上要先看 100 种子。
 7. **`docs/HANDOFF.md`（本文件）与仓库外的逐轮巡检流水分开维护**：前者给人读，后者每轮追加一条。
+
+## 11.28 0.11.180 轮（四套信息弹窗统一「下滑查看更多」）
+
+- 现场（实测 `scrollHeight / clientHeight`）：320×568 技能 **785/464**（4 个技能只看到 2 个，第 3 个被截半行）、
+  图鉴 **2,387/464**（10 章 106 种）、键位设置 **1,226/464**（存档操作整排在折叠线下）；640×360 分别为 536/293、1,577/293、1,073/293。
+  难度面板 0.11.179 已收口（436/436）。所有面板都没有任何「还能滚」的信号。
+- 改法：四个 `.skill-modal-box` 末尾各加 `<div class="modal-scroll-hint"><span>▼ 下滑查看更多</span></div>`；
+  提示条 `position: sticky; bottom: 0; height: 0`，文字在内部 span 用 `translateY(-100%)` 绘制，`pointer-events: none`。
+  新增 `game/src/scroll-hint.js`：只在 `scrollHeight - scrollTop - clientHeight > 4` 时显示，绑 `scroll` +
+  `MutationObserver`（懒渲染内容 / 父级 class 开合）+ `ResizeObserver`，由 `main.js` 的 `initScrollHints()` 初始化一次。
+- **踩坑（必读）**：提示条第一版写成流内元素（padding + margin），立刻把难度面板顶出 28px
+  （640×360 293/293 → 321/293），`tests/ui-difficulty.cjs` E 段「不滚动」直接红。任何贴在滚动框里的常驻提示都必须 **0 高**。
+- 测试：新增 `tests/ui-panel-scroll.cjs`（`npm run test:ui:panel-scroll`，全量 UI **82** 条），五段：
+  A 超一屏→提示可见 + 文案 + `pointer-events:none` + 本体高度 0 + 不越框底；B 到底收起 / 回顶恢复；
+  C 键位设置超一屏→提示；D 难度无溢出→必须隐藏；E 320×568→320×480 变矮后重新判定。
+  反向验证：注释掉 `initScrollHints()` 重建后 A 段报「技能面板内容超一屏，但「下滑查看更多」没出现」。
+- 验证：单测 **521/521**；`check` 全 PASS（critical **9,026** / deferred **58,053**）；首屏 **74,550B / 77,000B（余 2,450B）**，
+  三包 54,441B br，菜单内联 12,373B（+1B br）。
+- 顺手修正：本文件 11.27 段的 `critical 9,027` 笔误（实为 9,026）。
 
 ## 11.27 0.11.179 轮（难度面板短屏不再截半行）
 

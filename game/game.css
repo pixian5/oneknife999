@@ -4328,6 +4328,35 @@ body.paused .action-bar {
 
 
 /* 0.10.82 深层祝福：侧栏已获得条目 + 每 5 层清层的三选一面板。 */
+/* 0.11.180：四个信息弹窗（技能 / 图鉴 / 难度 / 键位）统一「还有内容」提示。
+   实测 320×568：技能面板内容 785 / 可视 464（只看到 2 个技能，第 3 个被截半行）、
+   键位设置 1,226 / 464（导出/导入/保存/重置 全在折叠线以下）、图鉴 2,387 / 464。
+   内容是懒渲染的，长度也无法预知，所以不做压缩，改成显式告诉玩家「下滑查看更多」：
+   提示条用 position:sticky 贴在滚动框底部，滚到底（含无溢出）时由 JS 加 .hidden 收起。
+   pointer-events:none，不挡任何按钮命中。 */
+.modal-scroll-hint {
+  /* 高度必须为 0：提示条一旦占布局，就会把 0.11.179 好不容易收进一屏的难度面板顶出 28px。
+     用 sticky + height:0 + 内部 span 上移绘制，视觉贴在滚动框底边，但不参与内容高度。 */
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  height: 0;
+  pointer-events: none;
+}
+.modal-scroll-hint > span {
+  align-self: flex-end;
+  transform: translateY(-100%);
+  padding: 3px 12px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #cfe6e9;
+  background: rgba(9, 17, 20, 0.92);
+  border: 1px solid rgba(98, 213, 198, 0.32);
+  border-radius: 999px;
+}
+
 /* 0.11.179：难度面板短屏收口。面板内容 445px（640×360）塞进 293px 的框里，第三档「灰烬」
    被截掉半行、必须靠框内滚动才看得到；320×568 同样溢出（597 vs 464）。
    短屏（≤640 高，含 844×390 / 640×360 横屏与 320×568）压掉说明段并收紧行距；
