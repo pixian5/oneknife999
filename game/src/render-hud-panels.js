@@ -269,6 +269,29 @@ function collectChapterGroups() {
   return [...byChapter.entries()].map(([chapter, group]) => ({ chapter, ...group }));
 }
 
+// 0.11.181：图鉴按章节折叠。
+// 现场：10 章 106 种在 320×568 上渲染成 2,387px 的长条，滚到底要滑十几屏，玩家根本找不到某一章。
+// 现在章节标题是开关（默认只展开当前所在章节），全部折叠时 10 个标题约 400px，一屏就能扫完章节进度。
+// 默认全部折叠：首屏就是 10 行章节目录（含 已收集/总数 与对勾），玩家点哪章看哪章。
+// 不默认展开「当前章节」——第 1 章就有 25 种，一展开又变回 1,066px 的长条。
+const expandedBestiaryChapters = new Set();
+
+function toggleBestiaryChapter(chapter) {
+  const key = String(chapter);
+  if (expandedBestiaryChapters.has(key)) expandedBestiaryChapters.delete(key);
+  else expandedBestiaryChapters.add(key);
+  renderBestiary();
+}
+
+// 0.11.181：章节标题在渲染时才存在，事件用委托挂在列表容器上（懒包加载时容器已在 DOM 里）。
+if (typeof document !== "undefined") {
+  document.querySelector("#bestiaryList")?.addEventListener("click", (event) => {
+    const head = event.target.closest?.("[data-toggle-chapter]");
+    if (!head) return;
+    toggleBestiaryChapter(head.dataset.toggleChapter);
+  });
+}
+
 export function renderBestiary() {
   // 0.8.27 图鉴称号徽章：零数值收集反馈，集齐章节授予。
   const badgeProgress = bestiaryChapterProgress(collectChapterGroups(), state.bestiary || {});
@@ -285,12 +308,16 @@ export function renderBestiary() {
   const progress = bestiaryChapterProgress(chapterGroups, bestiary);
   const stats = bestiaryStats(bestiary, allNames);
   setText($("bestiaryStats"), `${stats.seen} / ${stats.total}（${Math.round(stats.ratio * 100)}%）`);
-  const signature = `${stats.seen}|${stats.total}|${progress.title}|${Object.values(bestiary).reduce((a, b) => a + b, 0)}`;
+  // 折叠状态也要进签名，否则点开关后 renderAll 认为「没变化」而不重绘。
+  const expandedKey = [...expandedBestiaryChapters].sort().join(",");
+  const signature = `${stats.seen}|${stats.total}|${progress.title}|${Object.values(bestiary).reduce((a, b) => a + b, 0)}|${expandedKey}`;
   if (!panelChanged($("bestiaryList"), signature)) return;
   setHtml(
     $("bestiaryList"),
     chapterGroups
       .map((group) => {
+        const per = progress.perChapter.find((p) => p.name === group.name) || { seen: 0, total: group.names.length, done: false };
+        const expanded = expandedBestiaryChapters.has(String(group.chapter));
         const entries = group.names
           .map((name) => {
             const count = bestiary[name] || 0;
@@ -299,8 +326,18 @@ export function renderBestiary() {
               : `<div class="bestiary-entry unknown">???（未收集）</div>`;
           })
           .join("");
-        const per = progress.perChapter.find((p) => p.name === group.name) || { seen: 0, total: group.names.length, done: false };
-        return `<div class="bestiary-chapter${per.done ? " done" : ""}"><strong>${group.name}<span class="chapter-count">${per.seen}/${per.total}${per.done ? " ✓" : ""}</span></strong><div class="bestiary-grid">${entries}</div></div>`;
+        // 折叠时整块不渲染（不是 display:none）：10 章全展开 106 条 DOM 在手机上本来就偏重。
+        const grid = expanded ? `<div class="bestiary-grid">${entries}</div>` : "";
+        return (
+          `<div class="bestiary-chapter${per.done ? " done" : ""}">` +
+          `<button type="button" class="bestiary-chapter-head" data-toggle-chapter="${group.chapter}" aria-expanded="${expanded}">` +
+          `<span class="chapter-name">${group.name}</span>` +
+          `<span class="chapter-count">${per.seen}/${per.total}${per.done ? " ✓" : ""}</span>` +
+          `<span class="chapter-chevron" aria-hidden="true">${expanded ? "▾" : "▸"}</span>` +
+          `</button>` +
+          grid +
+          `</div>`
+        );
       })
       .join("")
   );
