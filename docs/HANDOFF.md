@@ -12,10 +12,10 @@
 | 代码提交     | 见 `git log`（0.11.180 面板滚动提示）                                                                   |
 | Tag          | `v0.11.180`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.180**（发布后核对 `/VERSION` 与 `smoke:boss`）                                                         |
+| 线上内容版本 | **0.11.180**（`DEPLOY PASS` + 线上 `smoke:boss` PASS + `/VERSION` 一致 + 提示条无 e2e 桥实测）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
-| 首屏预算     | **74,550B / 77,000B（余 2,450B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 首屏预算     | **74,735B / 77,000B（余 2,265B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
 | 开局三包     | **54,441B br**（main 35,893 + vendor 16,531 + start-map 2,017，3 请求）                                          |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
@@ -260,7 +260,10 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   A 超一屏→提示可见 + 文案 + `pointer-events:none` + 本体高度 0 + 不越框底；B 到底收起 / 回顶恢复；
   C 键位设置超一屏→提示；D 难度无溢出→必须隐藏；E 320×568→320×480 变矮后重新判定。
   反向验证：注释掉 `initScrollHints()` 重建后 A 段报「技能面板内容超一屏，但「下滑查看更多」没出现」。
-- 验证：单测 **521/521**；`check` 全 PASS（critical **9,026** / deferred **58,053**）；首屏 **74,550B / 77,000B（余 2,450B）**，
+- 发布：`DEPLOY PASS version=0.11.180 commit=21b5b98 bootBr=74735 bootReqs=6`，线上 `smoke:boss` PASS
+  （清剿 8/8 47s / 裂碑领主 / 换图 / 第二关 / 森林巨猿 39s / 错误 0），`/VERSION=0.11.180`；
+  线上真实入口（320×568、无 e2e 桥）实测技能 785/464 与键位 1,226/464 提示均可见、本体高度 0、页面错误 0。
+- 验证：单测 **521/521**；`check` 全 PASS（critical **9,026** / deferred **58,053**）；首屏 **74,735B / 77,000B（余 2,265B）**，
   三包 54,441B br，菜单内联 12,373B（+1B br）。
 - 顺手修正：本文件 11.27 段的 `critical 9,027` 笔误（实为 9,026）。
 
