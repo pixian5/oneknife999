@@ -76,6 +76,20 @@ function runTravelAction() {
   } else showToast(objectiveView().text);
 }
 
+// 0.11.173：暂停期间的动作被拒时，提示必须说「这一层到底怎么退」。
+// 之前是一句放之四海的「游戏已暂停，点击画面或按 Esc 继续」——但商店 / 物品详情暂停时
+// 点画布是被拒的（画布 pointerdown 有暂停门），而 Esc 当时也不关商店，玩家只能靠猜 F 或点「关闭」。
+const PAUSE_HINTS = {
+  manual: "游戏已暂停：点一下画布上的「已暂停」或按 Esc 继续",
+  background: "切到后台时已暂停：按 Esc 或点「已暂停」继续",
+  settings: "键位设置开着：按 Esc 或点「关闭」回到战斗",
+  panel: "面板开着：按 Esc（或 K）收起面板继续",
+  shop: "商店开着：按 Esc 或按 F（点「关闭」）离店继续",
+  sheet: "物品详情开着：按 Esc 或点「关闭」收起继续"
+};
+function pauseHintFor(reason) {
+  return PAUSE_HINTS[reason] || "现在不能操作：先关掉打开的窗口（Esc）";
+}
 // 0.11.45：技能升级 / 怪物图鉴是“只读弹层”——打开时玩家看列表不能操作角色，
 // 按 0.8.45 设置面板的同一口径，打开即暂停、关闭再恢复。否则手机上翻技能列表会被怪贴脸打死。
 // 六处开关（按钮、K 键、Esc、两个关闭键、设置入口）统一调这一个派生函数，避免各写一份漏一处。
@@ -211,6 +225,9 @@ export function setupInput() {
       $("settingsModal").classList.add("hidden");
       $("skillModal").classList.add("hidden");
       $("bestiaryModal").classList.add("hidden");
+      // 0.11.173：Esc 也要能离店。商店暂停时点画布是被拒的，之前 Esc 只关三个面板，
+      // 结果按了等于没反应（暂停不变量还挡着解冻），玩家只能靠猜 F 或者去点浮层里的「关闭」。
+      if (state?.shopOpen) closeShop();
       // 0.8.45：Esc 既关设置也恢复游戏；设置触发的暂停不能把玩家锁在暂停里。
       if (pauseState.paused) setPaused(false);
       syncReadPanelPause();
@@ -234,7 +251,7 @@ export function setupInput() {
     const shopEscape = pauseState.paused && pauseState.reason === "shop" && action === "pickup";
     // 0.8.45 暂停期间只允许开面板/静音/改键；攻击、技能、药水、拾取、传送全部拒绝。
     if (pauseState.paused && !panelOnly && !shopEscape) {
-      showToast("游戏已暂停，点击画面或按 Esc 继续");
+      showToast(pauseHintFor(pauseState.reason));
       return;
     }
     if (action === "attack") normalAttack();
