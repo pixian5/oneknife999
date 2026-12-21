@@ -70,7 +70,11 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   assert.equal(fail.stillEquipped, true, "失败后装备从槽位消失了（必须不销毁）");
   assert.equal(fail.blessing, 12, `+10 档失败应积累 12 点祝福值，实际 ${fail.blessing}`);
   assert.ok(fail.after.gold < fail.before.gold, "失败也应扣金币，实际金币没变");
-  assert.equal(fail.after.material, fail.before.material - 1, `+8 起每次强化都扣 1 件材料，实际 ${fail.before.material}→${fail.after.material}`);
+  assert.equal(
+    fail.after.material,
+    fail.before.material - 1,
+    `+8 起每次强化都扣 1 件材料，实际 ${fail.before.material}→${fail.after.material}`
+  );
   // 注：强化日志走 logger.js（logInfo → 控制台/文件 sink），不进 render 的 eventTrace 时间线，
   // 所以这里不靠 timeline 判失败——「等级不变 + 祝福值 +12 + 材料少 1」本身就是失败分支的指纹。
 
@@ -114,7 +118,12 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   await browser.close();
   console.log(
     JSON.stringify(
-      { ok: true, fail: { enhance: fail.enhance, blessing: fail.blessing, goldSpent: fail.before.gold - fail.after.gold }, blessed, success },
+      {
+        ok: true,
+        fail: { enhance: fail.enhance, blessing: fail.blessing, goldSpent: fail.before.gold - fail.after.gold },
+        blessed,
+        success
+      },
       null,
       2
     )

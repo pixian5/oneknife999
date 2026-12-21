@@ -3761,8 +3761,7 @@ if (TEST_MODE) {
     // 0.11.153：仅 e2e——注入强化骰子与直接调用强化。
     // 传 0~1 固定点数，传 null 恢复真实 Math.random；正式包不暴露。
     setEnhanceRoll: (value) => {
-      enhanceRollOverride =
-        typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
+      enhanceRollOverride = typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
       return enhanceRollOverride;
     },
     enhance: (slotKey) => enhanceItem(slotKey),
