@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.176 — 横屏提示条不再被详情条拉成长块
+
+- 修：横屏 `.toast{top:36px;bottom:auto}` 与 `body.sheet-open .toast{bottom:calc(...)}` 同时生效，固定定位按上下边拉伸——844×390 下 22px 的单行变成 130px 高的空块（640×360 是 100px）。横屏媒体块补 `body.sheet-open .toast{bottom:auto}`。
+- 改：`body.sheet-open .toast` 的起始高度改为 `max(var(--actionbar-h,88px), var(--sheet-bottom,0px))`，两行失败重试条在场时提示条不再被埋。
+- 测：`tests/ui-item-sheet.cjs` 新增 E 段（844×390 横屏）。
+
 ## 0.11.175 — 暂停提示按真实顶层 + 两段式确认 5 秒
 
 - 修：拒绝提示读的是 `pauseState.reason`，叠层时会写错层（商店开着按 K 开面板仍提示「商店开着…按 F 离店」，而 F 只关店）。改为 `pauseHintFor(coveredPauseReason() || pauseState.reason)`，`coveredPauseReason()` 由 main.js 导出。
