@@ -36,7 +36,12 @@ const critical = [
 ];
 const wanted = [
   pick("render-hud", /^chunks\/render-hud-(?!panels)[^/]+\.js$/),
-  pick("render-hud-panels", /^chunks\/render-hud-panels\.js$/)
+  pick("render-hud-panels", /^chunks\/render-hud-panels\.js$/),
+  // 0.11.157：商店懒包（shop-ui）也进 idle 预取。
+  // 浏览器会把「动态 import 失败」按 URL 记进 module map，同一次页面生命周期里再 import 同一 URL
+  // 不会重新发请求（实测只发 1 次），所以进镇按 F 才第一次拉这个包时，一次网络抖动就等于
+  // 「这一局商店永远打不开」。提前在标题 idle 预取，把失败窗口压到几乎为零。
+  pick("shop-ui", /^chunks\/shop-ui-[^/]+\.js$/)
 ];
 
 const html = readFileSync(INDEX, "utf8");

@@ -272,7 +272,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.156";
+const CURRENT_APP_VERSION = "0.11.157";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3518,10 +3518,20 @@ let shopUiModule = null;
 function loadShopUi() {
   if (shopUiModule) return Promise.resolve(shopUiModule);
   if (!shopUiPromise) {
-    shopUiPromise = import("./shop-ui.js").then((module) => {
-      shopUiModule = module;
-      return module;
-    });
+    shopUiPromise = import("./shop-ui.js")
+      .then((module) => {
+        shopUiModule = module;
+        return module;
+      })
+      .catch((error) => {
+        // 0.11.157：懒包拉取失败（冷启动 CDN 抖动 / 弱网）绝不能把失败缓存下来——
+        // 之前的写法把 rejected promise 一直留在 shopUiPromise 里，这一局的商店、强化、
+        // 技能升级、召唤形态会全部永久失效（线上冒烟「按 F 永远开不了店」就是这个）。
+        shopUiPromise = null;
+        logWarn("shop", "uiLoadFailed", { message: String(error?.message || error) });
+        showToast("界面加载失败：请刷新页面（F5）后重试");
+        throw error;
+      });
   }
   return shopUiPromise;
 }
@@ -3543,7 +3553,14 @@ function shopContext() {
   };
 }
 function runShopUi(name, args) {
-  return loadShopUi().then((module) => module[name](shopContext(), ...args));
+  // 这里吞掉 rejection：调用方（键盘交互）不看返回值，留着会变成 unhandled rejection。
+  // 失败原因已在 loadShopUi 的 catch 里记日志 + 提示玩家重试。
+  return loadShopUi()
+    .then((module) => module[name](shopContext(), ...args))
+    .catch((error) => {
+      logDebug("shop", "uiCallFailed", { name, message: String(error?.message || error) });
+      return null;
+    });
 }
 export function toggleShop() {
   return runShopUi("toggleShop", []);
