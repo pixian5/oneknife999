@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.154 — `smoke:boss` 第二关联杀 3 只
+
+- 第二关目标 1 → 3 只（`ONEKNIFE_BOSS_SECOND_KILLS` 可调），每轮攻击 10 → 14 次；打不满即抛错。
+- 覆盖「刷怪续接 + 击杀计数累加」；本地 PASS 44s。
+
 ## 0.11.153 — 强化失败分支可注入验证
 
 - `enhanceItem` 的随机数抽成 `enhanceRollOverride`：生产恒 `Math.random`，仅 `TEST_MODE` 下 `__ONEKNIFE_E2E__.setEnhanceRoll()` 可注入；新增 `__ONEKNIFE_E2E__.enhance(slotKey)`。

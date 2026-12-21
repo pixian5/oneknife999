@@ -49,6 +49,10 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.154 当前开发进度
+
+`smoke:boss` 第二关从 1 只扩到 **3 只**（`ONEKNIFE_BOSS_SECOND_KILLS` 可调）：1 只只能证明第一只能打，3 只才覆盖「杀完仍在刷怪 + 计数继续累加」。打不满即判红。本地 PASS **44s**（`击杀 0 → 3/10`）。详见 [第二关联杀 3 只](docs/20261221-1440-第二关联杀3只-豆包.md)、[当前开发进度](docs/20261221-1440-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1440-下一步待实现-豆包.md)。
+
 ### 0.11.153 当前开发进度
 
 强化失败分支首次可自证：`__ONEKNIFE_E2E__.setEnhanceRoll(0~1)` 注入骰子（生产恒 `Math.random`），新用例 `npm run test:ui:enhance-fail` 锁住「+9→+10 失败不降级、祝福值 +12、扣 4037 金币与 1 件材料」「祝福满 100 必成且清零」「骰子 0 成功 +11 扣 6055」。全量 UI 同步升到 **68/68 PASS（370s）**，线上 0.11.153 `smoke:boss` 八段全绿（64s）。详见 [强化失败分支验证](docs/20261221-1410-强化失败分支e2e验证-豆包.md)、[当前开发进度](docs/20261221-1410-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1410-下一步待实现-豆包.md)。

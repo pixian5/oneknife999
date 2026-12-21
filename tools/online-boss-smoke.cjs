@@ -545,17 +545,20 @@ function readState(page) {
     assert.ok(arrived.killed >= 0, `换图后读不到新关卡进度（${arrived.objective}）`);
     console.log(`[boss-smoke] 换图 OK：「${titleBefore}」→「${titleAfter}」，新关卡 ${arrived.killed}/${arrived.total}`);
 
-    // 第二关小样本（0.11.151）：换图不能只看标题——新图是懒加载资源，如果没刷怪或战斗循环没接上，
-    // 玩家会卡在 0/10 打不动。这里在雾松林清掉 1 只怪，断言任务面板击杀数真实 +1。
+    // 第二关小样本（0.11.151 起）：换图不能只看标题——新图是懒加载资源，如果没刷怪或战斗循环没接上，
+    // 玩家会卡在 0/10 打不动。这里在雾松林连清 N 只（默认 3），断言任务面板击杀数真实累加。
+    // 0.11.154：从 1 只扩到 3 只——1 只只能证明「第一只能打」，3 只才覆盖「打完一只后仍在刷怪 / 计数继续累加」。
     const beforeKills = arrived.killed;
+    const targetKills = Math.max(1, Number(process.env.ONEKNIFE_BOSS_SECOND_KILLS || 3));
     let nowKills = beforeKills;
     // 雾松林怪群在东侧（实测 x≈1200–1800），出生点在最西 (90,760)；盲走 0.8s × N 次根本走不到。
     // 用 HUD 坐标往东推进：每轮走一批、打一批，打不到就继续往东推进。
     let huntX = 900;
     const secondDeadline = Date.now() + 180000;
-    while (Date.now() < secondDeadline && nowKills <= beforeKills) {
+    while (Date.now() < secondDeadline && nowKills < beforeKills + targetKills) {
       await walkTo({ x: huntX, y: 800 }, 120, 30);
-      for (let i = 0; i < 10; i += 1) {
+      // 每轮多按几下：连续击杀时目标可能已换到相邻怪，多给 4 次攻击的余量。
+      for (let i = 0; i < 14; i += 1) {
         await page.keyboard.press("x");
         await page.waitForTimeout(120);
       }
@@ -565,10 +568,16 @@ function readState(page) {
         await page.waitForTimeout(300);
       }
       nowKills = vitals.killed;
-      if (nowKills > beforeKills) break;
+      if (nowKills >= beforeKills + targetKills) break;
       huntX = huntX >= 2100 ? 600 : huntX + 350;
     }
-    console.log(`[boss-smoke] 第二关战斗 OK：「${titleAfter}」击杀 ${beforeKills} → ${nowKills}/${arrived.total}`);
+    // 第二轮击杀是「刷怪是否续上」的判据：只到 1 只不算通过。
+    if (nowKills < beforeKills + targetKills) {
+      throw new Error(`第二关只打到 ${nowKills - beforeKills}/${targetKills} 只（${nowKills}/${arrived.total}），刷怪或计数没续上`);
+    }
+    console.log(
+      `[boss-smoke] 第二关战斗 OK：「${titleAfter}」击杀 ${beforeKills} → ${nowKills}/${arrived.total}（本轮 +${nowKills - beforeKills}，目标 ${targetKills}）`
+    );
 
     console.log(
       `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? `、升级 OK、城镇购物 OK、首领击破 OK、装备拾取穿戴 ${gearResult}、强化 ${enhanceResult}、换图 OK、第二关战斗 OK` : ""}、错误 0`
