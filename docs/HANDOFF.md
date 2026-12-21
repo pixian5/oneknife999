@@ -250,6 +250,8 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   首领实体在场且同名 / 任务卡有文案 / 无 pageerror；单张失败不中断，末尾列出全部坏图。
 - 坑：首屏只带种子图 `ash_outskirts`，不先 `maps.load()` 时 `catalog()` 只返回 1 条，会得到「1/1 通过」的假扫。
 - 本地实测 `PASS 100/100，合计 14.0s，均 140ms/张`。线上无 E2E 桥，只在本地跑。
+- 线上 `DEPLOY PASS bootBr=73528`，`smoke:boss` PASS（清剿 42s / 第二关首领 25s / 乱序通关）。
+- 发布前固定动作：`npm run smoke:maps`（14s）→ `test:ui:all` → 部署 → 线上 `smoke:boss`。
 
 ## 11.12 0.11.164 轮（背包长按详情条）
 
