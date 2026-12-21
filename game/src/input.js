@@ -501,6 +501,9 @@ export function setupInput() {
     }
     const button = event.target.closest("[data-item-index]");
     if (!button) return;
+    // 0.11.172：详情条还开着时又点了其它格子（短按=穿戴）——先把条收掉。
+    // 否则条里显示的是已经穿到身上的那件，sheetItem() 再也找不到它，后续「拆解」只会把条关掉。
+    if (itemSheet?.style.display === "flex") closeItemSheet();
     equipItem((state.inventory || [])[Number(button.dataset.itemIndex)]);
   });
   // 0.11.164：物品详情条。触屏上格内「拆」已隐藏（game.css 的 pointer:coarse），
@@ -510,6 +513,17 @@ export function setupInput() {
   let sheetItemId = "";
   let sheetConfirmTimer = 0;
   const sheetItem = () => (state.inventory || []).find((entry) => entry.id === sheetItemId) || null;
+  // 0.11.172：详情条盖住画布 24%–64%（390×844 123/405、320×568 123/190 实测），但世界照跑——
+  // 玩家长按看属性、确认拆解的那几秒会被怪贴脸打，还看不见战场。开条即暂停（reason="sheet"），
+  // 关条解冻；条上的「穿戴 / 拆解 / 关闭」都是 DOM 直接事件，不经过暂停门，暂停不影响它们。
+  function syncSheetPause() {
+    if (!state) return;
+    if (itemSheet?.style.display === "flex") {
+      setPaused(true, "sheet");
+      return;
+    }
+    if (pauseState.reason === "sheet") setPaused(false);
+  }
   const resetSheetSalvage = () => {
     const btn = $("itemSheetSalvage");
     if (!btn) return;
@@ -529,6 +543,7 @@ export function setupInput() {
     }
     document.body.classList.remove("sheet-open");
     document.body.style.removeProperty("--sheet-h");
+    syncSheetPause();
   }
   function openItemSheet(item) {
     if (!item || !itemSheet) return;
@@ -551,6 +566,7 @@ export function setupInput() {
     // 用 --sheet-h 传递详情条高度，CSS 里算偏移。
     document.body.classList.add("sheet-open");
     document.body.style.setProperty("--sheet-h", `${Math.round(itemSheet.getBoundingClientRect().height)}px`);
+    syncSheetPause();
   }
   $("itemSheetEquip").addEventListener("click", () => {
     const item = sheetItem();

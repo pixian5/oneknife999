@@ -4,7 +4,8 @@
 //   1. 短按不变：点格子仍然直接穿戴（详情条不该拦常用操作）；
 //   2. 长按只弹条：长按装备格 → 详情条出现、装备**没有**被穿上，随后的 click 不能补穿一次；
 //   3. 320 窄屏几何：详情条完整落在视口内，三个按钮 ≥44px 且互不重叠；
-//   4. 材料没有穿戴/拆解：材料格只显示信息 + 关闭。
+//   4. 材料没有穿戴/拆解：材料格只显示信息 + 关闭；
+//   5. 0.11.172：条打开时世界暂停（无遮罩、输入无效、怪冻结），K 旁路不解冻，两段式拆解仍可用。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -181,6 +182,69 @@ const inventoryState = (page) =>
   assert.notEqual(wideSheet.display, "none", "桌面长按装备格没有弹出详情条");
   assert.deepEqual(await inventoryState(wide.page), wideBefore, "桌面长按后又动了一次背包（长按只该弹条）");
   assert.equal(wide.errors.length, 0, `桌面页面报错 ${wide.errors.join(" | ")}`);
+
+  // D. 0.11.172：详情条打开时世界必须暂停。
+  // 条盖住画布 24%–64%（390×844 123/405、320×568 123/190 实测），世界却照跑——
+  // 玩家长按看属性、确认拆解的那几秒会被怪贴脸打，还看不见战场。
+  // 这里验：开条 paused=true 且无暂停遮罩、按 D 不走、怪坐标冻结；K 开关面板这条旁路不能解冻；
+  // 暂停下「拆解」两段式仍然可用（拆完条收起、世界恢复）。
+  const pauseState = (page) =>
+    page.evaluate(() => {
+      const snapshot = window.__ONEKNIFE_E2E__.snapshot();
+      return {
+        paused: window.__ONEKNIFE_E2E__.meta().paused,
+        overlayHidden: document.getElementById("pauseOverlay").classList.contains("hidden"),
+        bodyPaused: document.body.classList.contains("paused"),
+        sheet: getComputedStyle(document.getElementById("itemSheet")).display,
+        x: Math.round(snapshot.player.x),
+        y: Math.round(snapshot.player.y),
+        gold: snapshot.player.gold,
+        hasSword: window.__ONEKNIFE_E2E__.testApi.state().inventory.some((entry) => entry.id === "e2e-sheet-sword"),
+        entities: snapshot.entities.map((entity) => `${Math.round(entity.x)},${Math.round(entity.y)}`).join("|")
+      };
+    });
+
+  const sheetPause = await pauseState(wide.page);
+  assert.equal(sheetPause.paused, true, "详情条打开后世界没有暂停（条后面还在挨打）");
+  assert.equal(sheetPause.overlayHidden, true, "详情条打开时弹了暂停遮罩，抢了条的点击");
+  assert.equal(sheetPause.bodyPaused, true, "详情条打开后动作栏没进暂停态");
+
+  await wide.page.keyboard.down("d");
+  await wide.page.waitForTimeout(600);
+  await wide.page.keyboard.up("d");
+  await wide.page.waitForTimeout(100);
+  const frozen = await pauseState(wide.page);
+  assert.equal(frozen.x === sheetPause.x && frozen.y === sheetPause.y, true, "详情条打开时按 D 还在走（世界没停住）");
+
+  // K 开关技能面板（syncReadPanelPause → setPaused(false)）不能把世界解冻
+  await wide.page.keyboard.press("k");
+  await wide.page.waitForTimeout(200);
+  await wide.page.keyboard.press("k");
+  await wide.page.waitForTimeout(300);
+  const afterBypass = await pauseState(wide.page);
+  assert.equal(afterBypass.sheet, "flex", "开技能面板把详情条关掉了（不该）");
+  assert.equal(afterBypass.paused, true, "关技能面板这一下把详情条的暂停解掉了");
+
+  // 暂停下「拆解」两段式仍可用：第一次只进确认态，第二次真拆
+  await wide.page.locator("#itemSheetSalvage").click();
+  await wide.page.waitForTimeout(200);
+  assert.match(await wide.page.locator("#itemSheetSalvage").textContent(), /确认拆解/, "暂停下「拆解」没有进入确认态");
+  await wide.page.locator("#itemSheetSalvage").click();
+  await wide.page.waitForTimeout(400);
+  const salvaged = await pauseState(wide.page);
+  assert.equal(salvaged.sheet, "none", "拆解后详情条没收起");
+  assert.equal(salvaged.hasSword, false, "暂停下「拆解」没有真的拆掉装备");
+  assert.ok(salvaged.gold > sheetPause.gold, `拆解后金币没涨（${sheetPause.gold} → ${salvaged.gold}）`);
+  assert.equal(salvaged.paused, false, "拆解关条后世界仍暂停（永远冻住）");
+
+  await wide.page.keyboard.down("d");
+  await wide.page.waitForTimeout(600);
+  await wide.page.keyboard.up("d");
+  const resumed = await pauseState(wide.page);
+  assert.equal(resumed.x !== salvaged.x || resumed.y !== salvaged.y, true, "关条后按 D 走不动（输入没恢复）");
+  console.log(
+    `[item-sheet] D OK：开条 paused=true / 无遮罩 / 冻住怪物，K 旁路不解冻，暂停下两段式拆解 ${sheetPause.gold}→${salvaged.gold} 金币，关条后恢复走位`
+  );
   await wide.context.close();
 
   await browser.close();

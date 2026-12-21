@@ -278,7 +278,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.171";
+const CURRENT_APP_VERSION = "0.11.172";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3038,7 +3038,8 @@ export function update(dt) {
 
 // reason 落在“盖住画面的弹层”里时不显示暂停覆盖层：设置（0.8.45）与只读面板（0.11.45）。
 // 0.11.171：商店打开时也暂停世界（浮层自己盖着画面），同样不弹暂停遮罩。
-const PAUSE_OVERLAY_SUPPRESSED_REASONS = new Set(["settings", "panel", "shop"]);
+// 0.11.172：物品详情条同理（它盖住画布下半截，弹暂停遮罩会盖住条本身）。
+const PAUSE_OVERLAY_SUPPRESSED_REASONS = new Set(["settings", "panel", "shop", "sheet"]);
 
 // 0.8.45 暂停/继续：清空输入残留，避免恢复后角色继续沿暂停前的方向走。
 // reason=settings / panel 时暂停覆盖层不显示，因为对应的弹窗本身已经盖住画面。
@@ -3046,9 +3047,14 @@ export function setPaused(paused, reason = "manual") {
   let next = Boolean(paused);
   // 0.11.171：商店浮层还开着时，世界一律不许恢复跑动。关设置页、按 M 静音这类旁路
   // 都可能顺手 setPaused(false)，若不拦住，玩家就在浮层后面白白挨打。
-  if (!next && state?.shopOpen && nearTown()) {
-    next = true;
-    reason = "shop";
+  // 0.11.172：物品详情条开着时同理，不许把世界解冻（条盖住画布下半截，玩家在条后面挨打）。
+  if (!next) {
+    const shopBlock = Boolean(state?.shopOpen && nearTown());
+    const sheetBlock = document.body.classList.contains("sheet-open");
+    if (shopBlock || sheetBlock) {
+      next = true;
+      reason = shopBlock ? "shop" : "sheet";
+    }
   }
   if (next === pauseState.paused) return pauseState.paused;
   const previousReason = pauseState.reason;
@@ -3079,7 +3085,7 @@ export function setPaused(paused, reason = "manual") {
     lastTime = performance.now();
     // 0.11.45：只读面板（技能/图鉴）开关频繁，恢复时不弹“继续游戏”，免得盖住玩家刚点的按钮。
     // 0.11.171：关店同理——刚买完东西的提示还在队列里，再弹一条“继续游戏”只会盖掉它。
-    if (previousReason !== "panel" && previousReason !== "shop") showToast("继续游戏");
+    if (previousReason !== "panel" && previousReason !== "shop" && previousReason !== "sheet") showToast("继续游戏");
   }
   return pauseState.paused;
 }
@@ -3087,6 +3093,11 @@ export function setPaused(paused, reason = "manual") {
 export function togglePause() {
   // 0.11.171：商店暂停期间点暂停键，语义上是「关店」而不是「解冻」。
   if (pauseState.paused && pauseState.reason === "shop") return closeShop();
+  // 0.11.172：详情条暂停期间同理——点暂停键等价于收条，而不是让世界在条后面跑起来。
+  if (pauseState.paused && pauseState.reason === "sheet") {
+    document.getElementById("itemSheetClose")?.click();
+    return pauseState.paused;
+  }
   return setPaused(!pauseState.paused, "manual");
 }
 
