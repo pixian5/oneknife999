@@ -16,7 +16,7 @@ const DEFAULT_ACTION_BAR_HEIGHT = 88; // 与 CSS 兜底值一致：88 + 12 = 旧
 let lastHeight = -1;
 
 // 同步一次能力条高度到 `--actionbar-h`。高度没变就不写，避免每帧触发样式重算。
-export function syncActionBarHeight(root = document.documentElement) {
+function syncActionBarHeight(root = document.documentElement) {
   const bar = document.querySelector(ACTION_BAR_SELECTOR);
   if (!bar) return null;
   const height = Math.round(bar.getBoundingClientRect().height) || DEFAULT_ACTION_BAR_HEIGHT;
@@ -36,9 +36,4 @@ export function trackActionBarHeight(root = document.documentElement) {
     observer.observe(bar);
   }
   window.addEventListener("resize", () => syncActionBarHeight(root), { passive: true });
-}
-
-// 仅测试与诊断用：读回当前写入的值。
-export function actionBarHeight() {
-  return lastHeight;
 }

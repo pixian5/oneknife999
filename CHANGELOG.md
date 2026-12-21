@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.169 — 320 窄屏重铸行不再溢出
+
+- 修：0.11.167 的 88px 词缀芯片在 320 宽（行内 176px）从容器溢出，右缘 6px 钻到「重铸」按钮底下、锁定时点不到。
+- `pointer: coarse` 下重铸行 `flex-wrap: wrap`：信息区基准 100px，按钮换行后撑满整行、`min-height: 44px`（用 `[data-reforge]` 压过 deferred CSS）。
+- `test:ui:reforge-lock-touch` 增 C 段（320×640）：芯片不与按钮相交、按钮 158×44、点芯片能锁定。
+
 ## 0.11.168 — toast 不再压住能力条
 
 - 修：`.toast` 的 `bottom` 写死 100px，手机能力条 150px 高 → 两步强化确认的「消耗 / 成功率」压在技能键上（桌面也低 10px）。

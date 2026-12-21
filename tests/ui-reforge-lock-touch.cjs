@@ -146,6 +146,44 @@ const chipInfo = (page) =>
     await context.close();
   }
 
+  // ---------- C：320 窄屏，芯片不能钻到「重铸」按钮底下 ----------
+  // 0.11.169：320 宽时重铸行内宽只有 176px（88px 芯片 + 74px 按钮 + 间距放不下），
+  // 原布局里芯片从 <small> 溢出、右缘压按钮 6px。触屏下改成整行换行，按钮独占一行。
+  {
+    const context = await browser.newContext({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await enterGame(page, BASE_URL);
+    await waitForDeferredCss(page);
+    await prepareShop(page);
+    const narrow = await chipInfo(page);
+    assert.equal(narrow.chips.length, 2, `320 宽芯片数量不对：${narrow.chips.length}`);
+    for (const chip of narrow.chips) {
+      assert.ok(chip.h >= 44, `320 宽芯片「${chip.text}」高度 ${Math.round(chip.h)}px < 44`);
+      assert.ok(chip.w >= 44, `320 宽芯片「${chip.text}」宽度 ${Math.round(chip.w)}px < 44`);
+    }
+    assert.deepEqual(narrow.overlaps, [], "320 宽词缀芯片互相重叠");
+    assert.ok(narrow.button, "320 宽没找到「重铸」按钮");
+    assert.ok(narrow.button.h >= 44, `320 宽「重铸」按钮高度 ${Math.round(narrow.button.h)}px < 44`);
+    for (const chip of narrow.chips) {
+      const hit =
+        chip.right > narrow.button.x && chip.x < narrow.button.right && chip.bottom > narrow.button.y && chip.y < narrow.button.bottom;
+      assert.equal(
+        hit,
+        false,
+        `320 宽芯片「${chip.text}」压住「重铸」按钮（右缘 ${Math.round(chip.right)} / 按钮左缘 ${Math.round(narrow.button.x)}）`
+      );
+    }
+    // 点最上面那枚芯片仍能锁定，证明它没被按钮盖掉一条边。
+    await page.locator("#shopReforge .affix-chip[data-reforge-lock]").last().click();
+    await page.waitForFunction(() => Object.keys(window.__ONEKNIFE_E2E__.testApi.state().reforgeLocks || {}).length === 1, null, {
+      timeout: 5000
+    });
+    console.log(
+      `[reforge-lock] C OK：320 宽芯片 ${narrow.chips.map((chip) => `${Math.round(chip.w)}×${Math.round(chip.h)}`).join(" / ")}，重铸按钮 ${Math.round(narrow.button.w)}×${Math.round(narrow.button.h)} 独占一行，点芯片能锁定`
+    );
+    await context.close();
+  }
+
   // ---------- B：桌面保持紧凑 ----------
   {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });

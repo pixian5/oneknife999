@@ -2011,6 +2011,19 @@ body {
     border-color: var(--amber);
     background: rgba(231, 179, 107, 0.16);
   }
+  /* 0.11.169：320 宽时重铸行只有 176px 内宽，88px 芯片会从 <small> 里溢出、右缘钻到「重铸」按钮底下
+     （实测芯片右缘 1546 > 按钮左缘 1540，压 6px）。触屏改成整行换行：信息占满一行、按钮独占一行。 */
+  .shop-reforge-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .shop-reforge-row .shop-good-info {
+    flex: 1 1 100px;
+  }
+  .shop-reforge-row .link-button[data-reforge] {
+    flex: 1 1 100%;
+    min-height: 44px;
+  }
 }
 .equipment-grid {
   grid-template-columns: repeat(6, 1fr);
