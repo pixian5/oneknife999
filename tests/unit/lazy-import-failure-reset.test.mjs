@@ -57,3 +57,15 @@ test("maps-store 保持 0.11.31 的清缓存行为", () => {
   const body = functionBody(read("game/src/maps-store.js"), "export function loadMaps()");
   assert.match(body, /mapsPromise = null;/, "loadMaps 的失败分支没有清空 mapsPromise");
 });
+
+// 0.11.161：失败提示不能只有「刷新页面（F5）」——手机没有 F5，必须有可点的重试。
+test("三个懒包失败都挂了「游戏内重试」条", () => {
+  const main = read("game/src/main.js");
+  const lazy = read("game/src/render-lazy.js");
+  assert.match(main, /showLoadRetryBanner\("界面加载失败"/, "商店失败没有挂重试条");
+  assert.match(main, /showLoadRetryBanner\("存档界面加载失败"/, "存档界面失败没有挂重试条");
+  assert.match(lazy, /showLoadRetryBanner\("画面加载失败"/, "绘制层失败没有挂重试条");
+  // 重试按钮必须满足触摸下限，否则失败场景下点不准等于没有出口。
+  const banner = read("game/src/load-retry-banner.js");
+  assert.match(banner, /min-height:44px/, "重试按钮没设 44px 触摸高度");
+});

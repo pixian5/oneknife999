@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.161 — 加载失败给「游戏内重试」条（手机无 F5 也可恢复）
+
+- 新增 `game/src/load-retry-banner.js`：底部失败条 + 44px「重试」按钮，内联样式、成功自动收起、再失败可重按。
+- 绘制层 / 商店界面 / 存档界面三处懒包失败接入；重试走新的 `?retry=N` URL，不刷新页面也能恢复。
+- 新用例 `tests/ui-load-retry-banner.cjs`（1024 自愈 + 320 窄屏不越界）；`ui-shop-chunk-retry` 补重试条断言；单测新增结构守卫一条。
+
 ## 0.11.160 — 冒烟开店失败改刷新兜底 + 自检开关
 
 - `tools/online-boss-smoke.cjs`：开店重试抽成 `tryOpenShop()`，8 次全败自动刷新一次再试 4 次，仍失败才判红。

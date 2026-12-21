@@ -82,6 +82,13 @@ const placeInTown = async (page) => {
     assert.equal(failed.open, false, "分块被打挂时 state.shopOpen 不该变成 true");
     assert.equal(await shopOpen(page), false, "分块被打挂时面板不该显示");
     assert.ok(/刷新页面/.test(failed.toast), `失败提示没告诉玩家刷新：${failed.toast}`);
+    // 0.11.161：除了让玩家刷新，还必须给一个真正能点的「重试」（手机没有 F5）。
+    const banner = await page.evaluate(() => {
+      const node = document.querySelector("#loadRetryBanner");
+      return { visible: Boolean(node) && !node.hidden, text: (document.querySelector("#loadRetryText")?.textContent || "").trim() };
+    });
+    assert.equal(banner.visible, true, "商店失败后没有出现「重试」条");
+    assert.match(banner.text, /加载失败/, `重试条文案不对：${banner.text}`);
 
     // 恢复路径：放开拦截 + 刷新页面（module map 随文档重置）。
     blocking = false;

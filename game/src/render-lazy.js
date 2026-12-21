@@ -1,3 +1,5 @@
+import { showLoadRetryBanner, hideLoadRetryBanner } from "./load-retry-banner.js";
+
 // 0.10.39 首屏加载策略：把绘制层 render.js 从入口静态依赖里拆出来。
 //
 // 目标：主菜单/选职业/首图实体创建都不需要绘制模块；main.js 先执行，render.js
@@ -113,6 +115,7 @@ export function loadRender() {
       // syncCanvasSize() 会走 ready 分支而不再经过兜底实现；必须在这里同步标记尺寸已就绪，
       // 否则主循环会永远卡在 !canvasSized，首帧与 class-revealing 都无法结束。
       canvasSized = true;
+      hideLoadRetryBanner();
       replay();
       window.dispatchEvent(new Event("oneknife:render-ready"));
       return module;
@@ -128,6 +131,13 @@ export function loadRender() {
       // 启动兜底卡只在 boot-ready 之前有效；已经进游戏（读到存档/选完职业）时它不再响应，
       // 玩家会毫无提示地看空白画布，所以这里补一条 DOM 级 toast，不依赖绘制模块。
       showToastFallback("画面加载失败：请刷新页面（F5）后重试");
+      // 0.11.161：给一个真正能点的出口（手机没有 F5）。重试会换新 URL，绕开失败缓存。
+      showLoadRetryBanner("画面加载失败", () =>
+        loadRender().then(() => {
+          hideLoadRetryBanner();
+          showToastFallback("画面已恢复");
+        })
+      );
       window.__oneknifeShowBootError?.("渲染模块加载失败，请检查网络后重试。");
       throw error;
     });

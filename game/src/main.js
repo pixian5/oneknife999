@@ -81,6 +81,7 @@ import {
   isRenderReady,
   loadRender
 } from "./render-lazy.js";
+import { showLoadRetryBanner, hideLoadRetryBanner } from "./load-retry-banner.js";
 import {
   persistGame,
   serializeGame,
@@ -276,7 +277,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.160";
+const CURRENT_APP_VERSION = "0.11.161";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3534,6 +3535,13 @@ function loadShopUi() {
         shopUiPromise = null;
         logWarn("shop", "uiLoadFailed", { message: String(error?.message || error) });
         showToast("界面加载失败：请刷新页面（F5）后重试");
+        // 0.11.161：手机没有 F5，给一个可点的重试；成功后提示可以再按 F 开店。
+        showLoadRetryBanner("界面加载失败", () =>
+          loadShopUi().then(() => {
+            hideLoadRetryBanner();
+            showToast("界面已恢复：再按 F 开店");
+          })
+        );
         throw error;
       });
   }
@@ -3599,12 +3607,23 @@ function loadSaveIo() {
   // 0.11.158：同 0.11.157 的商店懒包——失败清缓存并提示刷新，别把 rejection 缓存一局。
   return (
     saveIoPromise ||
-    (saveIoPromise = import("./save-io.js").catch((error) => {
-      saveIoPromise = null;
-      logWarn("save", "ioLoadFailed", { message: String(error?.message || error) });
-      showToast("存档界面加载失败：请刷新页面（F5）后重试");
-      throw error;
-    }))
+    (saveIoPromise = import("./save-io.js")
+      .then((module) => {
+        hideLoadRetryBanner();
+        return module;
+      })
+      .catch((error) => {
+        saveIoPromise = null;
+        logWarn("save", "ioLoadFailed", { message: String(error?.message || error) });
+        showToast("存档界面加载失败：请刷新页面（F5）后重试");
+        showLoadRetryBanner("存档界面加载失败", () =>
+          loadSaveIo().then(() => {
+            hideLoadRetryBanner();
+            showToast("存档界面已恢复");
+          })
+        );
+        throw error;
+      }))
   );
 }
 export async function exportSave() {
