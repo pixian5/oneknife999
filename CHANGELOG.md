@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.164 — 背包长按详情条（触屏 44px 按钮）
+
+- 触屏隐藏格内小「拆」（`pointer: coarse`），改为长按背包格弹出底部详情条：穿戴 / 拆解 / 关闭均 ≥44px。
+- 长按后抑制 700ms 内的 click，避免「先弹条又立刻穿上」；条内拆解两段式，3 秒自动撤销。
+- 新增 `test:ui:item-sheet`；`test:ui:salvage-confirm` 改为「触屏隐藏 + 长按流 / 桌面原流」。
+
 ## 0.11.163 — 冒烟打穿第二关（首领 + 乱序通关）
 
 - `smoke:boss` 新增雾松林首领「森林巨猿」段：打到 0%、低血喝药、被顶开回位、玩家死亡直接判红；`ONEKNIFE_BOSS_SECOND_BOSS=0` 可跳过。
@@ -297,7 +303,7 @@
 ## 0.11.117 — 补运行时悬空钩子反向守卫（JS/CSS 引用必须存在）
 
 - **问题**：0.11.116 的静态 HTML 守卫只做「声明→引用」方向；运行时 `$("id")` / `getElementById` / `querySelector` / CSS `#id` / `[data-*]` 若拼错，查询静默返回 `null`，页面不报错也难被现有测试发现。
-- **做法**：运行时代码零改动；在 `tests/unit/ui-html-hooks.test.mjs` 增加反向守卫 4 条（单测 486→**490/0**），覆盖 `$`/`getElementById`/选择器字面量（拆 id/class/data-*）、`.dataset.x`、CSS 规则前导 `#id` 与 `[data-*]`，与 HTML 静态声明 + JS 模板产出（`id=`/`class=`/`setClass`/`setClassName`/`classList`/`className=`/模板 `data-x=`/`setAttribute`/`dataset.x =`）比对；当前 114 个唯一 id 引用、38 次选择器调用、27 个 data-* 钩子全部命中，悬空 0 条；模板拼接与模板插值保守跳过，CSS class 反向仍交给 `css-unused-selectors`。
+- **做法**：运行时代码零改动；在 `tests/unit/ui-html-hooks.test.mjs` 增加反向守卫 4 条（单测 486→**490/0**），覆盖 `$`/`getElementById`/选择器字面量（拆 id/class/data-_）、`.dataset.x`、CSS 规则前导 `#id` 与 `[data-*]`，与 HTML 静态声明 + JS 模板产出（`id=`/`class=`/`setClass`/`setClassName`/`classList`/`className=`/模板 `data-x=`/`setAttribute`/`dataset.x =`）比对；当前 114 个唯一 id 引用、38 次选择器调用、27 个 data-_ 钩子全部命中，悬空 0 条；模板拼接与模板插值保守跳过，CSS class 反向仍交给 `css-unused-selectors`。
 - **反向验证**：临时把 `render-hud.js` 的 `$("goldText")` 改成 `$("goldTextProbe117")`，立刻报红点名该 id；恢复后 `cmp` 逐字节一致，8/0。合成用例能抓 `ghost`/`gone-id`/`missing-id`/`missing-class`/`data-css-only`/`data-missing` 并放行模板动态产出。
 - **数字**：首屏 `check:boot-budget` **71,944→71,943B / 77,000B（余 5,057B，−1B）**；开局三包 51,594→**51,593B br**（main 33,209→33,208）；菜单 HTML br 11,333B、critical 8,877B（build 8,878）/ deferred 55,174B 不变；素材 17.7MB / 707 文件；单测 **490/0**；全量 UI **67/67（441s，0 重试）**；`check` PASS（files=1009 links=1999）、`format:check` PASS、`test:assets` PASS。
 - **docs**：`docs/20261218-1450-运行时悬空钩子反向守卫-豆包.md`；README、文档索引、经验 01 同步。
@@ -357,8 +363,6 @@
 - **数字**：JS 产物原始总字节 **336,117→334,311B（−1,806B）**（main −337 / render −671 / render-hud −509 / maps −228 / panels −29 / abyss-blessing-panel −32）；首屏 `check:boot-budget` **72,443→71,869B / 77,000B（余量 4,557→5,131B，+574B）**；开局三包 51,739→**51,581B br（−158B）**（main 33,304→33,196、vendor 16,418→16,368、start 2,017 不变）；菜单 HTML br 11,355→11,354B；critical 8,877B（build 8,878）/ deferred 55,007B 不变；单测 **474/0**；`test:assets` PASS；`check` PASS（files=1003 links=1987）；全量 UI **67/67（527s，0 重试）**。
 - **docs**：`docs/20261218-0635-死导出清理与无用导出守卫-豆包.md`；README（当前版本/版本表/0.11.110 两节）、文档索引、经验 08（+1 节）同步。
 
-
-
 ## 0.11.109 — 清理 236 张不可达怪物/Boss 贴图（−2.23MB）；修复深渊化怪贴图 404 与素材审计假零
 
 - **问题**：按运行时解析链（主线 100 图 + 深层 330 层）枚举可请求的 `monster-full-*` / `boss-full-*`，磁盘 948 个素材里有 **236 张永远不被加载**（2,333,376B / 2.23MB）：159 张普通怪静态单帧（非 Boss 分支只走四动作帧，缺失时回退几何图形）、73 张 21 个旧/残缺物种的动作帧、4 张旧英文名 `boss-full-liebei*`（UI 兜底 `boss-liebei.webp` 保留）。
@@ -375,7 +379,6 @@
 - **守卫**：新增 `tests/unit/css-unused-custom-props.test.mjs`（3 条，单测 466→**469**）：critical / deferred 均不得含无人引用的自定义属性定义；显式锁 5 个化石属性不再出现在构建 CSS。CSS 侧只认 `var(--name)`（负向前瞻防 `--panel` 误匹配 `--panel-2`），JS 侧按变量名全文判活，HTML 侧先剥 `<style>` 块再查（否则内联 critical 会让任何 CSS 定义恒判活）。**反向**：临时把 `--violet: #a88ce3;` 加回 `:root` → `not ok 1` 报 `critical 存在未引用自定义属性：--violet`，恢复后 3/0。
 - **数字**：critical **8,966→8,877B**（check 口径；build 打印 8,878，−89B）/ deferred 55,007B 不变；菜单 HTML br 11,384→**11,355B（−29B）**；开局三包 51,712B br（main 33,321B + vendor 16,374B + start 2,017B，main br 版本号流抖动 +17B）；首屏 **72,416B / 77,000B（余 4,584B）**（净 +17B 为 main br 抖动抵消 CSS 节省）；单测 **469/0**；`check` PASS（files=999 links=1982）；全量 UI **67/67（685s，0 重试）**。
 - **docs**：`docs/20261218-0219-CSS未引用自定义属性清理-豆包.md`；README（当前版本/版本表/0.11.108 两节）、文档索引、经验 08（+1 节）同步。
-
 
 ## 0.11.107 — 修两处 UI flake：six-slots 固定「无目标」前提 + abyss-hud 里程碑改条件等待（只改用例）
 
@@ -409,7 +412,6 @@
 - **守卫**：新单测 `tests/unit/css-dead-declarations.test.mjs`（单测 461→**463**）：对 deferred 与 critical 各扫一遍死声明并断言 0 条；`vh/vw→dvh/dvw` 渐进回退不算死（避免误杀 0.11.103 骨架）。反向：回退 `game.css` 到 `d9ba09b` 重 build → 红在 deferred **93 条** / critical **2 条**。`css-split-invariant` 的 `POST_BOOT_TOKENS` 换掉 5 个已删 token（换成同块活声明，判重意图不变）。
 - **数字**：deferred **57,741→55,757B（−1,984B，−3.4%）** / critical 9,058→**8,991B（check 口径，−66B）**；菜单 HTML br 11,402→**11,414B**（版本号改写抵消）；首屏 **72,519B / 77,000B（余 4,481B）**；单测 **463/0**；`check` PASS（files=995 links=1978）；全量 UI **67/67（439s，0 重试）**。
 
-
 ## 0.11.103 — 首帧视口骨架的过期副本对齐 deferred 终态 + 逐档「首帧 vs 终态」浏览器守卫
 
 - **问题**：critical `perf` 段的「首帧即终态」视口骨架是手抄副本，deferred 终态改了它没跟：0.11.83 抄的 `≤760px` 固定轨 106px / 侧栏高 106px（终态 140 + 172/144/127/58）、0.10.54 副本还写 `1fr / gap 6 / padding 7px 8px`（终态 `minmax(0,1fr) / 5px / 5px 8px`）、桌面侧栏骨架 `display:grid`（终态 flex 列 gap 6）、缺 ≤1050 档 290px 列 + 14 边距、缺 761–1000×≤520 紧凑横屏 58px 单列骨架、`.app-shell` 只写 `min-height:100vh`（终态 `height:100dvh;min-height:0;overflow:hidden`）。挂住 deferred 实测 15 档里 12 档首帧骨架 ≠ 终态。
@@ -417,7 +419,6 @@
 - **效果**：15 档逐档比 8 项（固定轨/列轨/gap/padding/侧栏高/display/flex-direction/gap）全等：390×844 固定轨 106→172、侧栏高 106→172、gap 6→5、pad 7px 8px→5px 8px；844×390 从桌面两列 452+328 + 行轨 198px → 单列 828 + 212+58；1024×768 632+328/24 → 690+290/14。选职业屏几何不变（`ui-boot-first-paint` PASS）。
 - **守卫**：新 UI 用例 `tests/ui-first-frame-skeleton.cjs`（`test:ui:first-frame-skeleton`，套件 66→**67**，15 档 × 挂起 deferred 首帧 vs 放开终态）；反向：回退 `game.css` 重 build → 红在 `320x568 fixedTrack: 首帧 106px ≠ 终态 127px` 等；恢复 15 档 PASS（24s）。单测：`css-split-invariant` 的 `BOOT_REQUIRED` 106px token → 140px + 172/144/127/58 四条；`compact-landscape-query` 查询处数 1→允许 1 或 2 处（第二处是骨架同字面量）。
 - **数字**：critical **8,241→9,057B（+816B）** / deferred 57,741B 不变；菜单 HTML br 11,304→**11,402B（+98B）**；首屏 **72,424B / 77,000B（余 4,576B）**；单测 **461/0**；全量 UI **67/67（372s，0 FAIL）**。
-
 
 ## 0.11.102 — 761–900 宽竖屏平板：目标卡从 152×140 竖塔改成首领卡下方 300×105
 

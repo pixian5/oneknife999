@@ -26,7 +26,7 @@ import { isMuted, toggleMute, unlockAudio } from "./audio.js";
 import { loadKeybinds, actionForKey, setKeybind, resetKeybinds } from "./keybinds.js";
 import { logThrottled } from "./logger.js";
 // 0.8.43：装备格改为两段式强化确认，需要报价与部位中文名。
-import { enhanceQuote, EQUIPMENT_SLOTS } from "./config.js";
+import { enhanceQuote, EQUIPMENT_SLOTS, EQUIPMENT_SLOT_KEYS, effectiveItemPower } from "./config.js";
 import {
   normalAttack,
   collectDrops,
@@ -461,10 +461,21 @@ export function setupInput() {
     if (event.target.closest("[data-travel-ok]")) confirmTravel();
     if (event.target.closest("[data-travel-cancel]")) cancelTravel();
   });
-  $("inventoryHint").addEventListener("click", () => showToast("背包装备会影响战力，锁定只防误操作，不提供死亡保护"));
+  // 0.11.164：补一句长按入口，否则触屏上拆解按钮被隐藏后玩家找不到拆解路径。
+  $("inventoryHint").addEventListener("click", () =>
+    showToast("背包装备会影响战力，锁定只防误操作，不提供死亡保护（长按背包格查看详情 / 拆解）")
+  );
   setupJoystick();
+  // 背包格长按计时（0.11.164）：长按 480ms 弹出底部物品详情条。
+  // 之所以不继续放大格内控件：手机上格子只有 27px（320 档），塞不进 44px 的触摸目标。
+  const LONG_PRESS_MS = 480;
+  let longPressTimer = 0;
+  let longPressStart = null;
+  let suppressInventoryClickUntil = 0;
   // 背包点击使用事件委托，只在启动时绑定一次，避免渲染层每帧重建监听器
   $("inventoryGrid").addEventListener("click", (event) => {
+    // 长按已经弹出详情条时，随之而来的 click 不再触发穿戴（否则会「先弹条又立刻穿」）。
+    if (performance.now() < suppressInventoryClickUntil) return;
     // 拆解按钮优先：点击「拆」拆解该装备（返还基础材料与金币），不触发穿戴。
     const salvageBtn = event.target.closest("[data-salvage-id]");
     if (salvageBtn) {
@@ -488,6 +499,107 @@ export function setupInput() {
     const button = event.target.closest("[data-item-index]");
     if (!button) return;
     equipItem((state.inventory || [])[Number(button.dataset.itemIndex)]);
+  });
+  // 0.11.164：物品详情条。触屏上格内「拆」已隐藏（game.css 的 pointer:coarse），
+  // 长按格子 → 这条底部详情条，穿戴 / 拆解都是 ≥44px 的按钮，不再靠 27px 小格抢命中。
+  // 样式写在 index.html 内联，不依赖延迟 CSS；显示状态用 inline display 控制，首帧就可靠。
+  const itemSheet = $("itemSheet");
+  let sheetItemId = "";
+  let sheetConfirmTimer = 0;
+  const sheetItem = () => (state.inventory || []).find((entry) => entry.id === sheetItemId) || null;
+  const resetSheetSalvage = () => {
+    const btn = $("itemSheetSalvage");
+    if (!btn) return;
+    delete btn.dataset.confirm;
+    btn.textContent = "拆解";
+  };
+  function closeItemSheet() {
+    sheetItemId = "";
+    if (sheetConfirmTimer) {
+      clearTimeout(sheetConfirmTimer);
+      sheetConfirmTimer = 0;
+    }
+    resetSheetSalvage();
+    if (itemSheet) itemSheet.style.display = "none";
+  }
+  function openItemSheet(item) {
+    if (!item || !itemSheet) return;
+    sheetItemId = item.id;
+    resetSheetSalvage();
+    const isMaterial = item.slot === "material";
+    $("itemSheetName").textContent = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}`;
+    $("itemSheetMeta").textContent = isMaterial ? `材料 ×${item.count || 1}` : `有效战力 ${effectiveItemPower(item)}`;
+    const affixText = (item.affixes || []).map((affix) => `${affix.label} +${affix.value}${affix.percent ? "%" : ""}`).join("、");
+    $("itemSheetDesc").textContent = [item.desc || "", affixText ? `词缀：${affixText}` : ""].filter(Boolean).join("　·　");
+    // 材料既不能穿戴也不能拆解，按钮直接收起，只留「关闭」；消耗品按钮文案是「使用」。
+    const equipBtn = $("itemSheetEquip");
+    equipBtn.style.display = isMaterial ? "none" : "";
+    equipBtn.textContent = item.slot === "consumable" ? "使用" : "穿戴";
+    $("itemSheetSalvage").style.display = EQUIPMENT_SLOT_KEYS.includes(item.slot) ? "" : "none";
+    itemSheet.style.display = "flex";
+  }
+  $("itemSheetEquip").addEventListener("click", () => {
+    const item = sheetItem();
+    closeItemSheet();
+    if (item) equipItem(item);
+  });
+  $("itemSheetSalvage").addEventListener("click", (event) => {
+    const item = sheetItem();
+    const btn = event.currentTarget;
+    if (!item) {
+      closeItemSheet();
+      return;
+    }
+    // 拆解不可逆：条内同样两段式，第一次只进确认态，3 秒后自动撤销。
+    if (btn.dataset.confirm !== "1") {
+      btn.dataset.confirm = "1";
+      btn.textContent = "确认拆解？";
+      showToast("再点一次「确认拆解」：返还 1 黑铁矿石与 10% 价值金币，装备会消失");
+      if (sheetConfirmTimer) clearTimeout(sheetConfirmTimer);
+      sheetConfirmTimer = setTimeout(() => {
+        sheetConfirmTimer = 0;
+        resetSheetSalvage();
+      }, 3000);
+      return;
+    }
+    closeItemSheet();
+    salvageItem(item.id);
+  });
+  $("itemSheetClose").addEventListener("click", closeItemSheet);
+  // 长按识别：按下 480ms 未抬起且未移动 → 弹条；移动超过 10px 视为滑动，取消。
+  const clearLongPress = () => {
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = 0;
+    }
+    longPressStart = null;
+  };
+  $("inventoryGrid").addEventListener("pointerdown", (event) => {
+    const slot = event.target.closest(".inventory-slot");
+    // 空格子只是占位；格内「拆」按钮自己的点击走原逻辑。
+    if (!slot || slot.classList.contains("empty") || event.target.closest("[data-salvage-id]")) return;
+    const index = Number(slot.dataset.itemIndex);
+    longPressStart = { x: event.clientX, y: event.clientY, index };
+    longPressTimer = setTimeout(() => {
+      longPressTimer = 0;
+      const start = longPressStart;
+      longPressStart = null;
+      if (!start) return;
+      const item = (state.inventory || [])[start.index];
+      if (!item) return;
+      // 让紧随其后的 click 失效，避免「弹条的同一秒又把装备穿上」。
+      suppressInventoryClickUntil = performance.now() + 700;
+      navigator.vibrate?.(12);
+      openItemSheet(item);
+    }, LONG_PRESS_MS);
+  });
+  $("inventoryGrid").addEventListener("pointermove", (event) => {
+    if (!longPressStart) return;
+    if (Math.hypot(event.clientX - longPressStart.x, event.clientY - longPressStart.y) > 10) clearLongPress();
+  });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) $("inventoryGrid").addEventListener(type, clearLongPress);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && itemSheet?.style.display === "flex") closeItemSheet();
   });
   // 0.8.43：装备槽不再“点一下就扣钱强化”。首次点击只显示报价，3 秒内再点一次才执行，
   // 避免玩家想查看装备时误触强化（旧版单击直接扣金币且可能失败）。
