@@ -1991,6 +1991,25 @@ body {
   .inventory-slot .salvage-btn {
     display: none;
   }
+  /* 0.11.167：词缀锁定芯片原本只有 54×18（10px 字 + 1px 内边距），手指点不准；
+     而锁定会把重铸报价抬到 ×1.8，误触是直接花冤枉钱。触屏改成 44px 的可点块，
+     芯片之间留 6px 间隔，避免两枚词缀挤在一起点错。桌面保持原样（鼠标精确）。 */
+  .affix-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 88px;
+    margin: 3px 6px 3px 0;
+    padding: 0 12px;
+    font-size: 12px;
+    line-height: 1.2;
+    touch-action: manipulation;
+  }
+  .affix-chip:active {
+    border-color: var(--amber);
+    background: rgba(231, 179, 107, 0.16);
+  }
 }
 .equipment-grid {
   grid-template-columns: repeat(6, 1fr);
