@@ -281,7 +281,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.177";
+const CURRENT_APP_VERSION = "0.11.178";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3066,7 +3066,12 @@ const PAUSE_OVERLAY_SUPPRESSED_REASONS = new Set(["settings", "panel", "shop", "
 // reason 可能停在下面那一层，提示就会写错「怎么退」。
 export function coveredPauseReason() {
   if (!$("settingsModal")?.classList.contains("hidden")) return "settings";
-  if (!$("skillModal")?.classList.contains("hidden") || !$("bestiaryModal")?.classList.contains("hidden")) return "panel";
+  if (
+    !$("skillModal")?.classList.contains("hidden") ||
+    !$("bestiaryModal")?.classList.contains("hidden") ||
+    !$("difficultyModal")?.classList.contains("hidden")
+  )
+    return "panel";
   if (document.body.classList.contains("sheet-open")) return "sheet";
   if (state?.shopOpen && nearTown()) return "shop";
   return "";
@@ -3559,41 +3564,34 @@ export function enterAbyss() {
 
 // 0.6.0 P2 难度切换：百图通关后解锁烬火 / 灰烬，循环切换已解锁档位。
 // 切换立即重建场景（怪物数值按新难度生成），玩家沿用当前等级与装备。
-export function cycleDifficulty() {
+// 0.11.178：难度不再「盲点轮转」，改成面板里直接选（`#difficultyModal`）。
+// 三档状态、缺口文案、当前档位都在面板里一次写清；本函数只负责「切到指定档」。
+export function setDifficulty(tierId) {
   if (!state) return;
+  const tier = DIFFICULTY_TIERS.find((item) => item.id === tierId);
+  if (!tier) return;
   const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
   const abyssBest = state.abyssBest || 0;
-  const unlocked = unlockedDifficulties(cleared, abyssBest);
-  if (unlocked.length <= 1) {
-    // 0.11.177：提示要写清「还差什么」，玩家才知道该去推深层还是继续清图。
-    const nextTier = DIFFICULTY_TIERS.find(
-      (tier) => (tier.unlockAt > 0 || tier.abyssAt > 0) && !difficultyUnlocked(tier, cleared, abyssBest)
-    );
-    const hint = nextTier ? difficultyLockHint(nextTier, cleared, abyssBest) : "";
-    logInfo("difficulty", "blocked", { reason: "locked", cleared, abyssBest, unlocked: unlocked.length });
-    showToast(hint ? `难度需${hint}` : `难度需通关百图后解锁（当前 ${cleared}/100）`);
+  if (!difficultyUnlocked(tier, cleared, abyssBest)) {
+    const hint = difficultyLockHint(tier, cleared, abyssBest);
+    logInfo("difficulty", "blocked", { reason: "locked", tier: tier.id, cleared, abyssBest });
+    showToast(`难度需${hint}`);
     return;
   }
-  const currentIndex = unlocked.findIndex((tier) => tier.id === (state.difficulty || "normal"));
-  const next = unlocked[(currentIndex + 1) % unlocked.length];
-  // 0.11.177：按「已解锁档位」轮转时，往上还有锁着的档位，轮回会把玩家送回低档。
-  // 提示必须同时说清「切到了哪」和「上面那档还差什么」，否则按一下莫名降难度、玩家不知道原因。
-  const ladderIndex = Math.max(
-    0,
-    DIFFICULTY_TIERS.findIndex((tier) => tier.id === (state.difficulty || "normal"))
-  );
-  const blockedTier = DIFFICULTY_TIERS.find((tier, index) => index > ladderIndex && !difficultyUnlocked(tier, cleared, abyssBest));
-  const nextLockedHint = blockedTier ? difficultyLockHint(blockedTier, cleared, abyssBest) : "";
+  if ((state.difficulty || "normal") === tier.id) {
+    // 同一档再点一次不是错误，但也不该重新进图（会把当前地图的战斗重置）。
+    showToast(`当前已是「${tier.label}」`);
+    return;
+  }
   logInfo("difficulty", "switch", {
     from: state.difficulty || "normal",
-    to: next.id,
+    to: tier.id,
     cleared,
-    unlocked: unlocked.map((tier) => tier.id),
-    lockedNext: blockedTier ? blockedTier.id : null
+    unlocked: unlockedDifficulties(cleared, abyssBest).map((item) => item.id)
   });
-  state.difficulty = next.id;
-  log(`<b>难度切换</b>：${next.label} —— ${next.desc}。`, "warn");
-  showToast(nextLockedHint ? `难度已切换为「${next.label}」；${nextLockedHint}` : `难度已切换为「${next.label}」`);
+  state.difficulty = tier.id;
+  log(`<b>难度切换</b>：${tier.label} —— ${tier.desc}。`, "warn");
+  showToast(`难度已切换为「${tier.label}」`);
   loadMap(state.currentMapId, state.player.x, state.player.y, true);
   persistGame();
   renderAll();
@@ -3863,7 +3861,8 @@ if (TEST_MODE) {
     // 0.8.76：真实战斗回归需要在地图切换 / 暂停 / 施法之间调用生产函数。
     // 只挂在 TEST_MODE 下，正式构建不暴露；测试直接复用页面已载入的模块实例，
     // 不再二次 import（macOS Chrome 上动态 import 偶发拿不到已缓存的模块图）。
-    testApi: { loadMap, setPaused, castSkill, renderAll, state: () => state },
+    // 0.11.178：难度面板用例要断言「面板打开时世界确实暂停」，补一个只读 getter。
+    testApi: { loadMap, setPaused, paused: () => pauseState.paused, castSkill, renderAll, state: () => state },
     // 0.10.26：首屏改为 main.js + vendor.js 后，测试不能再 import("/src/runtime.js")，
     // 否则拿到的是第二份模块实例，断言会与游戏状态脱节。这里只透出回归实际用到的成员，
     // 仍受 TEST_MODE 门禁保护，正式包不暴露。

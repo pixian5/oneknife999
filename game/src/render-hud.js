@@ -860,6 +860,7 @@ export function renderHud(options = {}) {
     renderBoss();
     requestPanel("renderGuide");
     requestPanel("renderBestiary");
+    requestPanel("renderDifficultyModal");
   }
   setText($("coords"), `坐标 ${Math.round(state.player.x)}, ${Math.round(state.player.y)}`);
   // 0.11.63：触屏端的「拾取 / 换图」不是键位，而是画布左下的「F 交互」键与目标卡「前往出口」。

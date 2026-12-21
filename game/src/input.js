@@ -46,7 +46,7 @@ import {
   closeShop,
   upgradeSkill,
   setSummonRune,
-  cycleDifficulty,
+  setDifficulty,
   enterAbyss,
   saveGame,
   resetGame,
@@ -98,7 +98,7 @@ function pauseHintFor(reason) {
 // 0.11.45：技能升级 / 怪物图鉴是“只读弹层”——打开时玩家看列表不能操作角色，
 // 按 0.8.45 设置面板的同一口径，打开即暂停、关闭再恢复。否则手机上翻技能列表会被怪贴脸打死。
 // 六处开关（按钮、K 键、Esc、两个关闭键、设置入口）统一调这一个派生函数，避免各写一份漏一处。
-const READ_PANEL_IDS = ["skillModal", "bestiaryModal"];
+const READ_PANEL_IDS = ["skillModal", "bestiaryModal", "difficultyModal"];
 
 function readPanelOpen() {
   return READ_PANEL_IDS.some((id) => !$(id).classList.contains("hidden"));
@@ -230,6 +230,7 @@ export function setupInput() {
       $("settingsModal").classList.add("hidden");
       $("skillModal").classList.add("hidden");
       $("bestiaryModal").classList.add("hidden");
+      $("difficultyModal").classList.add("hidden");
       // 0.11.173：Esc 也要能离店。商店暂停时点画布是被拒的，之前 Esc 只关三个面板，
       // 结果按了等于没反应（暂停不变量还挡着解冻），玩家只能靠猜 F 或者去点浮层里的「关闭」。
       if (state?.shopOpen) closeShop();
@@ -401,8 +402,25 @@ export function setupInput() {
     renderAll();
   });
   // 键位设置弹窗：点击动作进入捕获态，下一次按键即绑定（Esc 取消，校验失败保持捕获）。
-  // 0.6.0 P2：难度切换按钮（百图通关后可用）。
-  $("difficultyBtn").addEventListener("click", cycleDifficulty);
+  // 0.11.178：难度按钮改成开面板（三档状态 + 缺口文案一次看全），不再盲点轮转。
+  $("difficultyBtn").addEventListener("click", () => {
+    $("difficultyModal").classList.toggle("hidden");
+    syncReadPanelPause();
+    renderAll();
+  });
+  $("difficultyModal").addEventListener("click", (event) => {
+    if (event.target.closest("[data-close-difficulty]")) {
+      $("difficultyModal").classList.add("hidden");
+      syncReadPanelPause();
+      renderAll();
+      return;
+    }
+    const pick = event.target.closest("[data-pick-difficulty]");
+    if (pick && !pick.disabled) {
+      setDifficulty(pick.dataset.pickDifficulty);
+      renderAll();
+    }
+  });
   // 0.6.0 P2：怪物图鉴面板。
   $("bestiaryBtn").addEventListener("click", () => {
     $("bestiaryModal").classList.toggle("hidden");

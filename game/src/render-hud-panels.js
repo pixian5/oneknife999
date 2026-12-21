@@ -1,7 +1,16 @@
 // 0.10.49：HUD 面板懒加载 chunk（装备 / 背包 / 商店 / 图鉴 / 技能 / 指南 / 键位 / 旅行确认）。
 // 由 render-hud.js 在首帧后空闲时预取；本模块只做 DOM 渲染，不改玩法与数值。
 import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, MARKS_SET, MARKS_SET_PRICE, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
-import { bestiaryChapterProgress, bestiaryStats, nextSetTier, setCounts } from "./endgame.js";
+import {
+  DIFFICULTY_TIERS,
+  bestiaryChapterProgress,
+  bestiaryStats,
+  difficultyLockHint,
+  difficultyUnlocked,
+  nextSetTier,
+  resolveDifficulty,
+  setCounts
+} from "./endgame.js";
 import { MAPS, MAP_ORDER } from "./maps-store.js";
 import { $, formatNumber } from "./util.js";
 import { SHOP_GOODS, reforgeQuote, MARKS_SET_ID } from "./shop.js";
@@ -294,6 +303,35 @@ export function renderBestiary() {
         return `<div class="bestiary-chapter${per.done ? " done" : ""}"><strong>${group.name}<span class="chapter-count">${per.seen}/${per.total}${per.done ? " ✓" : ""}</span></strong><div class="bestiary-grid">${entries}</div></div>`;
       })
       .join("")
+  );
+}
+
+// 0.11.178：难度面板。三档一次列全：当前档、可切换、未解锁（写明还差什么）。
+// 之前按钮是「盲点轮转」，手机上 title 看不到，玩家既不知道下一档是什么、也不知道怎么解锁。
+export function renderDifficultyModal() {
+  const modal = $("difficultyModal");
+  if (!modal || modal.classList.contains("hidden")) return;
+  const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
+  const abyssBest = state.abyssBest || 0;
+  const active = resolveDifficulty(state.difficulty, cleared, abyssBest);
+  setText($("difficultyModalState"), `当前：${active.label}`);
+  const signature = `${active.id}|${cleared}|${abyssBest}`;
+  if (!panelChanged($("difficultyList"), signature)) return;
+  setHtml(
+    $("difficultyList"),
+    DIFFICULTY_TIERS.map((tier) => {
+      const unlocked = difficultyUnlocked(tier, cleared, abyssBest);
+      const current = tier.id === active.id;
+      // 缺口语义：锁着写「还差什么」，解锁了但没选中写「可切换」，选中的写「当前」。
+      const state = current ? "当前" : unlocked ? "可切换" : `未解锁：${difficultyLockHint(tier, cleared, abyssBest)}`;
+      const label = current ? "当前" : unlocked ? "切换" : "未解锁";
+      return (
+        `<div class="skill-row">` +
+        `<div class="skill-row-info"><strong>${tier.label}<small>${state}</small></strong><span>${tier.desc}</span></div>` +
+        `<button class="link-button" data-pick-difficulty="${tier.id}" ${current || !unlocked ? "disabled" : ""}>${label}</button>` +
+        `</div>`
+      );
+    }).join("")
   );
 }
 
