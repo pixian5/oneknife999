@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.166 — 底部浮层叠放 + 懒包重试真正生效
+
+- 详情条 `bottom` 改 `var(--sheet-bottom, 0px)`，由重试条显隐时写「视口底 → 条顶 + 8px」；toast 用 `--sheet-h` 抬到详情条上方。
+- 修 `loadShopUi` / `loadSaveIo` 重试 import 同 URL 被模块表回放失败：改 `?shopRetry=N` / `?saveRetry=N`。
+- `shop-ui` 打包固定名 `chunks/shop-ui.js`（带 hash 时 rollup 无法改写模板字面量路径），prefetch 正则同步放宽。
+- 新增 `npm run test:ui:item-sheet-banner`：断网真实路径验不重叠、按钮可点、关闭复位、重试后能开店。
+
 ## 0.11.165 — 全图扫掠冒烟 `smoke:maps`
 
 - 新增 `tools/map-sweep.cjs`：100 张图逐张「进图 + 两帧」体检（画布指纹变化、stageNumber 一致、首领在场且名字匹配、任务卡有文案、无 pageerror），单张失败不中断。

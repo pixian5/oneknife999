@@ -39,7 +39,7 @@ const placeInTown = async (page) => {
     const page = await context.newPage();
     let prefetched = 0;
     page.on("request", (request) => {
-      if (/\/chunks\/shop-ui-[^/]+\.js/.test(request.url())) prefetched += 1;
+      if (/\/chunks\/shop-ui(-[^/]+)?\.js/.test(request.url())) prefetched += 1;
     });
     await enterGame(page, BASE_URL);
     await waitForDeferredCss(page);
@@ -62,7 +62,7 @@ const placeInTown = async (page) => {
     const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
     const page = await context.newPage();
     let blocking = true;
-    await page.route("**/chunks/shop-ui-*.js", async (route) => {
+    await page.route("**/chunks/shop-ui*.js*", async (route) => {
       if (blocking) {
         await route.abort("failed");
         return;
@@ -90,17 +90,24 @@ const placeInTown = async (page) => {
     assert.equal(banner.visible, true, "商店失败后没有出现「重试」条");
     assert.match(banner.text, /加载失败/, `重试条文案不对：${banner.text}`);
 
-    // 恢复路径：放开拦截 + 刷新页面（module map 随文档重置）。
+    // 恢复路径（0.11.166）：以前只能刷新页面——同一个 URL 的失败会被模块表回放，点重试也白点。
+    // 现在重试换 ?shopRetry=N，放开拦截后点「重试」就该自己恢复，不必刷新。
     blocking = false;
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await enterGame(page, BASE_URL).catch(() => {});
-    await waitForDeferredCss(page);
-    await placeInTown(page);
+    await page.locator("#loadRetryBtn").click();
+    await page.waitForFunction(
+      () => {
+        const node = document.querySelector("#loadRetryBanner");
+        return !node || node.hidden;
+      },
+      null,
+      { timeout: 15000 }
+    );
+    // 不复读 toast：#toast 是队列，textContent 可能是上一条「请刷新页面」，读它只会得到假信号。
     await page.keyboard.press("f");
     await page.waitForTimeout(1200);
-    assert.equal(await shopOpen(page), true, "刷新后按 F 仍打不开商店——恢复路径不通");
+    assert.equal(await shopOpen(page), true, "点重试恢复后按 F 仍打不开商店——换 URL 重试没生效");
     await context.close();
-    console.log("[chunk-retry] B/C OK：失败提示要求刷新，刷新后按 F 正常开店");
+    console.log("[chunk-retry] B/C OK：失败提示 + 重试条，点重试换 URL 自愈后按 F 正常开店");
   }
 
   await browser.close();

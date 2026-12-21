@@ -95,6 +95,9 @@ const { output } = await bundle.write({
     if (chunk.name === "render-hud-panels") return "chunks/render-hud-panels.js";
     // 0.10.56：存档懒模块固定名，避免 hash 变化影响 main 的 br 体积与 SW 预缓存核对。
     if (chunk.name === "save-io") return "chunks/save-io.js";
+    // 0.11.166：商店懒包也固定名。重试要靠「换 URL」绕开浏览器模块表的失败记录，
+    // 而带 hash 的动态包名 rollup 无法改写模板字面量里的路径（会留下 404 的相对路径）。
+    if (chunk.name === "shop-ui") return "chunks/shop-ui.js";
     // 0.10.67：多标签存档守卫在 boot 后加载，固定名便于 SW 缓存与回归定位。
     if (chunk.name === "save-sync") return "chunks/save-sync.js";
     // 0.11.32：三个职业包固定名并进 SW 预缓存。旧命名带内容 hash，首次会话在 SW

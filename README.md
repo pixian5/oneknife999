@@ -49,6 +49,10 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.166 当前开发进度
+
+底部三件套不再互相盖：失败重试条（z 60）在场时，物品详情条（z 26）按 `--sheet-bottom` 自动抬到条上方，「拆解 / 穿戴 / 关闭」都能点；toast 用 `--sheet-h` 抬到详情条上方。顺带修掉一个更严重的问题——商店 / 存档懒包的「重试」原来 import 同一个 URL，被浏览器模块表直接回放失败、点了等于没点，现在换 `?shopRetry=N` / `?saveRetry=N`，`shop-ui` 固定名 `chunks/shop-ui.js`（带 hash 时 rollup 改不了模板路径）。新用例 `test:ui:item-sheet-banner` 走真实断网路径，验到「重试后按 F 真的能开店」。详见 [底部浮层叠放与懒包重试失效](docs/20261221-2032-底部浮层叠放与懒包重试失效-豆包.md)、[当前开发进度](docs/20261221-2032-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-2032-下一步待实现-豆包.md)。
+
 ### 0.11.165 当前开发进度
 
 新增 `npm run smoke:maps`：**100 张图逐张体检**（进图 → 画布指纹真的变了 → 关卡号与 catalog 一致 → 首领实体在场且名字对得上 → 任务卡有文案 → 无 pageerror），14 秒跑完全部地图。第一版曾只扫到 1 张——首屏只带种子图，必须先 `maps.load()` 再取目录。单张失败不中断，一次列出所有坏图。详见 [全图扫掠冒烟](docs/20261221-1953-全图扫掠冒烟-豆包.md)、[当前开发进度](docs/20261221-1953-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1953-下一步待实现-豆包.md)。

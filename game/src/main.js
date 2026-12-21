@@ -277,7 +277,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.165";
+const CURRENT_APP_VERSION = "0.11.166";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3520,10 +3520,17 @@ export function cycleDifficulty() {
 // 保留同步导出名，input.js 的事件绑定不用改；实际动作在模块加载后执行。
 let shopUiPromise = null;
 let shopUiModule = null;
+// 0.11.166：重试必须换 URL。同一个 URL 的动态 import 失败会被浏览器模块表记住，
+// 原样再 import 还是同一个拒绝，重试按钮此前等于摆设（只能刷新页面）。
+let shopUiRetrySeq = 0;
+function importShopUiChunk() {
+  if (!shopUiRetrySeq) return import("./shop-ui.js");
+  return import(`./chunks/shop-ui.js?shopRetry=${shopUiRetrySeq}`);
+}
 function loadShopUi() {
   if (shopUiModule) return Promise.resolve(shopUiModule);
   if (!shopUiPromise) {
-    shopUiPromise = import("./shop-ui.js")
+    shopUiPromise = importShopUiChunk()
       .then((module) => {
         shopUiModule = module;
         return module;
@@ -3536,12 +3543,13 @@ function loadShopUi() {
         logWarn("shop", "uiLoadFailed", { message: String(error?.message || error) });
         showToast("界面加载失败：请刷新页面（F5）后重试");
         // 0.11.161：手机没有 F5，给一个可点的重试；成功后提示可以再按 F 开店。
-        showLoadRetryBanner("界面加载失败", () =>
-          loadShopUi().then(() => {
+        showLoadRetryBanner("界面加载失败", () => {
+          shopUiRetrySeq += 1;
+          return loadShopUi().then(() => {
             hideLoadRetryBanner();
             showToast("界面已恢复：再按 F 开店");
-          })
-        );
+          });
+        });
         throw error;
       });
   }
@@ -3603,11 +3611,17 @@ export function setSummonRune(rune) {
 // 0.10.56：存档导入/导出移到 save-io.js，首次点击导出或选择文件时才加载。
 // 主入口只保留转发；按钮绑定与调用方仍拿同名函数，语义不变。
 let saveIoPromise = null;
+// 0.11.166：同商店懒包，重试要换 URL，否则浏览器模块表直接回放上次的失败。
+let saveIoRetrySeq = 0;
+function importSaveIoChunk() {
+  if (!saveIoRetrySeq) return import("./save-io.js");
+  return import(`./chunks/save-io.js?saveRetry=${saveIoRetrySeq}`);
+}
 function loadSaveIo() {
   // 0.11.158：同 0.11.157 的商店懒包——失败清缓存并提示刷新，别把 rejection 缓存一局。
   return (
     saveIoPromise ||
-    (saveIoPromise = import("./save-io.js")
+    (saveIoPromise = importSaveIoChunk()
       .then((module) => {
         hideLoadRetryBanner();
         return module;
@@ -3616,12 +3630,13 @@ function loadSaveIo() {
         saveIoPromise = null;
         logWarn("save", "ioLoadFailed", { message: String(error?.message || error) });
         showToast("存档界面加载失败：请刷新页面（F5）后重试");
-        showLoadRetryBanner("存档界面加载失败", () =>
-          loadSaveIo().then(() => {
+        showLoadRetryBanner("存档界面加载失败", () => {
+          saveIoRetrySeq += 1;
+          return loadSaveIo().then(() => {
             hideLoadRetryBanner();
             showToast("存档界面已恢复");
-          })
-        );
+          });
+        });
         throw error;
       }))
   );

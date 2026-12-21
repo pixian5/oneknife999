@@ -1343,6 +1343,11 @@ p {
   opacity: 1;
   transform: translateY(0);
 }
+/* 0.11.166：物品详情条打开时，toast 会压在条上（条 z 26 > toast z 20）。
+   按详情条实测高度把 toast 抬到条上方，免得「确认拆解」这类提示被条挡住。 */
+body.sheet-open .toast {
+  bottom: calc(100px + var(--sheet-h, 0px));
+}
 @keyframes pulse {
   50% {
     opacity: 0.45;

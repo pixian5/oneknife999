@@ -520,7 +520,12 @@ export function setupInput() {
       sheetConfirmTimer = 0;
     }
     resetSheetSalvage();
-    if (itemSheet) itemSheet.style.display = "none";
+    if (itemSheet) {
+      itemSheet.style.display = "none";
+      itemSheet.style.bottom = "0px";
+    }
+    document.body.classList.remove("sheet-open");
+    document.body.style.removeProperty("--sheet-h");
   }
   function openItemSheet(item) {
     if (!item || !itemSheet) return;
@@ -537,6 +542,12 @@ export function setupInput() {
     equipBtn.textContent = item.slot === "consumable" ? "使用" : "穿戴";
     $("itemSheetSalvage").style.display = EQUIPMENT_SLOT_KEYS.includes(item.slot) ? "" : "none";
     itemSheet.style.display = "flex";
+    // 0.11.166：失败重试条（z-index 60）比详情条（26）高，两者又都在底部。详情条的 bottom 用
+    // --sheet-bottom 计算，由 load-retry-banner 在条显隐时维护，条在场就不会盖住「拆解 / 关闭」。
+    // toast 固定在底部 100px、z-index 20（在详情条之下）：条一开就把它抬到详情条上方，
+    // 用 --sheet-h 传递详情条高度，CSS 里算偏移。
+    document.body.classList.add("sheet-open");
+    document.body.style.setProperty("--sheet-h", `${Math.round(itemSheet.getBoundingClientRect().height)}px`);
   }
   $("itemSheetEquip").addEventListener("click", () => {
     const item = sheetItem();

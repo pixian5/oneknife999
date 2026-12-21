@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-21（0.11.165 轮）
+> 更新时间：2026-12-21（0.11.166 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,15 +8,15 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.165**                                                                                                     |
-| 代码提交     | 见 `git log -1 --oneline`（0.11.165 全图扫掠冒烟）                                                               |
-| Tag          | `v0.11.165`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.166**                                                                                                     |
+| 代码提交     | 见 `git log -1 --oneline`（0.11.166 底部浮层不打架）                                                             |
+| Tag          | `v0.11.166`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.165**（0.11.131 打通 66 版积压后逐版发布，当前线上与本地一致，无待发积压）                                |
+| 线上内容版本 | **0.11.166**（0.11.131 打通 66 版积压后逐版发布，当前线上与本地一致，无待发积压）                                |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
-| 首屏预算     | **73,528B / 77,000B（余 3,472B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
-| 开局三包     | **53,280B br**（main 34,855 + vendor 16,408 + start-map 2,017，3 请求）                                          |
+| 首屏预算     | **73,664B / 77,000B（余 3,336B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 开局三包     | **53,416B br**（main 34,991 + vendor 16,408 + start-map 2,017，3 请求）                                          |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
 
@@ -243,6 +243,18 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 5. **UI 套件靠 `package.json` 枚举**：新增 `tests/ui-*.cjs` 必须同时加 `test:ui:*` 脚本，否则全量看不到。
 6. **任何全局加压先过战士红线**：战士后段仍 0 死但峰值已 144%，140% 以上要先看 100 种子。
 7. **`docs/HANDOFF.md`（本文件）与仓库外的逐轮巡检流水分开维护**：前者给人读，后者每轮追加一条。
+
+## 11.14 0.11.166 轮（底部浮层叠放 + 懒包重试生效）
+
+- 底部三件套：重试条 z 60 / 详情条 z 26 / toast z 20 曾互相盖。详情条 `bottom` 改 `var(--sheet-bottom, 0px)`，
+  由 `load-retry-banner.js` 在条显隐时写「视口底 → 条顶 + 8px」（只加条高会漏掉条自身 16px 底距与安全区）；
+  toast 用 `body.sheet-open` + `--sheet-h` 抬到详情条上方。
+- 更严重的问题：`loadShopUi` / `loadSaveIo` 重试 import 同一 URL，Chromium 模块表回放上次失败 → 重试按钮等于摆设。
+  改 `?shopRetry=N` / `?saveRetry=N`；`shop-ui` 在 `tools/build-bundles.mjs` 固定名 `chunks/shop-ui.js`（带 hash 时
+  rollup 不会改写模板字面量路径），且 `main.js` 在 `game/` 下必须写 `./chunks/shop-ui.js?...`。
+- 新用例 `test:ui:item-sheet-banner`（route.abort 商店懒包 → 按 F → 长按背包格）：不相交 + 三按钮 `elementFromPoint` 命中自己
+  - toast 不压 + 关闭复位 + 重试后按 F 真能开店。
+- 单测 520/520、全量 UI 75/75；首屏 73,664B / 77,000B（余 3,336B），开局三包 53,416B br（main 34,991）。
 
 ## 11.13 0.11.165 轮（全图扫掠冒烟）
 

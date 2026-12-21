@@ -125,7 +125,25 @@ export function showLoadRetryBanner(message, retry) {
   node.hidden = false;
   autoAttempts = 0;
   retrying = false;
+  // 0.11.166：底部还有别的浮层（物品详情条）。它比这条低（z 26 < 60），
+  // 通知一声让它在条上方重新落位，别让「拆解」被盖住。
+  // 0.11.166：物品详情条（z 26）也在底部、比这条低——把它的 bottom 抬到本条上方，
+  // 否则条一出现就把「拆解 / 关闭」整条盖住。取实测高度，换行/安全区变化都能跟上。
+  syncSheetOffset();
   scheduleAuto();
+}
+
+// 「详情条底边偏移」写进 CSS 变量：条可见时留出条高 + 8px 间隙，不可见时归零。
+function syncSheetOffset() {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  if (!banner || banner.hidden) {
+    root.style.setProperty("--sheet-bottom", "0px");
+    return;
+  }
+  // 用「视口底 → 条顶」的距离，条自身离底边的间隙和安全区都已经算在里面。
+  const rect = banner.getBoundingClientRect();
+  root.style.setProperty("--sheet-bottom", `${Math.round(window.innerHeight - rect.top + 8)}px`);
 }
 
 // 成功了就把条子收掉，不留残影。
@@ -136,4 +154,5 @@ export function hideLoadRetryBanner() {
   clearTimeout(autoTimer);
   autoTimer = null;
   if (banner) banner.hidden = true;
+  syncSheetOffset();
 }
