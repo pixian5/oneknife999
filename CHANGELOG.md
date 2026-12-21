@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.148 — `smoke:boss` 补「升级 + 技能点可用」
+
+- `tools/online-boss-smoke.cjs`：清完 8 只后断言 `#skillPointBadge` 可见且点数 ≥1；点 `#skillBtn` 打开 `#skillModal` 断言「可用技能点：N」；关闭改用面板内 `[data-close-modal]`（弹层会拦截顶栏点击）。
+- 若清怪阶段没压线升级，则继续补杀直到拿点，并额外断言经验条回落。
+- 验证：本地 PASS，线上（0.11.147 内容）2/2 PASS（41s / 50s）。
+
 ## 0.11.147 — `smoke:boss` 修「进镇开店」偶发失败
 
 - `tools/online-boss-smoke.cjs`：城镇 F 是开关语义（`toggleShop()`），旧逻辑 8 次盲按会「开了又关」。改为按前先查 `#shopCard`（已开即成功），未开才按并等 700ms 复查，仍失败才微移重试。

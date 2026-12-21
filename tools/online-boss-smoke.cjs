@@ -170,6 +170,61 @@ function readState(page) {
     };
     const DEEP = process.env.ONEKNIFE_BOSS_DEEP !== "0";
     if (DEEP) {
+      // 0.11.148：升级链路。清完 8 只约 96 经验（8 × 12），再补一只正好跨过 100 → Lv.2。
+      // 断言三件事：顶栏「技能」角标出现、技能面板能打开并显示可用点数、经验条回落到 < nextExp。
+      const expState = () =>
+        page.evaluate(() => {
+          const match = (document.querySelector("#expText")?.textContent || "").match(/(\d+)\s*\/\s*(\d+)/);
+          return match ? { exp: Number(match[1]), next: Number(match[2]) } : null;
+        });
+      const skillBadge = () =>
+        page.evaluate(() => {
+          const badge = document.querySelector("#skillPointBadge");
+          return {
+            visible: Boolean(badge) && !badge.classList.contains("hidden"),
+            points: Number((badge?.textContent || "0").trim() || 0)
+          };
+        });
+      const expBefore = await expState();
+      assert.ok(expBefore, "读不到经验条（#expText）");
+      const badgeBefore = await skillBadge();
+      // 清怪过程中就可能已经跨过 100 经验升级（实测 8 只刚好压线），此时角标已亮，不必再补杀。
+      let leveled = badgeBefore.visible && badgeBefore.points > 0;
+      if (leveled) console.log(`[boss-smoke] 清怪阶段已升级：技能点角标 ${badgeBefore.points}`);
+      const levelDeadline = Date.now() + 120000;
+      while (!leveled && Date.now() < levelDeadline) {
+        const dir = dirs[tick % dirs.length];
+        tick += 1;
+        await page.keyboard.down(dir);
+        await page.waitForTimeout(900);
+        await page.keyboard.up(dir);
+        for (let i = 0; i < 8; i += 1) {
+          await page.keyboard.press("x");
+          await page.waitForTimeout(120);
+        }
+        const hpState = await readState(page);
+        if (hpState.hp > 0 && hpState.hpMax > 0 && hpState.hp / hpState.hpMax < 0.45) {
+          await page.click("#potionBtn").catch(() => {});
+          await page.waitForTimeout(400);
+        }
+        const badgeState = await skillBadge();
+        leveled = badgeState.visible && badgeState.points > 0;
+      }
+      assert.ok(leveled, "补杀一只后没有拿到技能点角标（升级没触发）");
+      const expAfter = await expState();
+      // 补杀触发升级时经验必须回落（96+12 越过 100）；若清怪阶段已升级，经验条已经是新一轮进度，不做回落断言。
+      if (!badgeBefore.visible) {
+        assert.ok(expAfter && expAfter.exp < expBefore.next, `升级后经验条没有回落（${JSON.stringify(expBefore)} → ${JSON.stringify(expAfter)}）`);
+      }
+      // 技能面板：点顶栏「技能」必须打开展示可用点数（升级后的技能点对玩家可见、可用）。
+      await page.click("#skillBtn");
+      await page.waitForFunction(() => document.querySelector("#skillModal")?.classList.contains("hidden") === false, null, { timeout: 8000 });
+      const pointsText = await page.evaluate(() => (document.querySelector("#skillModalPoints")?.textContent || "").trim());
+      assert.match(pointsText, /可用技能点：[1-9]/, `技能面板没显示可用技能点（${pointsText}）`);
+      // 关闭走面板内的「关闭」按钮：弹层覆盖顶栏，再点 #skillBtn 会被拦截。
+      await page.click("#skillModal [data-close-modal]");
+      await page.waitForFunction(() => document.querySelector("#skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
+      console.log(`[boss-smoke] 升级 OK：经验 ${expBefore.exp}/${expBefore.next} → ${expAfter.exp}/${expAfter.next}，技能点角标 ${(await skillBadge()).points}，面板「${pointsText}」`);
       const shopOpen = () =>
         page.evaluate(() => {
           const card = document.querySelector("#shopCard");
@@ -313,7 +368,7 @@ function readState(page) {
     console.log(`[boss-smoke] 换图 OK：「${titleBefore}」→「${titleAfter}」，新关卡 ${arrived.killed}/${arrived.total}`);
 
     console.log(
-      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? "、城镇购物 OK、首领击破 OK、换图 OK" : ""}、错误 0`
+      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? "、升级 OK、城镇购物 OK、首领击破 OK、换图 OK" : ""}、错误 0`
     );
   } catch (error) {
     status = 1;
