@@ -184,6 +184,33 @@ async function expectEscResume(page, label) {
   await expectEscResume(page, "F 商店上压设置");
   console.log(`[pause-esc] F 商店+设置 OK：提示「${stackedHint}」，商店已被收掉且世界没解冻，Esc 全收起`);
 
+  // G 面板压在商店上：提示必须说「面板开着」（0.11.175 用 coveredPauseReason() 算真实顶层）。
+  // 之前 reason 停在 shop，玩家按 K 打开技能面板后被提示「商店开着：按 Esc 或按 F 离店」——
+  // 而 F 走 collectDrops 的暂停门，此刻其实会去关店，把面板留在原地。
+  await page.evaluate(
+    (payload) => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.player.x = payload.x;
+      st.player.y = payload.y;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    },
+    { x: entry.safePoint.x, y: entry.safePoint.y }
+  );
+  await page.waitForTimeout(300);
+  await page.keyboard.press("f");
+  await page.waitForFunction(() => !document.getElementById("shopCard").classList.contains("hidden"), null, { timeout: 15000 });
+  await page.waitForTimeout(400);
+  await page.keyboard.press("k");
+  await page.waitForTimeout(400);
+  const stackedPanel = await world(page);
+  assert.equal(stackedPanel.skillOpen, true, "G：K 没打开技能面板");
+  assert.equal(stackedPanel.shopOpen, true, "G：开店状态下按 K 把商店关掉了（不该）");
+  await page.keyboard.press("x");
+  const panelOverShopHint = await waitToast(page, "面板开着", "G");
+  assert.match(panelOverShopHint, /Esc/, `G：叠层提示没提 Esc，实际「${panelOverShopHint}」`);
+  await expectEscResume(page, "G 面板压商店");
+  console.log(`[pause-esc] G 面板压商店 OK：提示「${panelOverShopHint}」，Esc 把面板与商店一起收起`);
+
   assert.equal(errors.length, 0, `页面报错 ${errors.join(" | ")}`);
   await browser.close();
   console.log(JSON.stringify({ ok: true, shopAfter }, null, 2));

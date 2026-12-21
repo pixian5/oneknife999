@@ -54,7 +54,8 @@ import {
   importSave,
   buyMarksGood,
   setPaused,
-  togglePause
+  togglePause,
+  coveredPauseReason
 } from "./main.js";
 
 // 《一刀999》输入层：键盘 / 鼠标 / 触屏（虚拟摇杆）与所有 HUD 按钮的事件绑定。
@@ -75,6 +76,10 @@ function runTravelAction() {
     enterAbyss();
   } else showToast(objectiveView().text);
 }
+
+// 0.11.175：两段式确认（拆解 / 强化）的窗口。原来写死 3 秒，触屏上「先读报价再回手」
+// 经常超时，撤销得莫名其妙；放宽到 5 秒仍然强制二次确认，风险不变。
+const CONFIRM_WINDOW_MS = 5000;
 
 // 0.11.173：暂停期间的动作被拒时，提示必须说「这一层到底怎么退」。
 // 之前是一句放之四海的「游戏已暂停，点击画面或按 Esc 继续」——但商店 / 物品详情暂停时
@@ -254,7 +259,9 @@ export function setupInput() {
     const shopPotionEscape = pauseState.paused && pauseState.reason === "shop" && action === "potion";
     // 0.8.45 暂停期间只允许开面板/静音/改键；攻击、技能、药水、拾取、传送全部拒绝。
     if (pauseState.paused && !panelOnly && !shopEscape && !shopPotionEscape) {
-      showToast(pauseHintFor(pauseState.reason));
+      // 0.11.175：reason 可能停在下面那一层（例如商店开着再按 K 打开技能面板），
+      // 提示要按「现在真正盖住画面的那一层」说，否则会教玩家去按一个用不上的键。
+      showToast(pauseHintFor(coveredPauseReason() || pauseState.reason));
       return;
     }
     if (action === "attack") normalAttack();
@@ -508,7 +515,7 @@ export function setupInput() {
     if (salvageBtn) {
       // 0.11.156：拆解是不可逆的（装备直接消失，只返 1 件材料 + 10% 金币），
       // 手机上「拆」只有十几像素、紧贴装备格，单击即拆的误触代价太大。
-      // 改成与强化同款的两段式：第一次只进确认态（3 秒后自动撤销），再点一次才拆。
+      // 改成与强化同款的两段式：第一次只进确认态（CONFIRM_WINDOW_MS 后自动撤销），再点一次才拆。
       if (salvageBtn.dataset.confirm !== "1") {
         salvageBtn.dataset.confirm = "1";
         salvageBtn.classList.add("confirming");
@@ -517,7 +524,7 @@ export function setupInput() {
           if (!salvageBtn.isConnected) return;
           delete salvageBtn.dataset.confirm;
           salvageBtn.classList.remove("confirming");
-        }, 3000);
+        }, CONFIRM_WINDOW_MS);
         return;
       }
       salvageItem(salvageBtn.dataset.salvageId);
@@ -604,7 +611,7 @@ export function setupInput() {
       closeItemSheet();
       return;
     }
-    // 拆解不可逆：条内同样两段式，第一次只进确认态，3 秒后自动撤销。
+    // 拆解不可逆：条内同样两段式，第一次只进确认态，CONFIRM_WINDOW_MS 后自动撤销。
     if (btn.dataset.confirm !== "1") {
       btn.dataset.confirm = "1";
       btn.textContent = "确认拆解？";
@@ -613,7 +620,7 @@ export function setupInput() {
       sheetConfirmTimer = setTimeout(() => {
         sheetConfirmTimer = 0;
         resetSheetSalvage();
-      }, 3000);
+      }, CONFIRM_WINDOW_MS);
       return;
     }
     closeItemSheet();
@@ -681,7 +688,7 @@ export function setupInput() {
         if (!button.isConnected) return;
         delete button.dataset.confirm;
         button.classList.remove("confirming");
-      }, 3000);
+      }, CONFIRM_WINDOW_MS);
       return;
     }
     delete button.dataset.confirm;

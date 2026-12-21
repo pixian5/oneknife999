@@ -278,7 +278,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.174";
+const CURRENT_APP_VERSION = "0.11.175";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3047,7 +3047,9 @@ const PAUSE_OVERLAY_SUPPRESSED_REASONS = new Set(["settings", "panel", "shop", "
 // 看到的提示写着商店、喝药也照旧放行；更要命的是商店的关闭是懒包异步的，它稍后解冻时
 // 设置页还盖在画面上，世界就在设置页后面跑起来了（实测 paused=false / settings=true）。
 // 这条函数按「越靠上越优先」返回当前真正盖住画面的那一层。
-function coveredPauseReason() {
+// 0.11.175：input.js 的拒绝提示也改用它（而不是 pauseState.reason）——浮层叠着时
+// reason 可能停在下面那一层，提示就会写错「怎么退」。
+export function coveredPauseReason() {
   if (!$("settingsModal")?.classList.contains("hidden")) return "settings";
   if (!$("skillModal")?.classList.contains("hidden") || !$("bestiaryModal")?.classList.contains("hidden")) return "panel";
   if (document.body.classList.contains("sheet-open")) return "sheet";

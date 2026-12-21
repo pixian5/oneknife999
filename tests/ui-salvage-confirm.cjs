@@ -144,18 +144,18 @@ async function desktopSalvageFlow(browser) {
   assert.equal(second.gold - 500, 30, `应返还 10% 价值金币（300×0.1=30），实际 ${second.gold - 500}`);
   assert.equal(second.material, 4, `返还材料应并入堆叠（3→4），实际 ${second.material}`);
 
-  // 3 秒后确认态必须自动撤销。
+  // 0.11.175：确认窗口是 5 秒（CONFIRM_WINDOW_MS），超时后必须自动撤销。
   await page.evaluate(SEED);
   await page.waitForFunction(() => document.querySelector('[data-salvage-id="e2e-confirm-sword"]'), null, { timeout: 10000 });
   await btn.scrollIntoViewIfNeeded();
   await btn.click();
-  await page.waitForTimeout(3400);
+  await page.waitForTimeout(5400);
   const expired = await page.evaluate(() => {
     const b = document.querySelector('[data-salvage-id="e2e-confirm-sword"]');
     return { confirm: b?.dataset.confirm || "", confirming: b?.classList.contains("confirming") || false };
   });
-  assert.equal(expired.confirm, "", "3 秒后确认态没有撤销（dataset.confirm 还在）");
-  assert.equal(expired.confirming, false, "3 秒后确认态描边没有撤销");
+  assert.equal(expired.confirm, "", "5 秒后确认态没有撤销（dataset.confirm 还在）");
+  assert.equal(expired.confirming, false, "5 秒后确认态描边没有撤销");
 
   assert.equal(errors.length, 0, `桌面拆解流页面报错 ${errors.join(" | ")}`);
   await context.close();
@@ -194,7 +194,7 @@ async function touchSheetFlow(browser) {
   }
   assert.equal(sheet.salvageLabel, "拆解", `详情条拆解按钮初始文案应为「拆解」，实际「${sheet.salvageLabel}」`);
 
-  // 条内两段式：第一击只进确认态，3 秒不点自动撤销。
+  // 条内两段式：第一击只进确认态，5 秒不点自动撤销。
   await page.locator("#itemSheetSalvage").click();
   await page.waitForTimeout(120);
   const confirmState = await page.evaluate(() => ({
@@ -203,9 +203,9 @@ async function touchSheetFlow(browser) {
   }));
   assert.match(confirmState.label, /确认拆解/, `第一击应变成确认文案，实际「${confirmState.label}」`);
   assert.equal(confirmState.stillHas, true, "详情条第一击就把装备拆了");
-  await page.waitForTimeout(3300);
+  await page.waitForTimeout(5300);
   const reverted = await page.evaluate(() => document.getElementById("itemSheetSalvage").textContent.trim());
-  assert.equal(reverted, "拆解", `3 秒后确认态应自动撤销，实际「${reverted}」`);
+  assert.equal(reverted, "拆解", `5 秒后确认态应自动撤销，实际「${reverted}」`);
 
   // 再点两次：真正拆解，金币 +30、材料 3→4。
   await page.locator("#itemSheetSalvage").click();
