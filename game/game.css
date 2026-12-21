@@ -4326,7 +4326,45 @@ body.paused .action-bar {
   }
 }
 
+
 /* 0.10.82 深层祝福：侧栏已获得条目 + 每 5 层清层的三选一面板。 */
+/* 0.11.179：难度面板短屏收口。面板内容 445px（640×360）塞进 293px 的框里，第三档「灰烬」
+   被截掉半行、必须靠框内滚动才看得到；320×568 同样溢出（597 vs 464）。
+   短屏（≤640 高，含 844×390 / 640×360 横屏与 320×568）压掉说明段并收紧行距；
+   横屏 ≤520 高三档改成并排三列，一屏看全。 */
+@media (max-height: 640px) {
+  #difficultyModal .difficulty-tip-what {
+    display: none;
+  }
+  #difficultyModal .skill-modal-list {
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  #difficultyModal .skill-row {
+    padding: 6px 10px;
+    gap: 8px;
+  }
+  #difficultyModal .skill-row-info strong,
+  #difficultyModal .skill-row .link-button {
+    font-size: 12px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #difficultyList {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  #difficultyModal .skill-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  #difficultyModal .skill-row .link-button {
+    width: 100%;
+  }
+}
+
 .abyss-blessing-line {
   display: flex;
   align-items: center;

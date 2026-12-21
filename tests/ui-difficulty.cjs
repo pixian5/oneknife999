@@ -164,6 +164,63 @@ const currentTierText = (page) => page.evaluate(() => document.getElementById("d
   assert.equal(await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().difficulty), "ashen", "点灰烬没生效");
   assert.equal(await currentTierText(page), "当前：灰烬", "灰烬当前档没更新");
 
+  // E. 短屏收口（0.11.179）：320×568 / 640×360 / 844×390 三档必须一屏看全，
+  // 不许出现「第三档被截半行、要框内滚动」的现场（改前 640×360 内容 445 > 框 293）。
+  for (const [width, height] of [
+    [320, 568],
+    [640, 360],
+    [844, 390]
+  ]) {
+    const shortCtx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const shortPage = await shortCtx.newPage();
+    shortPage.on("pageerror", (error) => errors.push(`${width}x${height}: ${error.message}`));
+    await enterGame(shortPage, BASE_URL);
+    await waitForDeferredCss(shortPage);
+    await shortPage.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
+    await shortPage.waitForFunction(() => window.__ONEKNIFE_E2E__.maps.ready, null, { timeout: 30000 });
+    // 三档全解锁，按钮都处于可点态，量的是最宽的那一组（含「切换」按钮）。
+    await seedProgress(shortPage, mainIds, { cleared: 100, abyssBest: 10 });
+    await openDifficulty(shortPage);
+    const metrics = await shortPage.evaluate(() => {
+      const box = document.querySelector("#difficultyModal .skill-modal-box");
+      const rows = [...document.querySelectorAll("#difficultyList .skill-row")];
+      const boxRect = box.getBoundingClientRect();
+      const buttons = rows.map((row) => {
+        const button = row.querySelector("button");
+        const rect = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        return {
+          label: button.textContent.trim(),
+          h: Math.round(rect.height),
+          hits: Boolean(hit && (hit === button || button.contains(hit)))
+        };
+      });
+      const lastRect = rows[rows.length - 1].getBoundingClientRect();
+      return {
+        rows: rows.length,
+        overflow: Math.round(box.scrollHeight - box.clientHeight),
+        lastBottom: Math.round(lastRect.bottom),
+        boxBottom: Math.round(boxRect.bottom),
+        clippedText: rows.some((row) => {
+          const info = row.querySelector(".skill-row-info");
+          const span = row.querySelector(".skill-row-info span");
+          return info.scrollHeight > info.clientHeight + 1 || (span ? span.scrollHeight > span.clientHeight + 1 : false);
+        }),
+        labels: buttons.map((b) => b.label),
+        minButtonH: Math.min(...buttons.map((b) => b.h)),
+        allHits: buttons.every((b) => b.hits)
+      };
+    });
+    assert.equal(metrics.rows, 3, `${width}x${height} 三档没列全`);
+    assert.ok(metrics.overflow <= 1, `${width}x${height} 面板还要框内滚动 ${metrics.overflow}px`);
+    assert.ok(metrics.lastBottom <= metrics.boxBottom + 1, `${width}x${height} 第三档被框边截断`);
+    assert.equal(metrics.clippedText, false, `${width}x${height} 行内有文字被裁`);
+    assert.deepEqual(metrics.labels, ["当前", "切换", "切换"], `${width}x${height} 按钮状态不对`);
+    assert.ok(metrics.minButtonH >= 40, `${width}x${height} 切换按钮只有 ${metrics.minButtonH}px 高`);
+    assert.equal(metrics.allHits, true, `${width}x${height} 有按钮中心点命不中自己`);
+    await shortCtx.close();
+  }
+
   // D. 关闭面板：世界恢复，面板收起。
   await page.locator("[data-close-difficulty]").click();
   await page.waitForFunction(() => document.getElementById("difficultyModal").classList.contains("hidden"), null, {
@@ -172,7 +229,9 @@ const currentTierText = (page) => page.evaluate(() => document.getElementById("d
   assert.equal(await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.paused()), false, "关掉难度面板后世界没恢复");
 
   assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
-  console.log(JSON.stringify({ ok: true, rowsA: rowsA.map((r) => r.label), emberToast, ashenToast }, null, 2));
+  console.log(
+    JSON.stringify({ ok: true, rowsA: rowsA.map((r) => r.label), emberToast, ashenToast, shortScreens: "320x568/640x360/844x390" }, null, 2)
+  );
   await context.close();
   await browser.close();
 })().catch((error) => {
