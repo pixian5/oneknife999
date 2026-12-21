@@ -12,7 +12,7 @@
 | 代码提交     | `97cb062`（0.11.177 灰烬难度双门槛 + 锁定提示写明缺口）                                                                   |
 | Tag          | `v0.11.177`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.177**（逐版发布，当前线上与本地一致，无待发积压）                                                         |
+| 线上内容版本 | **0.11.177**（`DEPLOY PASS` + 线上 `smoke:boss` 通过 + `/VERSION` 一致）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
 | 首屏预算     | **74,536B / 77,000B（余 2,464B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -261,6 +261,7 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   ② 同一关键词前一次就弹过 → 点前记 `toastCount`，只搜新条目；③ seed 只写 `completed` 会被 `mapProgress()` 用
   `kills>=need && bossDefeated` 纠正回 false（实测 cleared 94/100），必须同时写 `bossDefeated` 与 `kills`；
   ④ `waitForFunction` 出现过「账本有、谓词 false」的假超时，改成 Node 侧轮询并把账本写进错误信息。
+- 发布：`DEPLOY PASS version=0.11.177 commit=fa516f9 bootBr=74536 bootReqs=6`，线上 `smoke:boss` PASS（清剿 8/8 38s、裂碑领主 23s、森林巨猿 44s、错误 0），`/VERSION=0.11.177`。
 - 验证：单测 **521/521**；`check` 全 PASS；全量 UI **81/81**（499s，`test:ui:abyss-hud` 首跑失败重试通过，属既有 flake）；
   首屏 **74,536B / 77,000B（余 2,464B）**，开局三包 54,268B br（main 35,720）。
 
