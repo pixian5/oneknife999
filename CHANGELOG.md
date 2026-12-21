@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.159 — 绘制层失败自动重试 + 进游戏后失败可见
+
+- `loadRender` 首次失败自动用 `?renderRetry=N` 再试一次（绕开浏览器对失败 URL 的 module map 缓存）。
+- 仍失败时补 DOM 级 toast「画面加载失败：请刷新页面（F5）后重试」——boot 兜底卡在 boot-ready 后不再响应。
+- 新用例 `tests/ui-render-chunk-retry.cjs`（自愈 / 全失败提示 / 基线）；`lazy-import-failure-reset` 增两条断言。
+
 ## 0.11.158 — 其余懒包同款「失败清缓存」+ 结构守卫
 
 - `loadRender` / `abyssBlessingPromise` / `loadSaveIo` 失败时清空缓存 promise，避免一次抖动永久失效。

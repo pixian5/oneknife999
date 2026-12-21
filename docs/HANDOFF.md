@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-21（0.11.158 轮）
+> 更新时间：2026-12-21（0.11.159 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,11 +8,11 @@
 
 | 项 | 值 |
 |---|---|
-| 当前版本 | **0.11.158** |
-| 代码提交 | 见 `git log -1 --oneline`（0.11.158 其余懒包同款清缓存守卫） |
-| Tag | `v0.11.158`（本地 + GitCode + GitHub 镜像同名 tag） |
+| 当前版本 | **0.11.159** |
+| 代码提交 | 见 `git log -1 --oneline`（0.11.159 绘制层失败带 query 自动重试） |
+| Tag | `v0.11.159`（本地 + GitCode + GitHub 镜像同名 tag） |
 | 线上主入口 | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.158**（0.11.131 打通 66 版积压后逐版发布，当前线上与本地一致，无待发积压） |
+| 线上内容版本 | **0.11.159**（0.11.131 打通 66 版积压后逐版发布，当前线上与本地一致，无待发积压） |
 | GitHub 镜像 | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
 | 三端一致性 | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑） |
 | 首屏预算 | **72,028B / 77,000B（余 4,972B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -245,3 +245,11 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 5. **UI 套件靠 `package.json` 枚举**：新增 `tests/ui-*.cjs` 必须同时加 `test:ui:*` 脚本，否则全量看不到。
 6. **任何全局加压先过战士红线**：战士后段仍 0 死但峰值已 144%，140% 以上要先看 100 种子。
 7. **`docs/HANDOFF.md`（本文件）与仓库外的逐轮巡检流水分开维护**：前者给人读，后者每轮追加一条。
+
+## 11.7 0.11.159 轮（绘制层弱网自愈）
+
+- `render-lazy.js`：首次加载失败自动 `import("./chunks/render.js?renderRetry=N")` 重试一次，绕开浏览器 module map 的失败缓存；仍失败 → 清 promise、自增 retry 序号、`showToastFallback("画面加载失败：请刷新页面（F5）后重试")`。
+- 修掉一个隐蔽坑：模板字符串动态 import 打包器不改写，第一版写成 `./render.js?…` 在线上打到站点根 404；单测已钉住必须是 `./chunks/render.js?renderRetry=`。
+- 新用例 `tests/ui-render-chunk-retry.cjs` 三段（自愈 / 全失败提示 / 基线）；单测 519/519；全量 UI **72/72（408s）**。
+- 首屏：main 33,509B br、三包 51,886B、内联 7,936B、critical 8,877B。
+

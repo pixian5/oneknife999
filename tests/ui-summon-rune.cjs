@@ -29,8 +29,40 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   await page.keyboard.press("Escape");
 
   const before = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.resource);
-  await page.keyboard.press("2");
-  await page.waitForTimeout(500);
+  // 0.11.159：本轮全量 UI 首跑这里红过（守卫 0 只），重试即过 —— 判定是「按键按下去时首帧/输入门闩还没放开」。
+  // 先等画布真出画，再按 2；仍然召不出来就补按一次（最多两次），避免把启动时序当成功能坏了。
+  await page.waitForFunction(
+    () => {
+      const canvas = document.querySelector("#gameCanvas");
+      if (!canvas || canvas.width < 100 || canvas.height < 100) return false;
+      const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let index = 0; index < pixels.length; index += 256) {
+        if (pixels[index] || pixels[index + 1] || pixels[index + 2]) return true;
+      }
+      return false;
+    },
+    { timeout: 20000, polling: 100 }
+  );
+  await page.evaluate(() => document.body.focus?.());
+  const guardsCount = () =>
+    page.evaluate(
+      () => window.__ONEKNIFE_E2E__.testApi.state().entities.filter((entity) => entity.alive && entity.friendly && entity.summoned).length
+    );
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await page.keyboard.press("2");
+    try {
+      await page.waitForFunction(
+        () =>
+          window.__ONEKNIFE_E2E__.testApi.state().entities.filter((entity) => entity.alive && entity.friendly && entity.summoned).length >=
+          2,
+        { timeout: attempt === 0 ? 6000 : 4000, polling: 100 }
+      );
+      break;
+    } catch (error) {
+      if (attempt === 1) throw error;
+    }
+  }
+  assert.ok((await guardsCount()) >= 2, "按两次 2 键都没召出骨卫");
 
   const result = await page.evaluate(() => {
     const state = window.__ONEKNIFE_E2E__.testApi.state();

@@ -9,6 +9,11 @@
 const canvas = document.querySelector("#gameCanvas");
 let renderModule = null;
 let loadingPromise = null;
+// 0.11.159：绘制层分块首次加载失败后，用带 query 的同一 URL 再试一次。
+// 为什么必须带 query：浏览器 module map 会记住「同名 URL 的 import 失败」，之后再 import
+// 同一个 URL 根本不再发请求（0.11.157 实测整局只发 1 次）。加 ?renderRetry=N 等于换一个
+// URL，网络恢复后能自己长回来，不必强制玩家刷新。
+let renderRetrySeq = 0;
 let ready = false;
 export let canvasSized = false;
 let viewZoom = 1;
@@ -86,7 +91,18 @@ function replay() {
 // 选职业 / 读档成功后才调用；不要在首屏入口求值阶段触发，否则又会和 main.js 抢带宽。
 export function loadRender() {
   if (loadingPromise) return loadingPromise;
-  loadingPromise = import("./render.js")
+  // 注意：这个路径写的是「打包后」的位置（chunks/render.js，见 tools/build-bundles.mjs 的
+  // chunkFileNames 固定名）。render-lazy 自身被并进根目录的 main.js，所以相对路径必须带 chunks/；
+  // 首位不带 query 的那次仍用源码相对路径，交给打包器改写。
+  const importChunk = () => (renderRetrySeq ? import(`./chunks/render.js?renderRetry=${renderRetrySeq}`) : import("./render.js"));
+  loadingPromise = importChunk()
+    .catch((error) => {
+      // 第一次失败：先别打扰玩家，立刻换带 query 的 URL 重试一次（脆弱网络下大概率能成）。
+      if (renderRetrySeq) throw error;
+      renderRetrySeq += 1;
+      console.warn("[oneknife999] 绘制模块首次加载失败，带 query 重试一次：", error);
+      return importChunk();
+    })
     .then((module) => {
       renderModule = module;
       ready = true;
@@ -106,7 +122,12 @@ export function loadRender() {
       // 0.11.158：失败的 promise 不能被缓存——否则本次会话里任何重试都直接拿到同一个 rejection
       // （浏览器 module map 还会让同名 import 不再发请求），等于「一次抖动，永久白屏」。
       loadingPromise = null;
+      // 再自增一次：下次有人再调 loadRender() 时换一个新 URL，不会撞上刚失败的那个缓存。
+      renderRetrySeq += 1;
       console.warn("[oneknife999] 绘制模块加载失败：", error);
+      // 启动兜底卡只在 boot-ready 之前有效；已经进游戏（读到存档/选完职业）时它不再响应，
+      // 玩家会毫无提示地看空白画布，所以这里补一条 DOM 级 toast，不依赖绘制模块。
+      showToastFallback("画面加载失败：请刷新页面（F5）后重试");
       window.__oneknifeShowBootError?.("渲染模块加载失败，请检查网络后重试。");
       throw error;
     });

@@ -47,6 +47,10 @@ test("深层祝福懒包失败后清空 abyssBlessingPromise", () => {
 test("loadRender 失败后清空 loadingPromise", () => {
   const body = functionBody(read("game/src/render-lazy.js"), "export function loadRender()");
   assert.match(body, /loadingPromise = null;/, "loadRender 的 catch 里没有清空 loadingPromise（一次失败就永久白屏）");
+  // 0.11.159：浏览器 module map 会缓存失败的同名 URL，重试必须换 URL（带 query），
+  // 且相对路径要指向打包后的 chunks/render.js（本模块被并进根目录的 main.js）。
+  assert.match(body, /renderRetry=/, "loadRender 的重试没有带 ?renderRetry= query（撞浏览器失败缓存，重试等于没重试）");
+  assert.match(body, /\.\/chunks\/render\.js\?renderRetry=/, "重试路径不是打包后的 chunks/render.js（根目录下没有 render.js）");
 });
 
 test("maps-store 保持 0.11.31 的清缓存行为", () => {
