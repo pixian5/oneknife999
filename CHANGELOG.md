@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.147 — `smoke:boss` 修「进镇开店」偶发失败
+
+- `tools/online-boss-smoke.cjs`：城镇 F 是开关语义（`toggleShop()`），旧逻辑 8 次盲按会「开了又关」。改为按前先查 `#shopCard`（已开即成功），未开才按并等 700ms 复查，仍失败才微移重试。
+- 失败现场打印真实坐标与 toast；并注明清怪阶段残留 toast 会误导排查。
+- 验证：线上连跑 3 次 3/3 PASS（47s / 72s / 52s）。
+
 ## 0.11.146 — `smoke:boss` 补「换图链路」
 
 - **新增**：点 `#travelBtn`（`T` 键不可靠）、必要时点确认弹层 `[data-travel-ok]`，等 `#mapTitle` 变「雾松林 · 翠木回廊」并断言新关卡进度可读。

@@ -181,15 +181,31 @@ function readState(page) {
       // 0.11.144：改成闭环导航——读 HUD 的「坐标 X, Y」往镇中心走。
       // 之前用「先贴左上角再定时走」的盲走，线上被首领推挤/打退后就偏了（0.11.143 线上实测没进镇）。
       // 灰烬村外 townRect = { x:150, y:950, w:360, h:300 }，内缩 28 后安全区是 178–482 / 978–1222，取中心 330,1100。
-      const atTown = await walkTo({ x: 330, y: 1100 });
+      // 0.11.147：只用一次 F 会偶发失败（线上实测 1 失败 1 通过）——大概率是到点时刚好被怪顶到边缘，
+      // 或 F 被「拾取」分支吃掉。改成「走准 + 抖动重试 + 读 toast」，把偶发压掉。
+      const toastText = () => page.evaluate(() => (document.querySelector("#toast")?.textContent || "").trim());
       let navigated = false;
-      for (let attempt = 0; attempt < 3 && !navigated; attempt += 1) {
+      for (let attempt = 0; attempt < 8 && !navigated; attempt += 1) {
+        // 每次重试都重新对准镇中心（容差收到 16，避免站边线上被判定为镇外）。
+        await walkTo({ x: 330, y: 1100 }, 16, 20);
+        // F 在城镇里是「开/关」开关：如果面板已经开着再按一次就等于关掉。
+        // 所以按之前先看一次，按之后再多等几帧（窄屏 renderAll 有排期），避免自己把刚打开的面板关掉。
+        await page.waitForTimeout(200);
+        if (await shopOpen()) { navigated = true; break; }
         await page.keyboard.press("f");
-        await page.waitForTimeout(250);
+        await page.waitForTimeout(700);
         navigated = await shopOpen();
-        if (!navigated) await page.waitForTimeout(150);
+        if (navigated) break;
+        // 换个小方向挪一点再试：怪物推挤会让人刚好卡在 townRect 内缩边界外。
+        const nudge = ["d", "s", "a", "w"][attempt % 4];
+        await page.keyboard.down(nudge);
+        await page.waitForTimeout(220);
+        await page.keyboard.up(nudge);
       }
-      assert.ok(atTown, "闭环走位没能走到镇中心（330,1100）");
+      if (!navigated) {
+        const here = await coords();
+        console.log(`[boss-smoke] 开店失败：坐标 ${JSON.stringify(here)}，toast「${await toastText()}」`);
+      }
       const opened = navigated || (await shopOpen());
       assert.ok(opened, "走到镇里按 F 也没打开商店面板（#shopCard 一直 hidden）");
 
