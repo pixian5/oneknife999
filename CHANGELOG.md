@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.168 — toast 不再压住能力条
+
+- 修：`.toast` 的 `bottom` 写死 100px，手机能力条 150px 高 → 两步强化确认的「消耗 / 成功率」压在技能键上（桌面也低 10px）。
+- 新增 `game/src/overlay-metrics.js`：能力条实测高度写入 `--actionbar-h`（ResizeObserver 跟随），toast 改为贴条顶 +12px。
+- 新增 `npm run test:ui:toast-over-actionbar`（第 77 条）：390×640 / 1280×800 / 320×640 三档不重叠 + 二次点击真强化。
+
 ## 0.11.167 — 深层通关冒烟 + 词缀锁定触屏热区
 
 - 新增 `npm run smoke:deep`：逐张图清怪 → 首领 → 通关判定/发奖/步骤 3 → 走出口换图 → 刷新后通关仍在（默认 3 张，`ONEKNIFE_DEEP_MAPS` 可换）。

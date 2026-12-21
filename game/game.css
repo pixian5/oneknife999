@@ -1326,7 +1326,8 @@ p {
 .toast {
   position: fixed;
   right: 20px;
-  bottom: 100px;
+  /* 0.11.168：能力条实测高度 + 12px。手机能力条是 static 的 150px，写死 100px 会压住技能键。 */
+  bottom: calc(var(--actionbar-h, 88px) + 12px);
   z-index: 20;
   max-width: min(360px, calc(100vw - 40px));
   padding: 10px 13px;
@@ -1346,7 +1347,7 @@ p {
 /* 0.11.166：物品详情条打开时，toast 会压在条上（条 z 26 > toast z 20）。
    按详情条实测高度把 toast 抬到条上方，免得「确认拆解」这类提示被条挡住。 */
 body.sheet-open .toast {
-  bottom: calc(100px + var(--sheet-h, 0px));
+  bottom: calc(var(--actionbar-h, 88px) + var(--sheet-h, 0px) + 12px);
 }
 @keyframes pulse {
   50% {
