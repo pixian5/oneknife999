@@ -5,7 +5,8 @@
 //   A. 内容超一屏：提示可见、文案固定、不挡按钮命中；
 //   B. 滚到底：提示自动收起（含无溢出面板本来就该收起）；
 //   C. 懒渲染：先开面板、内容后到，提示要能在内容到位后自己出现（不能停在隐藏态）；
-//   D. 收窄/放宽视口（框高变化）后重新判定。
+//   D. 收窄/放宽视口（框高变化）后重新判定；
+//   F. 0.11.182：存档操作排在键位列表之前，且在 320×568 首屏内可见。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -119,10 +120,51 @@ const scrollToBottom = async (page, modal) => {
     assert.equal(shrunk.hintHidden, false, "视口变矮后内容溢出，但提示没重新出现");
   }
 
+  // F. 0.11.182：存档操作必须排在键位列表**之前**。
+  // 现场：320×568 键位列表（1,226px）在存档行上方，导出/重置要先滑两屏才够得着；
+  // 存档是「进游戏 / 换设备」才用一次但必须立刻找得到的操作，顺序应在首屏。
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.waitForTimeout(400);
+  await closePanel(page, "#difficultyModal");
+  await openPanel(page, "#settingsBtn", "#settingsModal", "#keybindList .keybind-row");
+  // 上一段（B/C）把键位列表滚到过底，这里先归零，否则量到的是「滚过一半」的位置。
+  await page.evaluate(() => {
+    document.querySelector("#settingsModal .skill-modal-box").scrollTop = 0;
+  });
+  await page.waitForTimeout(200);
+  const saveOrder = await page.evaluate(() => {
+    const box = document.querySelector("#settingsModal .skill-modal-box");
+    const rect = box.getBoundingClientRect();
+    const saveRow = box.querySelector(".settings-save-row");
+    const list = box.querySelector("#keybindList");
+    const buttons = [...saveRow.querySelectorAll("[data-save-action]")].map((b) => {
+      const r = b.getBoundingClientRect();
+      return { action: b.dataset.saveAction, h: Math.round(r.height), bottom: Math.round(r.bottom) };
+    });
+    return {
+      scrollTop: box.scrollTop,
+      boxBottom: Math.round(rect.bottom),
+      saveBottom: Math.round(saveRow.getBoundingClientRect().bottom),
+      listTop: Math.round(list.getBoundingClientRect().top),
+      buttons
+    };
+  });
+  assert.equal(saveOrder.buttons.length, 4, `设置面板存档操作应有 4 个按钮，实际 ${saveOrder.buttons.length}`);
+  assert.equal(saveOrder.scrollTop, 0, "本段应在未滚动状态判定，实际面板已被滚动");
+  assert.ok(saveOrder.saveBottom < saveOrder.listTop, "存档操作仍排在键位列表之后（0.11.182 的上移回退了）");
+  assert.ok(
+    saveOrder.saveBottom <= saveOrder.boxBottom + 1,
+    `未滚动时存档操作仍在折叠线以下：saveBottom=${saveOrder.saveBottom} boxBottom=${saveOrder.boxBottom}`
+  );
+  for (const button of saveOrder.buttons) {
+    assert.ok(button.h >= 28, `存档按钮「${button.action}」高度只有 ${button.h}px，触摸偏小`);
+  }
+
   assert.deepEqual(errors, [], `页面报错：${JSON.stringify(errors)}`);
   console.log(
     `PASS 面板滚动提示：技能 ${skill.scrollH}/${skill.clientH}、键位 ${settings.scrollH}/${settings.clientH}、` +
-      `难度 ${difficulty.scrollH}/${difficulty.clientH}（无溢出→收起）、320×480 复判 ${shrunk.scrollH}/${shrunk.clientH}`
+      `难度 ${difficulty.scrollH}/${difficulty.clientH}（无溢出→收起）、320×480 复判 ${shrunk.scrollH}/${shrunk.clientH}、` +
+      `存档行底 ${saveOrder.saveBottom} ≤ 框底 ${saveOrder.boxBottom}`
   );
   await browser.close();
 })();
