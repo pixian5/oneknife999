@@ -252,6 +252,9 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   信息区 `flex: 1 1 100px`，按钮 `[data-reforge]` 换行后 `flex: 1 1 100%` + `min-height: 44px`
   （属性选择器是为了压过 deferred CSS 里的 `flex: 0 0 auto`）。
 - 测试：`test:ui:reforge-lock-touch` 增 C 段（320×640）——芯片不与按钮相交、按钮 158×44、点最上面芯片能锁定。
+- 发布：`506621b` + tag `v0.11.169`，双远端同 sha，`check-three-end` drift 0；
+  Instabox `DEPLOY PASS version=0.11.169 commit=506621b bootBr=73752 bootReqs=6`（68/68 文件 200）；
+  线上 `smoke:boss` PASS（清剿 59s / 裂碑领主 / 城镇购物 / 装备拾取穿戴 / 强化 / 换图 / 第二关 10/10 / 森林巨猿 66s / 错误 0）。
 - 验证：单测 520/520；`check` 全 PASS（版本 0.11.169）；全量 UI **77/77（433s）**；首屏 73,752B / 77,000B（余 3,248B），开局三包 53,504B br（main 35,079）。
 
 ## 11.16 0.11.168 轮（toast 不再压住能力条）
