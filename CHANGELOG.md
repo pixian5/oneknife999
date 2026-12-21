@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.174 — 商店内喝药 + 暂停叠层 reason 提升
+
+- 新：商店浮层标题行加「喝药 ×N」按钮（触屏有效高度 ≈46），`usePotion()` 在 `reason="shop"` 放行，Q 键同样可用；其余暂停层照旧拒绝。
+- 修（严重）：商店开着再打开设置，世界会在设置页后面跑起来。`closeShop()` 是懒包异步，一拍之后 `setPaused(true,"settings")` 因已暂停 early-return，`reason` 停在 `shop`；懒包随后真关店就解冻了。
+- `setPaused` 改用 `coveredPauseReason()`（settings > panel > sheet > shop）：有浮层盖着不许解冻并把 reason 落到那一层；已暂停时 `setPaused(true, 新reason)` 提升 reason 并同步遮罩。
+- `#settingsBtn` 打开时先 `closeShop()`：同一刻只允许一层暂停浮层。
+- 修：面板暂停提示不再写「或 K」（图鉴没有键位，K 只会再叠一层技能面板）。
+- 测试：`test:ui:shop-pause` A 段增加喝药断言（按钮 + Q 键，药水 4→2、HP 100→336、怪坐标冻结）；`test:ui:pause-esc` 增加 F 段（商店上压设置）。
+
 ## 0.11.173 — 暂停提示按层说明 + Esc 真正能退出
 
 - 修：暂停期的拒绝提示一律写「游戏已暂停，点击画面或按 Esc 继续」，但商店 / 详情条暂停时点画布是被拒的，Esc 当时也不关商店（还会被暂停不变量挡回），这句话在两层都是假话。

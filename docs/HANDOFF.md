@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-22（0.11.173 轮）
+> 更新时间：2026-12-22（0.11.174 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,11 +8,11 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.173**                                                                                                     |
-| 代码提交     | 见 `git log -1 --oneline`（0.11.173 暂停提示文案与 Esc 出口）                                                    |
-| Tag          | `v0.11.173`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.174**                                                                                                     |
+| 代码提交     | 见 `git log -1 --oneline`（0.11.174 商店内喝药 + 暂停层叠 reason 提升）                                          |
+| Tag          | `v0.11.174`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.173**（逐版发布，当前线上与本地一致，无待发积压）                                                         |
+| 线上内容版本 | **0.11.174**（逐版发布，当前线上与本地一致，无待发积压）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
 | 首屏预算     | **73,957B / 77,000B（余 3,043B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -84,7 +84,8 @@
 
 ## 6.5 暂停语义（0.11.45 固化，改前必读）
 
-- 唯一入口是 `main.js` 的 `setPaused(paused, reason)`；`reason` 目前四类：`manual`（暂停键/遮罩）、`settings`（设置面板）、`panel`（0.11.45 新增：技能升级 / 怪物图鉴只读弹层）、`background`（页面隐藏自动暂停）。
+- 唯一入口是 `main.js` 的 `setPaused(paused, reason)`；`reason` 目前六类：`manual`（暂停键/遮罩）、`settings`（设置面板）、`panel`（0.11.45：技能升级 / 怪物图鉴只读弹层）、`background`（页面隐藏自动暂停）、`shop`（0.11.171：杂货商浮层）、`sheet`（0.11.172：物品详情条）。
+- **规则一之补充（0.11.174）：同一刻只认最上面那一层。** `coveredPauseReason()` 按 `settings > panel > sheet > shop` 判定，`setPaused(false)` 只要发现还有浮层盖着就不许解冻、并把 `reason` 落到那一层；`setPaused(true, 新reason)` 在已经暂停时**提升** reason（否则旧层关闭时会把世界误解冻，或面板关了没人认领暂停）。
 - **规则一：谁暂停谁恢复。** 只有恢复方自己的 `reason` 才解暂停；`panel` 只认 `pauseState.reason === "panel"`，所以「手动暂停中开面板 → 关面板」不会把玩家自己的暂停解掉。
 - **规则二：全屏遮挡必须冻结世界。** 新增任何全屏弹层，要么加进 `input.js` 的 `READ_PANEL_IDS`（走 `syncReadPanelPause()`），要么自己 `setPaused(true, "settings")` 这类弹层 reason；同时把 reason 加进 `main.js` 的 `PAUSE_OVERLAY_SUPPRESSED_REASONS`，否则 `#pauseOverlay` 会在弹层背后叠一层。
 - **规则三：开关入口不要散写。** 目前 `K`、`#skillBtn`、`#skillModal [data-close-modal]`、`#bestiaryBtn`、`#bestiaryModal [data-close-bestiary]`、`Esc`、`#settingsBtn` 七处都是「改 hidden → `syncReadPanelPause()` → `renderAll()`」。
