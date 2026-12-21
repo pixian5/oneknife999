@@ -258,6 +258,10 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 验证：单测 520/520；`check` 全 PASS（版本 0.11.175）；全量 UI **80/80**；
   首屏 74,298B / 77,000B（余 2,702B），开局三包 54,050B br（main 35,625）。
 
+- 发布：`22da008`（代码）+ `e3350e3`（文档）+ tag `v0.11.175`，三端 drift 0；
+  Instabox `DEPLOY PASS version=0.11.175 commit=e3350e3 bootBr=74298 bootReqs=6`；
+  线上 `smoke:boss` PASS（清剿 49s / 城镇购物 / 关店 OK / 换图 / 第二关 10/10 / 森林巨猿 42s / 错误 0）。
+
 ## 11.22 0.11.174 轮（商店内喝药 + 暂停叠层 reason 提升）
 
 - 新：商店浮层标题行加「喝药 ×N」按钮（视觉 58×26，`::after` 撑到触屏 ≈46），`usePotion()` 在
