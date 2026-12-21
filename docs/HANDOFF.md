@@ -257,8 +257,12 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   现在点格穿戴前先收条。注意长按后 700ms 内的点击被 `suppressInventoryClickUntil` 吞掉，实测要等 900ms。
 - 测试：扩展 `tests/ui-item-sheet.cjs` D 段（不新增用例，全量仍 79 条）——开条 paused=true / 无遮罩 /
   按 D 不走 / K 旁路不解冻 / 暂停下两段式拆解 500→530 金币 / 收条后恢复走位。
-- 验证：单测 520/520；`check` 全 PASS（版本 0.11.172）；全量 UI 79/79；首屏 73,957B / 77,000B（余 3,043B），
-  开局三包 53,709B br（main 35,284）。
+- 验证：单测 520/520；`check` 全 PASS（版本 0.11.172）；全量 UI **79/79（458s，`summon-rune` 首跑即过）**；
+  首屏 73,957B / 77,000B（余 3,043B），开局三包 53,709B br（main 35,284）。
+- 发布：`1bebcd2` + tag `v0.11.172`，双远端同 sha、drift 0；
+  Instabox `DEPLOY PASS version=0.11.172 commit=1bebcd2 bootBr=73957 bootReqs=6`（68/68 文件 200，
+  冷箱暖机到第 6 次探活才 200）；线上 `smoke:boss` PASS（清剿 72s / 裂碑领主 / 城镇购物 / 关店 OK /
+  装备拾取穿戴 / 强化 / 换图 / 第二关 10/10 / 森林巨猿 36s / 错误 0）。
 
 ## 11.19 0.11.171 轮（商店打开时暂停世界）
 
