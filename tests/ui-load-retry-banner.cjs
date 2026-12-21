@@ -126,6 +126,49 @@ const bannerState = (page) =>
     );
   }
 
+  // ---------- C：网络恢复（online 事件）自动重试，不用玩家点 ----------
+  {
+    const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      window.__renderReadyFlag = false;
+      window.addEventListener("oneknife:render-ready", () => {
+        window.__renderReadyFlag = true;
+      });
+    });
+    let blocking = true;
+    let requests = 0;
+    await page.route("**/chunks/render.js*", async (route) => {
+      requests += 1;
+      if (blocking) {
+        await route.abort("failed");
+        return;
+      }
+      await route.continue();
+    });
+    await bootToClassModal(page);
+    await page.evaluate(() => document.querySelector('[data-class="warrior"]')?.click());
+    await page.waitForFunction(
+      () => {
+        const banner = document.querySelector("#loadRetryBanner");
+        return Boolean(banner) && !banner.hidden;
+      },
+      { timeout: 20000 }
+    );
+    const before = requests;
+    blocking = false;
+    // 用真实的 offline → online 切换触发 navigator 的 online 事件（不是模拟点击）。
+    await context.setOffline(true);
+    await page.waitForTimeout(300);
+    await context.setOffline(false);
+    await page.waitForFunction(() => window.__renderReadyFlag === true, { timeout: 25000 });
+    assert.ok(requests > before, `网络恢复后没有发起新的绘制层请求（${before} → ${requests}）`);
+    const afterAuto = await bannerState(page);
+    assert.equal(afterAuto.visible, false, "自动重试成功后重试条没有收起");
+    await context.close();
+    console.log(`[load-retry-banner] C OK：online 事件自动重试（请求 ${before} → ${requests}），无需点按钮`);
+  }
+
   await browser.close();
   console.log(JSON.stringify({ ok: true }, null, 2));
 })().catch((error) => {

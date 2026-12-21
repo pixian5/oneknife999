@@ -10,6 +10,12 @@ let banner = null;
 let textEl = null;
 let buttonEl = null;
 let currentRetry = null;
+// 0.11.162：失败后不能只等玩家发现按钮——网络恢复（online 事件）或等够时间就自己试一次。
+// 上界 3 次：弱网下反复自动重试会把带宽抢光，反而不如让玩家自己点。
+let autoTimer = null;
+let autoAttempts = 0;
+const AUTO_DELAYS = [8000, 15000, 30000];
+let retrying = false;
 
 function ensureBanner() {
   if (banner && banner.isConnected) return banner;
@@ -57,23 +63,52 @@ function ensureBanner() {
     "font-size:13px",
     "cursor:pointer"
   ].join(";");
-  buttonEl.addEventListener("click", async () => {
-    if (!currentRetry || buttonEl.disabled) return;
-    buttonEl.disabled = true;
-    buttonEl.textContent = "重试中…";
-    try {
-      await currentRetry();
-    } catch (error) {
-      // 失败就还原按钮，让玩家能再点一次；具体错误由加载器自己记日志。
-      buttonEl.disabled = false;
-      buttonEl.textContent = "重试";
-      textEl.textContent = "仍然失败，请检查网络后再试，或刷新页面（F5）";
-      console.warn("[oneknife999] 重试仍然失败：", error);
-    }
-  });
+  buttonEl.addEventListener("click", () => runRetry());
   banner.append(textEl, buttonEl);
   document.body.appendChild(banner);
   return banner;
+}
+
+async function runRetry() {
+  if (!currentRetry || retrying) return;
+  retrying = true;
+  clearTimeout(autoTimer);
+  autoTimer = null;
+  if (buttonEl) {
+    buttonEl.disabled = true;
+    buttonEl.textContent = "重试中…";
+  }
+  try {
+    await currentRetry();
+    // 成功由调用方 hideLoadRetryBanner() 收起，这里不再动 DOM。
+  } catch (error) {
+    retrying = false;
+    // 失败就还原按钮，让玩家能再点一次；具体错误由加载器自己记日志。
+    if (buttonEl) {
+      buttonEl.disabled = false;
+      buttonEl.textContent = "重试";
+    }
+    if (textEl) textEl.textContent = "仍然失败，请检查网络后再试，或刷新页面（F5）";
+    console.warn("[oneknife999] 重试仍然失败：", error);
+    scheduleAuto();
+    return;
+  }
+  retrying = false;
+}
+
+function scheduleAuto() {
+  if (autoAttempts >= AUTO_DELAYS.length) return;
+  const delay = AUTO_DELAYS[autoAttempts];
+  autoAttempts += 1;
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(() => runRetry(), delay);
+}
+
+// 网络恢复时立刻补一次，不必等退避计时器。
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => {
+    if (banner && !banner.hidden) runRetry();
+  });
 }
 
 // 显示失败条：message 给玩家看，retry 是「再加载一次」的工厂函数。
@@ -88,10 +123,17 @@ export function showLoadRetryBanner(message, retry) {
     buttonEl.hidden = !currentRetry;
   }
   node.hidden = false;
+  autoAttempts = 0;
+  retrying = false;
+  scheduleAuto();
 }
 
 // 成功了就把条子收掉，不留残影。
 export function hideLoadRetryBanner() {
   currentRetry = null;
+  retrying = false;
+  autoAttempts = 0;
+  clearTimeout(autoTimer);
+  autoTimer = null;
   if (banner) banner.hidden = true;
 }

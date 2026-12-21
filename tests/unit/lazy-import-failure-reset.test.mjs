@@ -68,4 +68,8 @@ test("三个懒包失败都挂了「游戏内重试」条", () => {
   // 重试按钮必须满足触摸下限，否则失败场景下点不准等于没有出口。
   const banner = read("game/src/load-retry-banner.js");
   assert.match(banner, /min-height:44px/, "重试按钮没设 44px 触摸高度");
+  // 0.11.162：失败后网络恢复要能自己试一次，且自动重试必须有上界（弱网下反复重试会抢带宽）。
+  assert.match(banner, /addEventListener\("online"/, "网络恢复（online）时没有自动重试");
+  assert.match(banner, /AUTO_DELAYS/, "自动重试没有退避节奏");
+  assert.match(banner, /autoAttempts >= AUTO_DELAYS\.length/, "自动重试没有次数上界");
 });

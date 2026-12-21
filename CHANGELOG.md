@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.162 — 重试条网络恢复自动重试（有上界）
+
+- `load-retry-banner.js`：监听 `online` 立即重试；失败后按 8/15/30 秒退避自动重试，最多 3 次。
+- 点击 / 自动 / online 共用 `runRetry()` + `retrying` 互斥，避免并发重复 import。
+- 用例新增 C 段（offline→online 真实事件触发，无需点击）；单测补 online/上界结构守卫。
+
 ## 0.11.161 — 加载失败给「游戏内重试」条（手机无 F5 也可恢复）
 
 - 新增 `game/src/load-retry-banner.js`：底部失败条 + 44px「重试」按钮，内联样式、成功自动收起、再失败可重按。

@@ -49,6 +49,10 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.162 当前开发进度
+
+失败重试条升级为**自己会试**：监听 `online`，网络恢复立刻补一次；另有 8/15/30 秒退避自动重试（最多 3 次，弱网不许抢带宽）。点击/自动共用一个互斥入口。新用例 C 段用 `context.setOffline(false)` 触发真实 online 事件，验证「不点按钮也能恢复」。详见 [网络恢复自动重试](docs/20261221-1737-网络恢复自动重试-豆包.md)、[当前开发进度](docs/20261221-1737-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1737-下一步待实现-豆包.md)。
+
 ### 0.11.161 当前开发进度
 
 加载失败不再只喊「刷新页面（F5）」：新增底部**重试条**（`#loadRetryBanner`，内联样式不依赖 deferred CSS，按钮 44px），绘制层 / 商店 / 存档界面三处接入；点重试会换 `?retry=N` 新 URL 绕开浏览器失败缓存，成功自动收起。新用例 `test:ui:load-retry-banner`（自愈 + 320 窄屏不越界），`ui-shop-chunk-retry` 补重试条断言。详见 [加载失败游戏内重试条](docs/20261221-1708-加载失败游戏内重试条-豆包.md)、[当前开发进度](docs/20261221-1708-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1708-下一步待实现-豆包.md)。
