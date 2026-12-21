@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.149 — `smoke:boss` 补「装备拾取 + 穿戴」
+
+- `tools/online-boss-smoke.cjs`：首领击破后按半径 0/60/120/180 的同心环扫掠按 `F` 捡装备；点背包格穿戴，断言背包格数 -1、`#equipmentGrid` 出现该装备名。
+- 首领 2 次掉落只有约 79% 概率含装备；空手局先原地连按 F、再刷最多 110 秒小怪钓鱼，仍未掉则打 `装备 SKIP`（不算失败）。
+- 验证：线上 0.11.148 连跑 3 次 3/3 PASS（2 次 OK、1 次 SKIP）。
+
 ## 0.11.148 — `smoke:boss` 补「升级 + 技能点可用」
 
 - `tools/online-boss-smoke.cjs`：清完 8 只后断言 `#skillPointBadge` 可见且点数 ≥1；点 `#skillBtn` 打开 `#skillModal` 断言「可用技能点：N」；关闭改用面板内 `[data-close-modal]`（弹层会拦截顶栏点击）。

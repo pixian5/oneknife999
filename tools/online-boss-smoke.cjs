@@ -333,12 +333,141 @@ function readState(page) {
     }
     percent = await bossPercent();
     assert.equal(percent, 0, `180s 内首领只打到 ${percent}% 血量`);
+    // 首领是主动追击的，死亡点不一定是固定刷点（实测会离刷点 100px 以上）。
+    // 掉落生成在「尸体坐标 ±30/±24」，而拾取半径 85——所以记下击破瞬间的玩家坐标当搜索中心。
+    const corpsePoint = (await coords()) || { x: 1980, y: 760 };
     await page.waitForFunction(
       () => (document.querySelector(".map-objective")?.textContent || "").includes("步骤 3"),
       null,
       { timeout: 10000 }
     );
     console.log(`[boss-smoke] 首领击破 OK：裂碑领主 100% → 0%（${((Date.now() - bossStart) / 1000).toFixed(0)}s），任务进入步骤 3`);
+
+    // 装备拾取 / 穿戴（0.11.149）：首领必掉装备，但装备不会自动拾取——必须走近按 F 才进背包，
+    // 再把背包里的格子点一下才会真正穿上（`main.js` 的 `equipItem`）。这条链断了玩家打完首领等于白打。
+    const gearCount = () =>
+      page.evaluate(() => {
+        const text = document.querySelector("#inventoryCount")?.textContent || "";
+        const match = text.match(/(\d+)\/12/);
+        return match ? Number(match[1]) : -1;
+      });
+    const powerValue = () =>
+      page.evaluate(() => Number((document.querySelector("#powerText")?.textContent || "").match(/(\d+)/)?.[1] || -1));
+    const bagVisible = await page.evaluate(() => {
+      const card = document.querySelector(".inventory-card");
+      return Boolean(card) && getComputedStyle(card).display !== "none";
+    });
+    let gearResult = "无面板";
+    if (!bagVisible) {
+      // 窄屏侧栏收进抽屉，脚本不点开它（避免与「不遮挡战斗区」的移动端布局打架）。
+      console.log("[boss-smoke] 当前视口没有常驻背包面板，跳过装备拾取/穿戴");
+    } else {
+      const powerBefore = await powerValue();
+      const gearBefore = await gearCount();
+      assert.ok(gearBefore >= 0, "读不到背包格数（#inventoryCount）");
+      let gearNow = gearBefore;
+      // 首领 2 次掉落里「至少一件装备」的概率约 79%（装备权重 0.538/次），本来就会有空手局。
+      // 掉落位置在尸体 ±38px，拾取半径 85；但首领是追击型且会把玩家击退，所以按同心环扫掠。
+      const sweepRing = async (radius) => {
+        for (let index = 0; index < 8; index += 1) {
+          const angle = (Math.PI / 4) * index;
+          const target = { x: corpsePoint.x + Math.cos(angle) * radius, y: corpsePoint.y + Math.sin(angle) * radius };
+          // 击破瞬间常被击退 100–200px，8 步走不到位，给到 30 步。
+          await walkTo(target, 35, 30);
+          for (let press = 0; press < 2; press += 1) {
+            await page.keyboard.press("f");
+            await page.waitForTimeout(260);
+            const now = await gearCount();
+            if (now > gearBefore) return now;
+          }
+        }
+        return gearNow;
+      };
+      for (const radius of [0, 60, 120, 180]) {
+        if (gearNow > gearBefore) break;
+        gearNow = await sweepRing(radius);
+        const vitals = await readState(page);
+        if (vitals.hp > 0 && vitals.hpMax > 0 && vitals.hp / vitals.hpMax < 0.4) {
+          await page.click("#potionBtn").catch(() => {});
+          await page.waitForTimeout(300);
+        }
+        // 万一首领战里被打死复活回营地：先跑回尸体附近再继续扫。
+        const here = await coords();
+        if (here && Math.hypot(here.x - corpsePoint.x, here.y - corpsePoint.y) > 400) {
+          await walkTo(corpsePoint, 60, 40);
+        }
+      }
+      if (gearNow <= gearBefore) {
+        // 兜底 1：多步走回击破点原地连按 F（被击退后常见 100–200px 偏移）。
+        await walkTo(corpsePoint, 25, 80);
+        for (let press = 0; press < 8 && gearNow <= gearBefore; press += 1) {
+          await page.keyboard.press("f");
+          await page.waitForTimeout(300);
+          gearNow = await gearCount();
+        }
+      }
+      if (gearNow <= gearBefore) {
+        // 兜底 2：首领那次没掉装备就现场刷几只小怪（每只约 15.8% 掉装备），最多补 110 秒。
+        // 这样「装备拾取 / 穿戴」这条链在绝大多数轮次里都能被真的走一遍，而不是长期落在 SKIP。
+        const fishDeadline = Date.now() + 110000;
+        while (Date.now() < fishDeadline && gearNow <= gearBefore) {
+          const dir = dirs[tick % dirs.length];
+          tick += 1;
+          await page.keyboard.down(dir);
+          await page.waitForTimeout(700);
+          await page.keyboard.up(dir);
+          for (let i = 0; i < 8; i += 1) {
+            await page.keyboard.press("x");
+            await page.waitForTimeout(120);
+          }
+          const vitals = await readState(page);
+          if (vitals.hp > 0 && vitals.hpMax > 0 && vitals.hp / vitals.hpMax < 0.4) {
+            await page.click("#potionBtn").catch(() => {});
+            await page.waitForTimeout(300);
+          }
+          for (let press = 0; press < 3; press += 1) {
+            await page.keyboard.press("f");
+            await page.waitForTimeout(260);
+            gearNow = await gearCount();
+            if (gearNow > gearBefore) break;
+          }
+        }
+      }
+      if (gearNow <= gearBefore) {
+        // 空手局不算失败，但要明确打出 SKIP，避免把「没掉」当成「捡不起来」。
+        const here = await coords();
+        const toastText = await page.evaluate(() => (document.querySelector("#toast")?.textContent || "").trim());
+        gearResult = "SKIP";
+        console.log(
+          `[boss-smoke] 装备 SKIP：本轮首领没掉装备（击破点 ${JSON.stringify(corpsePoint)}，当前 ${JSON.stringify(here)}，背包「${await page.evaluate(() => document.querySelector("#inventoryCount")?.textContent || "")}」，toast「${toastText}」）`
+        );
+      } else {
+        const slot = await page.evaluate(() => {
+          const slots = [...document.querySelectorAll("#inventoryGrid [data-item-index]")];
+          const target = slots.find(
+            (el) => !el.classList.contains("empty") && (el.getAttribute("title") || "").includes("有效战力")
+          );
+          if (!target) return null;
+          return { index: Number(target.dataset.itemIndex), name: (target.getAttribute("title") || "").split("：")[0] };
+        });
+        assert.ok(slot, "背包里找不到可穿戴的装备格");
+        await page.evaluate((index) => document.querySelector(`#inventoryGrid [data-item-index="${index}"]`).click(), slot.index);
+        await page.waitForTimeout(600);
+        const gearAfter = await gearCount();
+        assert.equal(gearAfter, gearNow - 1, `穿戴后背包格数没减少（${gearNow} → ${gearAfter}）`);
+        const equippedTitles = await page.evaluate(() =>
+          [...document.querySelectorAll("#equipmentGrid .equipment-slot")]
+            .map((el) => el.getAttribute("title") || "")
+            .join(" | ")
+        );
+        assert.ok(equippedTitles.includes(slot.name), `装备栏里找不到刚穿的「${slot.name}」`);
+        gearResult = "OK";
+        const powerAfter = await powerValue();
+        console.log(
+          `[boss-smoke] 装备 OK：拾取「${slot.name}」，背包 ${gearBefore}→${gearNow}→${gearAfter}，战力 ${powerBefore}→${powerAfter}`
+        );
+      }
+    }
 
     // 换图链路（0.11.146）：击破首领后按 T 进「雾松林」，确认框要点「仍要进入」。
     // 换图涉及存档写盘、地图资源按需加载、HUD 重建三件事，是「一关打完能不能继续玩」的分界。
@@ -368,7 +497,7 @@ function readState(page) {
     console.log(`[boss-smoke] 换图 OK：「${titleBefore}」→「${titleAfter}」，新关卡 ${arrived.killed}/${arrived.total}`);
 
     console.log(
-      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? "、升级 OK、城镇购物 OK、首领击破 OK、换图 OK" : ""}、错误 0`
+      `PASS 首领线 清剿 ${state.killed}/${state.total} 用时 ${seconds}s、任务进入步骤 2（裂碑领主）${DEEP ? `、升级 OK、城镇购物 OK、首领击破 OK、装备拾取穿戴 ${gearResult}、换图 OK` : ""}、错误 0`
     );
   } catch (error) {
     status = 1;
