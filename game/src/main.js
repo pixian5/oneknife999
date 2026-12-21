@@ -252,7 +252,11 @@ let abyssBlessingPromise = null;
 export async function refreshAbyssRunStats() {
   const run = state?.abyssRun;
   if (!run) return null;
-  abyssBlessingPromise ||= import("./abyss-blessings.js");
+  // 0.11.158：失败必须清缓存，不能把 rejected promise 留到会话结束。
+  abyssBlessingPromise ||= import("./abyss-blessings.js").catch((error) => {
+    abyssBlessingPromise = null;
+    throw error;
+  });
   const module = await abyssBlessingPromise;
   if (state?.abyssRun !== run) return null;
   const beforeMaxHp = playerMaxHp();
@@ -272,7 +276,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.157";
+const CURRENT_APP_VERSION = "0.11.158";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3592,7 +3596,16 @@ export function setSummonRune(rune) {
 // 主入口只保留转发；按钮绑定与调用方仍拿同名函数，语义不变。
 let saveIoPromise = null;
 function loadSaveIo() {
-  return saveIoPromise || (saveIoPromise = import("./save-io.js"));
+  // 0.11.158：同 0.11.157 的商店懒包——失败清缓存并提示刷新，别把 rejection 缓存一局。
+  return (
+    saveIoPromise ||
+    (saveIoPromise = import("./save-io.js").catch((error) => {
+      saveIoPromise = null;
+      logWarn("save", "ioLoadFailed", { message: String(error?.message || error) });
+      showToast("存档界面加载失败：请刷新页面（F5）后重试");
+      throw error;
+    }))
+  );
 }
 export async function exportSave() {
   const module = await loadSaveIo();

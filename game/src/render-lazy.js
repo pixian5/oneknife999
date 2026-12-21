@@ -103,6 +103,9 @@ export function loadRender() {
     })
     .catch((error) => {
       // 绘制层失败不应该阻断状态机；保留占位实现并让启动兜底卡片接管错误提示。
+      // 0.11.158：失败的 promise 不能被缓存——否则本次会话里任何重试都直接拿到同一个 rejection
+      // （浏览器 module map 还会让同名 import 不再发请求），等于「一次抖动，永久白屏」。
+      loadingPromise = null;
       console.warn("[oneknife999] 绘制模块加载失败：", error);
       window.__oneknifeShowBootError?.("渲染模块加载失败，请检查网络后重试。");
       throw error;

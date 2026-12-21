@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.158 — 其余懒包同款「失败清缓存」+ 结构守卫
+
+- `loadRender` / `abyssBlessingPromise` / `loadSaveIo` 失败时清空缓存 promise，避免一次抖动永久失效。
+- 存档界面加载失败提示「请刷新页面（F5）后重试」，并记 `save.ioLoadFailed`。
+- 新守卫 `tests/unit/lazy-import-failure-reset.test.mjs`（5 条，覆盖 4 个加载器 + maps-store 防回退）。
+
 ## 0.11.157 — 商店懒包失败不缓存（修「进镇按 F 打不开店」）
 
 - `loadShopUi()` 失败时清空 `shopUiPromise` 并记 `uiLoadFailed`；提示改为「请刷新页面后重试」。

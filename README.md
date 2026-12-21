@@ -49,6 +49,10 @@ npm run serve      # 打开 http://127.0.0.1:4174
 - **验证**：单测 **365/365 PASS**；`npm run verify` PASS（`ONEKNIFE_CHROMIUM_PATH=/usr/local/bin/chromium`）；`npm run check` PASS（版本 0.11.7、文档 891 文件 / 1,862 链接）；首屏预算 **76,210B / 76,584B（余 374B）**；开局三包 **51,333B br / 3 请求**；素材 19.6MB / 942 文件；`test:ui:lazy-race` PASS。
 - **发布**：代码提交 `69f02af`、tag `v0.11.7`；GitCode main + tag 已推送，GitHub orphan 镜像已同步（HEAD 随文档提交变化），腾讯云已部署。回读 `/VERSION=0.11.7`、`/healthz=ok`、`/asset-packs.json=0.11.7`、SW `oneknife999-v0.11.7`、首屏 gzip **16,019B**、`main.js` **109,803B** 且 SHA-256 `db5fe3db…1058` 与本地一致；0.11.6 备份 `/var/backups/yidao-0.11.6-20261208-143410.tar.gz`。详见 [法师降身板](docs/20261208-1428-法师降身板-豆包.md)。
 
+### 0.11.158 当前开发进度
+
+把 0.11.157 那类「懒包失败被缓存」扫到其余加载器：`loadRender`（一次抖动永久白屏）、`abyssBlessingPromise`、`loadSaveIo`（存档导入导出永久失效）三处都改成失败即清缓存，存档界面失败提示「刷新页面」。新增结构守卫 `tests/unit/lazy-import-failure-reset.test.mjs`（5 条，删掉任何一处清缓存就变红；实测删一行 → 4/5）。详见 [懒包清缓存守卫](docs/20261221-1535-其余懒包清缓存守卫-豆包.md)、[当前开发进度](docs/20261221-1535-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1535-下一步待实现-豆包.md)。
+
 ### 0.11.157 当前开发进度
 
 定位线上「进镇按 F 八次都开不了店」的真因：懒包失败**被代码缓存**（`shopUiPromise` 留着 rejected promise）且**被浏览器缓存**（同名 URL 失败后不再发请求，实测整局只 1 次）。改法：失败即清缓存 + 提示「刷新页面」，并把 shop-ui 分块加进标题 idle 预取（bootstrap 只 +29B，首屏 6 请求不变）。新用例 `test:ui:shop-chunk-retry` 覆盖「预取命中 / 失败提示 / 刷新恢复」三段。全量 UI **71/71 PASS（390s）**，线上 0.11.157 `smoke:boss` 2/2 PASS（57s / 63s）。详见 [商店懒包失败不缓存](docs/20261221-1445-商店懒包失败不缓存-豆包.md)、[当前开发进度](docs/20261221-1445-当前开发进度-豆包.md)、[下一步待实现](docs/20261221-1445-下一步待实现-豆包.md)。
