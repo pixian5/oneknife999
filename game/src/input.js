@@ -468,6 +468,20 @@ export function setupInput() {
     // 拆解按钮优先：点击「拆」拆解该装备（返还基础材料与金币），不触发穿戴。
     const salvageBtn = event.target.closest("[data-salvage-id]");
     if (salvageBtn) {
+      // 0.11.156：拆解是不可逆的（装备直接消失，只返 1 件材料 + 10% 金币），
+      // 手机上「拆」只有十几像素、紧贴装备格，单击即拆的误触代价太大。
+      // 改成与强化同款的两段式：第一次只进确认态（3 秒后自动撤销），再点一次才拆。
+      if (salvageBtn.dataset.confirm !== "1") {
+        salvageBtn.dataset.confirm = "1";
+        salvageBtn.classList.add("confirming");
+        showToast("再次点击「拆」确认：返还 1 黑铁矿石与 10% 价值金币，装备会消失");
+        setTimeout(() => {
+          if (!salvageBtn.isConnected) return;
+          delete salvageBtn.dataset.confirm;
+          salvageBtn.classList.remove("confirming");
+        }, 3000);
+        return;
+      }
       salvageItem(salvageBtn.dataset.salvageId);
       return;
     }

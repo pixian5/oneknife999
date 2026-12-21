@@ -764,19 +764,21 @@ p {
 .inventory-slot.empty {
   cursor: default;
 }
+/* 0.11.156：品质点在 27px 格子里要给强化数字让位，移到左下；「拆」独占右下。 */
 .inventory-slot .quality-line {
   position: absolute;
-  right: 3px;
-  top: 3px;
+  left: 2px;
+  bottom: 2px;
   width: 4px;
   height: 4px;
   border-radius: 50%;
   background: currentColor;
 }
+/* 0.11.156：强化数字挪到左下，右下让给「拆」——320/390 宽实测两者原来叠在一起。 */
 .inventory-slot .enhance {
   position: absolute;
-  right: 3px;
-  bottom: 2px;
+  right: 2px;
+  top: 2px;
   color: var(--ink);
   font-size: 8px;
 }
@@ -1904,9 +1906,10 @@ body {
     0 0 8px rgba(231, 179, 107, 0.45),
     inset 0 0 6px rgba(231, 179, 107, 0.12);
 }
+/* 0.11.156：战力挪到左上。原来左下 → 与右下的「拆」在 27px 格子里横向重叠（实测 13px + 15px > 27px）。 */
 .inventory-slot .slot-power {
   position: absolute;
-  bottom: 2px;
+  top: 2px;
   left: 2px;
   color: var(--muted-2);
   font-size: 8px;
@@ -1927,6 +1930,26 @@ body {
 .inventory-slot .salvage-btn:hover {
   border-color: rgba(241, 109, 102, 0.45);
   color: #f3b1a8;
+}
+/* 两段式确认态（0.11.156）：第一次点击只进确认态，3 秒后自动撤销。 */
+.inventory-slot .salvage-btn.confirming {
+  border-color: var(--amber);
+  color: var(--amber);
+  background: rgba(231, 179, 107, 0.18);
+}
+/* 触摸端：把「拆」撑成格子底边整条，命中面从 15×12 提到 ≥ 宽 24 × 高 12，且与战力数字不再重叠。 */
+@media (pointer: coarse) {
+  /* 27px 的格子塞不下 44px，只能把「拆」固定成右下角独立小块（16×14），
+     上方左上/右上留给战力与强化数字，保证三块互不重叠；误触由两段式确认兜住。 */
+  .inventory-slot .salvage-btn {
+    right: 0;
+    bottom: 0;
+    min-width: 18px;
+    min-height: 12px;
+    padding: 1px 3px;
+    font-size: 8px;
+    line-height: 1.1;
+  }
 }
 .equipment-grid {
   grid-template-columns: repeat(6, 1fr);

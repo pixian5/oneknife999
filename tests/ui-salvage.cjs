@@ -65,6 +65,9 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   // 真点击拆解：先滚进可视区，再点。
   const btn = page.locator('#inventoryGrid .salvage-btn[data-salvage-id="e2e-salvage-sword"]');
   await btn.scrollIntoViewIfNeeded();
+  // 0.11.156 起「拆」是两段式（第一次只进确认态），这里点两次；确认态本身由 ui-salvage-confirm 单独覆盖。
+  await btn.click();
+  await page.waitForTimeout(120);
   await btn.click();
   await page.waitForTimeout(400);
 
