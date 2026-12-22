@@ -289,7 +289,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.199";
+const CURRENT_APP_VERSION = "0.11.200";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2383,7 +2383,38 @@ export function playerDamage(dt) {
       textAt(`+${heal}`, state.player.x, floatYAbovePlayer(6), "#7fd6a0", 12);
     }
   } else state.player.abyssRegenTimer = 0;
+  // 0.11.200 法师「余烬护体」：致命一击先由它兜一次底，兜住就不进 die()。
+  if (state.player.hp <= 0) tryEmberGuard();
   if (state.player.hp <= 0) die();
+}
+
+// 0.11.200 余烬护体：冷却时长取职业配置，缺省 0（其他职业没有这个被动）。
+export function emberGuardCooldown() {
+  return Math.max(0, Number(activeHero()?.emberGuard?.cooldown) || 0);
+}
+
+// 0.11.200 余烬护体判定：返回 true 表示这次本该致死被打断，玩家留 1 血。
+// 三条设计约束（来自模拟器死因数据）：
+// 1) 必须覆盖「地面危险区 / 中毒 / 普攻」全部致死来源，所以挂在唯一收口 `if (hp<=0) die()` 之前；
+// 2) 必须顺带清中毒，否则留 1 血下一跳毒立刻补死，等于白触发；
+// 3) 必须给一段短无敌，否则同帧多段伤害（多段普攻、连跳毒）会在 0 血状态下继续结算。
+export function tryEmberGuard() {
+  const cd = emberGuardCooldown();
+  if (cd <= 0) return false;
+  if ((state.player.emberGuardCd || 0) > 0) return false;
+  const before = Math.round(state.player.hp);
+  state.player.hp = 1;
+  state.player.poison = 0;
+  state.player.poisonTimer = 0;
+  state.player.invulnerable = Math.max(state.player.invulnerable || 0, 1);
+  state.player.emberGuardCd = cd;
+  state.player.emberGuardUsed = (state.player.emberGuardUsed || 0) + 1;
+  state.player.lastKiller = null;
+  textAt("余烬护体", state.player.x, floatYAbovePlayer(18), "#f1c46b", 15);
+  log(`<b>余烬护体</b>：致命一击被焰护住，留 1 血并驱散中毒（冷却 ${cd} 秒）。`, "loot");
+  showToast("余烬护体：致命一击被挡下");
+  logDebug("emberGuard", "trigger", { beforeHp: before, cd });
+  return true;
 }
 
 export function die() {
@@ -3071,6 +3102,8 @@ export function update(dt) {
   }
   state.player.attackTimer = Math.max(0, state.player.attackTimer - dt);
   state.player.invulnerable = Math.max(0, state.player.invulnerable - dt);
+  // 0.11.200 余烬护体冷却：与无敌同一处递减，保证每帧只走一次。
+  state.player.emberGuardCd = Math.max(0, (state.player.emberGuardCd || 0) - dt);
   // 0.8.26 主角动作帧状态同步：缓存 maxHp（供 lowhp 判定），并递减格挡/胜利计时。
   state.player.maxHp = Math.max(1, playerMaxHp());
   state.player.guardTimer = Math.max(0, (state.player.guardTimer || 0) - dt);

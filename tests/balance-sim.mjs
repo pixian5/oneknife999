@@ -341,6 +341,17 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
   attackPower *= enrageMultiplier(passives, player.hp / Math.max(1, maxHp(player)));
   // 0.10.98 回响：玩家 3 秒内放过技能，这次命中附带余波伤害。
   if (!NO_AFFIXES) attackPower *= echoDamageMult(attacker, player.lastSkillAge ?? 99);
+  // 法师保命工具（诊断）：闪避先判定（完全免伤），护盾再按就绪状态吃一刀。
+  if (player.classId === "mage" && MAGE_BLINK > 0 && RNG() < MAGE_BLINK) {
+    player.dodgeCount = (player.dodgeCount || 0) + 1;
+    return false;
+  }
+  let shieldMult = 1;
+  if (player.classId === "mage" && MAGE_SHIELD > 0 && (player.shieldCd || 0) <= 0) {
+    shieldMult = 1 - MAGE_SHIELD;
+    player.shieldCd = MAGE_SHIELD_CD;
+    player.shieldCount = (player.shieldCount || 0) + 1;
+  }
   const hits = Math.max(1, shape.multiHit);
   let total = 0;
   for (let hitIndex = 0; hitIndex < hits; hitIndex += 1) {
@@ -351,7 +362,13 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
       boss: attacker.boss
     });
   }
+  total *= shieldMult;
   player.hp = Math.max(0, player.hp - total);
+  // 0.11.200：记录致死来源，用于回答「到底是谁打死的」——没有这个，所有护盾/闪避调整都只能靠猜。
+  if (player.hp <= 0) {
+    player.lastKiller = attacker.boss ? "首领普攻" : attacker.elite ? "精英普攻" : "杂兵普攻";
+    applyLethalGuard(player);
+  }
   player.damageBuckets[bucket] += total;
   player.hitBuckets[bucket] += 1;
   if (attacker.boss && attacker.poisonStacks) {
@@ -443,6 +460,16 @@ const BOSS_ARMOR_PIERCE_FROM = Math.max(1, Number(process.env.BOSS_ARMOR_PIERCE_
 // 0.11.199 §4-9 诊断：BOSS_ASHEN_PHASE=1.2 → 首领生命 ≤50% 后攻击力 ×1.2（灰烬形态二阶段的上界候选）。
 // 首领残血才有变化，所以它只影响「能不能打死首领」这一段，不会像破甲那样被防御减免吃掉。
 const BOSS_ASHEN_PHASE = Math.min(3, Math.max(1, Number(process.env.BOSS_ASHEN_PHASE) || 1));
+// 0.11.200 §4-10 诊断：法师保命工具（只对 classId=mage 生效，其它职业逐字不变）。
+// MAGE_SHIELD=0.4 → 护盾就绪时这次承伤减免 40%（一次护盾吃一刀，冷却 MAGE_SHIELD_CD 秒）；
+// MAGE_BLINK=0.25 → 每次受击有 25% 概率完全闪避（等效位移/翻滚）。
+// 两条都只改「承伤侧」，不碰输出与站位，用来回答「法师前段 25 死是不是缺一个保命键」。
+const MAGE_SHIELD = Math.min(1, Math.max(0, Number(process.env.MAGE_SHIELD) || 0));
+const MAGE_SHIELD_CD = Math.max(1, Number(process.env.MAGE_SHIELD_CD) || 8);
+const MAGE_BLINK = Math.min(0.9, Math.max(0, Number(process.env.MAGE_BLINK) || 0));
+// MAGE_LASTSTAND_CD=12 → 法师「残血护体」：任意来源的致命一击留 1 血，冷却 X 秒（0 = 关闭）。
+// 死因数据显示法师 44% 死于地面危险区（不受护盾/闪避影响），所以单独量「挡致死」这一类工具。
+const MAGE_LASTSTAND_CD = Math.max(0, Number(process.env.MAGE_LASTSTAND_CD) || 0);
 // 当前正在模拟的关号（simulateMap 里写入），供破甲口径判断「第 51 关起」。
 let CURRENT_STAGE_NO = 0;
 
@@ -533,6 +560,22 @@ function takeHits(player, entities, dt, aggroRange = 190) {
 }
 
 // 毒层持续伤害：每 1.2 秒 poison*4。
+// 0.11.200：致命一击保护（法师「残血护体」方向验证）。返回 true 表示这次本该致死被拦下，改成留 1 血。
+function applyLethalGuard(player) {
+  if (player.hp > 0) return false;
+  if (player.classId !== "mage" || MAGE_LASTSTAND_CD <= 0) return false;
+  if ((player.lastStandCd || 0) > 0) return false;
+  player.hp = 1;
+  player.lastStandCd = MAGE_LASTSTAND_CD;
+  // MAGE_LASTSTAND_CLEAN=1：护体同时驱散中毒（否则留 1 血下一跳毒立刻补死，等于白救）。
+  if (process.env.MAGE_LASTSTAND_CLEAN === "1") {
+    player.poison = 0;
+    player.poisonTimer = 0;
+  }
+  player.lastStandUsed = (player.lastStandUsed || 0) + 1;
+  return true;
+}
+
 function tickPoison(player, dt) {
   if (player.poison <= 0) return false;
   player.poisonTimer = (player.poisonTimer || 0) - dt;
@@ -546,7 +589,11 @@ function tickPoison(player, dt) {
       player.damageBuckets[bucket] += actual;
       player.hitBuckets[bucket] += 1;
     }
-    if (player.hp <= 0) return true;
+    if (player.hp <= 0) {
+      player.lastKiller = "中毒";
+      if (applyLethalGuard(player)) return false;
+      return true;
+    }
   }
   return false;
 }
@@ -660,6 +707,11 @@ function restockPotions(player, stats, target = supplyTargetFor(player.completed
 function handleDeath(player, map, stats, totals = stats) {
   player.deaths += 1;
   stats.deaths += 1;
+  // 0.11.200 死因分布：每条路径致死时写 player.lastKiller，这里汇总后立刻清空，避免串到下一次死亡。
+  const cause = player.lastKiller || "未知";
+  totals.deathCauses = totals.deathCauses || {};
+  totals.deathCauses[cause] = (totals.deathCauses[cause] || 0) + 1;
+  player.lastKiller = null;
   player.hp = Math.round(maxHp(player) * 0.55);
   player.resource = player.hero.resource * 0.45;
   player.invulnerable = 3;
@@ -1225,6 +1277,8 @@ function simulateMap(player, map, rule, stats, logLine) {
     maybeUsePotion(player);
     elapsed += DT;
     player.invulnerable = Math.max(0, player.invulnerable - DT);
+    player.shieldCd = Math.max(0, (player.shieldCd || 0) - DT);
+    player.lastStandCd = Math.max(0, (player.lastStandCd || 0) - DT);
     player.attackTimer = Math.max(0, player.attackTimer - DT);
     player.cooldowns = player.cooldowns.map((cd) => Math.max(0, cd - DT));
     player.lastSkillAge = Math.min(99, (player.lastSkillAge ?? 99) + DT);
@@ -1351,6 +1405,7 @@ function simulateMap(player, map, rule, stats, logLine) {
           // 这也是 HP ACCOUNT FAIL 的唯一来源（seed 6 法师 stage_091：伤 2353 > 起血 1201 + 药回 1092）。
           if (player.hp <= 0) {
             player.lastKiller = "地面危险区";
+            if (applyLethalGuard(player)) continue;
             handleDeath(player, map, stats0, stats);
             continue;
           }
@@ -1414,6 +1469,8 @@ function simulateMap(player, map, rule, stats, logLine) {
     maybeUsePotion(player);
     elapsed += DT;
     player.invulnerable = Math.max(0, player.invulnerable - DT);
+    player.shieldCd = Math.max(0, (player.shieldCd || 0) - DT);
+    player.lastStandCd = Math.max(0, (player.lastStandCd || 0) - DT);
     player.attackTimer = Math.max(0, player.attackTimer - DT);
     player.cooldowns = player.cooldowns.map((cd) => Math.max(0, cd - DT));
     player.lastSkillAge = Math.min(99, (player.lastSkillAge ?? 99) + DT);
@@ -1676,6 +1733,9 @@ function runClass(classId) {
       `累计金币消耗 ${Math.round(stats.goldSpent)}（强化+商店+重铸），最终 Lv.${player.level} 金币 ${Math.round(player.gold)}，` +
       `打靶击杀 ${player.passiveKills}/${player.mobKills}（${player.mobKills ? ((player.passiveKills / player.mobKills) * 100).toFixed(1) : "0.0"}% 未还手）`
   );
+  // 0.11.200 死因分布单独一行：不做归因就没法判断「护盾/闪避该不该做」。
+  const __causes = Object.entries(stats.deathCauses || {}).sort((x, y) => y[1] - x[1]);
+  if (__causes.length) console.log(`死因分布: ${__causes.map(([k, v]) => `${k}×${v}`).join(" / ")}`);
   return { classId, stats, player, rows, details };
 }
 

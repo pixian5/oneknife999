@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.11.200 — 2026-12-22
+
+- 法师生存补强：新增职业被动「**余烬护体**」——任意来源的致命一击留 1 血，同时驱散中毒并给 1 秒无敌，
+  之后进入 45 秒冷却。战士 / 道士没有该配置，行为逐字不变。
+- 先补测量能力：模拟器新增**死因统计**（`player.lastKiller` 覆盖首领/精英/杂兵普攻、中毒、地面危险区、雷暴、反伤，
+  在 `handleDeath()` 汇总成 `totals.deathCauses`，汇总段打印 `死因分布`）。
+- 数据依据（20 种子 × 仅法师）：法师 25 死 → 地面危险区 **11** / 杂兵普攻 7 / 中毒 5 / 精英普攻 2；
+  护盾 40% 把普攻承伤压 28% 却让死亡涨到 **33**（危险区 11→22）——单点减伤只是把死因挪位。
+- 实现：`classes/mage.js` 的 `emberGuard: { cooldown: 45 }`；`main.js` 新增 `emberGuardCooldown()` /
+  `tryEmberGuard()`，调用点唯一且在 `if (state.player.hp <= 0) die()` 之前；冷却与 `invulnerable` 同一处递减。
+- 效果：20 种子 × 3 职业 → 战士 9 / 法师 **18** / 道士 0（baseline 9 / 25 / 0）。
+- 模拟器新增旋钮：`MAGE_LASTSTAND_CD`（挡致死冷却，0 关闭）、`MAGE_LASTSTAND_CLEAN`（同时驱毒）。
+- 新增 `tests/unit/mage-ember-guard.test.mjs`（5 条）与 `tests/ui-mage-ember-guard.cjs`（全量 UI 第 97 条）。
+- 首屏 76,567B / 77,000B（余 433B）。
+
 ## 0.11.199 — 2026-12-22
 
 - 灰烬档第五层差异：**首领残血「灰烬形态」**。灰烬档首领生命 ≤50% 后攻击 ×1.2，

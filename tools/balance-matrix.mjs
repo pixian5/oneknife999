@@ -70,6 +70,17 @@ const CONFIGS = [
   { key: "phase-1.2", label: "首领残血形态 攻击×1.2", env: { BOSS_ASHEN_PHASE: "1.2" } },
   { key: "phase-1.4", label: "首领残血形态 攻击×1.4", env: { BOSS_ASHEN_PHASE: "1.4" } },
   { key: "phase-1.4+cap1", label: "首领残血×1.4 + 药水上限1瓶", env: { BOSS_ASHEN_PHASE: "1.4", LATE_POTION_CAP: "1" } },
+  // 0.11.200 §4-10：法师保命工具（只对法师生效）。基线法师 25 死全在前段，这里量化「缺一个保命键」的收益。
+  { key: "mage-shield", label: "法师护盾（受击减 40%，冷却 8s）", env: { MAGE_SHIELD: "0.4" } },
+  { key: "mage-blink", label: "法师闪避 25%", env: { MAGE_BLINK: "0.25" } },
+  { key: "mage-both", label: "法师护盾40% + 闪避25%", env: { MAGE_SHIELD: "0.4", MAGE_BLINK: "0.25" } },
+  // 0.11.200 落地版：致命一击留 1 血 + 驱毒，45 秒冷却（= 线上「余烬护体」口径）。
+  { key: "mage-ember45", label: "法师余烬护体 45s + 驱毒", env: { MAGE_LASTSTAND_CD: "45", MAGE_LASTSTAND_CLEAN: "1" } },
+  {
+    key: "mage-ember45+shield",
+    label: "法师余烬护体45s + 护盾40%",
+    env: { MAGE_LASTSTAND_CD: "45", MAGE_LASTSTAND_CLEAN: "1", MAGE_SHIELD: "0.4" }
+  },
   // 0.11.198 §4-9：破甲无效后把怀疑移到「回复侧」——后段每瓶药只回 0.32×X 的生命池。
   { key: "heal-0.5", label: "后段药水回复 50%（F51+）", env: { LATE_POTION_HEAL: "0.5" } },
   { key: "heal-0", label: "后段药水回复 0（药水失效上界）", env: { LATE_POTION_HEAL: "0" } },
