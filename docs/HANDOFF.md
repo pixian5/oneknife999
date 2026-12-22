@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.202 极矮档目标卡停靠）                                                                                                   |
 | Tag          | `v0.11.202`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                          |
-| 线上内容版本 | **0.11.201**（`DEPLOY PASS bootBr=76794`，`/VERSION` 复核，smoke 3/3）                                                                        |
+| 线上内容版本 | **0.11.202**（`DEPLOY PASS bootBr=76816 files=71`，`/VERSION` 复核，smoke 3/3，窄档停靠线上复核 0%）                                    |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                         |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                        |
 | 首屏预算     | **76,816B / 77,000B（余 184B）** — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -900,3 +900,7 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   总账 **76,816B（余 184B）**。UI 用例靠 `documentElement.dataset.objectiveDock === "1"` 等懒包就绪。
 - 未做（待拍板）：390×844 / 412×915 等常规竖屏仍是画布内 208×66（16.3%）；320×480 画布里的
   暂停/交互浮键（40×38 + 48×44）也占左上约 30%，同类问题，下一轮可量。
+
+**0.11.202 发布结果（2026-12-22 17:5x）**：commit `a5b2933` / tag `v0.11.202` 双远端一致（三端 drift 0）；
+`DEPLOY PASS version=0.11.202 bootBr=76816 bootReqs=6 files=71`；线上 smoke 3/3（desktop / mobile / mobile-360）；
+线上窄档复核：320×480 卡 **171.7×13.7 @map-header、遮挡 0.0%**、480×320 卡 219.8×13.7、两者 `travel-float` 均生效、pageerror 0。
