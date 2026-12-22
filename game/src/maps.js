@@ -635,9 +635,45 @@ export function buildAbyssMap(floor) {
     319: { hp: 0.92, attack: 0.152, hazardDamageMult: 0.9 },
     320: { hp: 0.937, attack: 0.1567 }
   };
+  // 0.11.220：F321–F330 深层第十九循环。此前 F321 起所有档位回到默认 1，实测普通怪单次 2,183–2,916、
+  // 回响（封顶前）1,713–3,085，对 1,583 血玩家都是「一击即死」，清怪段根本走不动。
+  // 方法沿用 F311–F320：普通/深渊怪单次压到 ≤791，回响压到单次 ≈500（三击存活 1,500 ≤1,583、四击致死 2,000 >1,583）。
+  // 回响 HP 统一抬到约 372k（F330 本来就是整十层 350,649，不再上调）。
+  // 逐层数值 = 目标 / (该层基础值 × 层数倍率)，因此 attack 档随层数逐级递减。
+  const normalTuning321to330 = {
+    321: { hp: 0.29, attack: 0.3083, defense: 0.8 },
+    322: { hp: 0.28, attack: 0.3066, defense: 0.8 },
+    323: { hp: 0.275, attack: 0.2869, defense: 0.8 },
+    324: { hp: 0.27, attack: 0.2766, defense: 0.8 },
+    325: { hp: 0.265, attack: 0.267, defense: 0.8 },
+    326: { hp: 0.26, attack: 0.2561, defense: 0.8 },
+    327: { hp: 0.255, attack: 0.2555, defense: 0.8 },
+    328: { hp: 0.25, attack: 0.2466, defense: 0.8 },
+    329: { hp: 0.245, attack: 0.2459, defense: 0.8 },
+    330: { hp: 0.24, attack: 0.2322, defense: 0.8 }
+  };
+  const bossTuning321to330 = {
+    321: { hp: 2.638, attack: 0.2108 },
+    322: { hp: 2.157, attack: 0.204 },
+    323: { hp: 1.821, attack: 0.196 },
+    324: { hp: 1.576, attack: 0.1859 },
+    325: { hp: 1.387, attack: 0.1778 },
+    326: { hp: 1.238, attack: 0.1729 },
+    327: { hp: 1.117, attack: 0.1657 },
+    328: { hp: 1.018, attack: 0.1586 },
+    329: { hp: 0.933, attack: 0.1546 },
+    // F330 是整十/三阶段层：默认 HP 系数 0.8125 会放大到 431k，需回压到约 372k。
+    330: { hp: 0.862, attack: 0.156 }
+  };
   const bossTuning =
-    bossTuning311to320[f] || bossTuning301to310[f] || bossTuning291to300[f] || bossTuning281to290[f] || bossTuning271to280[f];
+    bossTuning321to330[f] ||
+    bossTuning311to320[f] ||
+    bossTuning301to310[f] ||
+    bossTuning291to300[f] ||
+    bossTuning281to290[f] ||
+    bossTuning271to280[f];
   const normalTuning =
+    normalTuning321to330[f] ||
     normalTuning311to320[f] ||
     normalTuning301to310[f] ||
     normalTuning291to300[f] ||
