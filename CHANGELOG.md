@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.216 — 2026-12-23
+
+- 修复 `smoke:online` 的「假绿」：chromium 起不来时 playwright 的 promise 悬空，node 事件循环空转后
+  **以退出码 0 静默退出**（0.11.214 踩过，靠退出码判断的流水线会读成通过）。
+- `tools/online-smoke.cjs` 增加 `SMOKE_DONE` 标记 + `process.on("beforeExit")` 守卫（未完成即打印
+  `/tmp` 余量与 FAIL 并 `exitCode = 1`），收尾增加 `assert.equal(results.length, VIEWPORTS.length)`。
+- 验证：悬空 promise 最小复现 → 退出码 1；正常路径线上 → `3/3 档通过` 退出码 0。
+
 ## 0.11.215 — 2026-12-23
 
 - 修复：`tools/release-e2e.sh` 的临时克隆（每次 pre-push 155MB）从不清理，累积把 `/tmp` 打满到 9.8G/9.8G，

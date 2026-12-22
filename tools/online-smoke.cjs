@@ -14,6 +14,22 @@ const { browserLaunchOptions } = require("../tests/browser-options.cjs");
 // 线上同样要等 deferred 样式表落地：只带 critical 时画布会被撑高，动作条被顶出视口（本地 ui-smoke 也踩过）。
 const { ensureDeferredCss } = require("../tests/game-entry.cjs");
 
+// 0.11.216：磁盘打满时 chromium 会起不来，playwright 的 promise 悬空、node 事件循环空转后就正常退出 0
+// —— 冒烟一行 PASS 都没打印，流水线却会读成绿灯（0.11.214 踩过）。这里把「没跑完就退出」变成显式失败。
+let SMOKE_DONE = false;
+process.on("beforeExit", () => {
+  if (SMOKE_DONE) return;
+  let avail = "未知";
+  try {
+    const stat = fs.statfsSync("/tmp");
+    avail = `${Math.round((stat.bavail * stat.bsize) / 1024 / 1024)}MB`;
+  } catch {
+    // 拿不到就保持「未知」
+  }
+  console.error(`[online-smoke] FAIL 冒烟在完成前退出（/tmp 可用 ${avail}）。常见原因：磁盘满导致 chromium 无法创建 cache`);
+  process.exitCode = 1;
+});
+
 const BASE_URL = process.env.ONEKNIFE_URL || "https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/";
 const VIEWPORTS = [
   { name: "desktop", width: 1440, height: 900 },
@@ -70,11 +86,7 @@ async function runViewport(browser, viewport) {
   await gotoWithRetry(page, BASE_URL);
 
   // 1) 选职业屏：三张卡都在，尺寸没塌（线上没有 E2E 桥，只能靠 DOM 契约）。
-  await page.waitForFunction(
-    () => document.querySelectorAll("#classOptions .class-option").length === 3,
-    null,
-    { timeout: 30000 }
-  );
+  await page.waitForFunction(() => document.querySelectorAll("#classOptions .class-option").length === 3, null, { timeout: 30000 });
   const cards = await page.evaluate(() =>
     [...document.querySelectorAll("#classOptions .class-option")].map((el) => {
       const r = el.getBoundingClientRect();
@@ -130,7 +142,10 @@ async function runViewport(browser, viewport) {
     };
   });
   assert.ok(layout.canvasW > 100 && layout.canvasH > 60, `${viewport.name}：画布 ${layout.canvasW}×${layout.canvasH} 太小`);
-  assert.ok(layout.barBottom !== null && layout.barBottom <= viewport.height + 1, `${viewport.name}：动作条超出视口（bottom=${layout.barBottom}）`);
+  assert.ok(
+    layout.barBottom !== null && layout.barBottom <= viewport.height + 1,
+    `${viewport.name}：动作条超出视口（bottom=${layout.barBottom}）`
+  );
 
   // 3.5) 商店：线上出生点在「灰烬村外」，nearTown() 为假，按 F 只会提示「附近没有可拾取物品」。
   // 面板必须走进 townRect 才能开，而线上没有 E2E 桥可以摆坐标——改成只断言「入口可点、面板默认收起」，
@@ -178,24 +193,14 @@ async function runViewport(browser, viewport) {
     await page.keyboard.up(key);
   }
   assert.ok(hurt.hp && hurt.hp.cur > 0, `${viewport.name}：读不到血量（#hpStat）`);
-  assert.ok(
-    hurt.hp.cur < hurt.hp.max,
-    `${viewport.name}：走位 4 个方向都没挨到打（${hurt.hp.cur}/${hurt.hp.max}），药水链路无法验证`
-  );
+  assert.ok(hurt.hp.cur < hurt.hp.max, `${viewport.name}：走位 4 个方向都没挨到打（${hurt.hp.cur}/${hurt.hp.max}），药水链路无法验证`);
   assert.ok(hurt.potions > 0, `${viewport.name}：开局药水数 ${hurt.potions}，无法验证喝药`);
   const hpBeforePotion = hurt.hp.cur;
   await page.click("#potionBtn");
   await page.waitForTimeout(700);
   const healed = await vitals();
-  assert.equal(
-    healed.potions,
-    hurt.potions - 1,
-    `${viewport.name}：喝了药水但数量没减（${hurt.potions} → ${healed.potions}）`
-  );
-  assert.ok(
-    healed.hp.cur > hpBeforePotion,
-    `${viewport.name}：喝了药水血量没回升（${hpBeforePotion} → ${healed.hp.cur}）`
-  );
+  assert.equal(healed.potions, hurt.potions - 1, `${viewport.name}：喝了药水但数量没减（${hurt.potions} → ${healed.potions}）`);
+  assert.ok(healed.hp.cur > hpBeforePotion, `${viewport.name}：喝了药水血量没回升（${hpBeforePotion} → ${healed.hp.cur}）`);
   console.log(
     `[online-smoke] ${viewport.name} 受击/喝药 OK：HP ${hurt.hp.max}→${hpBeforePotion}→${healed.hp.cur}，药水 ${hurt.potions}→${healed.potions}`
   );
@@ -246,30 +251,33 @@ async function runViewport(browser, viewport) {
 
   // 3.7) 存档续玩：刷新页面必须直接续上，不能再弹职业卡（线上存档只在 localStorage）。
   await page.reload({ waitUntil: "load", timeout: 60000 });
-  await page.waitForFunction(
-    () => {
-      const canvas = document.getElementById("gameCanvas");
-      if (!canvas || !canvas.width) return false;
-      const modal = document.querySelector("#classModal");
-      const modalHidden = !modal || modal.hidden || getComputedStyle(modal).display === "none";
-      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-      let colored = 0;
-      for (let i = 0; i < data.length; i += 64) {
-        if (data[i] || data[i + 1] || data[i + 2]) colored += 1;
-        if (colored > 200) return modalHidden;
-      }
-      return false;
-    },
-    null,
-    { timeout: 40000 }
-  ).catch(() => {
-    throw new Error(`${viewport.name}：刷新后没续上存档（职业卡仍在或画布没画）`);
-  });
+  await page
+    .waitForFunction(
+      () => {
+        const canvas = document.getElementById("gameCanvas");
+        if (!canvas || !canvas.width) return false;
+        const modal = document.querySelector("#classModal");
+        const modalHidden = !modal || modal.hidden || getComputedStyle(modal).display === "none";
+        const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+        let colored = 0;
+        for (let i = 0; i < data.length; i += 64) {
+          if (data[i] || data[i + 1] || data[i + 2]) colored += 1;
+          if (colored > 200) return modalHidden;
+        }
+        return false;
+      },
+      null,
+      { timeout: 40000 }
+    )
+    .catch(() => {
+      throw new Error(`${viewport.name}：刷新后没续上存档（职业卡仍在或画布没画）`);
+    });
   const resumed = await page.evaluate(() => {
     const raw = localStorage.getItem("oneknife999-prototype-save-v4") || "";
     // #classModal 收起有三种表现（hidden 属性 / aria-hidden / display:none），本地 ui-smoke 也是三条一起看。
     const modal = document.querySelector("#classModal");
-    const cardVisible = !!modal && !modal.hidden && modal.getAttribute("aria-hidden") !== "true" && getComputedStyle(modal).display !== "none";
+    const cardVisible =
+      !!modal && !modal.hidden && modal.getAttribute("aria-hidden") !== "true" && getComputedStyle(modal).display !== "none";
     return { hasSave: raw.length > 50, cardVisible };
   });
   assert.ok(resumed.hasSave, `${viewport.name}：刷新后 localStorage 里没有存档`);
@@ -283,7 +291,14 @@ async function runViewport(browser, viewport) {
   await context.close();
   assert.deepEqual(pageErrors, [], `${viewport.name}：页面报错——${pageErrors.join(" | ")}`);
   assert.deepEqual(badResponses, [], `${viewport.name}：有失败资源——${badResponses.slice(0, 3).join(" | ")}`);
-  return { viewport: viewport.name, layout, resumed, kills: { before: before.killed, after: after.killed, expBefore, expAfter }, pageErrors: pageErrors.length, badResponses: badResponses.length };
+  return {
+    viewport: viewport.name,
+    layout,
+    resumed,
+    kills: { before: before.killed, after: after.killed, expBefore, expAfter },
+    pageErrors: pageErrors.length,
+    badResponses: badResponses.length
+  };
 }
 
 (async () => {
@@ -306,6 +321,8 @@ async function runViewport(browser, viewport) {
   } finally {
     await browser.close();
   }
+  assert.equal(results.length, VIEWPORTS.length, `只有 ${results.length}/${VIEWPORTS.length} 档跑完，不能算通过`);
+  SMOKE_DONE = true;
   console.log(`[online-smoke] ${results.length}/${VIEWPORTS.length} 档通过`);
 })().catch((error) => {
   console.error(`[online-smoke] FAIL ${error?.message || error}`);
