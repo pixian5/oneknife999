@@ -8,11 +8,11 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.195**                                                                                                     |
-| 代码提交     | 见 `git log`（0.11.195 道士普攻改远程 kind）                                                                     |
-| Tag          | `v0.11.195`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.196**                                                                                                     |
+| 代码提交     | 见 `git log`（0.11.196 灰烬档精英更密）                                                                          |
+| Tag          | `v0.11.196`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.195**（`DEPLOY PASS bootBr=75835`，`/VERSION` 复核）                                                      |
+| 线上内容版本 | **0.11.196**（待部署复核）                                                                                       |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
 | 首屏预算     | **75,835B / 77,000B（余 1,165B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -661,6 +661,20 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 教训：**空数据下点「全选 / 全展开」永远要做空表守卫**，否则算出来的状态与到位后的真实列表错位。- 发布：`DEPLOY PASS version=0.11.186 commit=204ec1f bootBr=75078 bootReqs=6`，`/VERSION=0.11.186`。
 - **待跟进**：线上探针在面板刚开、懒包/CSS 未就绪时点总开关，`scrollHeight` 读数与按钮位置会错位（探针撞到的是章节标题），
   线上复核应以「等 `#bestiaryList` 出现 10 个 `.bestiary-chapter-head` 且 deferred CSS 到位」为前提重写探针，本地用例已覆盖该链路。
+
+### 11.43 0.11.196 灰烬档精英更密（2026-12-22 13:40）
+
+- 灰烬档此前只有「数值放大 + 两条专属词缀」，本轮补第二处差异：精英率 0.12→**0.30**、每图上限 3→**4**。
+- 实现：`endgame.js` 的 ashen 档带 `eliteChance` / `eliteCap`；`createEntities` 用
+  `Math.max(裂隙层 0.3 : 常规 0.12, difficulty.eliteChance || 0)` 与 `Math.max(ELITE_TUNING.maxPerMap, eliteCap || 0)`，
+  专属精英仍占名额（普通精英上限 = eliteCap - 1）。常规/烬火档两字段 undefined → 走原值，行为逐字不变。
+- 量：`/tmp/elite-count` 脚本按 100 张图确定性种子统计，rename 前后常规 1.61 只/图、灰烬（0.3/4）**3.27** 只/图；
+  灰烬分布 1 只 0 图 / 2 只 ? / 3 只 ? / 4 只 ?（见文档）。
+- 测试：`tests/unit/ashen-elite.test.mjs`（4 条：档位字段、Math.max 取高、专属占名额、模拟器不引入难度精英字段）+
+  `tests/ui-ashen-elite.cjs`（第 93 条：5 张图常规 14 只 → 灰烬 19 只，逐图「不得更少」+ 上限口径）。
+- 反向验证：删掉 ashen 的 `eliteChance/eliteCap` → UI 红「灰烬总数应多于常规，实际 14 vs 14」+ 单测 1 红。
+- 坑：`MAP_IDS` 不能写 `stage_25`，生成图 id 是三位补零 `stage_025`；专属精英在地图数据里自带，与难度无关，
+  断言「常规档没有 exclusive」会误红。
 
 ### 11.42 0.11.195 道士普攻改远程 kind「道符」（2026-12-22 12:30）
 

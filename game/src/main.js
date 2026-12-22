@@ -287,7 +287,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.195";
+const CURRENT_APP_VERSION = "0.11.196";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -351,16 +351,20 @@ export function createEntities(map) {
   // 0.8.13 精英：每张图最多 3 只，位置与词缀由「地图 id + 刷怪点序号」确定性生成，
   // 玩家重进关卡不会看到精英换位（e2e / 探针也能复现）。
   const order = MAP_ORDER.indexOf(map.id) + 1;
-  // 先一次性算出所有刷怪点是否精英：概率刷不出来时补一只（每图至少 1 只，最多 3 只），
-  // 否则 12% 概率下一张图完全没精英，玩家感知不到这套系统存在。
+  // 先一次性算出所有刷怪点是否精英：概率刷不出来时补一只（每图至少 1 只），上限见 eliteCap。
+  // 0.8.34 深层裂隙层（每 5 层）：精英概率 0.12→0.3 且词缀翻倍（riftFloor 由 buildAbyssMap 标记）。
+  // 0.11.196 灰烬档：难度自己带 eliteChance 0.42 / eliteCap 4——两层门槛取「更高」的那一层，
+  // 深层里开灰烬（理论上）不会把裂隙层的加成反向压掉。常规难度两个字段都是 undefined，
+  // 走 ELITE_TUNING 原值（0.12 / 3），行为与旧版逐字一致。
+  const eliteChance = Math.max(map.riftFloor ? 0.3 : ELITE_TUNING.chance, difficulty.eliteChance || 0);
+  const eliteCap = Math.max(ELITE_TUNING.maxPerMap, difficulty.eliteCap || 0);
   const eliteFlags = map.monsterSpawns.map((_, index) =>
     rollElite({
       mapId: map.id,
       index,
       monsterCount: map.monsterSpawns.length,
       order,
-      // 0.8.34 深层裂隙层（每 5 层）：精英概率 0.12→0.3 且词缀翻倍（riftFloor 由 buildAbyssMap 标记）。
-      forceChance: map.riftFloor ? 0.3 : undefined,
+      forceChance: eliteChance,
       affixCount: map.riftFloor ? 2 : undefined,
       random: seededRandom(`${map.id}:${index}`)
     })
@@ -386,7 +390,8 @@ export function createEntities(map) {
       title: map.exclusiveElite.name
     };
   }
-  const normalEliteCap = map.exclusiveElite ? ELITE_TUNING.maxPerMap - 1 : ELITE_TUNING.maxPerMap;
+  // 专属精英也占名额：灰烬档上限同样优先（4 → 专属在场时普通精英最多 3）。
+  const normalEliteCap = map.exclusiveElite ? eliteCap - 1 : eliteCap;
   let normalEliteCount = 0;
   eliteFlags.forEach((flag, index) => {
     if (!flag || flag.exclusive) return;

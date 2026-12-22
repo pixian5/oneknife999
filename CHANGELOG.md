@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.196 — 2026-12-22
+
+- 灰烬档第二层差异（词缀之外）：**精英更密**。`DIFFICULTY_TIERS.ashen` 新增 `eliteChance: 0.3` / `eliteCap: 4`，
+  `createEntities` 改为「深层裂隙层 0.3 / 常规 0.12 与难度值取更高」+「上限取 `max(ELITE_TUNING.maxPerMap, eliteCap)`」。
+- 百图实测：常规平均 1.61 只精英/图 → 灰烬 **3.27** 只/图（满上限 4 的图 0 张，分布 1–4 只）；专属精英仍占名额（4 → 普通最多 3）。
+- 常规/烬火档两个字段为 `undefined`，走 `ELITE_TUNING` 原值，行为与 0.11.195 逐字一致；模拟器只跑常规百图，未引入难度精英字段。
+- 新增 `tests/unit/ashen-elite.test.mjs`（4 条契约）与 `tests/ui-ashen-elite.cjs`（全量 UI 第 93 条，5 张地图常规→灰烬逐图对照）。
+
 ## 0.11.195 — 2026-12-22
 
 - §4 第 5 项落地：道士普攻（185 射程）不再按近战语义结算，改用专属 kind「道符」。改前会吃 `meleeReflect`
