@@ -470,6 +470,9 @@ const MAGE_BLINK = Math.min(0.9, Math.max(0, Number(process.env.MAGE_BLINK) || 0
 // MAGE_LASTSTAND_CD=12 → 法师「残血护体」：任意来源的致命一击留 1 血，冷却 X 秒（0 = 关闭）。
 // 死因数据显示法师 44% 死于地面危险区（不受护盾/闪避影响），所以单独量「挡致死」这一类工具。
 const MAGE_LASTSTAND_CD = Math.max(0, Number(process.env.MAGE_LASTSTAND_CD) || 0);
+// POISON_CAP_RATIO=0.12 → 中毒单跳伤害不超过最大生命的 12%（0 = 关闭）。
+// 死因统计里中毒是法师第二死因（5/25），而战士生命 350 时毒 5 层单跳 20 只占 5.7%——封顶只压低生命职业。
+const POISON_CAP_RATIO = Math.max(0, Number(process.env.POISON_CAP_RATIO) || 0);
 // 当前正在模拟的关号（simulateMap 里写入），供破甲口径判断「第 51 关起」。
 let CURRENT_STAGE_NO = 0;
 
@@ -582,7 +585,8 @@ function tickPoison(player, dt) {
   if (player.poisonTimer <= 0) {
     player.poisonTimer = 1.2;
     const before = player.hp;
-    player.hp = Math.max(0, player.hp - player.poison * 4);
+    const cap = POISON_CAP_RATIO > 0 ? Math.max(1, Math.round(maxHp(player) * POISON_CAP_RATIO)) : Infinity;
+    player.hp = Math.max(0, player.hp - Math.min(player.poison * 4, cap));
     const actual = Math.max(0, before - player.hp);
     if (actual > 0) {
       const bucket = player.poisonSource || "normal";
