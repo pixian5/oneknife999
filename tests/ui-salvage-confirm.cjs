@@ -203,6 +203,19 @@ async function touchSheetFlow(browser) {
   }));
   assert.match(confirmState.label, /确认拆解/, `第一击应变成确认文案，实际「${confirmState.label}」`);
   assert.equal(confirmState.stillHas, true, "详情条第一击就把装备拆了");
+
+  // 0.11.191：确认态期间关条再重开，按钮必须回到「拆解」且不带 .confirming 红态
+  // （收编到公共工厂后由 handler.clear() 负责，手写版本靠裸 timer，容易残留）。
+  await page.locator("#itemSheetClose").click();
+  await page.waitForTimeout(120);
+  const reopened = await longPress(page, ".inventory-slot:not(.empty)");
+  const reopenState = await page.evaluate(() => ({
+    label: document.getElementById("itemSheetSalvage").textContent.trim(),
+    confirming: document.getElementById("itemSheetSalvage").classList.contains("confirming")
+  }));
+  assert.equal(reopened, true, "重开详情条失败（长按未生效）");
+  assert.equal(reopenState.label, "拆解", `重开后按钮文案应回到「拆解」，实际「${reopenState.label}」`);
+  assert.equal(reopenState.confirming, false, "重开后仍残留确认红态");
   await page.waitForTimeout(5300);
   const reverted = await page.evaluate(() => document.getElementById("itemSheetSalvage").textContent.trim());
   assert.equal(reverted, "拆解", `5 秒后确认态应自动撤销，实际「${reverted}」`);

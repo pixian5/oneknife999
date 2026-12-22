@@ -401,13 +401,16 @@ export function setupInput() {
   // 0.11.184：把「两段式确认」抽成通用工厂——重置（0.11.183）与导入（本版）共用一套状态与样式。
   // 第一次点击只进确认态（按钮变红 + toast 说明后果），CONFIRM_WINDOW_MS 内第二次才真正执行，超时自动撤销。
   // 所有入口（顶栏按钮 / 设置面板存档行）共用一份状态，一起变样——否则「左上看不出来、右下已经在等你再点」。
-  function createTwoStageConfirm({ selector, message, onConfirm }) {
+  // 0.11.191：加 `armedLabel` / `idleLabel`——详情条的「拆解」靠改文案表达确认态（原来手写了一份），
+  // 收编后四处不可逆操作（重置 / 导入 / 拆解 / 强化文案）共用一套状态机与撤销计时。
+  function createTwoStageConfirm({ selector, message, onConfirm, armedLabel = "", idleLabel = "" }) {
     let armedUntil = 0;
     let timer = null;
     const buttons = () => [...document.querySelectorAll(selector)];
     const paint = (armed) => {
       buttons().forEach((button) => {
         button.classList.toggle("confirming", armed);
+        if (armedLabel) button.textContent = armed ? armedLabel : idleLabel;
         if (armed) {
           button.dataset.confirm = "1";
           button.setAttribute("aria-label", message);
@@ -637,7 +640,7 @@ export function setupInput() {
   // 样式写在 index.html 内联，不依赖延迟 CSS；显示状态用 inline display 控制，首帧就可靠。
   const itemSheet = $("itemSheet");
   let sheetItemId = "";
-  let sheetConfirmTimer = 0;
+
   const sheetItem = () => (state.inventory || []).find((entry) => entry.id === sheetItemId) || null;
   // 0.11.172：详情条盖住画布 24%–64%（390×844 123/405、320×568 123/190 实测），但世界照跑——
   // 玩家长按看属性、确认拆解的那几秒会被怪贴脸打，还看不见战场。开条即暂停（reason="sheet"），
@@ -650,18 +653,22 @@ export function setupInput() {
     }
     if (pauseState.reason === "sheet") setPaused(false);
   }
-  const resetSheetSalvage = () => {
-    const btn = $("itemSheetSalvage");
-    if (!btn) return;
-    delete btn.dataset.confirm;
-    btn.textContent = "拆解";
-  };
+  // 0.11.191：详情条「拆解」改走公共两段式工厂（原来手写了一份 dataset.confirm + 裸 timer）。
+  // `clear` 由关条 / 关格路径调用，保证「条关掉再开」不会停在确认态。
+  const handleSalvageIntent = createTwoStageConfirm({
+    selector: "#itemSheetSalvage",
+    message: "再点一次「确认拆解」：返还 1 黑铁矿石与 10% 价值金币，装备会消失",
+    armedLabel: "确认拆解？",
+    idleLabel: "拆解",
+    onConfirm: () => {
+      const item = sheetItem();
+      closeItemSheet();
+      if (item) salvageItem(item.id);
+    }
+  });
+  const resetSheetSalvage = () => handleSalvageIntent.clear();
   function closeItemSheet() {
     sheetItemId = "";
-    if (sheetConfirmTimer) {
-      clearTimeout(sheetConfirmTimer);
-      sheetConfirmTimer = 0;
-    }
     resetSheetSalvage();
     if (itemSheet) {
       itemSheet.style.display = "none";
@@ -699,28 +706,7 @@ export function setupInput() {
     closeItemSheet();
     if (item) equipItem(item);
   });
-  $("itemSheetSalvage").addEventListener("click", (event) => {
-    const item = sheetItem();
-    const btn = event.currentTarget;
-    if (!item) {
-      closeItemSheet();
-      return;
-    }
-    // 拆解不可逆：条内同样两段式，第一次只进确认态，CONFIRM_WINDOW_MS 后自动撤销。
-    if (btn.dataset.confirm !== "1") {
-      btn.dataset.confirm = "1";
-      btn.textContent = "确认拆解？";
-      showToast("再点一次「确认拆解」：返还 1 黑铁矿石与 10% 价值金币，装备会消失");
-      if (sheetConfirmTimer) clearTimeout(sheetConfirmTimer);
-      sheetConfirmTimer = setTimeout(() => {
-        sheetConfirmTimer = 0;
-        resetSheetSalvage();
-      }, CONFIRM_WINDOW_MS);
-      return;
-    }
-    closeItemSheet();
-    salvageItem(item.id);
-  });
+  $("itemSheetSalvage").addEventListener("click", () => handleSalvageIntent());
   $("itemSheetClose").addEventListener("click", closeItemSheet);
   // 长按识别：按下 480ms 未抬起且未移动 → 弹条；移动超过 10px 视为滑动，取消。
   const clearLongPress = () => {

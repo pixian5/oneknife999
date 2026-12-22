@@ -8,9 +8,9 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.190**                                                                                                     |
-| 代码提交     | 见 `git log`（0.11.190 任务链未就绪「载入中」+ chapterStats 完整度判断）                                        |
-| Tag          | `v0.11.190`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.191**                                                                                                     |
+| 代码提交     | 见 `git log`（0.11.191 拆解确认收编到 createTwoStageConfirm）                                                    |
+| Tag          | `v0.11.191`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
 | 线上内容版本 | **0.11.186**（0.11.187 部署后按 `DEPLOY PASS` + `/VERSION` 复核）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
@@ -657,6 +657,16 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 教训：**空数据下点「全选 / 全展开」永远要做空表守卫**，否则算出来的状态与到位后的真实列表错位。- 发布：`DEPLOY PASS version=0.11.186 commit=204ec1f bootBr=75078 bootReqs=6`，`/VERSION=0.11.186`。
 - **待跟进**：线上探针在面板刚开、懒包/CSS 未就绪时点总开关，`scrollHeight` 读数与按钮位置会错位（探针撞到的是章节标题），
   线上复核应以「等 `#bestiaryList` 出现 10 个 `.bestiary-chapter-head` 且 deferred CSS 到位」为前提重写探针，本地用例已覆盖该链路。
+
+### 11.38 0.11.191 拆解确认收编到 createTwoStageConfirm（2026-12-22 09:37）
+
+- `createTwoStageConfirm()` 增加 `armedLabel` / `idleLabel`：确认态可以直接换按钮文案，
+  不再要求调用方自己写 dataset.confirm + 裸 timer。
+- 详情条「拆解」原手写那份（`itemSheetSalvage` 的 dataset.confirm、`sheetConfirmTimer`、`resetSheetSalvage` 改文案）
+  全部删掉，改成一个工厂实例；关条 / 重开走 `handler.clear()`，保证不会残留确认红态。
+- 现在四处不可逆操作（重置 / 导入 / 拆解 / 后续强化）共用一套状态机与撤销计时。
+- `tests/ui-salvage-confirm.cjs` 追加断言：确认态期间关条再长按重开，按钮必须回到「拆解」且不带 `.confirming`。
+  反向验证：把 `resetSheetSalvage` 改成空函数 → 红，输出「实际「确认拆解？」」。
 
 ### 11.37 0.11.190 任务链「载入中」+ chapterStats 完整度判断（2026-12-22 08:57）
 

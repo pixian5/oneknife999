@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.191 — 2026-12-22
+
+- `createTwoStageConfirm()` 支持 `armedLabel` / `idleLabel`；背包详情条的「拆解」从手写确认态收编到该工厂
+  （删掉 dataset.confirm、`sheetConfirmTimer` 与重复的文案复位逻辑），四处不可逆操作共用同一套状态机。
+- `tests/ui-salvage-confirm.cjs` 追加「确认态关条重开不残留」断言。
+
 ## 0.11.190 — 2026-12-22
 
 - 任务链在关卡数据未就绪时显示「载入中」，不再渲染「0/1 完成」的残缺任务链；
