@@ -503,6 +503,11 @@ const NO_REFLECT = process.env.NO_REFLECT === "1";
 // 0.11.195 §4-5：道士普攻线上已改成 kind="道符"（不再按近战吃 meleeReflect 反噬），
 // 模拟器默认跟随线上；TAOIST_KIND=普通 是改动前的回退口径，用于对照反伤占比（11.1% → 0%）。
 const TAOIST_KIND = process.env.TAOIST_KIND || "道符";
+// 0.11.217：治疗口径对齐线上。线上「生息法阵」是 4 秒 × 8% 最大生命（站满 = 32%），
+// 而模拟器一直用「0.28 × 基础生命（hero.hp）」—— 道士基础生命 280 → 78 点，满装最大生命约 1,390 时只有 5.6%，
+// 把治疗强度低估了 5 倍，导致所有道士相关结论都偏「更容易死」（0.11.213 关号口径之后第二处建模偏差）。
+// 默认按满额 32%（上限假设：玩家站满法阵）；TAOIST_HEAL_PCT=0 可回退旧口径做历史对照。
+const TAOIST_HEAL_PCT = Math.min(1, Math.max(0, Number(process.env.TAOIST_HEAL_PCT ?? 0.32) || 0));
 // 0.11.24 地图威胁开关：NO_THREAT=1 回到 0.11.23 口径（完全不结算 heat/storm/rot/dust），
 // 用于逐位复现上一版数字、证明本轮变化只来自威胁这一层。
 const NO_THREAT = process.env.NO_THREAT === "1";
@@ -1721,7 +1726,8 @@ function trySkills(player, target, entities) {
         player.resource -= skill.cost;
         player.cooldowns[index] = skill.cd;
         const __beforeHeal = player.hp;
-        player.hp = clamp(player.hp + Math.round(hero.hp * 0.28), 0, maxHp(player));
+        const __healAmount = TAOIST_HEAL_PCT > 0 ? Math.round(maxHp(player) * TAOIST_HEAL_PCT) : Math.round(hero.hp * 0.28);
+        player.hp = clamp(player.hp + __healAmount, 0, maxHp(player));
         player.healBySkill = (player.healBySkill || 0) + (player.hp - __beforeHeal);
         player.charge = clamp(player.charge + 18, 0, 100);
         player.lastSkillAge = 0;
