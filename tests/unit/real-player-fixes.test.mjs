@@ -52,7 +52,10 @@ test("目标栏同时显示血量、距离与射程状态", () => {
 test("首杀保底掉落只触发一次", () => {
   assert.match(main, /guideFirstKill/);
   assert.match(main, /guideKillDrop/);
-  assert.match(main, /Math\.max\(1, rollDropCount\(target\)\)/);
+  // 0.11.197：首杀保底与灰烬精英保底合并进 drops.rollDropCountFor，main 只传 guideFirstKill 标志。
+  assert.match(main, /rollDropCountFor\(\{ source: target, difficultyId: difficulty\.id, guideFirstKill \}\)/);
+  const drops = readFileSync(new URL("../../game/src/drops.js", import.meta.url), "utf8");
+  assert.match(drops, /const withGuide = guideFirstKill \? Math\.max\(1, base\) : base;/);
 });
 
 test("普通怪重生间隔不低于 28 秒", () => {

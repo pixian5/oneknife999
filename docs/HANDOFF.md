@@ -8,11 +8,11 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.196**                                                                                                     |
-| 代码提交     | 见 `git log`（0.11.196 灰烬档精英更密）                                                                          |
-| Tag          | `v0.11.196`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.197**                                                                                                     |
+| 代码提交     | 见 `git log`（0.11.197 灰烬档精英掉落保底）                                                                      |
+| Tag          | `v0.11.197`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.196**（`DEPLOY PASS bootBr=75848`，`/VERSION` 复核，smoke 3/3）                                           |
+| 线上内容版本 | **0.11.197**（待部署复核）                                                                                       |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
 | 首屏预算     | **75,848B / 77,000B（余 1,152B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -661,6 +661,21 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 教训：**空数据下点「全选 / 全展开」永远要做空表守卫**，否则算出来的状态与到位后的真实列表错位。- 发布：`DEPLOY PASS version=0.11.186 commit=204ec1f bootBr=75078 bootReqs=6`，`/VERSION=0.11.186`。
 - **待跟进**：线上探针在面板刚开、懒包/CSS 未就绪时点总开关，`scrollHeight` 读数与按钮位置会错位（探针撞到的是章节标题），
   线上复核应以「等 `#bestiaryList` 出现 10 个 `.bestiary-chapter-head` 且 deferred CSS 到位」为前提重写探针，本地用例已覆盖该链路。
+
+### 11.44 0.11.197 灰烬档精英掉落保底（2026-12-22 13:55）
+
+- 灰烬档第三层差异：精英**必掉**（常规精英仍是 42% 概率），且掉出的**装备必带一条专属词缀**。
+- 纯函数 `drops.rollDropCountFor({source, difficultyId, random, guideFirstKill})`：保底只在「灰烬 + 精英」生效，
+  首领 2 次 / 普通怪 42% / 引导首杀保底全部保持原口径。
+- `rollAffixes({guaranteeExtra})`：一条专属词缀都没抽到时显式补齐一条；专属词缀自成「灰烬」组，
+  「同组最多 1 条」与「按关号缩放」规则都继续成立；补齐后 key 不重复。
+- `spawnDrop` 只在「灰烬 + 精英」打开 `guaranteeExtraAffix`，常规档不会白送词缀。
+- 测试：单测 `tests/unit/ashen-elite-drop.test.mjs`（5 条，含注入骰子「必不出」场景）；
+  UI 第 94 条 `tests/ui-ashen-elite-drop.cjs`（5 张图 19 只精英全部至少掉 1 件，装备样本 3 件全带收割/爆裂）。
+- 反向验证：把 `defeat()` 的掉落次数改回旧写法 → UI 红「冰封暴雪鹰王 必须至少掉 1 件，实际 0」；
+  把 `guaranteeExtraAffix` 写死 false → UI 红「帝陵魂链·95 的装备必须带专属词缀，实际 无词缀」。
+- 坑：灰烬档单击杀掉出装备本身是概率事件，单图 4 只精英跑出 0 件装备属正常波动，
+  UI 用例必须跨多张图攒样本（5 张图 ≈ 19 只精英），否则断言会随机空过。
 
 ### 11.43 0.11.196 灰烬档精英更密（2026-12-22 13:40）
 

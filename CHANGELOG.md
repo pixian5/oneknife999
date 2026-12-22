@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.197 — 2026-12-22
+
+- 灰烬档第三层差异：**精英掉落保底**。灰烬档精英至少掉 1 次（常规精英仍是 42% 概率），
+  且掉出的装备**必带一条专属词缀**（收割 / 爆裂）。
+- `drops.js` 新增纯函数 `rollDropCountFor({source, difficultyId, random, guideFirstKill})`（保底只在「灰烬 + 精英」生效）；
+  `rollAffixes` 新增 `guaranteeExtra`：一条专属词缀都没抽到时显式补齐一条（专属词缀自成「灰烬」组，不影响「同组最多 1 条」）。
+- `rollDropItem` 透传 `guaranteeExtraAffix`；`spawnDrop` 只在「灰烬 + 精英」时打开，常规档/首领/普通怪口径不变。
+- 新增 `tests/unit/ashen-elite-drop.test.mjs`（5 条）与 `tests/ui-ashen-elite-drop.cjs`（全量 UI 第 94 条，
+  5 张图 19 只精英全部至少掉 1 件，装备样本 3 件全部带收割/爆裂）。
+
 ## 0.11.196 — 2026-12-22
 
 - 灰烬档第二层差异（词缀之外）：**精英更密**。`DIFFICULTY_TIERS.ashen` 新增 `eliteChance: 0.3` / `eliteCap: 4`，

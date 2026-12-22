@@ -17,8 +17,10 @@ export const BOSS_MARK_SHARD = {
 
 // 为装备滚 0~2 条词缀（docs/03 主属性/生存/资源三组的原型实现）。
 // 数值区间按掉落者等级缩放；同组最多 1 条；随机数由参数注入。
-export function rollAffixes({ level = 1, count, random = Math.random, extraPool = [] }) {
-  const target = count ?? (random() < 0.35 ? (random() < 0.3 ? 2 : 1) : 0);
+export function rollAffixes({ level = 1, count, random = Math.random, extraPool = [], guaranteeExtra = false }) {
+  let target = count ?? (random() < 0.35 ? (random() < 0.3 ? 2 : 1) : 0);
+  // 0.11.197 灰烬档精英保底：即使这次滚出 0 条词缀，也要给 1 条机会（下面再补专属词缀）。
+  if (target <= 0 && guaranteeExtra && extraPool.length) target = 1;
   if (target <= 0) return [];
   const picked = [];
   // 0.11.194：extraPool 用来注入难度专属词缀（灰烬档的收割 / 爆裂），
@@ -26,6 +28,14 @@ export function rollAffixes({ level = 1, count, random = Math.random, extraPool 
   const pool = [...AFFIX_POOL, ...extraPool];
   for (let index = 0; index < target && pool.length; index += 1) {
     const entry = pool.splice(Math.floor(random() * pool.length), 1)[0];
+    const scale = entry.base + entry.perStage * Math.max(0, level - 1);
+    const value = Math.max(1, Math.round(scale * (0.7 + random() * 0.6)));
+    picked.push({ group: entry.group, key: entry.key, label: entry.label, value, percent: Boolean(entry.percent) });
+  }
+  // 0.11.197：灰烬档精英的装备必须带一条专属词缀。随机池可能一条都没抽到专属词缀（2 条基础词缀也能填满），
+  // 所以这里做一次显式补齐——专属词缀自成「灰烬」组，与基础池的组不冲突，「同组最多 1 条」仍然成立。
+  if (guaranteeExtra && extraPool.length && !picked.some((row) => extraPool.some((entry) => entry.key === row.key))) {
+    const entry = extraPool[Math.floor(random() * extraPool.length)];
     const scale = entry.base + entry.perStage * Math.max(0, level - 1);
     const value = Math.max(1, Math.round(scale * (0.7 + random() * 0.6)));
     picked.push({ group: entry.group, key: entry.key, label: entry.label, value, percent: Boolean(entry.percent) });
@@ -51,7 +61,8 @@ export function rollDropItem({
   roll = 0,
   potionDropMult = 1,
   goldMult = 1,
-  affixExtraPool = []
+  affixExtraPool = [],
+  guaranteeExtraAffix = false
 }) {
   const mapItem = mapDrops[Math.floor(random() * mapDrops.length)];
   // 0.11.11：下限从 1 放开到 0.01，负向倍率才能生效（供后段药水掉落实验与平衡探针使用）。
@@ -64,7 +75,9 @@ export function rollDropItem({
   if (source.boss) pool.push({ item: BOSS_MARK_SHARD, weight: 18 });
   const rolled = weightedPick(pool, random);
   const isEquipment = isEquipmentDrop(rolled);
-  const affixes = isEquipment ? rollAffixes({ level: source.level, random, extraPool: affixExtraPool }) : undefined;
+  const affixes = isEquipment
+    ? rollAffixes({ level: source.level, random, extraPool: affixExtraPool, guaranteeExtra: guaranteeExtraAffix })
+    : undefined;
   const item = {
     ...rolled,
     id: `item-${now}-${roll}-${random()}`,
@@ -83,6 +96,16 @@ export function rollDropItem({
 // 掉落次数：首领固定 2 次，普通怪 42% 概率掉 1 次。
 export function rollDropCount(source, random = Math.random) {
   return source.boss ? 2 : random() < 0.42 ? 1 : 0;
+}
+
+// 0.11.197 灰烬档精英保底：42% 概率在「精英」身上太亏——玩家打的是图里最硬的怪，却常常空手。
+// 灰烬档的精英至少掉 1 次（再走 guaranteeExtraAffix 保证装备带专属词缀）；
+// 常规档完全走原口径（rollDropCount），行为不变。
+export function rollDropCountFor({ source, difficultyId, random = Math.random, guideFirstKill = false }) {
+  const base = rollDropCount(source, random);
+  const withGuide = guideFirstKill ? Math.max(1, base) : base;
+  if (difficultyId === "ashen" && source?.elite) return Math.max(1, withGuide);
+  return withGuide;
 }
 
 // 红名死亡爆装抽件（docs/05：穿戴掉落每次最多一件，从未绑定穿戴物等概率抽取）：

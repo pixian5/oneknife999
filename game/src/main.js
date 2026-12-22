@@ -121,7 +121,7 @@ import {
 } from "./skills.js";
 import {
   rollDropItem,
-  rollDropCount,
+  rollDropCountFor,
   rollAffixes,
   computePickup,
   computeSiteEffect,
@@ -287,7 +287,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.196";
+const CURRENT_APP_VERSION = "0.11.197";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1702,7 +1702,8 @@ export function defeat(target) {
   // 首杀若空手，引导会指向不存在的光柱；这里为首杀保底 1 次掉落。
   const guideFirstKill = state.player.guideStep === 3 && (state.player.guideKillDrop || 0) < 1;
   if (guideFirstKill) state.player.guideKillDrop = (state.player.guideKillDrop || 0) + 1;
-  const dropRolls = guideFirstKill ? Math.max(1, rollDropCount(target)) : rollDropCount(target);
+  // 0.11.197：灰烬档精英保底至少掉 1 次（见 rollDropCountFor）；常规档与旧口径一致。
+  const dropRolls = rollDropCountFor({ source: target, difficultyId: difficulty.id, guideFirstKill });
   // 0.8.7：击杀结算写日志——「为什么经验 / 金币没涨」时可直接对照 reward 与难度加成。
   logInfo("combat", "kill", {
     target: target.id,
@@ -1802,7 +1803,9 @@ export function spawnDrop(source, roll = 0) {
     // 0.10.81：药囊提高药水在掉落池中的权重，猎金让地面金币袋同步变厚。
     potionDropMult: abyssStat("potionDropMult"),
     goldMult: abyssStat("goldMult"),
-    affixExtraPool: difficulty.id === "ashen" ? ASHEN_AFFIX_POOL : []
+    affixExtraPool: difficulty.id === "ashen" ? ASHEN_AFFIX_POOL : [],
+    // 0.11.197：灰烬档精英掉出的装备必带一条专属词缀（补齐逻辑在 drops.rollAffixes 里）。
+    guaranteeExtraAffix: difficulty.id === "ashen" && Boolean(source?.elite)
   });
   // 0.6.0 P2 难度模式：烬火 / 灰烬难度掉落的品质整体提档（docs/03 高品质地面表现随之变化）。
   if (item.quality) {
