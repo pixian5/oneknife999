@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.205 横屏首领情报卡收成单行，遮挡 9.8%→3.3%）                                                                                                   |
 | Tag          | `v0.11.205`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                          |
-| 线上内容版本 | **0.11.203**（`DEPLOY PASS bootBr=76794 files=71`，`/VERSION` 复核，smoke 3/3，320×480 线上几何复核 clipped=0）                                    |
+| 线上内容版本 | **0.11.205**（`DEPLOY PASS bootBr=76809 files=71 ok=71`，`/VERSION` 复核，smoke 3/3，844×390 线上首领卡 219×24 / 3.3%）                                    |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                         |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                        |
 | 首屏预算     | **76,809B / 77,000B（余 191B）** — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -959,5 +959,9 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   **反向验证过**：整段 CSS 删掉重跑 → 844 档报「高 66 > 26」，还原后 7 档全绿。
   坑：只量 320–480 会假绿（它们本来就 hidden），slim 档必须单独列组。
 - 首屏 76,809B / 77,000B（余 191B）；本轮只动 deferred CSS（`npm run build` 会重写 `game-deferred.css`，需一起提交）。
+- 发布：`DEPLOY PASS version=0.11.205 commit=634ba67 bootBr=76809 bootReqs=6`，`/VERSION=0.11.205`，
+  `smoke:online` 3/3 PASS（desktop / mobile / mobile-360，错误 0、坏请求 0），三端 drift 0，tag `v0.11.205` 已推双远端。
+  线上真实入口复核（点职业卡进战）：844×390 首领卡 **219×24 / 占画布 3.3%**（改前 239×66 / 9.8%），
+  1440×900 保持 239×66 / 2.5%，390×844 仍隐藏，三档 pageerror 0。
 - 文档：[20261222-1954-横屏首领情报卡收成单行-豆包.md](20261222-1954-横屏首领情报卡收成单行-豆包.md)
 
