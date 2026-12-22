@@ -179,6 +179,14 @@ export const AFFIX_POOL = [
   { group: "资源", key: "regen", label: "恢复", base: 1, perStage: 0.06, percent: true }
 ];
 
+// 0.11.194 灰烬专属词缀池：只有灰烬难度（百图通关 + 深层 10 层）的掉落才可能带这两条，
+// 是这一档在数值放大之外的第一处玩法差异——装备上出现「收割 / 爆裂」，清图节奏直接从「磨死一只」变成「连锁清场」。
+// base / perStage 与基础池同样的关号缩放口径；效果在击杀结算（defeat）里统一触发。
+export const ASHEN_AFFIX_POOL = [
+  { group: "灰烬", key: "killHeal", label: "收割", base: 6, perStage: 0.9, ashenOnly: true },
+  { group: "灰烬", key: "killBurst", label: "爆裂", base: 5, perStage: 0.8, ashenOnly: true }
+];
+
 // 0.8.25 首领印记出口（docs/07「首领印记 → 消耗：绑定过渡橙装」）：八件过渡套。
 // 定价 800/件——百图通关实测约 4300 印记 ≈ 5 件、两轮集齐，对应设计文档
 // 「30 天约 810 印记、约 37 天集齐八件」在原型回合粒度上的取整（800 也是旧 HUD 的遗留阈值）。
@@ -293,6 +301,24 @@ export function equipmentHpBonus(item, slotKey) {
 export function equipmentDefenseBonus(item) {
   if (!item) return 0;
   return (item.affixes || []).filter((affix) => affix.key === "defense").reduce((sum, affix) => sum + affix.value, 0);
+}
+
+// 0.11.194：灰烬词缀汇总。收割 = 击杀回血（每件叠加，取整数）；爆裂 = 击杀时对周围敌人的溅射伤害。
+// 两个函数都只读装备，不碰全局状态，便于单测与未来服务端复用。
+function sumAffix(equipment, key) {
+  return Object.values(equipment || {}).reduce(
+    (sum, item) =>
+      sum + (item?.affixes || []).filter((affix) => affix.key === key).reduce((acc, affix) => acc + (Number(affix.value) || 0), 0),
+    0
+  );
+}
+
+export function killHealBonus(equipment = {}) {
+  return Math.max(0, Math.round(sumAffix(equipment, "killHeal")));
+}
+
+export function killBurstBonus(equipment = {}) {
+  return Math.max(0, Math.round(sumAffix(equipment, "killBurst")));
 }
 
 // 装备三围汇总（0.4.0）：一次算全「有效战力 / 生命加成 / 防御加成」。

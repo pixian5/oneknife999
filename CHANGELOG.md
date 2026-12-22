@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.194 — 2026-12-22
+
+- 灰烬档第一次有了「数值放大之外」的玩法差异：掉落池注入两条灰烬专属词缀——「收割」（击杀回血）与「爆裂」（击杀时对周围 110px 敌人溅射）。
+- `config.js` 新增 `ASHEN_AFFIX_POOL` 与 `killHealBonus` / `killBurstBonus`（只读装备、可单测）；`drops.js` 的 `rollAffixes` / `rollDropItem` 支持 `extraPool` / `affixExtraPool`。
+- `spawnDrop` 改为先算难度再滚词缀（此前品质按灰烬提档、词缀却仍是基础池），第 7 关武器保底同池。
+- `defeat()` 统一结算两条词缀；爆裂溅射用深度上限 1 掐断「A 炸 B、B 炸 C」的连锁递归。
+- 难度面板灰烬行文案写明专属词缀；e2e 桥新增 `spawnDrop(roll)`（仅 TEST_MODE）。
+- 新增 `tests/unit/ashen-affix.test.mjs`（4 条）与 `tests/ui-ashen-affix.cjs`（全量 UI 第 91 条，含掉落池接线验证）。
+
 ## 0.11.193 — 2026-12-22
 
 - `createTwoStageConfirm()` 增加 `resolveMessage(el)`（文案按元素现算，返回假值则不 arm）

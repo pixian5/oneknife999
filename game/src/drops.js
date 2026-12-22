@@ -17,11 +17,13 @@ export const BOSS_MARK_SHARD = {
 
 // 为装备滚 0~2 条词缀（docs/03 主属性/生存/资源三组的原型实现）。
 // 数值区间按掉落者等级缩放；同组最多 1 条；随机数由参数注入。
-export function rollAffixes({ level = 1, count, random = Math.random }) {
+export function rollAffixes({ level = 1, count, random = Math.random, extraPool = [] }) {
   const target = count ?? (random() < 0.35 ? (random() < 0.3 ? 2 : 1) : 0);
   if (target <= 0) return [];
   const picked = [];
-  const pool = [...AFFIX_POOL];
+  // 0.11.194：extraPool 用来注入难度专属词缀（灰烬档的收割 / 爆裂），
+  // 走同一个抽取过程，所以「同组最多 1 条」「数值按关号缩放」这些规则对新词缀同样成立。
+  const pool = [...AFFIX_POOL, ...extraPool];
   for (let index = 0; index < target && pool.length; index += 1) {
     const entry = pool.splice(Math.floor(random() * pool.length), 1)[0];
     const scale = entry.base + entry.perStage * Math.max(0, level - 1);
@@ -48,7 +50,8 @@ export function rollDropItem({
   now = Date.now(),
   roll = 0,
   potionDropMult = 1,
-  goldMult = 1
+  goldMult = 1,
+  affixExtraPool = []
 }) {
   const mapItem = mapDrops[Math.floor(random() * mapDrops.length)];
   // 0.11.11：下限从 1 放开到 0.01，负向倍率才能生效（供后段药水掉落实验与平衡探针使用）。
@@ -61,7 +64,7 @@ export function rollDropItem({
   if (source.boss) pool.push({ item: BOSS_MARK_SHARD, weight: 18 });
   const rolled = weightedPick(pool, random);
   const isEquipment = isEquipmentDrop(rolled);
-  const affixes = isEquipment ? rollAffixes({ level: source.level, random }) : undefined;
+  const affixes = isEquipment ? rollAffixes({ level: source.level, random, extraPool: affixExtraPool }) : undefined;
   const item = {
     ...rolled,
     id: `item-${now}-${roll}-${random()}`,

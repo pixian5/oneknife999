@@ -16,7 +16,10 @@ import {
   ENHANCE_RULES,
   SKILL_UPGRADE,
   PK_RULES,
-  QUEST_REWARD
+  QUEST_REWARD,
+  ASHEN_AFFIX_POOL,
+  killHealBonus,
+  killBurstBonus
 } from "./config.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, loadMaps, mapsLoaded, ensureAbyssMap, mapsStats } from "./maps-store.js";
 import { campaignGrowth, ABYSS_MAP_PREFIX, abyssFloorFromId, aggroRangeFor } from "./maps-core.js";
@@ -284,7 +287,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.193";
+const CURRENT_APP_VERSION = "0.11.194";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -575,7 +578,12 @@ function maybeStage7WeaponGuarantee(map) {
     y: town.y + town.h / 2,
     source: "第7关军需保底"
   };
-  const affixes = rollAffixes({ level: Math.max(1, map.levelMin || 1), random: Math.random });
+  const guaranteeDifficulty = resolveDifficulty(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest || 0);
+  const affixes = rollAffixes({
+    level: Math.max(1, map.levelMin || 1),
+    random: Math.random,
+    extraPool: guaranteeDifficulty.id === "ashen" ? ASHEN_AFFIX_POOL : []
+  });
   if (affixes.length) item.affixes = affixes;
   state.drops.push(item);
   log(
@@ -1509,6 +1517,50 @@ function handleEliteDeath(target) {
   }
 }
 
+// 0.11.194 灰烬专属词缀的击杀结算：收割回血 + 爆裂溅射。
+// 为什么放在 defeat() 而不是命中点：两条词缀的语义都是「本次击杀的奖励」，多段 AOE 一次杀 3 只就应当结算 3 次；
+// 挂在命中点会让同一只怪被多段技能重复结算，回血与溅射都会翻倍。
+// 防递归：爆裂打死旁边的怪会再次进 defeat()，这里用深度上限 1 掐断连锁，
+// 否则密集怪堆里一次击杀会沿着「A 炸 B、B 炸 C」递归到底，帧率和伤害都会失控。
+let ashenBurstDepth = 0;
+const ASHEN_BURST_RADIUS = 110;
+
+function applyAshenKillAffixes(target) {
+  const equipment = state.player?.equipment || {};
+  const heal = killHealBonus(equipment);
+  if (heal > 0 && (state.player.hp || 0) > 0) {
+    const maxHp = playerMaxHp();
+    const before = state.player.hp;
+    state.player.hp = Math.min(maxHp, before + heal);
+    const gained = Math.round(state.player.hp - before);
+    if (gained > 0) textAt(`+${gained}`, state.player.x, floatYAbovePlayer(18), "#8fe0a6", 12);
+  }
+  const burst = killBurstBonus(equipment);
+  if (burst <= 0 || ashenBurstDepth >= 1) return;
+  const victims = state.entities.filter(
+    (entity) =>
+      entity &&
+      entity !== target &&
+      entity.alive &&
+      !entity.friendly &&
+      !entity.npc &&
+      Math.hypot(entity.x - target.x, entity.y - target.y) <= ASHEN_BURST_RADIUS
+  );
+  if (!victims.length) return;
+  ashenBurstDepth += 1;
+  try {
+    for (const victim of victims) {
+      victim.hp = Math.max(0, victim.hp - burst);
+      victim.hitFlash = 0.12;
+      textAt(`-${burst}`, victim.x, floatYAboveNameplate(victim, 14), "#f0a26b", 12);
+      if (victim.hp <= 0) defeat(victim);
+    }
+    textAt("爆裂", target.x, floatYAboveNameplate(target, 34), "#f0a26b", 12);
+  } finally {
+    ashenBurstDepth -= 1;
+  }
+}
+
 export function defeat(target) {
   // 0.8.31：友军（骨卫）与 NPC 不参与击杀结算，避免误伤友军仍加击杀/经验/掉落。
   if (!target || target.friendly) return;
@@ -1577,6 +1629,9 @@ export function defeat(target) {
   if (!target.boss) state.quest.kills = Math.min(state.quest.need, state.quest.kills + 1);
   state.player.resource = clamp(state.player.resource + hero.resource * reward.resourceGainRatio, 0, hero.resource);
   state.player.charge = clamp(state.player.charge + reward.chargeGain, 0, 100);
+  // 0.11.194 灰烬专属词缀：击杀即结算（收割回血 / 爆裂溅射）。放在经验金币之后、掉落之前，
+  // 让「爆裂清掉的怪」按正常顺序结算掉落，日志时间线仍是「击杀 → 奖励 → 掉落」。
+  applyAshenKillAffixes(target);
   // 0.3.3 连击：3 秒内连续击杀累计连击，每 5 连击额外金币；只加金币不改经验曲线。
   const combo = registerComboKill({ count: fx.combo, timer: fx.comboTimer });
   fx.combo = combo.count;
@@ -1722,6 +1777,9 @@ export function checkMapCompletion() {
 // 掉落生成：物品与随机都来自 drops.js，这里只把结果放进场景并写日志。
 export function spawnDrop(source, roll = 0) {
   const map = activeMap();
+  // 0.11.194：灰烬档的掉落可以带专属词缀（收割 / 爆裂）。难度必须在滚词缀**之前**定下来，
+  // 否则同一件装备会出现「品质按灰烬提档、词缀却还是基础池」的撕裂状态。
+  const difficulty = resolveDifficulty(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest || 0);
   const item = rollDropItem({
     source,
     mapDrops: map.drops,
@@ -1729,11 +1787,11 @@ export function spawnDrop(source, roll = 0) {
     roll,
     // 0.10.81：药囊提高药水在掉落池中的权重，猎金让地面金币袋同步变厚。
     potionDropMult: abyssStat("potionDropMult"),
-    goldMult: abyssStat("goldMult")
+    goldMult: abyssStat("goldMult"),
+    affixExtraPool: difficulty.id === "ashen" ? ASHEN_AFFIX_POOL : []
   });
   // 0.6.0 P2 难度模式：烬火 / 灰烬难度掉落的品质整体提档（docs/03 高品质地面表现随之变化）。
   if (item.quality) {
-    const difficulty = resolveDifficulty(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest || 0);
     const abyssBonus = state.abyssFloor > 0 ? abyssQualityBonus(state.abyssFloor) : 0;
     item.quality = upgradeQuality(item.quality, difficulty.qualityBonus + abyssBonus);
   }
@@ -3895,6 +3953,12 @@ if (TEST_MODE) {
       target.hp = Math.max(0, target.hp - Math.max(1, Number(damage) || 1));
       if (target.hp <= 0) defeat(target);
       return true;
+    },
+    // 0.11.194：仅 e2e 使用——按当前难度生成一件地面掉落，用来验证「灰烬档掉落会带专属词缀」。
+    // 直接复用生产 spawnDrop，不另写一套抽样逻辑，否则测的是测试代码而不是线上代码。
+    spawnDrop: (roll = 0) => {
+      spawnDrop(state.player, roll);
+      return state.drops.length;
     },
     // 0.10.91：仅 e2e 使用——给目标挂麻痹，验证停走/停手/醒来恢复；
     // 雷狱已接入正式技能；这个入口仅用于 e2e 直接验证麻痹底层，正式包不暴露。

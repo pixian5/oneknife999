@@ -8,15 +8,15 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.193**                                                                                                     |
-| 代码提交     | 见 `git log`（0.11.193 确认工厂收编最后两处）                                                                       |
-| Tag          | `v0.11.193`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.194**                                                                                                     |
+| 代码提交     | 见 `git log`（0.11.193 确认工厂收编最后两处）                                                                    |
+| Tag          | `v0.11.194`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.193**（`DEPLOY PASS bootBr=75357`，`/VERSION` 复核）                                                    |
+| 线上内容版本 | **0.11.193**（`DEPLOY PASS bootBr=75357`，`/VERSION` 复核）                                                      |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
 | 首屏预算     | **75,357B / 77,000B（余 1,643B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
-| 开局三包     | **约 54.6KB br**（main 35,903 + vendor 16,531 + start-map 2,017，3 请求）                                          |
+| 开局三包     | **约 54.6KB br**（main 35,903 + vendor 16,531 + start-map 2,017，3 请求）                                        |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
 
@@ -657,6 +657,22 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 教训：**空数据下点「全选 / 全展开」永远要做空表守卫**，否则算出来的状态与到位后的真实列表错位。- 发布：`DEPLOY PASS version=0.11.186 commit=204ec1f bootBr=75078 bootReqs=6`，`/VERSION=0.11.186`。
 - **待跟进**：线上探针在面板刚开、懒包/CSS 未就绪时点总开关，`scrollHeight` 读数与按钮位置会错位（探针撞到的是章节标题），
   线上复核应以「等 `#bestiaryList` 出现 10 个 `.bestiary-chapter-head` 且 deferred CSS 到位」为前提重写探针，本地用例已覆盖该链路。
+
+### 11.41 0.11.194 灰烬档专属词缀：收割 / 爆裂（2026-12-22 11:21）
+
+- 灰烬档此前只有数值差异（生命 ×2.2 / 攻击 ×1.9 / 经验 +60% / 品质 +2 档），玩家体感是「同样流程怪更肉」。
+  本轮补上第一处玩法差异：`ASHEN_AFFIX_POOL` 两条 `ashenOnly` 词缀——`killHeal`（收割，击杀回血）、
+  `killBurst`（爆裂，击杀时对 110px 内敌人溅射），只有灰烬难度掉落能带。
+- 注入点：`drops.rollAffixes({ extraPool })` 与基础池合并进同一次抽取（同组最多 1 条、按关号缩放自动成立）；
+  `rollDropItem({ affixExtraPool })` 透传；`main.spawnDrop` **先算难度再滚词缀**——旧顺序会出现
+  「品质按灰烬提档、词缀仍是基础池」的撕裂状态。第 7 关武器保底同池。
+- 结算点：`defeat()` 里的 `applyAshenKillAffixes`（经验金币之后、掉落之前）。挂命中点会让多段 AOE 对同一只怪重复结算；
+  挂 `defeat()` 则「AOE 杀 3 只结算 3 次」，语义正好。
+- 递归防护：爆裂打死旁边的怪会再次进 `defeat()`，模块级 `ashenBurstDepth` 上限 1（爆裂击杀不再爆裂）+ `try/finally` 复位。
+- 可观测面：难度面板灰烬行文案写明「收割 / 爆裂」；e2e 桥 `spawnDrop(roll)`（仅 TEST_MODE）复用生产入口。
+- `tests/ui-ashen-affix.cjs`（第 91 条）四段：A 面板文案 + 当前档按钮 disabled；B hp 200→260；C 溅射 100000→99955；
+  D 灰烬 400 次掉落出专属词缀、普通档 400 次 0 条。反向验证三条均红：去掉结算调用（回血 0）、
+  去掉 `affixExtraPool`（灰烬掉落 0 条）、`ASHEN_BURST_RADIUS=0`（溅射无变化）。
 
 ### 11.40 0.11.193 确认工厂收编最后两处（2026-12-22 10:52）
 

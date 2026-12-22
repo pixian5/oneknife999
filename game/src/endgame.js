@@ -40,7 +40,7 @@ export const DIFFICULTY_TIERS = [
     monsterAttack: 1.9,
     expBonus: 0.6,
     qualityBonus: 2,
-    desc: "怪物生命 +120% / 攻击 +90%，经验 +60%，掉落品质 +2 档（需深层 10 层）"
+    desc: "生命 +120% / 攻击 +90%，经验 +60%，品质 +2 档，掉落带专属词缀（收割/爆裂）"
   }
 ];
 
