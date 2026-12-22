@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.206 常规竖屏目标卡压成两行，390 档 9.0%→5.6%）                                                                                                   |
 | Tag          | `v0.11.206`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                          |
-| 线上内容版本 | **0.11.205**（`DEPLOY PASS bootBr=76809 files=71 ok=71`，`/VERSION` 复核，smoke 3/3，844×390 线上首领卡 219×24 / 3.3%）                                    |
+| 线上内容版本 | **0.11.206**（`DEPLOY PASS bootBr=76784 files=71 ok=71`，`/VERSION` 复核，smoke 3/3，390 线上目标卡 208×41 / 5.6%）                                    |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                         |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                        |
 | 首屏预算     | **76,784B / 77,000B（余 216B）** — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -978,5 +978,9 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 守卫：新增 `tests/ui-objective-compact.cjs`（第 103 条），5 档三组（大画布常态 ≤44 且 ≤6.5% / 完成态 ≤62 且 ≤9% 且按钮在卡内 ≥44 高 /
   停靠档 ≤16 且出口是 46×44 浮键）。**反向验证过**：删 CSS → 「390x844：常态目标卡必须是两行（高 ≤44），实际 208×66」。
 - 首屏 76,784B / 77,000B（余 216B）；deferred 61,716（+622B）。本轮只动 deferred CSS。
+- 发布：`DEPLOY PASS version=0.11.206 commit=5b19cca bootBr=76784 bootReqs=6 files=71 ok=71`，`/VERSION=0.11.206`；
+  `smoke:online` 3/3 PASS（错误 0、坏请求 0），三端 drift 0，tag `v0.11.206` 双远端。
+  线上真实入口复核：390×844 常态 **208×41 / 5.6%**、完成态 208×58 / 7.9%（出口 88×44）；412 档 4.5% / 6.4%；
+  600 档 2.8% / 3.9%；360×640 保持停靠 163×14 + 46×44 浮键；四档 pageerror 0。
 - 文档：[20261222-2035-常规竖屏目标卡压成两行-豆包.md](20261222-2035-常规竖屏目标卡压成两行-豆包.md)
 
