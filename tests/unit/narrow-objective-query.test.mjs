@@ -36,7 +36,7 @@ test("极矮竖屏目标卡：查询在 CSS 里恰好一处，且三个条件精
     CSS.match(/@media\s*\(\s*max-width:\s*400px\s*\)\s*and\s*\(\s*max-height:\s*680px\s*\)\s*and\s*\(\s*orientation:\s*portrait\s*\)/g) ||
     [];
   assert.equal(hits.length, 1, `该查询应恰好 1 处，实际 ${hits.length} 处`);
-  // 上限不能继续放宽：390×844（16.3%）、412×915（13.9%）画布已 405 / 476，压了纯属白丢信息：
+  // 上限不能继续放宽：390×844（0.11.206 实测 5.6%，此前 9.0%）、412×915（4.5%）画布够大，再压纯属白丢信息：
   // 只检查「含 .map-objective 的 portrait 块」，别的块（引导横幅、侧栏布局）本来就该覆盖更大范围。
   const portraitBlocks = [];
   const re = /@media[^{]*orientation:\s*portrait[^{]*\{/g;
