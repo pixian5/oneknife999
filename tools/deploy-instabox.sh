@@ -17,6 +17,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# 0.11.215：磁盘打满时线上 smoke 会静默退出（chromium 起不来且不报错），部署前先拦一道。
+AVAIL_KB="$(df -Pk /tmp | awk 'NR==2{print $4}')"
+if [ "${AVAIL_KB:-0}" -lt 524288 ]; then
+  echo "DEPLOY FAIL 磁盘余量不足：/tmp 可用 ${AVAIL_KB}KB < 512MB，先清理临时目录"
+  exit 1
+fi
 HOST="${ONEKNIFE_PUBLIC_HOST:-https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech}"
 REMOTE_DIR="${ONEKNIFE_REMOTE_DIR:-/data/home/oneknife999}"
 INSTABOX_RUN="${INSTABOX_RUN:-/home/user/instabox-run.js}"

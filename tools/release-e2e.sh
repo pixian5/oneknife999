@@ -16,6 +16,12 @@ if [ "$TARGET" = "$FROM" ]; then
   echo "E2E FAIL at setup target equals from"
   exit 1
 fi
+# 0.11.215：/tmp 余量不足时不要开工——克隆要 155MB，磁盘打满后 chromium 会静默退出（无任何报错）。
+AVAIL_KB="$(df -Pk /tmp | awk 'NR==2{print $4}')"
+if [ "${AVAIL_KB:-0}" -lt 1048576 ]; then
+  echo "E2E FAIL at setup /tmp 可用 ${AVAIL_KB}KB < 1GB，先清理临时克隆"
+  exit 1
+fi
 TMP="$(mktemp -d /tmp/oneknife999-e2e.XXXXXX)" || {
   echo "E2E FAIL at setup mktemp"
   exit 1
@@ -23,15 +29,22 @@ TMP="$(mktemp -d /tmp/oneknife999-e2e.XXXXXX)" || {
 WORK="$TMP/work"
 SERVER_PID=""
 
+# 0.11.215：临时克隆约 155MB/次，pre-push 每推一次就落一个，历史累积把 /tmp 所在分区打满
+# （实测 17 个残留 = 9.6G/9.8G，chromium 起不来、线上 smoke 直接静默退出）。
+# 现在默认在退出时清理；只有失败才保留现场（KEEP_TMP=1）。
 cleanup() {
   if [ -n "$SERVER_PID" ]; then
     kill "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
   fi
+  if [ "${KEEP_TMP:-0}" != "1" ] && [ -n "${TMP:-}" ] && [ -d "$TMP" ]; then
+    rm -rf "$TMP" 2>/dev/null || true
+  fi
 }
 trap cleanup EXIT
 
 fail() {
+  KEEP_TMP=1
   echo "E2E FAIL at $1 ${2:-}"
   echo "[e2e] 现场保留：$TMP"
   exit 1
@@ -266,4 +279,4 @@ ATTEST="$GIT_DIR/release-preship-ci.json"
 printf '{"sourceHead":"%s","result":"E2E OK","from":"%s","target":"%s","at":"%s","dirty":%s}\n' \
   "$SOURCE_HEAD" "$FROM" "$TARGET" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$DIRTY_JSON" >"$ATTEST" || fail ci-attest "write $ATTEST"
 echo "[e2e] CI 凭据：$ATTEST"
-echo "[e2e] 现场：$TMP"
+echo "[e2e] 现场已清理（失败时才保留；需要保留请设 KEEP_TMP=1）"
