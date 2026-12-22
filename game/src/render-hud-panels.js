@@ -293,6 +293,9 @@ function allBestiaryChaptersExpanded() {
 
 function toggleAllBestiaryChapters() {
   const chapters = collectChapterGroups().map((group) => String(group.chapter));
+  // 0.11.186：懒包还没回来时章节表是空的——此时点总开关会算出「展开 0 章」，
+  // 之后章节到位就变成「看着点过一次、却只有一章展开」的状态。空表直接不响应。
+  if (chapters.length === 0) return;
   const expand = !allBestiaryChaptersExpanded();
   expandedBestiaryChapters.clear();
   if (expand) chapters.forEach((chapter) => expandedBestiaryChapters.add(chapter));
