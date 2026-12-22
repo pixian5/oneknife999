@@ -64,8 +64,9 @@ test("scaleForDifficulty：常规难度倍率恒为 1（行为不变），高级
   const normal = resolveDifficulty("normal", 0);
   assert.deepEqual(scaleForDifficulty({ hp: 100, attack: 50, exp: 10 }, normal), { hp: 100, attack: 50, exp: 10 });
   const ember = resolveDifficulty("ember", 100);
-  assert.equal(scaleForDifficulty({ hp: 100, attack: 50, exp: 10 }, ember).hp, 150);
-  assert.equal(scaleForDifficulty({ hp: 100, attack: 50, exp: 10 }, ember).attack, 70);
+  // 0.11.210：烬火档从 ×1.5/×1.4 下调到 ×1.35/×1.25（灰烬同步降到 ×1.6/×1.4 以拉开梯度）。
+  assert.equal(scaleForDifficulty({ hp: 100, attack: 50, exp: 10 }, ember).hp, 135);
+  assert.equal(scaleForDifficulty({ hp: 100, attack: 50, exp: 10 }, ember).attack, 63);
   assert.equal(scaleForDifficulty({ hp: 100, attack: 50, exp: 10 }, ember).exp, 13, "经验 +25%");
   // 缺省难度参数按常规处理，不抛错。
   assert.deepEqual(scaleForDifficulty({ hp: 10, attack: 5 }), { hp: 10, attack: 5, exp: 0 });

@@ -38,7 +38,10 @@ test("专属精英仍占名额：灰烬档普通精英上限 = 4 - 1", () => {
   assert.match(main, /const normalEliteCap = map\.exclusiveElite \? eliteCap - 1 : eliteCap;/);
 });
 
-test("模拟器只跑常规百图，不出现难度精英字段", () => {
-  assert.doesNotMatch(sim, /eliteChance/, "模拟器出现 eliteChance 说明口径已偏离常规难度");
-  assert.doesNotMatch(sim, /eliteCap/, "模拟器出现 eliteCap 说明口径已偏离常规难度");
+test("模拟器默认按常规档跑，难度精英字段只从档位读取", () => {
+  // 0.11.210 起模拟器支持 DIFFICULTY 建模，不再禁止出现 eliteChance；
+  // 但默认口径必须是 normal（否则历史百图数据全部不可比），且精英率必须取自 tier 而不是写死。
+  assert.match(sim, /const DIFFICULTY_ID = process\.env\.DIFFICULTY \|\| "normal";/);
+  assert.match(sim, /const TIER_ELITE_CHANCE = [^;]*tier\?\.eliteChance \|\| 0;/);
+  assert.doesNotMatch(sim, /eliteChance: 0\.3/, "禁止把灰烬档精英率手抄进模拟器");
 });
