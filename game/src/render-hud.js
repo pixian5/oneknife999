@@ -628,6 +628,27 @@ function renderRegion() {
     return;
   }
   const idx = MAP_ORDER.indexOf(map.id);
+  // 0.11.192：地图懒包未就位时 MAP_ORDER 只有 4 张种子图，6 格窗口凑不满。
+  // 现场（闸门实测 0.11.191）：只渲染 1 个节点（当前图），提示行却是「第 1 / 100 关」——
+  // 列表残缺但数字看似正确，比空白更容易被当成真的；若当前图在懒包里还会算出「第 0 / 100 关」。
+  // 与图鉴、任务链同口径：数据未就绪不渲染残卷，只写「载入中」，懒包到位后自动补齐。
+  const mapsReady = mapsLoaded();
+  if (!mapsReady || idx < 0) {
+    const pendingSignature = `region-pending|${map.id}`;
+    if (!panelChanged($("regionList"), pendingSignature)) return;
+    setText(document.querySelector(".region-tip"), "区域导航载入中…");
+    setHtml(
+      $("regionList"),
+      // 0.11.192：占位文案必须能塞进 92px 窄卡（320×568 实测：长句会折成 4 行，把区域卡撑高 29px）。
+      // 结构对齐正常节点（名称 / 关卡 / 进度各一行），窄档高度与 6 格窗口一致。
+      `<div class="region-node current" aria-current="true">
+        <span class="region-name">${map.name}</span>
+        <span class="region-level">载入中…</span>
+        <span class="region-progress">稍后自动补齐</span>
+      </div>`
+    );
+    return;
+  }
   const windowSize = 6;
   const start = clamp(idx - 2, 0, MAP_ORDER.length - windowSize);
   const visibleIds = MAP_ORDER.slice(start, start + windowSize);
