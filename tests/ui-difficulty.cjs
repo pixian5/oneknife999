@@ -4,7 +4,7 @@
 //   B. 百图通关、深层 0 层：烬火可切换（真的切过去），灰烬仍锁着且写明深层缺口；
 //      常规档此时变成「可切换」（允许主动降难度，不再靠盲点轮转）。
 //   C. 百图 + 深层 10 层：灰烬可切换，切过去后当前档显示「灰烬」。
-// 旧口径踩过的坑：灰烬 unlockAt=130 而主线只有 100 张图，这一档永远解不开。
+// 旧口径踩过的坑：灰烬 unlock=130 而主线只有 100 张图，这一档永远解不开。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");

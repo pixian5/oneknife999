@@ -1,6 +1,6 @@
 // 0.11.199 灰烬档第五层差异：首领残血「灰烬形态」（生命 ≤50% 后攻击 ×1.2）。
 // 契约四条：
-//   1. 只有灰烬档带 bossPhaseMult，常规 / 烬火必须不带（否则默认口径会被无声改掉）；
+//   1. 只有灰烬档带 phaseMult，常规 / 烬火必须不带（否则默认口径会被无声改掉）；
 //   2. 门槛是「生命 ≤50%」：51% 不放大、50% 放大，且残血越低恒为同一倍率；
 //   3. 未解锁灰烬（深层 < 10）回退常规，倍率必须为 1；
 //   4. 线上出手路径真的接了 bossPhaseAttackMult（只加纯函数不接线等于没改），且带一次性提示。
@@ -14,9 +14,9 @@ const { DIFFICULTY_TIERS, bossPhaseAttackMult } = await import("../../game/src/e
 const tier = (id) => DIFFICULTY_TIERS.find((row) => row.id === id);
 
 test("只有灰烬档带首领灰烬形态倍率", () => {
-  assert.equal(tier("ashen").bossPhaseMult, 1.2);
+  assert.equal(tier("ashen").phaseMult, 1.2);
   for (const id of ["normal", "ember"]) {
-    assert.equal(tier(id).bossPhaseMult, undefined, `${id} 档不该有 bossPhaseMult`);
+    assert.equal(tier(id).phaseMult, undefined, `${id} 档不该有 phaseMult`);
   }
 });
 

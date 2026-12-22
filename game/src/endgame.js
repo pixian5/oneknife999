@@ -4,51 +4,51 @@
 // ============ 难度模式 ============
 // 通关百图后解锁烬火难度：怪物数值放大、掉落品质提升、经验加成，可重复挑战。
 // 难度不改变掉落池与掉落率（保持经济稳定），只调整数值与经验。
-// 0.11.177：灰烬档原本要求 unlockAt=130，但主线只有 100 张图（MAP_ORDER 固定 100），
+// 0.11.177：灰烬档原本要求 unlock=130，但主线只有 100 张图（MAP_ORDER 固定 100），
 // 按「通关 X 张图」算到 100 就封顶 —— 这一档永远解锁不了，玩家只能看到常规 / 烬火，
 // 切换难度的 tooltip 却还写着「百图通关后解锁烬火 / 灰烬」。
-// 改成双门槛：百图通关 + 无尽深层历史最深 ≥ abyssAt 层（state.abyssBest 本来就在存档里）。
+// 改成双门槛：百图通关 + 无尽深层历史最深 ≥ abyss 层（state.abyssBest 本来就在存档里）。
 export const DIFFICULTY_TIERS = [
   {
     id: "normal",
     label: "常规",
-    unlockAt: 0,
-    abyssAt: 0,
-    monsterHp: 1,
-    monsterAttack: 1,
-    expBonus: 0,
-    qualityBonus: 0,
+    unlock: 0,
+    abyss: 0,
+    hpMult: 1,
+    atkMult: 1,
+    expB: 0,
+    qBonus: 0,
     desc: "百图原始难度"
   },
   {
     id: "ember",
     label: "烬火",
-    unlockAt: 100,
-    abyssAt: 0,
+    unlock: 100,
+    abyss: 0,
     // 0.11.210：原本 ×1.5 生命 / ×1.4 攻击，在模拟器补齐难度档口径后实测 20 种子
     // 战 131 / 法 157 / 道 14（每 15 关死一次）——作为次高难度可用，但和灰烬的梯度太小。
     // 下调到 ×1.35 / ×1.25：20 种子 战 63 / 法 95 / 道 8（每 30 关死一次），把「明显更难」交给灰烬。
-    monsterHp: 1.35,
-    monsterAttack: 1.25,
-    expBonus: 0.25,
-    qualityBonus: 1,
-    desc: "怪物生命 +35% / 攻击 +25%，经验 +25%，掉落品质 +1 档"
+    hpMult: 1.35,
+    atkMult: 1.25,
+    expB: 0.25,
+    qBonus: 1,
+    desc: "生命 +35% / 攻击 +25%，经验 +25%，品质 +1 档"
   },
   {
     id: "ashen",
     label: "灰烬",
-    unlockAt: 100,
-    abyssAt: 10,
+    unlock: 100,
+    abyss: 10,
     // 0.11.210：原本 ×2.2 生命 / ×1.9 攻击。模拟器补齐难度档口径后的 20 种子实测：
     // 战 994 / 法 1346 / 道 210 —— 每 2 关死一次，等于「这一档根本不可通关」。
     // 五组拆解（TIER_NO_MONSTER / ELITE / POTION / PHASE / CHASE）证明只有怪物数值缩放是决定性的
     // （关掉它 战 994→14、法 1346→29、道 210→0），其余四层都只是锦上添花。
     // 改成 ×1.6 生命 / ×1.4 攻击：20 种子 战 232 / 法 481 / 道 27（战每 8.6 关、法每 4.2 关死一次），
     // 比烬火档（×1.35/×1.25 → 63/95/8）硬一个量级，同时 100 关能推到尾声而不是卡在第 4 关。
-    monsterHp: 1.6,
-    monsterAttack: 1.4,
-    expBonus: 0.6,
-    qualityBonus: 2,
+    hpMult: 1.6,
+    atkMult: 1.4,
+    expB: 0.6,
+    qBonus: 2,
     // 0.11.196 灰烬档第二层差异（词缀之外）：精英更密。
     // 精英率 0.12→0.30、每图上限 3→4：百图实测平均精英 1.61→3.27 只/图（约 2 倍，86% 的图不满上限），
     // 承伤上升但精英经验/金币×2、掉落品质 +2 档同步变好——「更危险也更肥」的档位性格，不是纯数值放大。
@@ -56,50 +56,50 @@ export const DIFFICULTY_TIERS = [
     //   0.30 → 战 232 / 法 481 / 道 27；0.26 → 211/470/25；0.22 → 248/359/24；0.18 → 247/364/26。
     // 法师单职业 −25%，战士/道士在噪声内（±8%）——因为法师吃「杂兵 + 精英 + 追击首领」三层叠加，
     // 战士基本只吃首领单体。0.22 与 0.18 结果已饱和，取 0.22 保留「精英比常规档密近 2 倍」的档位性格。
-    eliteChance: 0.22,
-    eliteCap: 4,
+    eChance: 0.22,
+    eCap: 4,
     // 0.11.198 灰烬档第四层差异（后段资源收紧）：第 51 关起每瓶药只回 50%，且每关入场最多带 1 瓶。
     // 依据 §4 矩阵：单开「破甲」或「药水回复减半」都撬不动战士后段（9 死/后段 0 死不变），
     // 只有「入场限 1 瓶 + 后段回复 50%」才把后段压出真死亡（20 种子后段 3 死、最低血 0%、38 关跌破 25%）。
-    potionHealMult: 0.5,
-    potionCap: 1,
-    potionRuleFrom: 51,
-    // 0.11.209 按职业分档的后段药水上限：法师 3 瓶，其余沿用 potionCap=1。
+    healMult: 0.5,
+    potionMax: 1,
+    capFrom: 51,
+    // 0.11.209 按职业分档的后段药水上限：法师 3 瓶，其余沿用 potionMax=1。
     // 依据 0.11.208 的 100 种子：全局 1 瓶时三职业后段死亡 战 58 / 法 364（F99 99、F95 92）/ 道 20，
     // 法师被打崩的原因是后段承伤是「杂兵 + 红圈 + 追击首领」三层叠加，战士只吃首领单体。
     // 3 瓶是「保留后段压力、又不把法系压成必死」的折中值（20 种子实测见 docs/20261222-2xxx）。
-    potionCapByClass: { mage: 3 },
+    capByClass: { mage: 3 },
     // 0.11.209 第七层差异（首领开始追人）：第 51 关起首领以 1.15 倍基础移速接近玩家，走到普攻可及的 92% 处停。
     // 依据 0.11.208 的 100 种子：仅 F51+ 开启时死亡数完全不变（57/108/1），但法师峰值承伤 88.8%→283.8%、
     // 道士 59.8%→176.5%，法师后段跌破 50% 的关次 ×11 —— 这是「督战感」而不是「加死亡」的旋钮，
     // 正好补上灰烬档后段「站着不动也不死」的空白。常规 / 烬火档不配置即恒为 0，行为逐字不变。
-    bossChase: 1.15,
+    chaseRate: 1.15,
     // 0.11.199 灰烬档第五层差异（首领本人变强）：生命 ≤50% 后进入灰烬形态，攻击 ×1.2。
     // 依据 §4 矩阵：首领残血 ×1.2 让战士 F4 承伤 +10.9%（15917→17647）、20 种子多 1 死；
     // ×1.4 会多 6 死（9→15），对已经放大过的灰烬首领太狠，所以取 1.2。
-    bossPhaseMult: 1.2,
+    phaseMult: 1.2,
     // 0.11.201 灰烬档第六层差异（通关有额外收益）：每张图通关额外给一份「灰烬抽取」——金币 + 1 件必带专属词缀的装备。
     // 前五层差异全在「变难」，没有一层给「多打一遍的回报」；灰烬档要求百图通关 + 深层 10 层，
     // 缺回报时玩家只会打一次看个新鲜。数值刻意克制（金币接近一次通关奖励的 4 倍、装备 1 件），避免刷图通胀。
-    clearReward: { gold: 240, drops: 1 },
+    reward: { gold: 240, drops: 1 },
     // 0.11.198：后段药水规则不写进 desc——640×360 的难度面板已经顶满（见 ui-difficulty 用例），
     // 再加一句就会让面板内部滚动。规则改为进图时用 toast + 日志告知（真正生效的那一刻才需要知道）。
-    desc: "生命 +60% / 攻击 +40%，经验 +60%，品质 +2 档，掉落带专属词缀（收割/爆裂）"
+    desc: "生命 +60% / 攻击 +40%，经验 +60%，品质 +2 档，专属词缀：收割/爆裂"
   }
 ];
 
 // 单档是否解锁：主线通关数与深层历史最深两个门槛都要满足。
 export function difficultyUnlocked(tier, clearedMaps = 0, abyssBest = 0) {
   if (!tier) return false;
-  return clearedMaps >= (tier.unlockAt || 0) && abyssBest >= (tier.abyssAt || 0);
+  return clearedMaps >= (tier.unlock || 0) && abyssBest >= (tier.abyss || 0);
 }
 
 // 未解锁时缺什么：给 UI 一句能照做的提示（不让玩家对着「130 张图」这种数字干瞪眼）。
 export function difficultyLockHint(tier, clearedMaps = 0, abyssBest = 0) {
   if (difficultyUnlocked(tier, clearedMaps, abyssBest)) return "";
   const parts = [];
-  if (clearedMaps < (tier.unlockAt || 0)) parts.push(`通关 ${tier.unlockAt} 张图（当前 ${clearedMaps}/100）`);
-  if (abyssBest < (tier.abyssAt || 0)) parts.push(`深层推进到第 ${tier.abyssAt} 层（当前最深 ${abyssBest} 层）`);
+  if (clearedMaps < (tier.unlock || 0)) parts.push(`通关 ${tier.unlock} 张图（当前 ${clearedMaps}/100）`);
+  if (abyssBest < (tier.abyss || 0)) parts.push(`深层推进到第 ${tier.abyss} 层（当前最深 ${abyssBest} 层）`);
   return parts.join("，并");
 }
 
@@ -111,34 +111,34 @@ export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
 }
 
 // 难度档的药水规则（0.11.198）：返回 { healMult, cap }。
-// cap = -1 表示不限制；只有配置了 potionRuleFrom 的档位（当前仅灰烬）在「后段关卡」收紧。
+// cap = -1 表示不限制；只有配置了 capFrom 的档位（当前仅灰烬）在「后段关卡」收紧。
 // 门槛用当前地图的 stageNumber 而不是通关数：灰烬档本身要求百图通关（clearedMaps 恒为 100），
 // 拿通关数当门槛会让「第 51 关」永远不成立。
 // 0.11.209：第 5 参 classId 支持按职业给不同上限（灰烬档法师 3 瓶 / 其他 1 瓶）；
 // 同时把「首领追击倍率」并进同一份档位规则（chase），让进图时算一次就够，updateBoss 直接读。
-// 传空 classId 时退回全局 potionCap，保证旧调用点行为逐字不变。
+// 传空 classId 时退回全局 potionMax，保证旧调用点行为逐字不变。
 export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0, classId = "") {
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
-  const from = tier?.potionRuleFrom || 0;
+  const from = tier?.capFrom || 0;
   if (!from || stageNo < from) return { healMult: 1, cap: -1, chase: 0 };
-  const byClass = tier.potionCapByClass;
+  const byClass = tier.capByClass;
   const own = byClass && classId ? byClass[classId] : undefined;
-  return { healMult: tier.potionHealMult ?? 1, cap: own ?? tier.potionCap ?? -1, chase: tier.bossChase || 0 };
+  return { healMult: tier.healMult ?? 1, cap: own ?? tier.potionMax ?? -1, chase: tier.chaseRate || 0 };
 }
 
 // 首领灰烬形态（0.11.199）：生命 ≤50% 时的攻击倍率。纯函数，方便单测锁数值。
-// 只有配置了 bossPhaseMult 的难度档（当前仅灰烬）在残血时放大，其它档恒为 1。
+// 只有配置了 phaseMult 的难度档（当前仅灰烬）在残血时放大，其它档恒为 1。
 export function bossPhaseAttackMult(tierId, hp = 1, maxHp = 1, clearedMaps = 0, abyssBest = 0) {
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
-  const mult = tier?.bossPhaseMult || 1;
+  const mult = tier?.phaseMult || 1;
   if (mult <= 1) return 1;
   return hp <= maxHp * 0.5 ? mult : 1;
 }
 
 // 灰烬档通关额外收益（0.11.201）：非灰烬档一律返回 0 / 0，保证常规与烬火的行为逐字不变。
-export function clearRewardFor(tierId, clearedMaps = 0, abyssBest = 0) {
+export function rewardFor(tierId, clearedMaps = 0, abyssBest = 0) {
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
-  const reward = tier?.clearReward;
+  const reward = tier?.reward;
   return reward ? { gold: reward.gold, drops: reward.drops } : { gold: 0, drops: 0 };
 }
 
@@ -151,9 +151,9 @@ export function unlockedDifficulties(clearedMaps = 0, abyssBest = 0) {
 export function scaleForDifficulty({ hp, attack, exp = 0 }, difficulty) {
   const tier = difficulty || DIFFICULTY_TIERS[0];
   return {
-    hp: Math.max(1, Math.round(hp * tier.monsterHp)),
-    attack: Math.max(1, Math.round(attack * tier.monsterAttack)),
-    exp: Math.max(0, Math.round(exp * (1 + tier.expBonus)))
+    hp: Math.max(1, Math.round(hp * tier.hpMult)),
+    attack: Math.max(1, Math.round(attack * tier.atkMult)),
+    exp: Math.max(0, Math.round(exp * (1 + tier.expB)))
   };
 }
 

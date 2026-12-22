@@ -142,7 +142,7 @@ import {
   difficultyLockHint,
   potionRules,
   bossPhaseAttackMult,
-  clearRewardFor,
+  rewardFor,
   DIFFICULTY_TIERS,
   abyssMultipliers,
   capAbyssBossAttack,
@@ -296,11 +296,11 @@ const CURRENT_APP_VERSION = "0.11.211";
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
 // 打开后首领朝玩家走，走到「自己普攻可及距离的 92%」就停，不会叠到玩家身上。
-// 用法：浏览器地址后加 ?bossChase=1.15（1.0 = 与玩家基础移速同速，慢于玩家等于没改）。
+// 用法：浏览器地址后加 ?chaseRate=1.15（1.0 = 与玩家基础移速同速，慢于玩家等于没改）。
 // 默认 0 时下面 updateBoss 的追击段完全不执行，逻辑与 0.11.18 一致。
 const BOSS_CHASE = (() => {
   if (typeof location === "undefined") return 0;
-  const n = Number(new URLSearchParams(location.search).get("bossChase"));
+  const n = Number(new URLSearchParams(location.search).get("chaseRate"));
   return Number.isFinite(n) && n > 0 ? Math.min(2, n) : 0;
 })();
 
@@ -355,20 +355,20 @@ export function createEntities(map) {
   // 0.8.13 精英：每张图最多 3 只，位置与词缀由「地图 id + 刷怪点序号」确定性生成，
   // 玩家重进关卡不会看到精英换位（e2e / 探针也能复现）。
   const order = MAP_ORDER.indexOf(map.id) + 1;
-  // 先一次性算出所有刷怪点是否精英：概率刷不出来时补一只（每图至少 1 只），上限见 eliteCap。
+  // 先一次性算出所有刷怪点是否精英：概率刷不出来时补一只（每图至少 1 只），上限见 eCap。
   // 0.8.34 深层裂隙层（每 5 层）：精英概率 0.12→0.3 且词缀翻倍（riftFloor 由 buildAbyssMap 标记）。
-  // 0.11.196 灰烬档：难度自己带 eliteChance 0.42 / eliteCap 4——两层门槛取「更高」的那一层，
+  // 0.11.196 灰烬档：难度自己带 eChance 0.42 / eCap 4——两层门槛取「更高」的那一层，
   // 深层里开灰烬（理论上）不会把裂隙层的加成反向压掉。常规难度两个字段都是 undefined，
   // 走 ELITE_TUNING 原值（0.12 / 3），行为与旧版逐字一致。
-  const eliteChance = Math.max(map.riftFloor ? 0.3 : ELITE_TUNING.chance, difficulty.eliteChance || 0);
-  const eliteCap = Math.max(ELITE_TUNING.maxPerMap, difficulty.eliteCap || 0);
+  const eChance = Math.max(map.riftFloor ? 0.3 : ELITE_TUNING.chance, difficulty.eChance || 0);
+  const eCap = Math.max(ELITE_TUNING.maxPerMap, difficulty.eCap || 0);
   const eliteFlags = map.monsterSpawns.map((_, index) =>
     rollElite({
       mapId: map.id,
       index,
       monsterCount: map.monsterSpawns.length,
       order,
-      forceChance: eliteChance,
+      forceChance: eChance,
       affixCount: map.riftFloor ? 2 : undefined,
       random: seededRandom(`${map.id}:${index}`)
     })
@@ -395,7 +395,7 @@ export function createEntities(map) {
     };
   }
   // 专属精英也占名额：灰烬档上限同样优先（4 → 专属在场时普通精英最多 3）。
-  const normalEliteCap = map.exclusiveElite ? eliteCap - 1 : eliteCap;
+  const normalEliteCap = map.exclusiveElite ? eCap - 1 : eCap;
   let normalEliteCount = 0;
   eliteFlags.forEach((flag, index) => {
     if (!flag || flag.exclusive) return;
@@ -707,7 +707,7 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   fx.skillFx = [];
   state.quest = mapProgress(mapId);
   // 0.11.198 灰烬档第四层差异：第 51 关起每关入场最多带 1 瓶药水（多买的按补给上限丢弃）。
-  // 只对明确配置了 potionRuleFrom 的档位生效，常规 / 烬火 cap = -1 完全不进这段，行为逐字不变。
+  // 只对明确配置了 capFrom 的档位生效，常规 / 烬火 cap = -1 完全不进这段，行为逐字不变。
   const potionRule = potionRules(
     state.difficulty,
     clearedMapCount(state.mapProgress),
@@ -716,7 +716,7 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
     state.classId
   );
   // 0.11.209：首领追击倍率随档位规则一起算好，updateBoss 每帧直接读（不重复解析难度档）。
-  state.bossChase = potionRule.chase;
+  state.chaseRate = potionRule.chase;
   if (potionRule.cap >= 0 && (state.player.potion || 0) > potionRule.cap) {
     log(
       `<b>灰烬 · 后段补给限制</b>：本关入场最多携带 ${potionRule.cap} 瓶生命药水（${state.player.potion} → ${potionRule.cap}）。`,
@@ -1656,7 +1656,7 @@ export function defeat(target) {
   // 0.8.31：精英 expMult 此前从未进入结算，导致 ELITE_TUNING.expMult 成为死配置。
   const eliteExp = target.elite ? ELITE_TUNING.expMult : 1;
   // 0.10.81 深层祝福：悟道放大经验，猎金放大击杀金币；两者都只在本轮深层内生效。
-  const expGain = Math.round(reward.expGain * eliteExp * (1 + difficulty.expBonus) * abyssExp * abyssStat("expMult"));
+  const expGain = Math.round(reward.expGain * eliteExp * (1 + difficulty.expB) * abyssExp * abyssStat("expMult"));
   const goldMult = abyssStat("goldMult");
   const goldGain = Math.round((target.gold || 0) * goldMult);
   gainExperience(expGain);
@@ -1795,7 +1795,7 @@ export function checkMapCompletion() {
     state.player.marks += QUEST_REWARD.marks;
   }
   // 0.11.201 灰烬档第六层差异：每次通关额外给「灰烬抽取」——金币 + 1 件必带专属词缀的装备。
-  const clearExtra = clearRewardFor(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest || 0);
+  const clearExtra = rewardFor(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest || 0);
   if (clearExtra.gold > 0 || clearExtra.drops > 0) {
     state.player.gold += clearExtra.gold;
     for (let roll = 0; roll < clearExtra.drops; roll += 1) spawnDrop({ name: "灰烬抽取" }, roll, true);
@@ -1841,7 +1841,7 @@ export function spawnDrop(source, roll = 0, forceEquipment = false) {
   // 0.6.0 P2 难度模式：烬火 / 灰烬难度掉落的品质整体提档（docs/03 高品质地面表现随之变化）。
   if (item.quality) {
     const abyssBonus = state.abyssFloor > 0 ? abyssQualityBonus(state.abyssFloor) : 0;
-    item.quality = upgradeQuality(item.quality, difficulty.qualityBonus + abyssBonus);
+    item.quality = upgradeQuality(item.quality, difficulty.qBonus + abyssBonus);
   }
   // 0.8.31：普通怪与首领可无限刷新，装备又必须手动拾取；不设上限时同图长刷会让 drops 无界增长，
   // 每帧绘制与渐变创建成本线性上升。这里只保留最近 200 件（旧掉落优先淘汰）。
@@ -2876,10 +2876,10 @@ export function updateBoss(boss, dt) {
   }
   const hpRatio = boss.hp / boss.maxHp;
   const def = map.boss;
-  // 0.11.19 首领追击（仅 ?bossChase 打开时执行）：与普攻判定同源算 reach，
+  // 0.11.19 首领追击（仅 ?chaseRate 打开时执行）：与普攻判定同源算 reach，
   // 走到 reach 的 92% 处停住 —— 既进得了自己的攻击范围，又不会和玩家重叠。
-  // 0.11.209：追击倍率 = 调试开关 ?bossChase（优先）或档位规则（灰烬档 F51+ 1.15，进图时算好）。
-  const chaseMult = BOSS_CHASE || state.bossChase || 0;
+  // 0.11.209：追击倍率 = 调试开关 ?chaseRate（优先）或档位规则（灰烬档 F51+ 1.15，进图时算好）。
+  const chaseMult = BOSS_CHASE || state.chaseRate || 0;
   if (chaseMult > 0 && boss.alive && state.player && state.player.hp > 0) {
     const chaseShape = attackShapeConfig(boss.abilities?.attack || "normal", {
       hpRatio,

@@ -19,17 +19,14 @@ test("模拟器从 endgame.js 读档位，不手抄常数", () => {
   assert.match(sim, /const DIFFICULTY_ID = process\.env\.DIFFICULTY \|\| "normal";/, "默认必须 normal");
   assert.match(sim, /const tier = resolveDifficulty\(DIFFICULTY_ID, 100, 10\);/, "灰烬档要按已解锁口径解析");
   // 0.11.210：倍率变量允许被 TIER_HP / TIER_ATK 覆盖（扫新值用），但默认仍必须取自 tier。
-  assert.match(sim, /const TIER_MONSTER_HP = TIER_NO_MONSTER \? 1 : TIER_HP_OVERRIDE > 0 \? TIER_HP_OVERRIDE : tier\?\.monsterHp \|\| 1;/);
+  assert.match(sim, /const TIER_MONSTER_HP = TIER_NO_MONSTER \? 1 : TIER_HP_OVERRIDE > 0 \? TIER_HP_OVERRIDE : tier\?\.hpMult \|\| 1;/);
+  assert.match(sim, /const TIER_MONSTER_ATK = TIER_NO_MONSTER \? 1 : TIER_ATK_OVERRIDE > 0 \? TIER_ATK_OVERRIDE : tier\?\.atkMult \|\| 1;/);
   assert.match(
     sim,
-    /const TIER_MONSTER_ATK = TIER_NO_MONSTER \? 1 : TIER_ATK_OVERRIDE > 0 \? TIER_ATK_OVERRIDE : tier\?\.monsterAttack \|\| 1;/
-  );
-  assert.match(
-    sim,
-    /const TIER_ELITE_CHANCE = TIER_NO_ELITE \? 0 : ELITE_CHANCE_ENV > 0 \? ELITE_CHANCE_ENV : tier\?\.eliteChance \|\| 0;/,
+    /const TIER_ELITE_CHANCE = TIER_NO_ELITE \? 0 : ELITE_CHANCE_ENV > 0 \? ELITE_CHANCE_ENV : tier\?\.eChance \|\| 0;/,
     "精英率默认仍必须取自 tier，ELITE_CHANCE 只是实验覆盖"
   );
-  assert.match(sim, /const TIER_ELITE_CAP = TIER_NO_ELITE \? 0 : tier\?\.eliteCap \|\| 0;/);
+  assert.match(sim, /const TIER_ELITE_CAP = TIER_NO_ELITE \? 0 : tier\?\.eCap \|\| 0;/);
 });
 
 test("怪物与首领的生命/攻击真的乘档位倍率", () => {
@@ -41,14 +38,14 @@ test("怪物与首领的生命/攻击真的乘档位倍率", () => {
 
 test("精英率与上限取「档位与基线更高者」", () => {
   assert.match(sim, /forceChance: Math\.max\(map\.riftFloor \? 0\.3 : ELITE_TUNING\.chance, TIER_ELITE_CHANCE\)/);
-  assert.match(sim, /const eliteCapMax = Math\.max\(ELITE_TUNING\.maxPerMap, TIER_ELITE_CAP\);/);
+  assert.match(sim, /const eCapMax = Math\.max\(ELITE_TUNING\.maxPerMap, TIER_ELITE_CAP\);/);
 });
 
 test("后段药水回复与上限跟随档位（含按职业）", () => {
   assert.match(sim, /const tierHeal = tierRulesFor\(player, player\.completedMaps \+ 1\)\.healMult;/);
   assert.match(sim, /const rules = tierPotionRules\(DIFFICULTY_ID, 100, 10, stageNo, player\.classId\);/);
   assert.match(sim, /if \(TIER_NO_CHASE\) rules\.chase = 0;/, "拆解开关只清追击，不影响其余档位规则");
-  assert.match(sim, /const tierCap = tier\.potionCap !== undefined \? tierRulesFor\(player, stageNo\) : -1;/);
+  assert.match(sim, /const tierCap = tier\.potionMax !== undefined \? tierRulesFor\(player, stageNo\) : -1;/);
 });
 
 test("灰烬档实测口径与 endgame.js 一致", () => {
@@ -56,27 +53,27 @@ test("灰烬档实测口径与 endgame.js 一致", () => {
   assert.equal(ashen.id, "ashen", "百图 + 深 10 才能解析到灰烬");
   // 0.11.210 修正：原 ×2.2/×1.9 在 20 种子下 战 994 / 法 1346 / 道 210（每 2 关死一次，不可通关），
   // 降到 ×1.6/×1.4（战 232 / 法 481 / 道 27），并把烬火下调到 ×1.35/×1.25 拉开梯度。
-  assert.equal(ashen.monsterHp, 1.6);
-  assert.equal(ashen.monsterAttack, 1.4);
+  assert.equal(ashen.hpMult, 1.6);
+  assert.equal(ashen.atkMult, 1.4);
   const ember = resolveDifficulty("ember", 100, 0);
-  assert.equal(ember.monsterHp, 1.35, "烬火档必须比灰烬弱一档");
-  assert.equal(ember.monsterAttack, 1.25);
-  assert.ok(ashen.monsterHp > ember.monsterHp && ashen.monsterAttack > ember.monsterAttack, "灰烬必须严格难于烬火");
-  assert.equal(ashen.eliteChance, 0.22);
-  assert.equal(ashen.eliteCap, 4);
-  assert.equal(ashen.bossChase, 1.15);
-  assert.equal(ashen.bossPhaseMult, 1.2);
+  assert.equal(ember.hpMult, 1.35, "烬火档必须比灰烬弱一档");
+  assert.equal(ember.atkMult, 1.25);
+  assert.ok(ashen.hpMult > ember.hpMult && ashen.atkMult > ember.atkMult, "灰烬必须严格难于烬火");
+  assert.equal(ashen.eChance, 0.22);
+  assert.equal(ashen.eCap, 4);
+  assert.equal(ashen.chaseRate, 1.15);
+  assert.equal(ashen.phaseMult, 1.2);
   assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.5, cap: 3, chase: 1.15 });
   assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.5, cap: 1, chase: 1.15 });
   // 常规档必须完全没有档位加成，否则历史数据不可比。
   const normal = DIFFICULTY_TIERS.find((row) => row.id === "normal");
-  assert.equal(normal.monsterHp, 1);
-  assert.equal(normal.monsterAttack, 1);
-  assert.equal(normal.eliteChance, undefined);
+  assert.equal(normal.hpMult, 1);
+  assert.equal(normal.atkMult, 1);
+  assert.equal(normal.eChance, undefined);
   assert.deepEqual(potionRules("normal", 100, 0, 51, "mage"), { healMult: 1, cap: -1, chase: 0 });
 });
 
 test("输出头自报难度档口径", () => {
   assert.match(sim, /\[难度档\] \$\{DIFFICULTY_ID\}/);
-  assert.match(sim, /首领追击 \$\{\s*tier\.bossChase \|\| 0/, "输出头必须写追击倍率");
+  assert.match(sim, /首领追击 \$\{\s*tier\.chaseRate \|\| 0/, "输出头必须写追击倍率");
 });

@@ -93,12 +93,12 @@ const TIER_NO_CHASE = process.env.TIER_NO_CHASE === "1";
 // TIER_HP / TIER_ATK 直接覆盖档位缩放倍数，用于给灰烬档找「可通关但仍最难」的新值。
 const TIER_HP_OVERRIDE = Number(process.env.TIER_HP || 0);
 const TIER_ATK_OVERRIDE = Number(process.env.TIER_ATK || 0);
-const TIER_MONSTER_HP = TIER_NO_MONSTER ? 1 : TIER_HP_OVERRIDE > 0 ? TIER_HP_OVERRIDE : tier?.monsterHp || 1;
-const TIER_MONSTER_ATK = TIER_NO_MONSTER ? 1 : TIER_ATK_OVERRIDE > 0 ? TIER_ATK_OVERRIDE : tier?.monsterAttack || 1;
+const TIER_MONSTER_HP = TIER_NO_MONSTER ? 1 : TIER_HP_OVERRIDE > 0 ? TIER_HP_OVERRIDE : tier?.hpMult || 1;
+const TIER_MONSTER_ATK = TIER_NO_MONSTER ? 1 : TIER_ATK_OVERRIDE > 0 ? TIER_ATK_OVERRIDE : tier?.atkMult || 1;
 // ELITE_CHANCE=x 直接覆盖档位精英率，用于给灰烬档找不崩法师的精英密度。
 const ELITE_CHANCE_ENV = Number(process.env.ELITE_CHANCE || 0);
-const TIER_ELITE_CHANCE = TIER_NO_ELITE ? 0 : ELITE_CHANCE_ENV > 0 ? ELITE_CHANCE_ENV : tier?.eliteChance || 0;
-const TIER_ELITE_CAP = TIER_NO_ELITE ? 0 : tier?.eliteCap || 0;
+const TIER_ELITE_CHANCE = TIER_NO_ELITE ? 0 : ELITE_CHANCE_ENV > 0 ? ELITE_CHANCE_ENV : tier?.eChance || 0;
+const TIER_ELITE_CAP = TIER_NO_ELITE ? 0 : tier?.eCap || 0;
 
 // 0.11.209：后段药水硬上限支持「按职业」——`LATE_POTION_CAP_BY_CLASS="mage:3"`。
 // 依据 0.11.208 的 100 种子数据：全局 1 瓶会把法师打到 364 死（F99 99 / F95 92），
@@ -118,7 +118,7 @@ function latePotionCap(player) {
   // 0.11.210：先按难度档取（灰烬档 = 法师 3 / 其他 1，第 51 关起），
   // 再用实验开关覆盖——这样「不设任何 env」跑出来就是线上常规档口径。
   const stageNo = player.completedMaps + 1;
-  const tierCap = tier.potionCap !== undefined ? tierRulesFor(player, stageNo) : -1;
+  const tierCap = tier.potionMax !== undefined ? tierRulesFor(player, stageNo) : -1;
   const own = LATE_POTION_CAP_BY_CLASS[player.classId];
   if (own !== undefined) return own;
   const env = process.env.LATE_POTION_CAP;
@@ -398,8 +398,8 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
   ).length;
   let attackPower = attacker.attack * shape.damageMult;
   // 灰烬形态二阶段：首领残血 ≤50% 后攻击力放大（只影响打死首领那一段）。
-  // 0.11.210：灰烬档自带 bossPhaseMult 1.2，默认跟随档位；BOSS_ASHEN_PHASE 环境变量仍可覆盖。
-  const phaseMult = TIER_NO_PHASE ? Math.max(BOSS_ASHEN_PHASE, 1) : Math.max(BOSS_ASHEN_PHASE, tier?.bossPhaseMult || 1);
+  // 0.11.210：灰烬档自带 phaseMult 1.2，默认跟随档位；BOSS_ASHEN_PHASE 环境变量仍可覆盖。
+  const phaseMult = TIER_NO_PHASE ? Math.max(BOSS_ASHEN_PHASE, 1) : Math.max(BOSS_ASHEN_PHASE, tier?.phaseMult || 1);
   if (attacker.boss && phaseMult > 1 && attacker.hp <= attacker.maxHp * 0.5) attackPower *= phaseMult;
   attackPower *= packHuntMultiplier(passives, allyCount);
   attackPower *= lowHpDamageMultiplier(passives, attacker.hp / Math.max(1, attacker.maxHp));
@@ -682,7 +682,7 @@ const LATE_POTION_HEAL = Math.min(3, Math.max(0, Number(process.env.LATE_POTION_
 // 后段（第 51 关起）药水实际回复比例：基础 0.32 × 后段倍率。
 function potionHealRatio(player) {
   const late = player.completedMaps >= 50 ? LATE_POTION_HEAL : 1;
-  // 0.11.210：灰烬档第 51 关起每瓶只回 50%（线上 potionHealMult），默认 1 = 常规档不变。
+  // 0.11.210：灰烬档第 51 关起每瓶只回 50%（线上 healMult），默认 1 = 常规档不变。
   const tierHeal = tierRulesFor(player, player.completedMaps + 1).healMult;
   return 0.32 * late * tierHeal;
 }
@@ -1031,9 +1031,9 @@ function buildEliteFlags(map) {
     };
   }
   let normalEliteCount = 0;
-  // 0.11.210：灰烬档 eliteCap 4（线上 0.11.196），normal 仍 3。
-  const eliteCapMax = Math.max(ELITE_TUNING.maxPerMap, TIER_ELITE_CAP);
-  const cap = map.exclusiveElite ? eliteCapMax - 1 : eliteCapMax;
+  // 0.11.210：灰烬档 eCap 4（线上 0.11.196），normal 仍 3。
+  const eCapMax = Math.max(ELITE_TUNING.maxPerMap, TIER_ELITE_CAP);
+  const cap = map.exclusiveElite ? eCapMax - 1 : eCapMax;
   flags.forEach((flag, index) => {
     if (!flag || flag.exclusive) return;
     normalEliteCount += 1;
@@ -1831,13 +1831,13 @@ function main() {
     `[难度档] ${DIFFICULTY_ID}（怪物生命 ×${TIER_MONSTER_HP} / 攻击 ×${TIER_MONSTER_ATK} / 精英率 ${Math.max(
       ELITE_TUNING.chance,
       TIER_ELITE_CHANCE
-    )}、上限 ${Math.max(ELITE_TUNING.maxPerMap, TIER_ELITE_CAP)} / 后段药水 ${tier.potionHealMult ?? 1} 倍·上限 ${tier.potionCap ?? "-1"}${
-      tier.potionCapByClass
-        ? `（${Object.entries(tier.potionCapByClass)
+    )}、上限 ${Math.max(ELITE_TUNING.maxPerMap, TIER_ELITE_CAP)} / 后段药水 ${tier.healMult ?? 1} 倍·上限 ${tier.potionMax ?? "-1"}${
+      tier.capByClass
+        ? `（${Object.entries(tier.capByClass)
             .map(([k, v]) => `${k} ${v}`)
             .join("、")}）`
         : ""
-    } / 首领追击 ${tier.bossChase || 0} / 残血形态 ×${tier.bossPhaseMult ?? 1}）`
+    } / 首领追击 ${tier.chaseRate || 0} / 残血形态 ×${tier.phaseMult ?? 1}）`
   );
   console.log(
     `[口径] ${

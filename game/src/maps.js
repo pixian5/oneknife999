@@ -664,7 +664,7 @@ export function buildAbyssMap(floor) {
         : name.startsWith(chapter.short)
           ? name
           : `${chapter.short}${name}`;
-      const attack = anchored(70 + typeIndex * 2.785, DIFFICULTY_TUNING.monsterAttackSlope);
+      const attack = anchored(70 + typeIndex * 2.785, DIFFICULTY_TUNING.atkMultSlope);
       return {
         name: rawName,
         color: [chapter.accent, "#89999c", "#7b6a58", "#9a6b72", "#6f8b7a", "#8a7f9c", "#a1766b", "#71839b", "#9b8f6f"][typeIndex % 9],
@@ -1636,7 +1636,7 @@ export function mapsPerLevel(stageNumber) {
 // 当前值 = 0.8.39/0.8.40 线上行为（默认零变化）。改完跑 `node tests/balance-envelope.mjs --sim`。
 const DIFFICULTY_TUNING = {
   monsterHpGrowth: 0.0097,
-  monsterAttackSlope: 0.32,
+  atkMultSlope: 0.32,
   // 每张图的清怪目标。实测 8/8/7/8/10/12 + 血量 0.045 能把 Boss 占比压到 53–55%。
   killsFor: (index) => (index === 0 ? 8 : index < 4 ? 10 : index < 10 ? 5 : index < 40 ? 6 : index < 70 ? 7 : 8)
 };

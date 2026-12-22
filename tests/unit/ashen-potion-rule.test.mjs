@@ -1,6 +1,6 @@
 // 0.11.198 灰烬档第四层差异：后段药水资源收紧（第 51 关起每瓶只回 50%、每关入场最多带 1 瓶）。
 // 契约四件事：
-//   1. 只有灰烬档带 potionHealMult / potionCap / potionRuleFrom，常规 / 烬火档必须不带；
+//   1. 只有灰烬档带 healMult / potionMax / capFrom，常规 / 烬火档必须不带；
 //   2. potionRules 按当前地图 stageNumber 判断：第 50 关及以前不限制，第 51 关起才收紧；
 //   3. 未解锁灰烬（abyssBest < 10）时按常规档解析，规则不得生效——否则存档没解锁也能吃到收紧；
 //   4. 线上 main.js 的喝药与入场必须真的接到 potionRules 上（只加纯函数不改调用点等于没改）。
@@ -15,14 +15,14 @@ const tier = (id) => DIFFICULTY_TIERS.find((row) => row.id === id);
 
 test("只有灰烬档带后段药水规则字段", () => {
   const ashen = tier("ashen");
-  assert.equal(ashen.potionHealMult, 0.5);
-  assert.equal(ashen.potionCap, 1);
-  assert.equal(ashen.potionRuleFrom, 51);
+  assert.equal(ashen.healMult, 0.5);
+  assert.equal(ashen.potionMax, 1);
+  assert.equal(ashen.capFrom, 51);
   for (const id of ["normal", "ember"]) {
     const row = tier(id);
-    assert.equal(row.potionHealMult, undefined, `${id} 档不该有 potionHealMult`);
-    assert.equal(row.potionCap, undefined, `${id} 档不该有 potionCap`);
-    assert.equal(row.potionRuleFrom, undefined, `${id} 档不该有 potionRuleFrom`);
+    assert.equal(row.healMult, undefined, `${id} 档不该有 healMult`);
+    assert.equal(row.potionMax, undefined, `${id} 档不该有 potionMax`);
+    assert.equal(row.capFrom, undefined, `${id} 档不该有 capFrom`);
   }
 });
 

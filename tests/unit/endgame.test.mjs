@@ -200,17 +200,17 @@ test("SET_BONUSES 与地图掉落 setKey 对齐（无孤儿套装）", () => {
 
 test("DIFFICULTY_TIERS：等级递进且常规档倍率恒为 1", () => {
   assert.equal(DIFFICULTY_TIERS[0].id, "normal");
-  assert.equal(DIFFICULTY_TIERS[0].monsterHp, 1);
-  assert.equal(DIFFICULTY_TIERS[0].monsterAttack, 1);
+  assert.equal(DIFFICULTY_TIERS[0].hpMult, 1);
+  assert.equal(DIFFICULTY_TIERS[0].atkMult, 1);
   for (let i = 1; i < DIFFICULTY_TIERS.length; i += 1) {
     const prev = DIFFICULTY_TIERS[i - 1];
     const tier = DIFFICULTY_TIERS[i];
-    assert.ok(tier.monsterHp > prev.monsterHp, "难度越高生命倍率越大");
+    assert.ok(tier.hpMult > prev.hpMult, "难度越高生命倍率越大");
     // 0.11.177：门槛不再只按「通关张数」单增——主线只有 100 张图，跟着写成递增就等于
     // 把灰烬档写成永远解不开。改成「张数不降 + 深层层数不降，且两档之间至少有一项真的更高」。
-    assert.ok(tier.unlockAt >= prev.unlockAt, "通关门槛不能比上一档低");
-    assert.ok((tier.abyssAt || 0) >= (prev.abyssAt || 0), "深层门槛不能比上一档低");
-    assert.ok(tier.unlockAt > prev.unlockAt || (tier.abyssAt || 0) > (prev.abyssAt || 0), `${tier.id} 与上一档门槛完全一样（等于没门槛）`);
+    assert.ok(tier.unlock >= prev.unlock, "通关门槛不能比上一档低");
+    assert.ok((tier.abyss || 0) >= (prev.abyss || 0), "深层门槛不能比上一档低");
+    assert.ok(tier.unlock > prev.unlock || (tier.abyss || 0) > (prev.abyss || 0), `${tier.id} 与上一档门槛完全一样（等于没门槛）`);
   }
   assert.equal(ABYSS_RULES.bossEvery, 10);
 });
@@ -222,7 +222,7 @@ test("0.11.177：难度档在「百图 + 深层」双门槛下真的能解锁", 
   assert.deepEqual(ids(100, 0), ["normal", "ember"], "百图通关解锁烬火");
   assert.deepEqual(ids(100, 9), ["normal", "ember"], "深层不足 10 层不解灰烬");
   assert.deepEqual(ids(100, 10), ["normal", "ember", "ashen"], "百图 + 深层 10 层解锁灰烬");
-  // 主线只有 100 张图：老口径 unlockAt=130 永远达不到，这就是 0.11.177 修掉的死档。
+  // 主线只有 100 张图：老口径 unlock=130 永远达不到，这就是 0.11.177 修掉的死档。
   assert.deepEqual(ids(100, 0).includes("ashen"), false);
   assert.equal(resolveDifficulty("ashen", 100, 9).id, "normal", "未解锁的难度必须回退常规");
   assert.equal(resolveDifficulty("ashen", 100, 10).id, "ashen");
