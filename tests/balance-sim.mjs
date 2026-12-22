@@ -467,9 +467,19 @@ const BOSS_ASHEN_PHASE = Math.min(3, Math.max(1, Number(process.env.BOSS_ASHEN_P
 const MAGE_SHIELD = Math.min(1, Math.max(0, Number(process.env.MAGE_SHIELD) || 0));
 const MAGE_SHIELD_CD = Math.max(1, Number(process.env.MAGE_SHIELD_CD) || 8);
 const MAGE_BLINK = Math.min(0.9, Math.max(0, Number(process.env.MAGE_BLINK) || 0));
-// MAGE_LASTSTAND_CD=12 → 法师「残血护体」：任意来源的致命一击留 1 血，冷却 X 秒（0 = 关闭）。
-// 死因数据显示法师 44% 死于地面危险区（不受护盾/闪避影响），所以单独量「挡致死」这一类工具。
-const MAGE_LASTSTAND_CD = Math.max(0, Number(process.env.MAGE_LASTSTAND_CD) || 0);
+// 0.11.207 口径修正：法师「余烬护体」0.11.200 已上线（game/src/classes/mage.js 的 emberGuard.cooldown=45，
+// 致命一击留 1 血 + 驱散中毒），但模拟器默认还是 0（= 不建模）——于是 §3 基线与所有「对照组」
+// 都跑在「线上没有这个被动」的旧世界里，法师死亡被系统性高估（20 种子实测 25 → 18）。
+// 现在默认值直接取线上职业配置，只有显式 MAGE_LASTSTAND_CD=0 才关掉；
+// 对照组（matrix 的 baseline 留空 env）从此真的等于线上口径。
+// 用法：MAGE_LASTSTAND_CD=12 可压低冷却做敏感性对照；MAGE_LASTSTAND_CLEAN=0 可关掉驱毒。
+const LIVE_EMBER_GUARD_CD = Math.max(0, Number(CLASSES.mage?.emberGuard?.cooldown) || 0);
+const MAGE_LASTSTAND_CD =
+  process.env.MAGE_LASTSTAND_CD === undefined
+    ? LIVE_EMBER_GUARD_CD
+    : Math.max(0, Number(process.env.MAGE_LASTSTAND_CD) || 0);
+// 线上护体同时驱毒（否则留 1 血会被下一跳毒立刻补死），默认跟随线上；MAGE_LASTSTAND_CLEAN=0 可关。
+const MAGE_LASTSTAND_CLEAN = process.env.MAGE_LASTSTAND_CLEAN !== "0";
 // POISON_CAP_RATIO=0.12 → 中毒单跳伤害不超过最大生命的 12%（0 = 关闭）。
 // 死因统计里中毒是法师第二死因（5/25），而战士生命 350 时毒 5 层单跳 20 只占 5.7%——封顶只压低生命职业。
 const POISON_CAP_RATIO = Math.max(0, Number(process.env.POISON_CAP_RATIO) || 0);
@@ -570,8 +580,8 @@ function applyLethalGuard(player) {
   if ((player.lastStandCd || 0) > 0) return false;
   player.hp = 1;
   player.lastStandCd = MAGE_LASTSTAND_CD;
-  // MAGE_LASTSTAND_CLEAN=1：护体同时驱散中毒（否则留 1 血下一跳毒立刻补死，等于白救）。
-  if (process.env.MAGE_LASTSTAND_CLEAN === "1") {
+  // 护体同时驱散中毒（否则留 1 血下一跳毒立刻补死，等于白救）；默认与线上一致，可 CLEAN=0 关。
+  if (MAGE_LASTSTAND_CLEAN) {
     player.poison = 0;
     player.poisonTimer = 0;
   }
