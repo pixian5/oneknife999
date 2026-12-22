@@ -1,6 +1,6 @@
 {
   "name": "oneknife999",
-  "version": "0.11.204",
+  "version": "0.11.205",
   "private": true,
   "type": "module",
   "description": "《一刀999》浏览器百图原型：十章 100 图纵向切片，纯前端 Canvas 实现",
@@ -157,7 +157,8 @@
     "test:ui:ashen-potion": "node tests/ui-ashen-potion.cjs",
     "test:ui:ashen-boss-phase": "node tests/ui-ashen-boss-phase.cjs",
     "test:ui:mage-ember-guard": "node tests/ui-mage-ember-guard.cjs",
-    "test:ui:ashen-clear-reward": "node tests/ui-ashen-clear-reward.cjs"
+    "test:ui:ashen-clear-reward": "node tests/ui-ashen-clear-reward.cjs",
+    "test:ui:boss-alert-slim": "node tests/ui-boss-alert-slim.cjs"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",

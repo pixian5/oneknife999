@@ -3893,6 +3893,39 @@ body.paused .action-bar {
   .skill-bar.six-slots .skill-button small {
     font-size: 8px;
   }
+
+  /* 0.11.205：横屏画布只有 ~194 高，239×66 的首领情报卡（含 44px 立绘）占 9.8%，
+     而且正压住左侧出生点往右走的必经区域。画布顶部地图栏已有「… · 碎碑领主 · 最终结算」，
+     这里压成单行徽章：去掉立绘、把「首领情报」与「名字 · 生命% · 阶段」并成一行，高度 66 → 22。 */
+  .canvas-wrap .boss-alert {
+    top: 4px;
+    left: 4px;
+    min-width: 0;
+    max-width: calc(100% - 8px);
+    padding: 2px 8px;
+    gap: 5px;
+  }
+  .canvas-wrap .boss-alert .boss-portrait {
+    display: none;
+  }
+  .canvas-wrap .boss-alert > span:last-child {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .canvas-wrap .boss-alert b {
+    display: inline;
+    font-size: 10px;
+  }
+  .canvas-wrap .boss-alert small {
+    display: inline;
+    font-size: 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* 0.11.48：≤560 宽的紧凑横屏，六槽 44px 需要 274px（+36px），而目标块此时只有 66px。
