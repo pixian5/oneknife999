@@ -67,16 +67,14 @@ export const DIFFICULTY_TIERS = [
     healMult: 0.23,
     potionMax: 1,
     capFrom: 51,
-    // 0.11.209 按职业分档的后段药水上限：法师 3 瓶，其余沿用 potionMax=1。
-    // 依据 0.11.208 的 100 种子：全局 1 瓶时三职业后段死亡 战 58 / 法 364（F99 99、F95 92）/ 道 20，
-    // 法师被打崩的原因是后段承伤是「杂兵 + 红圈 + 追击首领」三层叠加，战士只吃首领单体。
-    // 3 瓶是「保留后段压力、又不把法系压成必死」的折中值（20 种子实测见 docs/20261222-2xxx）。
-    capByClass: { mage: 3 },
-    // 0.11.212 第八层差异（按职业分档回复）：法师后段每瓶回 70%，战士/道士仍 50%。
-    // 20 种子（精英 0.22）：0.50 → 法 359 / 后段 163；0.60 → 329/133；0.70 → 284/88；0.85 → 255/59。
-    // 战士 248、道士 24 全程不动（按职业隔离）。0.70 让法师（284）与战士（248）差 15%，
-    // 符合「法师更脆但不再被后段药水单独打死」的档位定位。
-    healByClass: { mage: 0.7 },
+    // 0.11.218：按职业的后段药水规则合并成一张表 byClass[职业] = [每关上限, 每瓶回复倍率]。
+    // 合并前是 capByClass / healByClass 两张表 + potionRules 里两段取值，首屏装不下（超门限 9B）；
+    // 合并后与应用行为完全等价，只是把「同一职业的两个数」放在一行里。
+    //   法师 [3, 0.7]：0.11.209 按职业给 3 瓶（依据 0.11.208 的 100 种子：全局 1 瓶时 战 58 / 法 364 / 道 20，
+    //     法师被打崩是「杂兵 + 红圈 + 追击首领」三层叠加）；0.11.212 再放宽到每瓶回 70%
+    //     （20 种子：0.50 → 法 359；0.60 → 329；0.70 → 284；0.85 → 255，战/道 全程不动）。
+    // 未列出的职业沿用 potionMax / healMult（即 1 瓶 / 0.23）。
+    byClass: { mage: [3, 0.7] },
     // 0.11.209 第七层差异（首领开始追人）：第 51 关起首领以 1.15 倍基础移速接近玩家，走到普攻可及的 92% 处停。
     // 依据 0.11.208 的 100 种子：仅 F51+ 开启时死亡数完全不变（57/108/1），但法师峰值承伤 88.8%→283.8%、
     // 道士 59.8%→176.5%，法师后段跌破 50% 的关次 ×11 —— 这是「督战感」而不是「加死亡」的旋钮，
@@ -129,11 +127,9 @@ export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0,
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
   const from = tier?.capFrom || 0;
   if (!from || stageNo < from) return { healMult: 1, cap: -1, chase: 0 };
-  const byClass = tier.capByClass;
-  const own = byClass && classId ? byClass[classId] : undefined;
-  const healByClass = tier.healByClass;
-  const healOwn = healByClass && classId ? healByClass[classId] : undefined;
-  return { healMult: healOwn ?? tier.healMult ?? 1, cap: own ?? tier.potionMax ?? -1, chase: tier.chaseRate || 0 };
+  // 0.11.218：一张 byClass 表同时给出 [上限, 回复倍率]，少一次查表也少一份首屏字节。
+  const own = tier.byClass?.[classId];
+  return { healMult: own?.[1] ?? tier.healMult ?? 1, cap: own?.[0] ?? tier.potionMax ?? -1, chase: tier.chaseRate || 0 };
 }
 
 // 首领灰烬形态（0.11.199）：生命 ≤50% 时的攻击倍率。纯函数，方便单测锁数值。

@@ -1890,9 +1890,9 @@ function main() {
       ELITE_TUNING.chance,
       TIER_ELITE_CHANCE
     )}、上限 ${Math.max(ELITE_TUNING.maxPerMap, TIER_ELITE_CAP)} / 后段药水 ${tier.healMult ?? 1} 倍·上限 ${tier.potionMax ?? "-1"}${
-      tier.capByClass
-        ? `（${Object.entries(tier.capByClass)
-            .map(([k, v]) => `${k} ${v}`)
+      tier.byClass
+        ? `（${Object.entries(tier.byClass)
+            .map(([k, [cap, heal]]) => `${k} ${cap}瓶/${heal}倍`)
             .join("、")}）`
         : ""
     } / 首领追击 ${tier.chaseRate || 0} / 残血形态 ×${tier.phaseMult ?? 1}）`

@@ -291,7 +291,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.217";
+const CURRENT_APP_VERSION = "0.11.218";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3530,12 +3530,15 @@ export function usePotion() {
   }
   state.player.potion -= 1;
   if (TEST_MODE) potionsUsed += 1;
-  // 0.11.198：灰烬后段每瓶只回 50%（potionRules），其余档位 healMult = 1，取整与旧版一致。
+  // 0.11.198：灰烬后段每瓶回 23%（potionRules），其余档位 healMult = 1，取整与旧版一致。
+  // 0.11.218：这里原来漏传 state.classId，导致 0.11.212 的 healByClass（法师 0.7）从来没生效——
+  // 法师线上按 0.23 回药、模拟器按 0.7 回药，两边口径分裂了一个版本。补上第 5 参即恢复设计值。
   const healMult = potionRules(
     state.difficulty,
     clearedMapCount(state.mapProgress),
     state.abyssBest || 0,
-    activeMap()?.stageNumber || 0
+    activeMap()?.stageNumber || 0,
+    state.classId
   ).healMult;
   const restore = Math.round(
     maxHp * 0.32 * healMult * threatPotionMultiplier(state.threat, nearTown() || nearWaterWell() || nearRestPoint())

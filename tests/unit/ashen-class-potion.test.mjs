@@ -1,6 +1,6 @@
 // 0.11.209 灰烬档按职业给药水上限 + 首领追击（只作用于最高难度档）。
 // 契约五件事：
-//   1. 灰烬档 capByClass 只有法师 3 瓶；战士 / 道士仍走 potionMax=1；
+//   1. 灰烬档 byClass 只有法师 [3, 0.7]（0.11.218 把 capByClass + healByClass 合并）；战 / 道 走 potionMax=1、healMult；
 //   2. 不传 classId 时行为必须与 0.11.198 逐字一致（cap=1），保护旧调用点；
 //   3. 常规 / 烬火档任何职业都不受限，且灰烬未解锁时按常规解析（规则不生效）；
 //   4. chaseRateMult 只在灰烬档第 51 关起返回 1.15，其他档 / 其他关数返回 0（追击段完全不执行）；
@@ -15,8 +15,8 @@ const { DIFFICULTY_TIERS, potionRules } = await import("../../game/src/endgame.j
 const tier = (id) => DIFFICULTY_TIERS.find((row) => row.id === id);
 
 test("灰烬档按职业药水上限：法师 3 瓶 / 回复 70%，战/道 1 瓶 / 50%", () => {
-  assert.deepEqual(tier("ashen").capByClass, { mage: 3 });
-  // 0.11.212：法师后段回复单独放宽到 70%（healByClass），战士 / 道士仍 50%。
+  assert.deepEqual(tier("ashen").byClass, { mage: [3, 0.7] });
+  // 0.11.212 的 0.7 + 0.11.209 的 3 瓶，0.11.218 合并成同一行；战士 / 道士仍 1 瓶 / 0.23。
   assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.7, cap: 3, chase: 1.15 });
   assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.23, cap: 1, chase: 1.15 });
   assert.deepEqual(potionRules("ashen", 100, 10, 51, "taoist"), { healMult: 0.23, cap: 1, chase: 1.15 });
@@ -50,4 +50,21 @@ test("线上调用点真的接上（只加纯函数不改调用点等于没改�
   assert.match(main, /state\.chaseRate = potionRule\.chase;/, "进图时必须把档位追击倍率存到 state.chaseRate");
   assert.match(main, /const chaseMult = BOSS_CHASE \|\| state\.chaseRate \|\| 0;/, "?chaseRate 调试开关必须优先于档位配置");
   assert.match(main, /activeHero\(\)\.speed \* chaseMult \* dt/, "追击步长必须用 chaseMult");
+});
+
+// 0.11.218：0.11.212 的 healByClass 从来没生效过——喝药调用点漏传第 5 参 classId，
+// 法师线上一直按 healMult 0.23 回药，而模拟器（tierRulesFor 传了 classId）按 0.7 回药。
+// 这条契约钉住「线上喝药也按职业取倍率」，防止调用点再断线。
+test("线上喝药调用点必须传 classId（否则 healByClass 是死配置）", () => {
+  const potionCall = main.slice(main.indexOf("const healMult = potionRules("));
+  const call = potionCall.slice(0, potionCall.indexOf(").healMult"));
+  assert.match(call, /state\.classId/, "喝药时 potionRules 必须传 state.classId");
+});
+
+test("同一档位下三职业的药水倍率按配置区分（法师 0.7 / 战道 0.23）", () => {
+  const mage = potionRules("ashen", 100, 10, 60, "mage").healMult;
+  const warrior = potionRules("ashen", 100, 10, 60, "warrior").healMult;
+  assert.equal(mage, 0.7);
+  assert.equal(warrior, 0.23);
+  assert.ok(mage > warrior, "法师回药必须比近战宽");
 });
