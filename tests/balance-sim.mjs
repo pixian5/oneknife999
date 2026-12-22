@@ -387,6 +387,9 @@ const BOSS_REACH_GLOBAL = Math.max(1, Number(process.env.BOSS_REACH) || 1);
 // 线上 updateBoss 没有任何移动逻辑，远程站 220/185 永远不会被贴脸；
 // "让首领走过去"比"把手臂拉长到 242"手感自然，这里把两种改法放在同一口径下对比。
 const BOSS_CHASE = Math.max(0, Number(process.env.BOSS_CHASE) || 0);
+// 0.11.194 §4-4 诊断：BOSS_CHASE_FROM=51 表示只让第 51 关及之后的首领追击。
+// 线上 BOSS_CHASE 只是一个 URL 开关（全关生效），「只对后段生效」必须先在这里验证收益/风险，才值得改线上。
+const BOSS_CHASE_FROM = Math.max(0, Number(process.env.BOSS_CHASE_FROM) || 0);
 // 0.11.23 反伤诊断开关：NO_REFLECT=1 回到 0.11.22 口径（模拟器完全不结算 meleeReflect 反噬），
 // 用来做「加反伤前 / 后」的干净对照，也方便未来怀疑反伤记账时一键关掉。
 const NO_REFLECT = process.env.NO_REFLECT === "1";
@@ -1311,7 +1314,8 @@ function simulateMap(player, map, rule, stats, logLine) {
       }
     }
     // 0.11.18 首领追击：走到刚好进入普攻可及距离就停，避免站到玩家身上。
-    if (BOSS_CHASE > 0) {
+    const chaseStageNo = MAP_ORDER.indexOf(map.id) + 1;
+    if (BOSS_CHASE > 0 && chaseStageNo >= (BOSS_CHASE_FROM || 1)) {
       const stopAt = (boss.radius + 70) * bossReachMultiplier(player.completedMaps);
       const gap = distance(player, boss);
       if (gap > stopAt) {

@@ -30,7 +30,8 @@ const CONFIGS = [
   { key: "f4-90", label: "F4 首领攻击 112→90", env: { BOSS_ATK_BY_STAGE: "4:90" } },
   { key: "no-poison", label: "首领毒叠层关闭（上界）", env: { NO_BOSS_POISON: "1" } },
   { key: "cap-1", label: "后段药水硬上限 1 瓶", env: { LATE_POTION_CAP: "1" } },
-  { key: "chase-1.15", label: "首领追击 1.15（全关）", env: { BOSS_CHASE: "1.15" } }
+  { key: "chase-1.15", label: "首领追击 1.15（全关）", env: { BOSS_CHASE: "1.15" } },
+  { key: "chase-1.15-f51", label: "首领追击 1.15（仅 F51+）", env: { BOSS_CHASE: "1.15", BOSS_CHASE_FROM: "51" } }
 ];
 
 const CLASS_LABEL = { warrior: "战士", mage: "法师", taoist: "道士" };
