@@ -1,4 +1,5 @@
 // 0.11.196 灰烬档第二层差异：精英更密（精英率 0.12→0.30、每图上限 3→4，百图平均 1.61→3.27 只/图）。
+// 0.11.211 精英率 0.30→0.22：只降法师承压（20 种子 481→359），战士/道士在噪声内。
 // 本契约锁四件事：
 //   1. 难度档带 eliteChance / eliteCap 字段，且常规/烬火档不带（否则默认值会被无声改掉）；
 //   2. createEntities 取「深层裂隙层 0.3 与难度值里更高的那个」，且 eliteCap 至少是 ELITE_TUNING.maxPerMap；
@@ -18,7 +19,7 @@ const tier = (id) => DIFFICULTY_TIERS.find((row) => row.id === id);
 
 test("灰烬档带精英密度字段，常规/烬火档不带", () => {
   const ashen = tier("ashen");
-  assert.equal(ashen.eliteChance, 0.3);
+  assert.equal(ashen.eliteChance, 0.22);
   assert.equal(ashen.eliteCap, 4);
   assert.ok(ashen.eliteCap > ELITE_TUNING.maxPerMap, "灰烬上限必须高于常规每图上限，否则等于没改");
   assert.ok(ashen.eliteChance > ELITE_TUNING.chance, "灰烬精英率必须高于常规 0.12");
@@ -42,6 +43,6 @@ test("模拟器默认按常规档跑，难度精英字段只从档位读取", ()
   // 0.11.210 起模拟器支持 DIFFICULTY 建模，不再禁止出现 eliteChance；
   // 但默认口径必须是 normal（否则历史百图数据全部不可比），且精英率必须取自 tier 而不是写死。
   assert.match(sim, /const DIFFICULTY_ID = process\.env\.DIFFICULTY \|\| "normal";/);
-  assert.match(sim, /const TIER_ELITE_CHANCE = [^;]*tier\?\.eliteChance \|\| 0;/);
+  assert.match(sim, /const TIER_ELITE_CHANCE = [^;]*tier\?\.eliteChance \|\| 0;/, "精英率必须取自 tier（ELITE_CHANCE 仅实验覆盖）");
   assert.doesNotMatch(sim, /eliteChance: 0\.3/, "禁止把灰烬档精英率手抄进模拟器");
 });

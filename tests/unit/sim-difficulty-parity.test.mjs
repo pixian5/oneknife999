@@ -24,7 +24,11 @@ test("模拟器从 endgame.js 读档位，不手抄常数", () => {
     sim,
     /const TIER_MONSTER_ATK = TIER_NO_MONSTER \? 1 : TIER_ATK_OVERRIDE > 0 \? TIER_ATK_OVERRIDE : tier\?\.monsterAttack \|\| 1;/
   );
-  assert.match(sim, /const TIER_ELITE_CHANCE = TIER_NO_ELITE \? 0 : tier\?\.eliteChance \|\| 0;/);
+  assert.match(
+    sim,
+    /const TIER_ELITE_CHANCE = TIER_NO_ELITE \? 0 : ELITE_CHANCE_ENV > 0 \? ELITE_CHANCE_ENV : tier\?\.eliteChance \|\| 0;/,
+    "精英率默认仍必须取自 tier，ELITE_CHANCE 只是实验覆盖"
+  );
   assert.match(sim, /const TIER_ELITE_CAP = TIER_NO_ELITE \? 0 : tier\?\.eliteCap \|\| 0;/);
 });
 
@@ -58,7 +62,7 @@ test("灰烬档实测口径与 endgame.js 一致", () => {
   assert.equal(ember.monsterHp, 1.35, "烬火档必须比灰烬弱一档");
   assert.equal(ember.monsterAttack, 1.25);
   assert.ok(ashen.monsterHp > ember.monsterHp && ashen.monsterAttack > ember.monsterAttack, "灰烬必须严格难于烬火");
-  assert.equal(ashen.eliteChance, 0.3);
+  assert.equal(ashen.eliteChance, 0.22);
   assert.equal(ashen.eliteCap, 4);
   assert.equal(ashen.bossChase, 1.15);
   assert.equal(ashen.bossPhaseMult, 1.2);

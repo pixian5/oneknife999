@@ -95,7 +95,9 @@ const TIER_HP_OVERRIDE = Number(process.env.TIER_HP || 0);
 const TIER_ATK_OVERRIDE = Number(process.env.TIER_ATK || 0);
 const TIER_MONSTER_HP = TIER_NO_MONSTER ? 1 : TIER_HP_OVERRIDE > 0 ? TIER_HP_OVERRIDE : tier?.monsterHp || 1;
 const TIER_MONSTER_ATK = TIER_NO_MONSTER ? 1 : TIER_ATK_OVERRIDE > 0 ? TIER_ATK_OVERRIDE : tier?.monsterAttack || 1;
-const TIER_ELITE_CHANCE = TIER_NO_ELITE ? 0 : tier?.eliteChance || 0;
+// ELITE_CHANCE=x 直接覆盖档位精英率，用于给灰烬档找不崩法师的精英密度。
+const ELITE_CHANCE_ENV = Number(process.env.ELITE_CHANCE || 0);
+const TIER_ELITE_CHANCE = TIER_NO_ELITE ? 0 : ELITE_CHANCE_ENV > 0 ? ELITE_CHANCE_ENV : tier?.eliteChance || 0;
 const TIER_ELITE_CAP = TIER_NO_ELITE ? 0 : tier?.eliteCap || 0;
 
 // 0.11.209：后段药水硬上限支持「按职业」——`LATE_POTION_CAP_BY_CLASS="mage:3"`。
