@@ -475,9 +475,7 @@ const MAGE_BLINK = Math.min(0.9, Math.max(0, Number(process.env.MAGE_BLINK) || 0
 // 用法：MAGE_LASTSTAND_CD=12 可压低冷却做敏感性对照；MAGE_LASTSTAND_CLEAN=0 可关掉驱毒。
 const LIVE_EMBER_GUARD_CD = Math.max(0, Number(CLASSES.mage?.emberGuard?.cooldown) || 0);
 const MAGE_LASTSTAND_CD =
-  process.env.MAGE_LASTSTAND_CD === undefined
-    ? LIVE_EMBER_GUARD_CD
-    : Math.max(0, Number(process.env.MAGE_LASTSTAND_CD) || 0);
+  process.env.MAGE_LASTSTAND_CD === undefined ? LIVE_EMBER_GUARD_CD : Math.max(0, Number(process.env.MAGE_LASTSTAND_CD) || 0);
 // 线上护体同时驱毒（否则留 1 血会被下一跳毒立刻补死），默认跟随线上；MAGE_LASTSTAND_CLEAN=0 可关。
 const MAGE_LASTSTAND_CLEAN = process.env.MAGE_LASTSTAND_CLEAN !== "0";
 // POISON_CAP_RATIO=0.12 → 中毒单跳伤害不超过最大生命的 12%（0 = 关闭）。
