@@ -17,6 +17,11 @@ const argValue = (name, fallback) => {
   return hit ? hit.slice(name.length + 3) : fallback;
 };
 const SEEDS = Math.max(1, Number(argValue("seeds", "20")) || 20);
+// --only=a,b 只跑指定 key（全量 11 个配置要 6 分钟，补跑组合时别重跑整张表）。
+const ONLY = argValue("only", "")
+  .split(",")
+  .map((row) => row.trim())
+  .filter(Boolean);
 const CLASSES = argValue("classes", "warrior,mage,taoist")
   .split(",")
   .map((row) => row.trim())
@@ -33,7 +38,24 @@ const CONFIGS = [
   { key: "chase-1.15", label: "首领追击 1.15（全关）", env: { BOSS_CHASE: "1.15" } },
   { key: "chase-1.15-f51", label: "首领追击 1.15（仅 F51+）", env: { BOSS_CHASE: "1.15", BOSS_CHASE_FROM: "51" } },
   // 0.11.195 §4-5：道士普攻从 kind="普通"（按近战吃 meleeReflect 反噬）改成专属远程 kind 后的对照。
-  { key: "taoist-ranged", label: "道士普攻改远程 kind", env: { TAOIST_KIND: "道符" } }
+  { key: "taoist-ranged", label: "道士普攻改远程 kind", env: { TAOIST_KIND: "道符" } },
+  // 0.11.195 §4-7：单点旋钮对后段全部无效（见 1203 文档），这里跑「组合」——
+  // 药水硬上限压住「5 瓶药全额兑付」，首领追击让首领真的走到玩家身边，两条同时开才可能出后段死亡。
+  {
+    key: "cap1+chase1.15f51",
+    label: "药水上限1瓶 + 追击1.15(F51+)",
+    env: { LATE_POTION_CAP: "1", BOSS_CHASE: "1.15", BOSS_CHASE_FROM: "51" }
+  },
+  {
+    key: "cap1+chase1.05f51",
+    label: "药水上限1瓶 + 追击1.05(F51+)",
+    env: { LATE_POTION_CAP: "1", BOSS_CHASE: "1.05", BOSS_CHASE_FROM: "51" }
+  },
+  {
+    key: "cap1+chase1.15f51+f4-90",
+    label: "上限1瓶 + 追击1.15(F51+) + F4→90",
+    env: { LATE_POTION_CAP: "1", BOSS_CHASE: "1.15", BOSS_CHASE_FROM: "51", BOSS_ATK_BY_STAGE: "4:90" }
+  }
 ];
 
 const CLASS_LABEL = { warrior: "战士", mage: "法师", taoist: "道士" };
@@ -128,7 +150,7 @@ function collect(config) {
 
 function main() {
   const results = [];
-  for (const config of CONFIGS) {
+  for (const config of CONFIGS.filter((row) => ONLY.length === 0 || ONLY.includes(row.key))) {
     const started = Date.now();
     const stats = collect(config);
     results.push({ config, stats });
