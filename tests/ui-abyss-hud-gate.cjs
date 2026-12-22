@@ -210,6 +210,13 @@ function abyssSave(completed = false) {
     await mobilePage.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2", null, { timeout: 30000 });
     // 0.10.63：原 180ms 兼作等 deferred CSS；改等样式表、哨兵与两帧几何稳定。
     await waitForDeferredCss(mobilePage);
+    // 0.11.190：深层区域导航由 HUD 懒包渲染，等首帧 HUD 写进来再读；
+    // 直接读会拿到 index.html 的占位文案「走出口切换」（冷启动机器上偶发）。
+    await mobilePage
+      .waitForFunction(() => /第 2 层/.test(document.querySelector(".region-tip")?.textContent || ""), null, {
+        timeout: 15000
+      })
+      .catch(() => {});
     const mobileLayout = await mobilePage.evaluate(() => ({
       region: document.querySelector(".region-tip")?.textContent,
       scrollHeight: document.documentElement.scrollHeight,

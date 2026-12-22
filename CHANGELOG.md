@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.190 — 2026-12-22
+
+- 任务链在关卡数据未就绪时显示「载入中」，不再渲染「0/1 完成」的残缺任务链；
+  `chapterStats()` 增加 `ready` 完整度判断（凑不满 10 关就不算），`renderQuestChain` 签名带上完整度以便补齐后重画。
+- 补掉 0.11.188 漏下的一处 `MAP_ORDER.filter(completed)`（`createEntities` 里带 `state?.` 的那处），统一走 `clearedMapCount()`。
+- 新增 `tests/ui-quest-loading.cjs`（第 88 条）；`tests/unit/quest-status.test.mjs` 追加 2 条 readiness 断言。
+
 ## 0.11.189 — 2026-12-22
 
 - 修线上残留：地图懒包到位后终局条一直停在「图鉴 载入中」（旧缓存时代是「图鉴 0/4」）。

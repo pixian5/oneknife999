@@ -235,11 +235,19 @@ export function questStatus(mapId = state.currentMapId) {
 }
 
 // 章级进度：当前章 10 关的完成统计（用于任务链标题进度与章末承接展示）。
-export function chapterStats(chapterIndex = Math.floor(MAP_ORDER.indexOf(state.currentMapId) / 10)) {
-  const first = chapterIndex * 10;
-  const ids = MAP_ORDER.slice(first, first + 10);
+// 0.11.190：地图懒包未就绪时 MAP_ORDER 只有 4 张种子图——stage_XXX 这类当前关 indexOf 返回 -1，
+// 原来会 slice(-10, 0) = []，任务链直接显示「0/0 完成」且一个节点都没有；
+// 就算当前关是种子图，slice 也只切出 1~4 个 id，被当成「整章只有 1 关」。
+// 现在按数据本身判断完整度：凑不齐 10 关就回 ready:false，由 UI 写「载入中」，不拿残缺数据算。
+export function chapterStats(chapterIndex) {
+  const index = Number.isInteger(chapterIndex) ? chapterIndex : Math.floor(MAP_ORDER.indexOf(state.currentMapId) / 10);
+  const first = index * 10;
+  const ids = first >= 0 ? MAP_ORDER.slice(first, first + 10) : [];
+  if (ids.length < 10) {
+    return { chapterIndex: index, ids: [], done: 0, total: 10, complete: false, ready: false };
+  }
   const done = ids.filter((id) => state.mapProgress?.[id]?.completed).length;
-  return { chapterIndex, ids, done, total: ids.length, complete: done >= ids.length };
+  return { chapterIndex: index, ids, done, total: ids.length, complete: done >= ids.length, ready: true };
 }
 
 export function primaryExit() {

@@ -69,3 +69,21 @@ test("chapterStats：默认按当前关所在章计算", () => {
   assert.equal(stats.total, 10);
   assert.deepEqual(stats.ids, MAP_ORDER.slice(10, 20));
 });
+
+// 0.11.190：章内数据凑不齐 10 关时，chapterStats 必须明确回 ready:false，
+// 不能让 UI 拿残缺 ids 去渲染「0/1 完成、1 个节点」这种假任务链。
+test("chapterStats：数据不完整时回 ready=false 且 total 固定 10", () => {
+  makeState({ currentMapId: MAP_ORDER[2] });
+  const stats = chapterStats(99); // 不存在的章：slice 为空
+  assert.equal(stats.ready, false);
+  assert.equal(stats.total, 10);
+  assert.deepEqual(stats.ids, []);
+  assert.equal(stats.done, 0);
+});
+
+test("chapterStats：数据完整时 ready=true", () => {
+  makeState({ currentMapId: MAP_ORDER[2], completedIds: MAP_ORDER.slice(0, 2) });
+  const stats = chapterStats(0);
+  assert.equal(stats.ready, true);
+  assert.equal(stats.ids.length, 10);
+});

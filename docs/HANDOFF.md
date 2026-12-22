@@ -8,9 +8,9 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.189**                                                                                                     |
-| 代码提交     | 见 `git log`（0.11.189 终局条脱离玩家签名重绘 + 图鉴全集缓存按就绪失效）                                      |
-| Tag          | `v0.11.189`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.190**                                                                                                     |
+| 代码提交     | 见 `git log`（0.11.190 任务链未就绪「载入中」+ chapterStats 完整度判断）                                        |
+| Tag          | `v0.11.190`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
 | 线上内容版本 | **0.11.186**（0.11.187 部署后按 `DEPLOY PASS` + `/VERSION` 复核）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
@@ -657,6 +657,20 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 教训：**空数据下点「全选 / 全展开」永远要做空表守卫**，否则算出来的状态与到位后的真实列表错位。- 发布：`DEPLOY PASS version=0.11.186 commit=204ec1f bootBr=75078 bootReqs=6`，`/VERSION=0.11.186`。
 - **待跟进**：线上探针在面板刚开、懒包/CSS 未就绪时点总开关，`scrollHeight` 读数与按钮位置会错位（探针撞到的是章节标题），
   线上复核应以「等 `#bestiaryList` 出现 10 个 `.bestiary-chapter-head` 且 deferred CSS 到位」为前提重写探针，本地用例已覆盖该链路。
+
+### 11.37 0.11.190 任务链「载入中」+ chapterStats 完整度判断（2026-12-22 08:57）
+
+- 现场（0.11.189）：地图懒包未到位时任务链写「0/1 完成」、只渲染 1 个节点（这一章实际 10 关），
+  地图到位后也不纠正。根因：`chapterStats()` 用 `MAP_ORDER.indexOf(currentMapId)` 定章，
+  懒包未到时 stage_XXX 返回 -1 → `slice(-10, 0)` = []；当前关是种子图时又只切到 1~4 个 id。
+  签名里也没有「数据完整度」，所以到位后不重画。
+- 改法：`chapterStats()` 改成数据自证——切不满 10 关就回 `ready:false`（`total` 固定 10、`ids` 空）；
+  `renderQuestChain()` 见到 `ready:false` 只写标题「任务链」+ 提示「载入中」+ 一行说明，不渲染残缺节点；
+  就绪分支的签名加上 `stats.ready` / `stats.total`，补齐后必然重画。
+- 顺手补掉 0.11.188 漏下的一处：`createEntities()` 里 `state?.mapProgress?.[id]`（带 `state?.`）没被替换，
+  仍是 `MAP_ORDER.filter`，已改为 `clearedMapCount(state?.mapProgress)`。
+- 用例：`tests/ui-quest-loading.cjs`（第 88 条，route 闸门）＋ `tests/unit/quest-status.test.mjs` 追加 2 条 readiness 断言。
+  反向验证：把 `ids.length < 10` 守卫关掉 → 红，输出「0/1 完成」。
 
 ### 11.36 0.11.188 终局条「图鉴 载入中」+ 通关数按存档统计（2026-12-22 08:22）
 

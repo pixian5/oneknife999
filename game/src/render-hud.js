@@ -773,9 +773,23 @@ function renderQuestChain() {
     return;
   }
   const stats = chapterStats();
+  // 0.11.190：章内 10 关数据还没到位时只给「载入中」，不要先渲染残缺的任务链表。
+  if (!stats.ready) {
+    const loadingSignature = `v2-loading|${map.chapter}|${state.currentMapId}`;
+    if (!panelChanged($("questChainList"), loadingSignature)) return;
+    setText($("questChainTitle"), "任务链");
+    setText($("questChainTip"), "载入中");
+    setHtml(
+      $("questChainList"),
+      `<div class="quest-current"><div class="qc-reward">关卡数据加载中，稍等片刻会自动补齐本章 10 个节点。</div></div>`
+    );
+    return;
+  }
   const view = objectiveView();
   const signature = [
     "v2",
+    stats.ready,
+    stats.total,
     map.chapter,
     stats.done,
     progress.kills,

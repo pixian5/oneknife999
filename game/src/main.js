@@ -284,7 +284,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.189";
+const CURRENT_APP_VERSION = "0.11.190";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -343,11 +343,7 @@ export function createEntities(map) {
   const result = [];
   // 0.6.0 P2：难度模式对怪物生命 / 攻击的缩放（常规难度倍率恒为 1，行为完全不变）。
   // 无尽深层（abyssFloor > 0）在难度倍率之上再叠一层层数成长。
-  const difficulty = resolveDifficulty(
-    state?.difficulty,
-    MAP_ORDER.filter((id) => state?.mapProgress?.[id]?.completed).length,
-    state?.abyssBest || 0
-  );
+  const difficulty = resolveDifficulty(state?.difficulty, clearedMapCount(state?.mapProgress), state?.abyssBest || 0);
   const abyss = state?.abyssFloor > 0 ? abyssMultipliers(state.abyssFloor) : { hp: 1, attack: 1, exp: 1 };
   // 0.8.13 精英：每张图最多 3 只，位置与词缀由「地图 id + 刷怪点序号」确定性生成，
   // 玩家重进关卡不会看到精英换位（e2e / 探针也能复现）。
