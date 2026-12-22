@@ -8,11 +8,11 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.186**                                                                                                     |
-| 代码提交     | 见 `git log`（0.11.186 图鉴总开关空表守卫）                                                                   |
-| Tag          | `v0.11.186`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.188**                                                                                                     |
+| 代码提交     | 见 `git log`（0.11.188 终局条「图鉴 载入中」+ 通关数按存档统计）                                        |
+| Tag          | `v0.11.188`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.186**（`DEPLOY PASS` + `/VERSION` 一致；图鉴总开关线上探针受渲染时序影响不稳定，以本地 85/85 用例为准）                                                         |
+| 线上内容版本 | **0.11.186**（0.11.187 部署后按 `DEPLOY PASS` + `/VERSION` 复核）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
 | 首屏预算     | **75,015B / 77,000B（余 1,985B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -657,3 +657,30 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 教训：**空数据下点「全选 / 全展开」永远要做空表守卫**，否则算出来的状态与到位后的真实列表错位。- 发布：`DEPLOY PASS version=0.11.186 commit=204ec1f bootBr=75078 bootReqs=6`，`/VERSION=0.11.186`。
 - **待跟进**：线上探针在面板刚开、懒包/CSS 未就绪时点总开关，`scrollHeight` 读数与按钮位置会错位（探针撞到的是章节标题），
   线上复核应以「等 `#bestiaryList` 出现 10 个 `.bestiary-chapter-head` 且 deferred CSS 到位」为前提重写探针，本地用例已覆盖该链路。
+
+### 11.36 0.11.188 终局条「图鉴 载入中」+ 通关数按存档统计（2026-12-22 08:22）
+
+- `game/src/endgame.js` 新增纯函数 `clearedMapCount(progress)`：数存档 `mapProgress` 里 `completed` 的条目，
+  与地图懒包是否加载无关。**不要**再写 `MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length`
+  ——0.11.188 前有 10 处（main.js 7 / render-hud.js 2 / render-hud-panels.js 1），懒包未到时只会数到首屏 4 张种子图。
+- `renderEndgameLine`：`mapsLoaded()` 为假时图鉴段写「载入中」，签名用这段文案保证切换时重画。
+- 新模块不能随便加：`tools/build-bundles.mjs` 白名单只允许 `main.js` 静态依赖 `vendor.js + chunks/start-map.js`，
+  新文件会拆成独立 chunk 直接构建失败；要放就并进首屏已有模块（本例 `endgame.js`）。
+- 测试桥坑：`testApi.state().mapProgress` 里伪造的条目，HUD 懒包侧读不到（它看到的是只有当前图 1 个键的视图），
+  所以「按存档统计」只能用纯函数单测卡，UI 只卡可观察文案。
+- 用例：`tests/unit/cleared-map-count.test.mjs`（3 条）、`tests/ui-difficulty-save-count.cjs`（第 87 条，用 route 闸门扣住 maps 包）。
+
+### 11.35 0.11.187 图鉴「载入中」状态（2026-12-22 08:13）
+
+- 现场（探针实测）：图鉴分组读 `MAP_ORDER`，而首屏只有 4 张手工图种子，96 张生成图要等 `chunks/maps.js`。
+  打开图鉴的头 1.6 秒（localhost；弱网更久，CDP 压到 50KB/s 时 4.5 秒仍未齐）显示的是
+  **「第1章 · 灰烬边境 0/4」+ 统计「0 / 4（0%）」**——玩家会以为图鉴只有 4 种，面板里也没有任何「还在加载」的提示。
+- 改法：
+  1. `renderBestiary()` 开头加 `if (!mapsLoaded())` 分支：统计写「载入中…」，列表给一行
+     `.bestiary-loading`「关卡数据加载中，完整图鉴共 10 章 106 种。稍等片刻会自动补齐。」，**不渲染假的章节列表**；
+  2. `#bestiaryBtn` 点击时若 `!mapsLoaded()` 主动 `loadMaps()`——原来要等启动后 2.5 秒的定时器才开始拉包，
+     现在点图鉴就催，玩家的等待从「2.5s + 下载」缩到「下载」。
+- 测试：新增 `tests/ui-bestiary-loading.cjs`（全量 UI 第 **86** 条），用 `page.route("**/chunks/maps.js*")` 压慢 2.5 秒稳定复现窗口：
+  A 未就绪 → 0 章 + 统计「载入中…」+ 状态行；B/C 补齐 → 10 章「0 / 106」、状态行消失、地图包确有请求；重开面板不回退。
+  反向验证：`if (false && !mapsLoaded())` → A 段红「地图未就绪时不应渲染章节列表，实际 1 章」。
+- 教训：**读「还没加载完的全局清单」渲染 UI，必须先给加载态**；否则玩家看到的是一份看起来正常、其实是残卷的数据。

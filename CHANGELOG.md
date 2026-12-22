@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.188 — 2026-12-22
+
+- 终局条（右下 `#endgameLine`）在地图懒包未就绪时图鉴段写「图鉴 载入中」，不再先给残卷「图鉴 0/4」。
+- 新增纯函数 `clearedMapCount(progress)`（`game/src/endgame.js`）：按存档 `mapProgress` 统计已通关图数，
+  统一替换 10 处 `MAP_ORDER.filter(completed).length`（main.js 7 / render-hud.js 2 / render-hud-panels.js 1），
+  避免懒包未到时把「已通关 100 张」算成 4、进而让难度解析回落常规。
+- 新增单测 `tests/unit/cleared-map-count.test.mjs`（3 条）与 UI `tests/ui-difficulty-save-count.cjs`（第 87 条）。
+
+## 0.11.187 — 2026-12-22
+
+- 图鉴面板在地图懒包未就绪时显示「载入中…」+ 状态行，不再先渲染「第1章 · 0/4」的假图鉴；
+  点图鉴会主动触发 `loadMaps()`，载入完成后自动补齐 10 章 106 种。
+- 新增 UI `tests/ui-bestiary-loading.cjs`（第 86 条，用 `page.route` 延迟 `chunks/maps.js` 稳定复现）。
+
 ## 0.11.186 — 待发布
 
 ## 0.11.185 — 待发布

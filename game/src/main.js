@@ -147,7 +147,8 @@ import {
   canEnterAbyssFloor,
   abyssProgress,
   abyssEntrySupplyGain,
-  shouldDeferAbyssBossVictory
+  shouldDeferAbyssBossVictory,
+  clearedMapCount
 } from "./endgame.js";
 // 0.10.26 二包方案：战斗规则作为入口包的静态依赖一起下发。
 // 0.10.24 的懒加载在 4G 上要额外等一次 5KB chunk 的 RTT（实测 250–330ms），
@@ -283,7 +284,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.186";
+const CURRENT_APP_VERSION = "0.11.188";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1407,7 +1408,7 @@ export function oneMoment() {
 // 只允许在关内领先主线一级，避免刷怪无限升级；通关时 syncCampaignGrowth 不会把已获得的等级降回去。
 // 原型最高 41 级（第 100 关通关），所以上限再夹到 41，防止终局刷到 42。
 export function currentLevelCap() {
-  const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
+  const cleared = clearedMapCount(state.mapProgress);
   return Math.min(41, campaignGrowth(cleared).level + 1);
 }
 
@@ -1562,11 +1563,7 @@ export function defeat(target) {
   // 0.6.0 P2 图鉴：记录击杀过的怪物种类（覆盖 106 种，驱动收集感）。
   state.bestiary = recordBestiary(state.bestiary || {}, target.name);
   // 0.6.0 P2 难度模式：烬火 / 灰烬难度下击杀经验加成。
-  const difficulty = resolveDifficulty(
-    state.difficulty,
-    MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length,
-    state.abyssBest || 0
-  );
+  const difficulty = resolveDifficulty(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest || 0);
   const abyssExp = state.abyssFloor > 0 ? abyssMultipliers(state.abyssFloor).exp : 1;
   // 0.8.31：精英 expMult 此前从未进入结算，导致 ELITE_TUNING.expMult 成为死配置。
   const eliteExp = target.elite ? ELITE_TUNING.expMult : 1;
@@ -1737,11 +1734,7 @@ export function spawnDrop(source, roll = 0) {
   });
   // 0.6.0 P2 难度模式：烬火 / 灰烬难度掉落的品质整体提档（docs/03 高品质地面表现随之变化）。
   if (item.quality) {
-    const difficulty = resolveDifficulty(
-      state.difficulty,
-      MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length,
-      state.abyssBest || 0
-    );
+    const difficulty = resolveDifficulty(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest || 0);
     const abyssBonus = state.abyssFloor > 0 ? abyssQualityBonus(state.abyssFloor) : 0;
     item.quality = upgradeQuality(item.quality, difficulty.qualityBonus + abyssBonus);
   }
@@ -1970,7 +1963,7 @@ export function equipItem(item) {
 }
 
 export function syncCampaignGrowth(silent = false) {
-  const completedMaps = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
+  const completedMaps = clearedMapCount(state.mapProgress);
   const growth = campaignGrowth(completedMaps);
   const previousLevel = state.player.level;
   const migrationFloor = Math.max(0, Number(state.player.migrationLevelFloor) || 0);
@@ -3274,7 +3267,7 @@ export async function loadGame() {
       map: startMap,
       inventory: state.inventory.length,
       difficulty: state.difficulty,
-      clearedMaps: MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length
+      clearedMaps: clearedMapCount(state.mapProgress)
     });
     // 0.10.81：停在深层且已有祝福时，先补算数值再进图，保证首帧最大生命/防御就是加成后的值。
     if (startMap.startsWith(ABYSS_MAP_PREFIX) && state.abyssRun?.blessings?.length) await refreshAbyssRunStats();
@@ -3503,7 +3496,7 @@ export function salvageItem(itemId) {
 // 复用地形随机挑一张已有地图（保证布局多样），层数决定怪物与掉落的成长倍率。
 export function enterAbyss() {
   if (!state) return;
-  const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
+  const cleared = clearedMapCount(state.mapProgress);
   const progress = abyssProgress({ clearedMaps: cleared, bestFloor: state.abyssBest || 0 });
   if (!progress.unlocked) {
     logInfo("abyss", "blocked", { reason: "locked", cleared });
@@ -3572,7 +3565,7 @@ export function setDifficulty(tierId) {
   if (!state) return;
   const tier = DIFFICULTY_TIERS.find((item) => item.id === tierId);
   if (!tier) return;
-  const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
+  const cleared = clearedMapCount(state.mapProgress);
   const abyssBest = state.abyssBest || 0;
   if (!difficultyUnlocked(tier, cleared, abyssBest)) {
     const hint = difficultyLockHint(tier, cleared, abyssBest);

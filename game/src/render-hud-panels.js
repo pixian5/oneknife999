@@ -9,9 +9,10 @@ import {
   difficultyUnlocked,
   nextSetTier,
   resolveDifficulty,
-  setCounts
+  setCounts,
+  clearedMapCount
 } from "./endgame.js";
-import { MAPS, MAP_ORDER } from "./maps-store.js";
+import { MAPS, MAP_ORDER, mapsLoaded } from "./maps-store.js";
 import { $, formatNumber } from "./util.js";
 import { SHOP_GOODS, reforgeQuote, MARKS_SET_ID } from "./shop.js";
 import { resolveBossUiPortrait } from "./assets.js";
@@ -331,6 +332,17 @@ export function renderBestiary() {
   }
   const modal = $("bestiaryModal");
   if (!modal || modal.classList.contains("hidden")) return;
+  // 0.11.187：图鉴分组读的是 MAP_ORDER —— 首屏只有 4 张手工图种子，96 张生成图要等 chunks/maps.js。
+  // 这 1~4 秒（弱网更久）里按现有数据算出来是「第 1 章 4 种、0/4」，玩家会以为图鉴只有这么点内容，
+  // 而且没有任何「还在加载」的提示。地图未就绪就先给状态行，等载入完成由 renderAll 重绘。
+  if (!mapsLoaded()) {
+    setText($("bestiaryStats"), "载入中…");
+    setHtml(
+      $("bestiaryList"),
+      `<p class="skill-modal-tip bestiary-loading">关卡数据加载中，完整图鉴共 10 章 106 种。稍等片刻会自动补齐。</p>`
+    );
+    return;
+  }
   const bestiary = state.bestiary || {};
   const chapterGroups = collectChapterGroups();
   const allNames = chapterGroups.flatMap((g) => g.names);
@@ -383,7 +395,7 @@ export function renderBestiary() {
 export function renderDifficultyModal() {
   const modal = $("difficultyModal");
   if (!modal || modal.classList.contains("hidden")) return;
-  const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
+  const cleared = clearedMapCount(state.mapProgress);
   const abyssBest = state.abyssBest || 0;
   const active = resolveDifficulty(state.difficulty, cleared, abyssBest);
   setText($("difficultyModalState"), `当前：${active.label}`);

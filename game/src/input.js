@@ -25,6 +25,7 @@ import { $, distance } from "./util.js";
 import { isMuted, toggleMute, unlockAudio } from "./audio.js";
 import { loadKeybinds, actionForKey, setKeybind, resetKeybinds } from "./keybinds.js";
 import { logThrottled } from "./logger.js";
+import { loadMaps, mapsLoaded } from "./maps-store.js";
 // 0.8.43：装备格改为两段式强化确认，需要报价与部位中文名。
 import { enhanceQuote, EQUIPMENT_SLOTS, EQUIPMENT_SLOT_KEYS, effectiveItemPower } from "./config.js";
 import {
@@ -496,6 +497,9 @@ export function setupInput() {
   });
   // 0.6.0 P2：怪物图鉴面板。
   $("bestiaryBtn").addEventListener("click", () => {
+    // 0.11.187：图鉴要的是全部 100 张图的分组；地图还没懒加载完时主动催一次，
+    // 不要让玩家盯着「载入中…」等启动定时器（默认 2.5 秒后才开始）。
+    if (!mapsLoaded()) loadMaps().catch(() => {});
     $("bestiaryModal").classList.toggle("hidden");
     syncReadPanelPause();
     renderAll();

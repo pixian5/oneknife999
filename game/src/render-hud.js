@@ -3,9 +3,9 @@
 // 承担右侧面板、商店、图鉴、任务链等 DOM 渲染，避免 29KB HUD 代码挤进首帧关键路径。
 // 0.11.72：删掉本轮核实的 15 处无用导入（详见 docs/20261214-*-无用导入清理-豆包.md）。
 import { effectiveItemPower, PK_RULES, QUEST_REWARD } from "./config.js";
-import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
+import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, mapsLoaded } from "./maps-store.js";
 import { campaignGrowth } from "./maps-core.js";
-import { resolveDifficulty, bestiaryStats, setCounts, nextSetTier, abyssGrowthText } from "./endgame.js";
+import { resolveDifficulty, bestiaryStats, setCounts, nextSetTier, abyssGrowthText, clearedMapCount } from "./endgame.js";
 import { $, clamp, formatNumber, distance } from "./util.js";
 import { keyLabel } from "./keybinds.js";
 import { computeDamage } from "./combat.js";
@@ -284,7 +284,7 @@ export function renderPlayer() {
   setStyle($("actionResourceBar"), "width", `${clamp((state.player.resource / maxResource) * 100, 0, 100)}%`);
   // 0.3.2：经验条真实可升，副标题同时显示本关等级上限，避免玩家误以为「打怪永远不升级」。
   // 上限 = 主线曲线等级 + 1（终局封顶 41），与 main.js 的 currentLevelCap 保持一致。
-  const clearedMaps = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
+  const clearedMaps = clearedMapCount(state.mapProgress);
   const levelCap = Math.min(41, campaignGrowth(clearedMaps).level + 1);
   setText($("expLabel"), `升级进度 · 本关最高 Lv.${levelCap}`);
   setText($("expText"), `${state.player.exp} / ${state.player.nextExp}`);
@@ -297,7 +297,7 @@ export function renderPlayer() {
   setHtml($("markText"), `<img class="currency-ico" src="assets/currency-mark.webp" alt=""> ${state.player.marks}`);
   setText($("potionCount"), state.player.potion);
   // 战斗统计与罪恶值：PK 状态一眼可见（红名用红色胶囊）。
-  const cleared = MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length;
+  const cleared = clearedMapCount(state.mapProgress);
   setText($("statsLine"), `击杀 ${formatNumber(state.player.totalKills || 0)} · 死亡 ${state.player.deaths || 0} · 通关 ${cleared}/100`);
   // 0.4.2 伤害估算（P1-7）：复用 computeDamage 对「本区中位防御怪」的普攻期望（方差取 1.0），
   // 让强化 / 重铸 / 换装的攻击收益直接可读；破甲期一并提供对照。
@@ -349,6 +349,9 @@ export function renderEndgameLine(clearedMaps = 0) {
   const el = $("endgameLine");
   if (!el) return;
   const difficulty = resolveDifficulty(state.difficulty, clearedMaps, state.abyssBest || 0);
+  // 0.11.188：地图懒包未就位时 allMonsterNames() 只有 4 张种子图的怪，图鉴总数会是「4」——
+  // 和 0.11.187 图鉴面板同源的残卷问题，这里改显示「载入中」。
+  const mapsReady = mapsLoaded();
   const stats = bestiaryStats(state.bestiary || {}, allMonsterNames());
   const counts = setCounts(state.player.equipment || {});
   const setEntries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
@@ -358,9 +361,10 @@ export function renderEndgameLine(clearedMaps = 0) {
     const next = nextSetTier(pieces);
     setTextValue = `${topKey} ${pieces} 件${next ? `（再 ${next.missing} 件 → ${next.tier} 件套）` : "（满套）"}`;
   }
-  const signature = `${difficulty.id}|${stats.seen}|${stats.total}|${setTextValue}`;
+  const bestiaryText = mapsReady ? `${stats.seen}/${stats.total}` : "载入中";
+  const signature = `${difficulty.id}|${bestiaryText}|${setTextValue}`;
   if (!panelChanged(el, signature)) return;
-  setText(el, `难度 ${difficulty.label} · 图鉴 ${stats.seen}/${stats.total} · ${setTextValue}`);
+  setText(el, `难度 ${difficulty.label} · 图鉴 ${bestiaryText} · ${setTextValue}`);
 }
 
 export function objectiveView() {
@@ -773,7 +777,7 @@ function renderQuestChain() {
   const chapterName = map.story.chapterTitle;
   setText($("questChainTitle"), `${chapterName} · 任务链`);
   setText($("questChainTip"), `${stats.done}/${stats.total} 完成`);
-  const expText = `经验 ${state.player.exp}/${state.player.nextExp}（击杀可升级，本关上限 Lv.${Math.min(41, campaignGrowth(MAP_ORDER.filter((id) => state.mapProgress?.[id]?.completed).length).level + 1)}）`;
+  const expText = `经验 ${state.player.exp}/${state.player.nextExp}（击杀可升级，本关上限 Lv.${Math.min(41, campaignGrowth(clearedMapCount(state.mapProgress)).level + 1)}）`;
   const rewardText = progress.rewardClaimed
     ? `通关奖励已领：${QUEST_REWARD.gold} 金币 + ${QUEST_REWARD.marks} 首领印记`
     : `通关奖励：${QUEST_REWARD.gold} 金币 + ${QUEST_REWARD.marks} 首领印记`;

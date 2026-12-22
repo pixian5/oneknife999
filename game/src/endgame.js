@@ -302,3 +302,16 @@ export function bestiaryChapterProgress(chapterGroups, bestiary = {}) {
   for (const tier of BESTIARY_TITLE_TIERS) if (doneChapters >= tier.chapters) title = tier.title;
   return { perChapter, doneChapters, totalChapters: perChapter.length, title };
 }
+
+// 0.11.188：已通关图数按**存档**统计，不按 MAP_ORDER。
+// 首屏只装 4 张手工图种子，96 张生成图在 chunks/maps.js 懒加载，
+// 原来 9 处都用 MAP_ORDER.filter(completed)，懒包到位前「已通关 100 张」会被算成 4，
+// resolveDifficulty 随即回落到常规——怪的生命/攻击、击杀经验、掉落品质在头几秒按低难度结算。
+export function clearedMapCount(progress) {
+  if (!progress || typeof progress !== "object") return 0;
+  let cleared = 0;
+  for (const entry of Object.values(progress)) {
+    if (entry && entry.completed) cleared += 1;
+  }
+  return cleared;
+}
