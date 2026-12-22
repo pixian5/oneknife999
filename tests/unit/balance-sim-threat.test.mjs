@@ -43,7 +43,10 @@ test("威胁承伤必须进桶并计入自检总和，否则 HP ACCOUNT 会把�
 test("腐雾压药水回复、矿尘压玩家输出都接在真实结算点上", () => {
   // 腐雾：药水回复必须乘 threatPotionMultiplier 的结果（player.potionMult），不能写死 32%。
   assert.match(sim, /const potionMult = player\.potionMult \|\| 1;/);
-  assert.match(sim, /Math\.round\(maxHp\(player\) \* 0\.32 \* potionMult\)/);
+  // 0.11.198：回复公式改成 0.32 × potionHealRatio(player) × potionMult（后段药水回复可打折），
+  // 威胁倍率仍然必须乘在真实结算点上。
+  assert.match(sim, /function potionHealRatio\(player\)/);
+  assert.match(sim, /Math\.round\(maxHp\(player\) \* potionHealRatio\(player\) \* potionMult\)/);
   // 矿尘：伤害乘 player.threatDamageMult，且必须在扣怪血之前。
   assert.match(sim, /damage \*= player\.threatDamageMult \|\| 1;/);
   assert.match(threat, /dust: \{ damageMult: 0\.92 \}/);

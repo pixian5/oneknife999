@@ -45,6 +45,14 @@ export const DIFFICULTY_TIERS = [
     // 承伤上升但精英经验/金币×2、掉落品质 +2 档同步变好——「更危险也更肥」的档位性格，不是纯数值放大。
     eliteChance: 0.3,
     eliteCap: 4,
+    // 0.11.198 灰烬档第四层差异（后段资源收紧）：第 51 关起每瓶药只回 50%，且每关入场最多带 1 瓶。
+    // 依据 §4 矩阵：单开「破甲」或「药水回复减半」都撬不动战士后段（9 死/后段 0 死不变），
+    // 只有「入场限 1 瓶 + 后段回复 50%」才把后段压出真死亡（20 种子后段 3 死、最低血 0%、38 关跌破 25%）。
+    potionHealMult: 0.5,
+    potionCap: 1,
+    potionRuleFrom: 51,
+    // 0.11.198：后段药水规则不写进 desc——640×360 的难度面板已经顶满（见 ui-difficulty 用例），
+    // 再加一句就会让面板内部滚动。规则改为进图时用 toast + 日志告知（真正生效的那一刻才需要知道）。
     desc: "生命 +120% / 攻击 +90%，经验 +60%，品质 +2 档，掉落带专属词缀（收割/爆裂）"
   }
 ];
@@ -69,6 +77,17 @@ export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
   const tier = DIFFICULTY_TIERS.find((entry) => entry.id === tierId) || DIFFICULTY_TIERS[0];
   if (!difficultyUnlocked(tier, clearedMaps, abyssBest)) return DIFFICULTY_TIERS[0];
   return tier;
+}
+
+// 难度档的药水规则（0.11.198）：返回 { healMult, cap }。
+// cap = -1 表示不限制；只有配置了 potionRuleFrom 的档位（当前仅灰烬）在「后段关卡」收紧。
+// 门槛用当前地图的 stageNumber 而不是通关数：灰烬档本身要求百图通关（clearedMaps 恒为 100），
+// 拿通关数当门槛会让「第 51 关」永远不成立。
+export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0) {
+  const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
+  const from = tier?.potionRuleFrom || 0;
+  if (!from || stageNo < from) return { healMult: 1, cap: -1 };
+  return { healMult: tier.potionHealMult ?? 1, cap: tier.potionCap ?? -1 };
 }
 
 // 已解锁的难度列表（供 UI 展示与循环切换）。

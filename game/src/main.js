@@ -140,6 +140,7 @@ import {
   unlockedDifficulties,
   difficultyUnlocked,
   difficultyLockHint,
+  potionRules,
   DIFFICULTY_TIERS,
   abyssMultipliers,
   capAbyssBossAttack,
@@ -287,7 +288,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.197";
+const CURRENT_APP_VERSION = "0.11.198";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -702,6 +703,17 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   fx.fireballs = [];
   fx.skillFx = [];
   state.quest = mapProgress(mapId);
+  // 0.11.198 灰烬档第四层差异：第 51 关起每关入场最多带 1 瓶药水（多买的按补给上限丢弃）。
+  // 只对明确配置了 potionRuleFrom 的档位生效，常规 / 烬火 cap = -1 完全不进这段，行为逐字不变。
+  const potionRule = potionRules(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest || 0, map.stageNumber || 0);
+  if (potionRule.cap >= 0 && (state.player.potion || 0) > potionRule.cap) {
+    log(
+      `<b>灰烬 · 后段补给限制</b>：本关入场最多携带 ${potionRule.cap} 瓶生命药水（${state.player.potion} → ${potionRule.cap}）。`,
+      "loot"
+    );
+    if (!silent) showToast(`灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（第 51 关起每瓶回复减半）`);
+    state.player.potion = potionRule.cap;
+  }
   // 0.8.81：深层每层入口一次性补给。必须在写 visitedMaps 之前判断首访；
   // 死亡复活（keepBossHp=true）不会重新领，刷新 / 重进也不重复领。
   const abyssEntryFirstVisit = map.id.startsWith(ABYSS_MAP_PREFIX) && !keepBossHp && !state.player.visitedMaps[mapId];
@@ -3436,7 +3448,16 @@ export function usePotion() {
   }
   state.player.potion -= 1;
   if (TEST_MODE) potionsUsed += 1;
-  const restore = Math.round(maxHp * 0.32 * threatPotionMultiplier(state.threat, nearTown() || nearWaterWell() || nearRestPoint()));
+  // 0.11.198：灰烬后段每瓶只回 50%（potionRules），其余档位 healMult = 1，取整与旧版一致。
+  const healMult = potionRules(
+    state.difficulty,
+    clearedMapCount(state.mapProgress),
+    state.abyssBest || 0,
+    activeMap()?.stageNumber || 0
+  ).healMult;
+  const restore = Math.round(
+    maxHp * 0.32 * healMult * threatPotionMultiplier(state.threat, nearTown() || nearWaterWell() || nearRestPoint())
+  );
   const before = state.player.hp;
   state.player.hp = clamp(state.player.hp + restore, 0, maxHp);
   logInfo("item", "potion", {
@@ -3943,6 +3964,11 @@ if (TEST_MODE) {
       normalAttack: () => {
         normalAttack();
         return state.player.attackTimer;
+      },
+      // 0.11.198：仅 e2e——驱动一次真实喝药，用来量「灰烬后段药水回复减半」的实际回血。
+      usePotion: () => {
+        usePotion();
+        return Math.round(state.player.hp);
       }
     },
     // 0.10.26：首屏改为 main.js + vendor.js 后，测试不能再 import("/src/runtime.js")，

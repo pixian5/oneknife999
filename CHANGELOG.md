@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.198 — 2026-12-22
+
+- 灰烬档第四层差异：**后段药水资源收紧**。第 51 关起每瓶生命药水只回 32% 生命池的一半，
+  且每关入场最多携带 1 瓶（多买的按补给上限丢弃，进图时 toast + 日志告知）。
+- `endgame.js` 新增纯函数 `potionRules(tierId, clearedMaps, abyssBest, stageNo)`，灰烬档配置
+  `potionHealMult: 0.5 / potionCap: 1 / potionRuleFrom: 51`；常规 / 烬火任何关数返回 `{healMult:1, cap:-1}`，行为逐字不变。
+- 门槛用当前地图 `stageNumber`：灰烬档本身要求百图通关（`clearedMaps` 恒为 100），拿通关数当门槛会让「第 51 关」永不成立。
+- `main.js`：`loadMap()` 进图按 cap 截断；`usePotion()` 回复公式乘 `healMult`。
+- 模拟器同步：新增 `BOSS_ARMOR_PIERCE(_FROM)` 与 `LATE_POTION_HEAL` 两个诊断旋钮，药水记账改为累计实际回血
+  （`player.potionHealed`），HP ACCOUNT 校验不再假设每瓶固定 32%。
+- 新增 `tests/unit/ashen-potion-rule.test.mjs`（6 条）与 `tests/ui-ashen-potion.cjs`（全量 UI 第 95 条）；
+  e2e 桥新增 `testApi.usePotion()`（仅 TEST_MODE）。
+- 首屏 76,272B / 77,000B（余 728B）。
+
 ## 0.11.197 — 2026-12-22
 
 - 灰烬档第三层差异：**精英掉落保底**。灰烬档精英至少掉 1 次（常规精英仍是 42% 概率），

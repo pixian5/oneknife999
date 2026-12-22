@@ -342,10 +342,11 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
   const hits = Math.max(1, shape.multiHit);
   let total = 0;
   for (let hitIndex = 0; hitIndex < hits; hitIndex += 1) {
-    total += computeIncomingDamage({
+    total += incomingAmount({
       attack: attackPower / hits,
       attackerLevel: attacker.level,
-      defense: playerDefense(player)
+      defense: playerDefense(player),
+      boss: attacker.boss
     });
   }
   player.hp = Math.max(0, player.hp - total);
@@ -432,6 +433,21 @@ const HAZARD_DODGE_RANGE = hazardDodge(process.env.HAZARD_DODGE_RANGE, 0.8);
 // 结论必须放在这条区间里读（0.11.27 文档给了 0/0.6/0.8/1 四档）。
 const HAZARD_REACT = hazardDodge(process.env.HAZARD_REACT, 0.8);
 const HAZARD_LEGACY = process.env.HAZARD_LEGACY === "1";
+// 0.11.198 §4-8 诊断：BOSS_ARMOR_PIERCE=0.6 → 第 BOSS_ARMOR_PIERCE_FROM 关（默认 51）起的首领攻击
+// 有 60% 比例无视防御减免（破甲）。这条只存在于模拟器里，线上没有实现——先用数据回答
+// 「破甲能不能撬动战士后段零死，而对低防御的法师影响多大」，再决定要不要做进游戏。
+const BOSS_ARMOR_PIERCE = Math.min(1, Math.max(0, Number(process.env.BOSS_ARMOR_PIERCE) || 0));
+const BOSS_ARMOR_PIERCE_FROM = Math.max(1, Number(process.env.BOSS_ARMOR_PIERCE_FROM) || 51);
+// 当前正在模拟的关号（simulateMap 里写入），供破甲口径判断「第 51 关起」。
+let CURRENT_STAGE_NO = 0;
+
+// 首领承伤：防御减免按 (1 - pierce) 缩放后再算，等价于「攻击值里有 pierce 比例是真伤」。
+function incomingAmount({ attack, attackerLevel, defense, boss }) {
+  const base = computeIncomingDamage({ attack, attackerLevel, defense });
+  if (!boss || BOSS_ARMOR_PIERCE <= 0 || CURRENT_STAGE_NO < BOSS_ARMOR_PIERCE_FROM) return base;
+  const reduction = defense / (defense + 100 + Math.max(0, attackerLevel) * 5);
+  return Math.max(1, Math.round(attack * (1 - reduction * (1 - BOSS_ARMOR_PIERCE))));
+}
 
 function bossReachMultiplier(completedMaps) {
   let mult = BOSS_REACH_GLOBAL;
@@ -530,6 +546,16 @@ function tickPoison(player, dt) {
   return false;
 }
 
+// 0.11.198 §4-9 诊断：LATE_POTION_HEAL=0.5 → 第 51 关起每瓶药只回一半（0.32 生命池 → 0.16）。
+// 破甲矩阵证明「减伤侧」撬不动战士后段（防御减免只有 ~10%），于是把怀疑挪到「回复侧」：
+// 战士后段能不能活，靠的是药水兑付；这条旋钮就是量「药水回复打折」能把后段压到什么程度。
+const LATE_POTION_HEAL = Math.min(3, Math.max(0, Number(process.env.LATE_POTION_HEAL ?? 1)));
+// 后段（第 51 关起）药水实际回复比例：基础 0.32 × 后段倍率。
+function potionHealRatio(player) {
+  const late = player.completedMaps >= 50 ? LATE_POTION_HEAL : 1;
+  return 0.32 * late;
+}
+
 // 使用药水：生命低于 45% 且背包有药水。
 function maybeUsePotion(player) {
   if (player.potion <= 0 || player.hp >= maxHp(player) * 0.45) return;
@@ -538,7 +564,10 @@ function maybeUsePotion(player) {
   // 0.11.24：腐雾（rot）图药水回复 ×0.72（线上 threatPotionMultiplier，安全区内不压）。
   // 模拟器全程按野外处理，所以腐雾 20 关的药水实际回血低于 32% 生命池。
   const potionMult = player.potionMult || 1;
-  player.hp = clamp(player.hp + Math.round(maxHp(player) * 0.32 * potionMult), 0, maxHp(player));
+  const before = player.hp;
+  player.hp = clamp(player.hp + Math.round(maxHp(player) * potionHealRatio(player) * potionMult), 0, maxHp(player));
+  // 0.11.198：实际回血量单独记账，HP ACCOUNT 校验不再假设「每瓶固定 32%」。
+  player.potionHealed = (player.potionHealed || 0) + Math.max(0, player.hp - before);
 }
 
 // 0.11.24 地图威胁结算：与 main.js 的 updateThreat 同源（advanceThreat 推进计时）。
@@ -967,6 +996,8 @@ function simulateMap(player, map, rule, stats, logLine) {
       .filter(([stage, atk]) => Number.isFinite(stage) && Number.isFinite(atk))
   );
   const __stageNo = MAP_ORDER.indexOf(map.id) + 1;
+  // 破甲口径要按关号判断，先把当前关号写给承伤函数。
+  CURRENT_STAGE_NO = __stageNo;
   const aggroRange = aggroRangeFor(map.difficulty) * AGGRO_MULT;
   // 0.11.5：模拟玩家看到「禁门力场」会主动走进 200 内再打，而不是永远停在 220。
   // 只改模拟站位，不改游戏运行时的射程、力场倍率或 Boss 数值。
@@ -1014,6 +1045,7 @@ function simulateMap(player, map, rule, stats, logLine) {
   // 0.11.11 承伤口径自检：记录本关起始血量与喝药次数，关末核对「承伤是否被消化掉」。
   const __hpStart = player.hp;
   const __potStart = player.potionUsed;
+  const __potHealStart = player.potionHealed || 0;
   const __skillHealStart = player.healBySkill || 0;
   // 0.11.24：本关地图威胁（mapThreatFor 按关号均匀铺满 100 关，每类 20 关）。
   // 直接复用线上 createThreatRuntime / threatPotionMultiplier / threatDamageMultiplier，
@@ -1442,7 +1474,8 @@ function simulateMap(player, map, rule, stats, logLine) {
   {
     // 0.11.24：威胁承伤必须计入总和，否则「三列之和 = 真实承伤」的口径会被雷暴/灼烧打破。
     const __dmgSum = damage.normal + damage.elite + damage.boss + damage.summon + damage.hazard + damage.threat;
-    const __healByPotion = (player.potionUsed - __potStart) * maxHp(player) * 0.32;
+    // 0.11.198：改成读实际回血（LATE_POTION_HEAL 打折后每瓶不再是固定 32%）。
+    const __healByPotion = (player.potionHealed || 0) - __potHealStart;
     const __healBySkill = (player.healBySkill || 0) - __skillHealStart;
     // 0.11.20：容差从 1 提到「2% 生命池」。每次扣血/回血都各自 Math.round，
     // 一关几十刀累积下来会出现十几点级别的取整漂移（实测 seed8 法师 stage_091：

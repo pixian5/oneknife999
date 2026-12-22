@@ -55,6 +55,29 @@ const CONFIGS = [
     key: "cap1+chase1.15f51+f4-90",
     label: "上限1瓶 + 追击1.15(F51+) + F4→90",
     env: { LATE_POTION_CAP: "1", BOSS_CHASE: "1.15", BOSS_CHASE_FROM: "51", BOSS_ATK_BY_STAGE: "4:90" }
+  },
+  // 0.11.198 §4-8：后段「破甲」——第 51 关起首领攻击有 X 比例无视防御减免。
+  // 这是唯一能定向打「高防御战士」的旋钮（法师/道士本来就不吃首领普攻，破甲对他们无影响）。
+  { key: "pierce-0.5", label: "首领破甲 50%（F51+）", env: { BOSS_ARMOR_PIERCE: "0.5" } },
+  { key: "pierce-1", label: "首领破甲 100%（F51+，防御全失效）", env: { BOSS_ARMOR_PIERCE: "1" } },
+  {
+    key: "cap1+pierce-0.6",
+    label: "药水上限1瓶 + 破甲60%(F51+)",
+    env: { LATE_POTION_CAP: "1", BOSS_ARMOR_PIERCE: "0.6" }
+  },
+  { key: "cap1+pierce-1", label: "药水上限1瓶 + 破甲100%(F51+)", env: { LATE_POTION_CAP: "1", BOSS_ARMOR_PIERCE: "1" } },
+  // 0.11.198 §4-9：破甲无效后把怀疑移到「回复侧」——后段每瓶药只回 0.32×X 的生命池。
+  { key: "heal-0.5", label: "后段药水回复 50%（F51+）", env: { LATE_POTION_HEAL: "0.5" } },
+  { key: "heal-0", label: "后段药水回复 0（药水失效上界）", env: { LATE_POTION_HEAL: "0" } },
+  {
+    key: "cap1+heal-0.5",
+    label: "药水上限1瓶 + 后段回复50%",
+    env: { LATE_POTION_CAP: "1", LATE_POTION_HEAL: "0.5" }
+  },
+  {
+    key: "cap1+heal-0.5+pierce-1",
+    label: "上限1瓶 + 回复50% + 破甲100%",
+    env: { LATE_POTION_CAP: "1", LATE_POTION_HEAL: "0.5", BOSS_ARMOR_PIERCE: "1" }
   }
 ];
 
