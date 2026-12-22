@@ -16,17 +16,30 @@ const { DIFFICULTY_TIERS, resolveDifficulty, potionRules } = await import("../..
 
 test("模拟器从 endgame.js 读档位，不手抄常数", () => {
   assert.match(sim, /import \{ potionRules as tierPotionRules, resolveDifficulty, bossPhaseAttackMult \}/);
-  assert.match(sim, /const DIFFICULTY_ID = process\.env\.DIFFICULTY \|\| "normal";/, "默认必须 normal");
-  assert.match(sim, /const tier = resolveDifficulty\(DIFFICULTY_ID, 100, 10\);/, "灰烬档要按已解锁口径解析");
+  assert.match(sim, /let DIFFICULTY_ID = process\.env\.DIFFICULTY \|\| "normal";/, "默认必须 normal");
+  assert.match(sim, /let tier = resolveDifficulty\(DIFFICULTY_ID, 100, 10\);/, "灰烬档要按已解锁口径解析");
   // 0.11.210：倍率变量允许被 TIER_HP / TIER_ATK 覆盖（扫新值用），但默认仍必须取自 tier。
-  assert.match(sim, /const TIER_MONSTER_HP = TIER_NO_MONSTER \? 1 : TIER_HP_OVERRIDE > 0 \? TIER_HP_OVERRIDE : tier\?\.hpMult \|\| 1;/);
-  assert.match(sim, /const TIER_MONSTER_ATK = TIER_NO_MONSTER \? 1 : TIER_ATK_OVERRIDE > 0 \? TIER_ATK_OVERRIDE : tier\?\.atkMult \|\| 1;/);
+  assert.match(sim, /let TIER_MONSTER_HP = TIER_NO_MONSTER \? 1 : TIER_HP_OVERRIDE > 0 \? TIER_HP_OVERRIDE : tier\?\.hpMult \|\| 1;/);
+  assert.match(sim, /let TIER_MONSTER_ATK = TIER_NO_MONSTER \? 1 : TIER_ATK_OVERRIDE > 0 \? TIER_ATK_OVERRIDE : tier\?\.atkMult \|\| 1;/);
   assert.match(
     sim,
-    /const TIER_ELITE_CHANCE = TIER_NO_ELITE \? 0 : ELITE_CHANCE_ENV > 0 \? ELITE_CHANCE_ENV : tier\?\.eChance \|\| 0;/,
+    /let TIER_ELITE_CHANCE = TIER_NO_ELITE \? 0 : ELITE_CHANCE_ENV > 0 \? ELITE_CHANCE_ENV : tier\?\.eChance \|\| 0;/,
     "精英率默认仍必须取自 tier，ELITE_CHANCE 只是实验覆盖"
   );
-  assert.match(sim, /const TIER_ELITE_CAP = TIER_NO_ELITE \? 0 : tier\?\.eCap \|\| 0;/);
+  assert.match(sim, /let TIER_ELITE_CAP = TIER_NO_ELITE \? 0 : tier\?\.eCap \|\| 0;/);
+});
+
+// 0.11.213：难度档要能中途切换（接力口径），而线上 setDifficulty 只换倍率、保留等级/装备。
+// 这组契约锁住「口径本身是真的按线上语义跑的」，否则后面所有调值都会重犯 0.11.210 的错误。
+test("接力口径：切档保留玩家进度，但关号改用当前地图", () => {
+  assert.match(sim, /const TIER_CARRY = Math\.max\(0, Math\.floor\(Number\(process\.env\.TIER_CARRY\) \|\| 0\)\);/);
+  assert.match(sim, /const TIER_SKIP = Math\.max\(0, Math\.floor\(Number\(process\.env\.TIER_SKIP\) \|\| 0\)\);/);
+  assert.match(sim, /function applyTier\(tierId\)/, "切档必须整体重算档位派生值，不能只改 DIFFICULTY_ID");
+  assert.match(sim, /player\.stageNo = __stageNo;/, "关号必须写给 player（药水收紧/章节补给/追击都读它）");
+  // 线上 potionRules 的门槛是 stageNumber，不是通关数；模拟器不许再用 completedMaps + 1 当关号。
+  assert.doesNotMatch(sim, /mapThreatFor\(player\.completedMaps \+ 1\)/);
+  assert.doesNotMatch(sim, /supplyTargetFor\(player\.completedMaps\)/);
+  assert.doesNotMatch(sim, /bossReachMultiplier\(player\.completedMaps\)/);
 });
 
 test("怪物与首领的生命/攻击真的乘档位倍率", () => {
@@ -42,7 +55,7 @@ test("精英率与上限取「档位与基线更高者」", () => {
 });
 
 test("后段药水回复与上限跟随档位（含按职业）", () => {
-  assert.match(sim, /let tierHeal = tierRulesFor\(player, player\.completedMaps \+ 1\)\.healMult;/);
+  assert.match(sim, /let tierHeal = tierRulesFor\(player, player\.stageNo \|\| player\.completedMaps \+ 1\)\.healMult;/);
   assert.match(sim, /const rules = tierPotionRules\(DIFFICULTY_ID, 100, 10, stageNo, player\.classId\);/);
   assert.match(sim, /if \(TIER_NO_CHASE\) rules\.chase = 0;/, "拆解开关只清追击，不影响其余档位规则");
   assert.match(sim, /const tierCap = tier\.potionMax !== undefined \? tierRulesFor\(player, stageNo\) : -1;/);

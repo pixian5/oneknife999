@@ -77,8 +77,12 @@ function mulberry32(seed) {
 // 0.11.210 难度档口径：DIFFICULTY=ashen 用灰烬档（怪物 ×2.2 生命 / ×1.9 攻击、精英 0.30/4、
 // 后段药水回复 ×0.5 且按职业限带、首领残血 ×1.2、首领 F51+ 追击）。默认 normal = 与历史数据同口径。
 // resolveDifficulty 传「百图通关 + 深层 10 层」，否则灰烬档会因未解锁退回常规。
-const DIFFICULTY_ID = process.env.DIFFICULTY || "normal";
-const tier = resolveDifficulty(DIFFICULTY_ID, 100, 10);
+// 0.11.213 接力口径（TIER_CARRY=N）：难度档可中途切换，所以 DIFFICULTY_ID / tier / TIER_* 必须是可变的。
+// 起因：线上 setDifficulty() 只换倍率，**保留**等级 / 装备 / 金币 / 技能；灰烬档还要求常规档通关百图才解锁。
+// 也就是说「Lv.1 空手从第 1 关跑灰烬档」是一条线上不存在的路径——
+// 0.11.210~0.11.212 三轮调值全部用这条路径量难度，结论需要重测。
+let DIFFICULTY_ID = process.env.DIFFICULTY || "normal";
+let tier = resolveDifficulty(DIFFICULTY_ID, 100, 10);
 // 0.11.210 拆解开关：灰烬档一次加了六层差异，要单独量每一层的贡献才能知道该砍哪一层。
 //   TIER_NO_MONSTER=1 关掉怪物/首领数值缩放
 //   TIER_NO_ELITE=1   关掉精英率/上限加成
@@ -93,12 +97,30 @@ const TIER_NO_CHASE = process.env.TIER_NO_CHASE === "1";
 // TIER_HP / TIER_ATK 直接覆盖档位缩放倍数，用于给灰烬档找「可通关但仍最难」的新值。
 const TIER_HP_OVERRIDE = Number(process.env.TIER_HP || 0);
 const TIER_ATK_OVERRIDE = Number(process.env.TIER_ATK || 0);
-const TIER_MONSTER_HP = TIER_NO_MONSTER ? 1 : TIER_HP_OVERRIDE > 0 ? TIER_HP_OVERRIDE : tier?.hpMult || 1;
-const TIER_MONSTER_ATK = TIER_NO_MONSTER ? 1 : TIER_ATK_OVERRIDE > 0 ? TIER_ATK_OVERRIDE : tier?.atkMult || 1;
+let TIER_MONSTER_HP = TIER_NO_MONSTER ? 1 : TIER_HP_OVERRIDE > 0 ? TIER_HP_OVERRIDE : tier?.hpMult || 1;
+let TIER_MONSTER_ATK = TIER_NO_MONSTER ? 1 : TIER_ATK_OVERRIDE > 0 ? TIER_ATK_OVERRIDE : tier?.atkMult || 1;
 // ELITE_CHANCE=x 直接覆盖档位精英率，用于给灰烬档找不崩法师的精英密度。
 const ELITE_CHANCE_ENV = Number(process.env.ELITE_CHANCE || 0);
-const TIER_ELITE_CHANCE = TIER_NO_ELITE ? 0 : ELITE_CHANCE_ENV > 0 ? ELITE_CHANCE_ENV : tier?.eChance || 0;
-const TIER_ELITE_CAP = TIER_NO_ELITE ? 0 : tier?.eCap || 0;
+let TIER_ELITE_CHANCE = TIER_NO_ELITE ? 0 : ELITE_CHANCE_ENV > 0 ? ELITE_CHANCE_ENV : tier?.eChance || 0;
+let TIER_ELITE_CAP = TIER_NO_ELITE ? 0 : tier?.eCap || 0;
+// 接力口径开关：>0 表示「先用常规档跑这么多关」。三档里只有常规档是真实起点
+// （烬火要百图通关、灰烬要百图 + 深层 10 层），所以前置段恒用常规档。
+const TIER_CARRY = Math.max(0, Math.floor(Number(process.env.TIER_CARRY) || 0));
+// 目标档必须在切档前存下来：applyTier 会改写 DIFFICULTY_ID。
+const TARGET_TIER = DIFFICULTY_ID;
+// TIER_SKIP=N：接力口径下第 2 段跳过前 N 关（不模拟、不统计）。
+// 玩家切到灰烬档后真正会打的是后段（已通关的 F51–100）与深层，不是从 F1 重刷——
+// TIER_CARRY=100 TIER_SKIP=50 才是「满装 Lv.41 打灰烬后段」的口径。
+const TIER_SKIP = Math.max(0, Math.floor(Number(process.env.TIER_SKIP) || 0));
+// 重算档位派生值：切换档位时必须整体刷新，否则怪物缩放 / 精英率 / 药水规则会串档。
+function applyTier(tierId) {
+  DIFFICULTY_ID = tierId;
+  tier = resolveDifficulty(tierId, 100, 10);
+  TIER_MONSTER_HP = TIER_NO_MONSTER ? 1 : TIER_HP_OVERRIDE > 0 ? TIER_HP_OVERRIDE : tier?.hpMult || 1;
+  TIER_MONSTER_ATK = TIER_NO_MONSTER ? 1 : TIER_ATK_OVERRIDE > 0 ? TIER_ATK_OVERRIDE : tier?.atkMult || 1;
+  TIER_ELITE_CHANCE = TIER_NO_ELITE ? 0 : ELITE_CHANCE_ENV > 0 ? ELITE_CHANCE_ENV : tier?.eChance || 0;
+  TIER_ELITE_CAP = TIER_NO_ELITE ? 0 : tier?.eCap || 0;
+}
 
 // 0.11.209：后段药水硬上限支持「按职业」——`LATE_POTION_CAP_BY_CLASS="mage:3"`。
 // 依据 0.11.208 的 100 种子数据：全局 1 瓶会把法师打到 364 死（F99 99 / F95 92），
@@ -117,7 +139,7 @@ const LATE_POTION_CAP_BY_CLASS = (() => {
 function latePotionCap(player) {
   // 0.11.210：先按难度档取（灰烬档 = 法师 3 / 其他 1，第 51 关起），
   // 再用实验开关覆盖——这样「不设任何 env」跑出来就是线上常规档口径。
-  const stageNo = player.completedMaps + 1;
+  const stageNo = player.stageNo || player.completedMaps + 1;
   const tierCap = tier.potionMax !== undefined ? tierRulesFor(player, stageNo) : -1;
   const own = LATE_POTION_CAP_BY_CLASS[player.classId];
   if (own !== undefined) return own;
@@ -557,10 +579,12 @@ function incomingAmount({ attack, attackerLevel, defense, boss }) {
   return Math.max(1, Math.round(attack * (1 - reduction * (1 - BOSS_ARMOR_PIERCE))));
 }
 
-function bossReachMultiplier(completedMaps) {
+// 0.11.213：参数从「通关数」改成「当前关号」——重打 / 接力口径下通关数恒为 100，
+// 拿它当门槛会让所有章节规则在开局就全部生效（线上用的是 stageNumber）。
+function bossReachMultiplier(stageNo) {
   let mult = BOSS_REACH_GLOBAL;
   for (const rule of BOSS_REACH_BY_CHAPTER) {
-    if (completedMaps + 1 >= rule.at) mult = BOSS_REACH_GLOBAL * Math.max(1, rule.value);
+    if (stageNo >= rule.at) mult = BOSS_REACH_GLOBAL * Math.max(1, rule.value);
   }
   return Math.max(1, mult);
 }
@@ -590,7 +614,7 @@ function takeHits(player, entities, dt, aggroRange = 190) {
     });
     // 0.11.16/0.11.17 Boss 远程威胁诊断：bossReachMultiplier 放大首领普攻可及距离
     // （默认 1 = 线上口径），用于验证「法师 220 / 道士 185 打 Boss，而 Boss reach≈110 根本够不着」。
-    const reach = (entity.radius + 70) * (entity.boss ? bossReachMultiplier(player.completedMaps) : 1) * shape.rangeMult;
+    const reach = (entity.radius + 70) * (entity.boss ? bossReachMultiplier(player.stageNo) : 1) * shape.rangeMult;
     if (distance(player, entity) <= aggroRange) entity.aggro = true;
     const inRange = distance(player, entity) <= reach;
     if (step.strike) {
@@ -685,8 +709,8 @@ const HEAL_MAGE = Math.min(3, Math.max(0, Number(process.env.HEAL_MAGE || 0)));
 function potionHealRatio(player) {
   const late = player.completedMaps >= 50 ? LATE_POTION_HEAL : 1;
   // 0.11.210：灰烬档第 51 关起每瓶只回 50%（线上 healMult），默认 1 = 常规档不变。
-  let tierHeal = tierRulesFor(player, player.completedMaps + 1).healMult;
-  if (HEAL_MAGE > 0 && player.classId === "mage" && player.completedMaps + 1 >= 51) tierHeal = HEAL_MAGE;
+  let tierHeal = tierRulesFor(player, player.stageNo || player.completedMaps + 1).healMult;
+  if (HEAL_MAGE > 0 && player.classId === "mage" && (player.stageNo || player.completedMaps + 1) >= 51) tierHeal = HEAL_MAGE;
   return 0.32 * late * tierHeal;
 }
 
@@ -761,15 +785,15 @@ function tickThreat(player, threatRuntime, dt, hero) {
 // 用来把「按章节递减」这个提案原样跑一遍，而不是拿一个全局 --supply 近似。
 const SUPPLY_BY_CHAPTER = parseChapterRules(process.env.SUPPLY_BY_CHAPTER);
 
-function supplyTargetFor(completedMaps) {
+function supplyTargetFor(stageNo) {
   let target = SUPPLY_TARGET;
   for (const rule of SUPPLY_BY_CHAPTER) {
-    if (completedMaps + 1 >= rule.at) target = rule.value;
+    if (stageNo >= rule.at) target = rule.value;
   }
   return target;
 }
 
-function restockPotions(player, stats, target = supplyTargetFor(player.completedMaps)) {
+function restockPotions(player, stats, target = supplyTargetFor(player.stageNo)) {
   if (LEGACY || NO_SUPPLY || target <= 0) return 0;
   let bought = 0;
   while ((player.potion || 0) < target) {
@@ -801,7 +825,7 @@ function handleDeath(player, map, stats, totals = stats) {
   player.poisonTimer = 0;
   // 0.11.24：死亡回城等于重新进关，威胁计时也重来（线上 loadMap 会重建 state.threat）。
   {
-    const __threat = mapThreatFor(player.completedMaps + 1);
+    const __threat = mapThreatFor(player.stageNo);
     player.threatRuntime = threatEnabledFor(__threat) ? createThreatRuntime(__threat) : null;
   }
   player.x = map.townRect.x + map.townRect.w / 2;
@@ -1142,6 +1166,9 @@ function simulateMap(player, map, rule, stats, logLine) {
   const __stageNo = MAP_ORDER.indexOf(map.id) + 1;
   // 破甲口径要按关号判断，先把当前关号写给承伤函数。
   CURRENT_STAGE_NO = __stageNo;
+  // 0.11.213：关号也写给 player —— 药水收紧 / 章节补给 / 首领追击都以「当前是第几关」为准，
+  // 与线上 potionRules(..., stageNo, ...) 同口径；重打与接力时通关数不再等价于关号。
+  player.stageNo = __stageNo;
   const aggroRange = aggroRangeFor(map.difficulty) * AGGRO_MULT;
   // 0.11.5：模拟玩家看到「禁门力场」会主动走进 200 内再打，而不是永远停在 220。
   // 只改模拟站位，不改游戏运行时的射程、力场倍率或 Boss 数值。
@@ -1195,7 +1222,7 @@ function simulateMap(player, map, rule, stats, logLine) {
   // 直接复用线上 createThreatRuntime / threatPotionMultiplier / threatDamageMultiplier，
   // 常数不手抄；NO_THREAT=1 时整层关闭（回到 0.11.23 口径）。
   {
-    const __threat = mapThreatFor(player.completedMaps + 1);
+    const __threat = mapThreatFor(player.stageNo);
     player.threatRuntime = threatEnabledFor(__threat) ? createThreatRuntime(__threat) : null;
   }
   player.potionMult = NO_THREAT ? 1 : threatPotionMultiplier(player.threatRuntime, false);
@@ -1227,7 +1254,7 @@ function simulateMap(player, map, rule, stats, logLine) {
   // 0.11.16 章节递减补给的关键：先按本章上限封顶携带量，再补货。
   // 只改补货目标没用——药水主要靠掉落积累，背包早就顶到 5 瓶，补货逻辑根本不会触发。
   if (SUPPLY_BY_CHAPTER.length > 0) {
-    const chapterTarget = supplyTargetFor(player.completedMaps);
+    const chapterTarget = supplyTargetFor(player.stageNo);
     if ((player.potion || 0) > chapterTarget) player.potion = chapterTarget;
   }
   restockPotions(player, stats);
@@ -1505,7 +1532,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     const chaseMult = BOSS_CHASE > 0 ? BOSS_CHASE : tierRulesFor(player, chaseStageNo).chase;
     const chaseFrom = BOSS_CHASE > 0 ? BOSS_CHASE_FROM || 1 : 1;
     if (chaseMult > 0 && chaseStageNo >= chaseFrom) {
-      const stopAt = (boss.radius + 70) * bossReachMultiplier(player.completedMaps);
+      const stopAt = (boss.radius + 70) * bossReachMultiplier(player.stageNo);
       const gap = distance(player, boss);
       if (gap > stopAt) {
         const dx = player.x - boss.x;
@@ -1801,8 +1828,30 @@ function runClass(classId) {
   };
   const rows = [];
   const details = [];
+  if (TIER_CARRY > 0) {
+    // 阶段 1：常规档通关（解锁烬火 / 灰烬的真实前提），这一段不计入统计。
+    applyTier("normal");
+    const carryStats = { deaths: 0, itemsPicked: 0, itemsEquipped: 0, enhanceCount: 0, stuckMaps: 0, goldSpent: 0 };
+    const carryMaps = Math.min(TIER_CARRY, MAP_ORDER.length);
+    for (let index = 0; index < carryMaps; index += 1) {
+      const mapId = MAP_ORDER[index];
+      simulateMap(player, MAPS[mapId], MAP_CLEAR_RULES[mapId], carryStats, () => {});
+    }
+    // 阶段 2：切档。线上 setDifficulty 保留等级 / 装备 / 金币 / 技能 / 背包，
+    // 只把「当前进度」归零（玩家切档后是进图列表从头重打，关卡号也从头算，
+    // 否则灰烬档 F51+ 的后段药水收紧会在开局就生效）。
+    applyTier(TARGET_TIER);
+    // 进度不清零：线上重打已通关的图时 clearedMaps 仍是 100（等级保持 Lv.41），
+    // 关卡号由当前地图决定，所以后段收紧只会在 F51+ 生效。
+    player.deaths = 0;
+    player.potion = 3;
+    console.log(
+      `[接力] 阶段 1 常规档 ${carryMaps} 关通关：Lv.${player.level} 金币 ${Math.round(player.gold)} ` +
+        `武器战力 ${weaponSlotPower(player)} 死亡 ${carryStats.deaths} 次（不计入统计）`
+    );
+  }
   console.log(`\n===== ${CLASSES[classId].name}（${classId}）真实速度百图模拟 seed=${seed} maps=${MAX_MAPS} =====`);
-  for (let index = 0; index < MAX_MAPS; index += 1) {
+  for (let index = TIER_CARRY > 0 ? Math.min(TIER_SKIP, MAX_MAPS) : 0; index < MAX_MAPS; index += 1) {
     const mapId = MAP_ORDER[index];
     const map = MAPS[mapId];
     const rule = MAP_CLEAR_RULES[mapId];

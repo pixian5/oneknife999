@@ -22,7 +22,9 @@ test("模拟器复用线上 threat.js（createThreatRuntime / advanceThreat / �
 });
 
 test("关号→威胁的映射与线上同一函数（mapThreatFor），不是手写表", () => {
-  assert.match(sim, /mapThreatFor\(player\.completedMaps \+ 1\)/);
+  // 0.11.213：关号不再用「已通关数 + 1」（重打/接力时会全错），改用当前地图关号 player.stageNo。
+  assert.match(sim, /player\.stageNo = __stageNo;/);
+  assert.match(sim, /mapThreatFor\(player\.stageNo\)/);
   assert.match(maps, /export function mapThreatFor\(stageNumber\) \{/);
   assert.match(maps, /return MAP_THREATS\[\(chapterIndex \* 2 \+ Math\.floor\(slot \/ 2\)\) % MAP_THREATS\.length\];/);
 });

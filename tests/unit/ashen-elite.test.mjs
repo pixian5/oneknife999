@@ -40,9 +40,10 @@ test("专属精英仍占名额：灰烬档普通精英上限 = 4 - 1", () => {
 });
 
 test("模拟器默认按常规档跑，难度精英字段只从档位读取", () => {
-  // 0.11.210 起模拟器支持 DIFFICULTY 建模，不再禁止出现 eChance；
+  // 0.11.210 起模拟器支持 DIFFICULTY 建模，不再禁止出现 eChance；0.11.213 起档位可中途切换（接力口径），
+  // 所以这两个变量由 const 变成 let（applyTier 会重算），默认口径断言本身不变；
   // 但默认口径必须是 normal（否则历史百图数据全部不可比），且精英率必须取自 tier 而不是写死。
-  assert.match(sim, /const DIFFICULTY_ID = process\.env\.DIFFICULTY \|\| "normal";/);
-  assert.match(sim, /const TIER_ELITE_CHANCE = [^;]*tier\?\.eChance \|\| 0;/, "精英率必须取自 tier（ELITE_CHANCE 仅实验覆盖）");
+  assert.match(sim, /let DIFFICULTY_ID = process\.env\.DIFFICULTY \|\| "normal";/);
+  assert.match(sim, /let TIER_ELITE_CHANCE = [^;]*tier\?\.eChance \|\| 0;/, "精英率必须取自 tier（ELITE_CHANCE 仅实验覆盖）");
   assert.doesNotMatch(sim, /eChance: 0\.3/, "禁止把灰烬档精英率手抄进模拟器");
 });
