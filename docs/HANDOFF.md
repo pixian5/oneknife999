@@ -1041,7 +1041,11 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   100 种子：烬火 **323/539/31**（后段 0，最低血 18.7/20.8/26.5%）；灰烬 **1,093/2,408/153**
   （后段 11/835/1，战 9.2 关死一次、法 4.2 关、道 1.5 关）。`desc` 同步。
 - **顺手否掉**：灰烬法师上限 3→5 瓶，死亡数不降反升（226→273，20 种子）——法师瓶颈是承伤密度不是药量。
-- 验证：单测 **579/579**、check 七项 PASS、首屏 **76,947B / 77,000B（余 53B）**、全量 UI 见下。
+- 验证：单测 **579/579**、check 七项 PASS、首屏 **76,947B / 77,000B（余 53B）**、全量 UI **105/105（932s）**。
+- 发布：commit `7bfaa53`、tag `v0.11.210`（双远端）；
+  `DEPLOY PASS version=0.11.210 commit=7bfaa53 bootBr=76947 bootReqs=6 files=71 ok=71`；
+  线上 smoke **3/3**；`check-three-end` **drift 0**。
+  线上值复核（curl `vendor.js`）：烬火 `monsterHp:1.35/monsterAttack:1.25`、灰烬 `1.6/1.4`、desc 已是新文案。
 - **两个旧断言是按新真值改的，不是放宽**：`endgame.test` 烬火 150/70 → 135/63；
   `ashen-elite.test` 从「模拟器禁止出现 eliteChance」改为「默认必须 normal 且必须取自 tier」。
 
