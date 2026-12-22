@@ -1,7 +1,10 @@
 // 0.11.188：首屏「已通关多少张」与图鉴总数都必须在数据未就绪时如实说话。
 // 现场：首屏只装 4 张手工图种子，96 张生成图在 chunks/maps.js 懒加载；
 // 终局条原来直接按已加载的地图算，地图包没到时写「图鉴 0/4」——玩家会以为图鉴只有 4 种。
-// 本用例守：地图未就绪时终局条写「图鉴 载入中」，且不出现「0/4」这种残卷。
+// 本用例守两件：
+//   A. 地图未就绪时终局条写「图鉴 载入中」，且不出现「0/4」这种残卷；
+//   B. 地图包到位后终局条必须自己变成「x/106」——HUD 的图鉴全集缓存要跟着「已就绪」这一维失效，
+//      否则会永远停在「图鉴 0/4」（线上 0.11.188 实测到的残留问题）。
 // （「通关数按存档算」的纯函数口径由 tests/unit/cleared-map-count.test.mjs 覆盖。）
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
@@ -44,8 +47,16 @@ const mapsGate = new Promise((resolve) => {
     assert.match(loading.text, /图鉴 载入中/, `未就绪时图鉴段应写「载入中」，实际「${loading.text}」`);
     assert.doesNotMatch(loading.text, /图鉴 0\/4/, `未就绪时不应出现残卷 0/4，实际「${loading.text}」`);
 
+    // B. 放行地图包：终局条要自己补齐到 x/106，不许停在 0/4。
+    releaseMaps();
+    await page.waitForFunction(() => /图鉴 \d+\/106/.test(document.querySelector("#endgameLine")?.textContent || ""), null, {
+      timeout: 20000
+    });
+    const ready = await page.evaluate(() => (document.querySelector("#endgameLine")?.textContent || "").trim());
+    assert.match(ready, /图鉴 \d+\/106/, `地图就绪后图鉴总数应是 106，实际「${ready}」`);
+
     assert.deepEqual(errors, [], `页面异常：${errors.join(" | ")}`);
-    console.log(`PASS 终局条未就绪状态：「${loading.text}」`);
+    console.log(`PASS 终局条未就绪「${loading.text}」→ 就绪「${ready}」`);
     await context.close();
   } finally {
     releaseMaps();

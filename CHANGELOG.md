@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.189 — 2026-12-22
+
+- 修线上残留：地图懒包到位后终局条一直停在「图鉴 载入中」（旧缓存时代是「图鉴 0/4」）。
+  两处根因：`renderPlayer()` 的玩家数值签名早退把地图派生的终局条/通关数一起挡掉；
+  `allMonsterNames()` 缓存在只有 4 张种子图时被填满后永不失效。
+- `renderEndgameLine()` 与 `statsLine` 提到签名早退之前；`allMonsterNamesCache` 改为按 `mapsLoaded()` 失效；
+  `scheduleLazyMapsLoad` 成功后补一次 `renderAll()`。
+- `tests/ui-difficulty-save-count.cjs` 增加 B 段：放行地图包后终局条必须自行变成 `x/106`。
+
 ## 0.11.188 — 2026-12-22
 
 - 终局条（右下 `#endgameLine`）在地图懒包未就绪时图鉴段写「图鉴 载入中」，不再先给残卷「图鉴 0/4」。

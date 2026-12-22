@@ -25,12 +25,19 @@ import {
 // 0.10.42：HUD 侧独立缓存，避免与 render.js 的世界绘制共享可变状态。
 let skillSkeletonSignature = "";
 let normalAttackSignature = "";
-let allMonsterNamesCache = null;
+// 0.11.189：缓存必须带「地图是否已就绪」这一维。
+// 现场（线上实测 0.11.188）：开局图鉴段先写「载入中」，地图包到位后却变成「图鉴 0/4」并且再也不变——
+// 因为这份缓存在只有 4 张种子图时就被填满，之后一直返回旧数组（图鉴总数永远 4，收集率虚高到 100%）。
+let allMonsterNamesCache = { ready: null, names: [] };
 function allMonsterNames() {
-  if (!allMonsterNamesCache) {
-    allMonsterNamesCache = [...new Set(Object.values(MAPS).flatMap((map) => (map.monsterTypes || []).map((type) => type.name)))];
+  const ready = mapsLoaded();
+  if (allMonsterNamesCache.ready !== ready) {
+    allMonsterNamesCache = {
+      ready,
+      names: [...new Set(Object.values(MAPS).flatMap((map) => (map.monsterTypes || []).map((type) => type.name)))]
+    };
   }
-  return allMonsterNamesCache;
+  return allMonsterNamesCache.names;
 }
 
 // 0.10.49：装备/背包/商店/图鉴四面板再拆一包，首帧只保留核心 HUD。
@@ -265,6 +272,15 @@ export function renderPlayer() {
     state.quest.kills,
     state.quest.bossDefeated
   ].join("|");
+  // 0.11.189：终局条与「通关 x/100」是地图派生的，不能挂在玩家数值签名后面。
+  // 玩家站着不动时下面会提前 return，地图懒包到位后这两行会永远停在旧文案
+  // （线上实测：图鉴段一直「载入中」，旧缓存时代则一直是「0/4」）。
+  const clearedMapNow = clearedMapCount(state.mapProgress);
+  renderEndgameLine(clearedMapNow);
+  setText(
+    $("statsLine"),
+    `击杀 ${formatNumber(state.player.totalKills || 0)} · 死亡 ${state.player.deaths || 0} · 通关 ${clearedMapNow}/100`
+  );
   if (!panelChanged($("powerText"), signature)) return;
   const avatar = $("avatar");
   // 0.4.8 头像改用职业头像贴图（0.4.4 已生成 player-{class}.webp，此前一直显示文字字形）
@@ -297,8 +313,6 @@ export function renderPlayer() {
   setHtml($("markText"), `<img class="currency-ico" src="assets/currency-mark.webp" alt=""> ${state.player.marks}`);
   setText($("potionCount"), state.player.potion);
   // 战斗统计与罪恶值：PK 状态一眼可见（红名用红色胶囊）。
-  const cleared = clearedMapCount(state.mapProgress);
-  setText($("statsLine"), `击杀 ${formatNumber(state.player.totalKills || 0)} · 死亡 ${state.player.deaths || 0} · 通关 ${cleared}/100`);
   // 0.4.2 伤害估算（P1-7）：复用 computeDamage 对「本区中位防御怪」的普攻期望（方差取 1.0），
   // 让强化 / 重铸 / 换装的攻击收益直接可读；破甲期一并提供对照。
   const defenses = activeMap()
@@ -341,7 +355,6 @@ export function renderPlayer() {
   const questProgress = state.quest.completed ? 100 : (state.quest.kills / state.quest.need) * 70 + (state.quest.bossDefeated ? 30 : 0);
   setStyle($("questBar"), "width", `${questProgress}%`);
   setText($("questText"), `${state.quest.kills} / ${state.quest.need} 普通怪 · Boss ${state.quest.bossDefeated ? "已击败" : "未击败"}`);
-  renderEndgameLine(clearedMaps);
 }
 
 // 0.6.0 P2 终局信息条：难度档 + 怪物图鉴完成度 + 当前套装进度。
