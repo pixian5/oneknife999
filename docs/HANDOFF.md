@@ -12,10 +12,10 @@
 | 代码提交     | 见 `git log`（0.11.197 灰烬档精英掉落保底）                                                                                                   |
 | Tag          | `v0.11.201`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                          |
-| 线上内容版本 | **0.11.200**（`DEPLOY PASS bootBr=76567`，`/VERSION` 复核，smoke 3/3）                                                                        |
+| 线上内容版本 | **0.11.201**（`DEPLOY PASS bootBr=76794`，`/VERSION` 复核，smoke 3/3）                                                                        |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                         |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                        |
-| 首屏预算     | **76,567B / 77,000B（余 433B）** — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 首屏预算     | **76,794B / 77,000B（余 206B）** — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
 | 开局三包     | **约 56.0KB br**（main 36,985 + vendor 17,004 + start-map 2,043，3 请求）                                                                     |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
