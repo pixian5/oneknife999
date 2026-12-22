@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.216 冒烟假绿守卫）                                                                                                                                                                   |
 | Tag          | `v0.11.216`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                                                                                     |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                                                    |
-| 线上内容版本 | **0.11.216**（部署中，待回填 DEPLOY PASS；0.11.215 为 `commit=ed4470b bootBr=76948` + smoke 3/3）                                                                                                       |
+| 线上内容版本 | **0.11.216**（`DEPLOY PASS commit=5fde2d7 bootBr=76874 bootReqs=6 files=71 ok=71`，smoke 3/3；0.11.215 为 `commit=ed4470b bootBr=76948`）                                                               |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                                                   |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                                                  |
 | 首屏预算     | **76,874B / 77,000B（余 126B）**（本版口径实测；0.11.214 为 76,880B、0.11.215 为 76,948B） — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -1024,6 +1024,20 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   叠加 `LATE_POTION_CAP=1` → 战士 58 / 法师 **364**（F99 99、F95 92）/ 道士 20：能出死亡，但一刀切打崩法师。
 - 验证：单测 568/568、全量 UI **104/104**（1,079s）、check 七项 PASS、格式 PASS。
 - 文档：[20261222-2215-死亡回述与§4新口径数据-豆包.md](20261222-2215-死亡回述与§4新口径数据-豆包.md)
+
+## 0.11.216 冒烟「假绿」守卫（2026-12-23 04:20）
+
+- **动机**：0.11.215 的真正教训不是磁盘满，而是「磁盘满之后脚本仍退出 0」。修现场不修机制，下次还会假绿。
+- **机制**：chromium 起不来时 playwright 返回的 promise 既不 resolve 也不 reject，node 无 pending handle
+  → 事件循环空 → **正常退出 0**，`.catch()` 没机会执行。
+- **改法**：`tools/online-smoke.cjs` 顶层 `let SMOKE_DONE = false` + `process.on("beforeExit")` 守卫
+  （未完成即打印 `/tmp` 余量与 FAIL，`process.exitCode = 1`）；收尾 `assert.equal(results.length, VIEWPORTS.length)`，
+  `SMOKE_DONE = true` 必须在打印成功行**之前**置位。
+- **验证**：悬空 promise 最小复现 → `GUARD_HIT` + 退出码 1；线上正常路径 → `3/3 档通过` 退出码 0。
+- 单测 580/580、check 七项 PASS、全量 UI **105/105（895s）**、首屏 **76,874B / 77,000B（余 126B）**。
+- 文档：[20261223-0420-冒烟假绿守卫-豆包.md](20261223-0420-冒烟假绿守卫-豆包.md)
+- 发布：commit `5fde2d7`、tag `v0.11.216`（GitCode + GitHub 双远端）、
+  `DEPLOY PASS version=0.11.216 commit=5fde2d7 bootBr=76874 bootReqs=6 files=71 ok=71`、smoke **3/3**、drift **0**。
 
 ## 0.11.215 临时克隆不清理把 /tmp 打满、浏览器静默退出（2026-12-23 03:45）
 
