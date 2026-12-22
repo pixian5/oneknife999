@@ -33,6 +33,9 @@ const CONFIGS = [
   { key: "baseline", label: "现状（对照组）", env: {} },
   { key: "f4-78", label: "F4 首领攻击 112→78", env: { BOSS_ATK_BY_STAGE: "4:78" } },
   { key: "f4-90", label: "F4 首领攻击 112→90", env: { BOSS_ATK_BY_STAGE: "4:90" } },
+  // 0.11.204：F4 血连续递增（3000→3068→3135→3203）但攻击 78→112 后连续三关不变，疑为提前吃档；
+  // 补一个插值候选，验证「F4 应约为 95」而不是直接跳到 112。
+  { key: "f4-95", label: "F4 首领攻击 112→95（插值）", env: { BOSS_ATK_BY_STAGE: "4:95" } },
   { key: "no-poison", label: "首领毒叠层关闭（上界）", env: { NO_BOSS_POISON: "1" } },
   { key: "cap-1", label: "后段药水硬上限 1 瓶", env: { LATE_POTION_CAP: "1" } },
   { key: "chase-1.15", label: "首领追击 1.15（全关）", env: { BOSS_CHASE: "1.15" } },

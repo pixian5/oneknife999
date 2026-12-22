@@ -2988,9 +2988,12 @@ body {
   overflow-y: hidden;
   scrollbar-width: thin;
 }
+/* 0.11.204：固定 104px 时每档都恰好露出「半张卡」（桌面 306 容器露出 2.9 张、320 档 176 露出 1.85 张），
+   半张卡比完全不露更像布局坏了，也没有可见滚动条提示。改成按容器均分：桌面 3 张、窄屏 2 张，
+   可见边界与容器右沿对齐；维持横向滑动查看后续关卡。 */
 .side-panel .region-node {
-  flex: 0 0 104px;
-  width: 104px;
+  flex: 0 0 calc((100% - 10px) / 3);
+  min-width: 0;
 }
 .side-panel .region-node .region-name {
   overflow: hidden;
@@ -3002,8 +3005,7 @@ body {
     gap: 4px;
   }
   .side-panel .region-node {
-    flex: 0 0 92px;
-    width: 92px;
+    flex: 0 0 calc((100% - 4px) / 2);
   }
 }
 
