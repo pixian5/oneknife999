@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.213 模拟器难度档接力口径修正）                                                                                                   |
 | Tag          | `v0.11.213`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                          |
-| 线上内容版本 | **0.11.212**（`DEPLOY PASS bootBr=76897 files=71 ok=71`，`/VERSION` 复核，smoke 3/3）                                    |
+| 线上内容版本 | **0.11.213**（`DEPLOY PASS commit=67f3402 bootBr=76916 bootReqs=6 files=71 ok=71`，`/VERSION` 复核 0.11.213，smoke 3/3） |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                         |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                        |
 | 首屏预算     | **76,916B / 77,000B（余 84B）**（本版口径实测；0.11.214 口径 76,886B / 余 114B） — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -1053,7 +1053,11 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   —— **峰值能区分档位，死亡数不能**（只有法师真被压死）。
 - **结论**：0.11.210 把灰烬从 ×2.2/×1.9 下调到 ×1.6/×1.4 是在救一个不存在的开局卡点；
   灰烬「最难」目前只对法师成立；道士最轻松的根因是 `治疗` 技能吃掉承伤（峰值 230% 却 8 死），压药水无效。
-- 验证：单测 **580/580**（含 7 条档位契约）、check 七项 PASS、首屏 **76,916B（余 84B）**、全量 UI 见发布记录。
+- 验证：单测 **580/580**（含 7 条档位契约）、check 七项 PASS、首屏 **76,916B（余 84B）**、
+  全量 UI **105/105（896s，0 重试）**。
+- 发布：commit `67f3402`、tag `v0.11.213`（GitCode + GitHub 双远端）；
+  `DEPLOY PASS version=0.11.213 commit=67f3402 bootBr=76916 bootReqs=6 files=71 ok=71`；线上 smoke **3/3**；
+  `/VERSION` = 0.11.213、curl 线上 `vendor.js` 复核 `healByClass:{mage:.7}` 仍在；`check-three-end` **drift 0**。
 
 ## 0.11.212 灰烬档法师后段回复单独放宽（2026-12-23 01:20）
 
