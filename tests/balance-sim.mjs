@@ -334,6 +334,8 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
       distance(attacker, entity) <= packRange
   ).length;
   let attackPower = attacker.attack * shape.damageMult;
+  // 灰烬形态二阶段：首领残血 ≤50% 后攻击力放大（只影响打死首领那一段）。
+  if (attacker.boss && BOSS_ASHEN_PHASE > 1 && attacker.hp <= attacker.maxHp * 0.5) attackPower *= BOSS_ASHEN_PHASE;
   attackPower *= packHuntMultiplier(passives, allyCount);
   attackPower *= lowHpDamageMultiplier(passives, attacker.hp / Math.max(1, attacker.maxHp));
   attackPower *= enrageMultiplier(passives, player.hp / Math.max(1, maxHp(player)));
@@ -438,6 +440,9 @@ const HAZARD_LEGACY = process.env.HAZARD_LEGACY === "1";
 // 「破甲能不能撬动战士后段零死，而对低防御的法师影响多大」，再决定要不要做进游戏。
 const BOSS_ARMOR_PIERCE = Math.min(1, Math.max(0, Number(process.env.BOSS_ARMOR_PIERCE) || 0));
 const BOSS_ARMOR_PIERCE_FROM = Math.max(1, Number(process.env.BOSS_ARMOR_PIERCE_FROM) || 51);
+// 0.11.199 §4-9 诊断：BOSS_ASHEN_PHASE=1.2 → 首领生命 ≤50% 后攻击力 ×1.2（灰烬形态二阶段的上界候选）。
+// 首领残血才有变化，所以它只影响「能不能打死首领」这一段，不会像破甲那样被防御减免吃掉。
+const BOSS_ASHEN_PHASE = Math.min(3, Math.max(1, Number(process.env.BOSS_ASHEN_PHASE) || 1));
 // 当前正在模拟的关号（simulateMap 里写入），供破甲口径判断「第 51 关起」。
 let CURRENT_STAGE_NO = 0;
 

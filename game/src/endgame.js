@@ -51,6 +51,10 @@ export const DIFFICULTY_TIERS = [
     potionHealMult: 0.5,
     potionCap: 1,
     potionRuleFrom: 51,
+    // 0.11.199 灰烬档第五层差异（首领本人变强）：生命 ≤50% 后进入灰烬形态，攻击 ×1.2。
+    // 依据 §4 矩阵：首领残血 ×1.2 让战士 F4 承伤 +10.9%（15917→17647）、20 种子多 1 死；
+    // ×1.4 会多 6 死（9→15），对已经 1.9 倍攻击的灰烬首领太狠，所以取 1.2。
+    bossPhaseMult: 1.2,
     // 0.11.198：后段药水规则不写进 desc——640×360 的难度面板已经顶满（见 ui-difficulty 用例），
     // 再加一句就会让面板内部滚动。规则改为进图时用 toast + 日志告知（真正生效的那一刻才需要知道）。
     desc: "生命 +120% / 攻击 +90%，经验 +60%，品质 +2 档，掉落带专属词缀（收割/爆裂）"
@@ -88,6 +92,15 @@ export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0)
   const from = tier?.potionRuleFrom || 0;
   if (!from || stageNo < from) return { healMult: 1, cap: -1 };
   return { healMult: tier.potionHealMult ?? 1, cap: tier.potionCap ?? -1 };
+}
+
+// 首领灰烬形态（0.11.199）：生命 ≤50% 时的攻击倍率。纯函数，方便单测锁数值。
+// 只有配置了 bossPhaseMult 的难度档（当前仅灰烬）在残血时放大，其它档恒为 1。
+export function bossPhaseAttackMult(tierId, hp = 1, maxHp = 1, clearedMaps = 0, abyssBest = 0) {
+  const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
+  const mult = tier?.bossPhaseMult || 1;
+  if (mult <= 1) return 1;
+  return hp <= maxHp * 0.5 ? mult : 1;
 }
 
 // 已解锁的难度列表（供 UI 展示与循环切换）。

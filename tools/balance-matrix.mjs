@@ -66,6 +66,10 @@ const CONFIGS = [
     env: { LATE_POTION_CAP: "1", BOSS_ARMOR_PIERCE: "0.6" }
   },
   { key: "cap1+pierce-1", label: "药水上限1瓶 + 破甲100%(F51+)", env: { LATE_POTION_CAP: "1", BOSS_ARMOR_PIERCE: "1" } },
+  // 0.11.199 §4-9：首领灰烬形态（残血 ≤50% 攻击 ×X）。破甲被防御减免吃掉，这条不会——只影响打首领那一段。
+  { key: "phase-1.2", label: "首领残血形态 攻击×1.2", env: { BOSS_ASHEN_PHASE: "1.2" } },
+  { key: "phase-1.4", label: "首领残血形态 攻击×1.4", env: { BOSS_ASHEN_PHASE: "1.4" } },
+  { key: "phase-1.4+cap1", label: "首领残血×1.4 + 药水上限1瓶", env: { BOSS_ASHEN_PHASE: "1.4", LATE_POTION_CAP: "1" } },
   // 0.11.198 §4-9：破甲无效后把怀疑移到「回复侧」——后段每瓶药只回 0.32×X 的生命池。
   { key: "heal-0.5", label: "后段药水回复 50%（F51+）", env: { LATE_POTION_HEAL: "0.5" } },
   { key: "heal-0", label: "后段药水回复 0（药水失效上界）", env: { LATE_POTION_HEAL: "0" } },

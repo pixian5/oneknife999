@@ -141,6 +141,7 @@ import {
   difficultyUnlocked,
   difficultyLockHint,
   potionRules,
+  bossPhaseAttackMult,
   DIFFICULTY_TIERS,
   abyssMultipliers,
   capAbyssBossAttack,
@@ -288,7 +289,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.198";
+const CURRENT_APP_VERSION = "0.11.199";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2227,6 +2228,22 @@ export function playerDamage(dt) {
         // 0.8.13 回响词缀：玩家 3 秒内放过技能，这次命中附带余波伤害。
         const echoMult = echoDamageMult(attacker, state.player.lastSkillAge ?? 99);
         attackPower *= echoMult;
+        // 0.11.199 灰烬档第五层差异：首领残血 ≤50% 进入灰烬形态，攻击 ×1.2（其它档恒 1）。
+        // 放在最后一步、只在真正出手时算，避免每帧重复解析难度档。
+        if (attacker.boss) {
+          attackPower *= bossPhaseAttackMult(
+            state.difficulty,
+            attacker.hp,
+            attacker.maxHp,
+            clearedMapCount(state.mapProgress),
+            state.abyssBest || 0
+          );
+          if (!attacker.ashPhase && attacker.hp <= attacker.maxHp * 0.5 && attackPower > attacker.attack) {
+            attacker.ashPhase = true;
+            showToast("首领进入灰烬形态：攻击力提升");
+            log("<b>灰烬形态</b>：首领残血，攻击力 ×1.2。", "loot");
+          }
+        }
         // 多段连击：按段数均分攻击力，逐段独立结算（可被护盾 / 无敌分段吃掉）。
         const hits = Math.max(1, shape.multiHit);
         let total = 0;

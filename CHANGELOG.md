@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.199 — 2026-12-22
+
+- 灰烬档第五层差异：**首领残血「灰烬形态」**。灰烬档首领生命 ≤50% 后攻击 ×1.2，
+  首次触发时 toast + 日志各提示一次；常规 / 烬火档倍率恒 1，行为逐字不变。
+- `endgame.js` 新增纯函数 `bossPhaseAttackMult(tierId, hp, maxHp, clearedMaps, abyssBest)`，
+  灰烬档配置 `bossPhaseMult: 1.2`。
+- `main.js` 在首领真正出手时（`attackPower` 算完 packHunt / lowHp / enrage / echo 之后）乘倍率，
+  并把 `ashPhase` 标在首领实体上保证只提示一次；不上帧循环，避免每帧解析难度档。
+- 模拟器新增 `BOSS_ASHEN_PHASE` 诊断旋钮（全局生效，给方向与量级），矩阵新增 `phase-1.2` / `phase-1.4` / `phase-1.4+cap1`。
+- 新增 `tests/unit/ashen-boss-phase.test.mjs`（5 条）与 `tests/ui-ashen-boss-phase.cjs`（全量 UI 第 96 条）。
+- 首屏 76,330B / 77,000B（余 670B）。
+
 ## 0.11.198 — 2026-12-22
 
 - 灰烬档第四层差异：**后段药水资源收紧**。第 51 关起每瓶生命药水只回 32% 生命池的一半，
