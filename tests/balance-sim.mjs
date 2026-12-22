@@ -680,10 +680,13 @@ function tickPoison(player, dt) {
 // 战士后段能不能活，靠的是药水兑付；这条旋钮就是量「药水回复打折」能把后段压到什么程度。
 const LATE_POTION_HEAL = Math.min(3, Math.max(0, Number(process.env.LATE_POTION_HEAL ?? 1)));
 // 后段（第 51 关起）药水实际回复比例：基础 0.32 × 后段倍率。
+// 0.11.212 诊断：HEAL_MAGE=x 覆盖法师在灰烬档的后段回复倍率（其余职业仍读档位）。
+const HEAL_MAGE = Math.min(3, Math.max(0, Number(process.env.HEAL_MAGE || 0)));
 function potionHealRatio(player) {
   const late = player.completedMaps >= 50 ? LATE_POTION_HEAL : 1;
   // 0.11.210：灰烬档第 51 关起每瓶只回 50%（线上 healMult），默认 1 = 常规档不变。
-  const tierHeal = tierRulesFor(player, player.completedMaps + 1).healMult;
+  let tierHeal = tierRulesFor(player, player.completedMaps + 1).healMult;
+  if (HEAL_MAGE > 0 && player.classId === "mage" && player.completedMaps + 1 >= 51) tierHeal = HEAL_MAGE;
   return 0.32 * late * tierHeal;
 }
 

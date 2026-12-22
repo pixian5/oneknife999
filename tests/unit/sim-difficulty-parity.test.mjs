@@ -42,7 +42,7 @@ test("精英率与上限取「档位与基线更高者」", () => {
 });
 
 test("后段药水回复与上限跟随档位（含按职业）", () => {
-  assert.match(sim, /const tierHeal = tierRulesFor\(player, player\.completedMaps \+ 1\)\.healMult;/);
+  assert.match(sim, /let tierHeal = tierRulesFor\(player, player\.completedMaps \+ 1\)\.healMult;/);
   assert.match(sim, /const rules = tierPotionRules\(DIFFICULTY_ID, 100, 10, stageNo, player\.classId\);/);
   assert.match(sim, /if \(TIER_NO_CHASE\) rules\.chase = 0;/, "拆解开关只清追击，不影响其余档位规则");
   assert.match(sim, /const tierCap = tier\.potionMax !== undefined \? tierRulesFor\(player, stageNo\) : -1;/);
@@ -63,7 +63,7 @@ test("灰烬档实测口径与 endgame.js 一致", () => {
   assert.equal(ashen.eCap, 4);
   assert.equal(ashen.chaseRate, 1.15);
   assert.equal(ashen.phaseMult, 1.2);
-  assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.5, cap: 3, chase: 1.15 });
+  assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.7, cap: 3, chase: 1.15 });
   assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.5, cap: 1, chase: 1.15 });
   // 常规档必须完全没有档位加成，否则历史数据不可比。
   const normal = DIFFICULTY_TIERS.find((row) => row.id === "normal");

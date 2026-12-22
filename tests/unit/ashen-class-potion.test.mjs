@@ -14,9 +14,10 @@ const { DIFFICULTY_TIERS, potionRules } = await import("../../game/src/endgame.j
 
 const tier = (id) => DIFFICULTY_TIERS.find((row) => row.id === id);
 
-test("灰烬档按职业药水上限：法师 3 瓶，战/道 1 瓶", () => {
+test("灰烬档按职业药水上限：法师 3 瓶 / 回复 70%，战/道 1 瓶 / 50%", () => {
   assert.deepEqual(tier("ashen").capByClass, { mage: 3 });
-  assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.5, cap: 3, chase: 1.15 });
+  // 0.11.212：法师后段回复单独放宽到 70%（healByClass），战士 / 道士仍 50%。
+  assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.7, cap: 3, chase: 1.15 });
   assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.5, cap: 1, chase: 1.15 });
   assert.deepEqual(potionRules("ashen", 100, 10, 51, "taoist"), { healMult: 0.5, cap: 1, chase: 1.15 });
 });

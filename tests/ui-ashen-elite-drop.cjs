@@ -31,8 +31,10 @@ const ASHEN_KEYS = ["killHeal", "killBurst"];
       st.difficulty = "ashen";
       st.abyssBest = 10;
       // 一张图只有 4 只精英、掉出装备本身是概率事件，单图跑出 0 件装备是正常波动；
-      // 扫多张图累样本（灰烬档每图 3–4 只），只为拿到「至少 1 件装备」的可断言样本。
-      const MAP_IDS = ["stage_040", "stage_055", "stage_070", "stage_085", "stage_095"];
+      // 扫多张图累样本，只为拿到「至少 1 件装备」的可断言样本。
+      // 0.11.212：灰烬档精英率 0.30→0.22（每图 3.27→约 2.4 只），5 张图的样本量落到 0 件装备的
+      // 概率变高（实测首跑 18 只精英全掉药水/材料 → flaky）。改成 9 张图（约 22 只）恢复稳定。
+      const MAP_IDS = ["stage_020", "stage_030", "stage_040", "stage_050", "stage_055", "stage_070", "stage_085", "stage_095", "stage_099"];
       const perElite = [];
       const equipment = [];
       const elites = [];
@@ -60,7 +62,7 @@ const ASHEN_KEYS = ["killHeal", "killBurst"];
       return { difficulty: st.difficulty, eliteCount: elites.length, perElite, equipment };
     }, ASHEN_KEYS);
 
-    assert.ok(result.eliteCount >= 10, `5 张图灰烬档应有 ≥10 只精英样本，实际 ${result.eliteCount}`);
+    assert.ok(result.eliteCount >= 12, `9 张图灰烬档应有 ≥12 只精英样本，实际 ${result.eliteCount}`);
     for (const row of result.perElite) {
       assert.ok(row.drops >= 1, `${row.name} 作为灰烬档精英必须至少掉 1 件，实际 ${row.drops}`);
     }
