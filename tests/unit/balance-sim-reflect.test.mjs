@@ -37,7 +37,13 @@ test("反伤必须记账到承伤桶，否则 HP ACCOUNT 自检会把差额当�
 });
 
 test("法师普攻在模拟器里是火球 kind，不会被算成近战挨反噬", () => {
-  assert.match(sim, /player\.classId === "mage" \? "火球" : "普通"/);
+  // 0.11.195：两个普攻调用点（打小怪 / 打首领）都必须按职业给 kind，
+  // 只改一处的后果是「打小怪不吃反伤、打首领照样吃」，实测会漏掉一半样本。
+  assert.match(sim, /const basicKind = player\.classId === "mage" \? "火球" : player\.classId === "taoist" \? TAOIST_KIND : "普通";/);
+  assert.match(
+    sim,
+    /attackTarget\(player, boss, 1, player\.classId === "mage" \? "火球" : player\.classId === "taoist" \? TAOIST_KIND : "普通", entities\);/
+  );
   // 线上法师普攻走 launchFireball 后直接 return，不会进 resolveDamage 的「普通」分支。
   assert.match(main, /if \(state\.classId === "mage"\) \{\s*launchFireball\(target\);\s*return;\s*\}/);
 });

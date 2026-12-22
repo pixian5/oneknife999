@@ -287,7 +287,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.194";
+const CURRENT_APP_VERSION = "0.11.195";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -917,7 +917,12 @@ export function resolveDamage(target, multiplier, skillName, kind, fxKey = null)
     player: state.player,
     // 0.10.81 深层祝福：锋锐放大所有玩家伤害，破势只放大非普通攻击（技能/一刀时刻）。
     multiplier:
-      multiplier * threatDamageMult * abyssStat("damageMult") * (kind === "普通" || kind === "火球" ? 1 : abyssStat("skillDamageMult")),
+      multiplier *
+      threatDamageMult *
+      abyssStat("damageMult") *
+      // 0.11.195：道符是道士普攻（kind 只为区分远近战语义），必须和普通/火球一样不吃技能倍率，
+      // 否则改 kind 会顺手把道士深层普攻放大成技能伤害。
+      (kind === "普通" || kind === "火球" || kind === "道符" ? 1 : abyssStat("skillDamageMult")),
     kind,
     fastForward: FAST_FORWARD,
     setAttack: setBonuses().attack
@@ -1102,12 +1107,16 @@ export function normalAttack() {
     0,
     hero.resource
   );
-  // 0.10.85 法师普攻改为真实火球弹道：命中后才结算，并附加 3 秒灼烧；其他职业仍是即时近战。
+  // 0.10.85 法师普攻改为真实火球弹道：命中后才结算，并附加 3 秒灼烧；其他职业仍是即时结算。
   if (state.classId === "mage") {
     launchFireball(target);
     return;
   }
-  resolveDamage(target, 1, "普攻", "普通");
+  // 0.11.195：道士普攻从 185 射程出手，却一直沿用 kind="普通"（近战语义）——
+  // 结果是「远程打怪、按近战吃 meleeReflect 反伤」，模拟器 20 种子实测反伤占道士总承伤 11.1%。
+  // 改用专属 kind "道符"：只影响「是否算近战命中」（反伤、近战减伤类被动），伤害公式与冷却都不变。
+  // 注意必须同时在 resolveDamage 的深层倍率豁免里加上 "道符"，否则灰烬/深层会把普攻当技能放大。
+  resolveDamage(target, 1, "普攻", state.classId === "taoist" ? "道符" : "普通");
 }
 
 // 火球从玩家飞向锁定目标；目标移动时追踪，命中后由 updateFireballs 结算。
@@ -3914,7 +3923,20 @@ if (TEST_MODE) {
     // 只挂在 TEST_MODE 下，正式构建不暴露；测试直接复用页面已载入的模块实例，
     // 不再二次 import（macOS Chrome 上动态 import 偶发拿不到已缓存的模块图）。
     // 0.11.178：难度面板用例要断言「面板打开时世界确实暂停」，补一个只读 getter。
-    testApi: { loadMap, setPaused, paused: () => pauseState.paused, castSkill, renderAll, state: () => state },
+    testApi: {
+      loadMap,
+      setPaused,
+      paused: () => pauseState.paused,
+      castSkill,
+      renderAll,
+      state: () => state,
+      // 0.11.195：仅 e2e——驱动一次真实普攻。反伤口径（道士远程不吃近战反伤）没法靠点画布稳定复现，
+      // 直接调生产 normalAttack()，索敌与射程判断全走线上同一套逻辑。
+      normalAttack: () => {
+        normalAttack();
+        return state.player.attackTimer;
+      }
+    },
     // 0.10.26：首屏改为 main.js + vendor.js 后，测试不能再 import("/src/runtime.js")，
     // 否则拿到的是第二份模块实例，断言会与游戏状态脱节。这里只透出回归实际用到的成员，
     // 仍受 TEST_MODE 门禁保护，正式包不暴露。

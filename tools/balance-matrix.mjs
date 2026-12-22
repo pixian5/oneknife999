@@ -31,7 +31,9 @@ const CONFIGS = [
   { key: "no-poison", label: "首领毒叠层关闭（上界）", env: { NO_BOSS_POISON: "1" } },
   { key: "cap-1", label: "后段药水硬上限 1 瓶", env: { LATE_POTION_CAP: "1" } },
   { key: "chase-1.15", label: "首领追击 1.15（全关）", env: { BOSS_CHASE: "1.15" } },
-  { key: "chase-1.15-f51", label: "首领追击 1.15（仅 F51+）", env: { BOSS_CHASE: "1.15", BOSS_CHASE_FROM: "51" } }
+  { key: "chase-1.15-f51", label: "首领追击 1.15（仅 F51+）", env: { BOSS_CHASE: "1.15", BOSS_CHASE_FROM: "51" } },
+  // 0.11.195 §4-5：道士普攻从 kind="普通"（按近战吃 meleeReflect 反噬）改成专属远程 kind 后的对照。
+  { key: "taoist-ranged", label: "道士普攻改远程 kind", env: { TAOIST_KIND: "道符" } }
 ];
 
 const CLASS_LABEL = { warrior: "战士", mage: "法师", taoist: "道士" };
@@ -66,7 +68,8 @@ function runOne(config, seed) {
       eliteDamage: num(cells[index.eliteDamage]),
       summonDamage: num(cells[index.summonDamage]),
       hazardDamage: num(cells[index.hazardDamage]),
-      minHpPct: num(cells[index.minHpPct])
+      minHpPct: num(cells[index.minHpPct]),
+      reflect: num(cells[index.reflectDamage])
     }));
 }
 
@@ -84,7 +87,9 @@ function emptyStat() {
     lateStages: 0,
     worstLateMinHp: 100,
     f4BossDamage: 0,
-    f4Deaths: 0
+    f4Deaths: 0,
+    reflectTotal: 0,
+    allDamage: 0
   };
 }
 
@@ -97,6 +102,8 @@ function collect(config) {
       const stat = stats[row.classId];
       if (!stat) continue;
       stat.deaths += row.deaths;
+      stat.reflectTotal += row.reflect;
+      stat.allDamage += row.normalDamage + row.eliteDamage + row.bossDamage + row.summonDamage + row.hazardDamage;
       if (row.stage <= 30) stat.earlyDeaths += row.deaths;
       else if (row.stage <= 60) stat.midDeaths += row.deaths;
       else stat.lateDeaths += row.deaths;
@@ -195,6 +202,34 @@ function main() {
         CLASSES.map((id) => stats[id].f4BossDamage).join(" | ") +
         " | " +
         CLASSES.map((id) => stats[id].f4Deaths).join(" | ") +
+        " |"
+    );
+  }
+  lines.push("");
+  lines.push("## 反伤占比（全百图：带 meleeReflect 的怪反噬给玩家的伤害）");
+  lines.push("");
+  lines.push(
+    "| 配置 | " +
+      CLASSES.map((id) => `${CLASS_LABEL[id] || id} 反伤合计`).join(" | ") +
+      " | " +
+      CLASSES.map((id) => `${CLASS_LABEL[id] || id} 占比`).join(" | ") +
+      " |"
+  );
+  lines.push(
+    "| --- | " +
+      Array(CLASSES.length * 2)
+        .fill("---")
+        .join(" | ") +
+      " |"
+  );
+  for (const { config, stats } of results) {
+    lines.push(
+      `| ${config.label} | ` +
+        CLASSES.map((id) => stats[id].reflectTotal).join(" | ") +
+        " | " +
+        CLASSES.map((id) => (stats[id].allDamage > 0 ? `${round1((stats[id].reflectTotal / stats[id].allDamage) * 100)}%` : "-")).join(
+          " | "
+        ) +
         " |"
     );
   }

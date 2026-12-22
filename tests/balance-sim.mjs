@@ -393,6 +393,9 @@ const BOSS_CHASE_FROM = Math.max(0, Number(process.env.BOSS_CHASE_FROM) || 0);
 // 0.11.23 反伤诊断开关：NO_REFLECT=1 回到 0.11.22 口径（模拟器完全不结算 meleeReflect 反噬），
 // 用来做「加反伤前 / 后」的干净对照，也方便未来怀疑反伤记账时一键关掉。
 const NO_REFLECT = process.env.NO_REFLECT === "1";
+// 0.11.195 §4-5：道士普攻线上已改成 kind="道符"（不再按近战吃 meleeReflect 反噬），
+// 模拟器默认跟随线上；TAOIST_KIND=普通 是改动前的回退口径，用于对照反伤占比（11.1% → 0%）。
+const TAOIST_KIND = process.env.TAOIST_KIND || "道符";
 // 0.11.24 地图威胁开关：NO_THREAT=1 回到 0.11.23 口径（完全不结算 heat/storm/rot/dust），
 // 用于逐位复现上一版数字、证明本轮变化只来自威胁这一层。
 const NO_THREAT = process.env.NO_THREAT === "1";
@@ -1062,6 +1065,9 @@ function simulateMap(player, map, rule, stats, logLine) {
   const startHp = player.hp;
   const stats0 = { ...stats, deaths: 0 };
   const damageStart = { ...player.damageBuckets };
+  // 0.11.195：反伤单列。reflected 目前已经并进 normal/elite/boss 桶（保证三列和=真实承伤），
+  // 这里再单独记一份差值，用于 §4-5「道士普攻按近战吃反伤」到底占多少。
+  const reflectStart = player.reflectTaken || 0;
   const hitStart = { ...player.hitBuckets };
   let kills = 0;
   let elapsed = 0;
@@ -1150,7 +1156,8 @@ function simulateMap(player, map, rule, stats, logLine) {
           );
           // 0.11.23：与线上对齐——法师普攻走 launchFireball（kind="火球"），
           // 只有战士/道士是 kind="普通"。此前一律传 "普通"，补反伤后会把法师也算成近战挨反噬。
-          attackTarget(player, target, 1, player.classId === "mage" ? "火球" : "普通", entities);
+          const basicKind = player.classId === "mage" ? "火球" : player.classId === "taoist" ? TAOIST_KIND : "普通";
+          attackTarget(player, target, 1, basicKind, entities);
         }
       }
       if (!target.alive) {
@@ -1346,7 +1353,7 @@ function simulateMap(player, map, rule, stats, logLine) {
           0,
           hero.resource
         );
-        attackTarget(player, boss, 1, player.classId === "mage" ? "火球" : "普通", entities);
+        attackTarget(player, boss, 1, player.classId === "mage" ? "火球" : player.classId === "taoist" ? TAOIST_KIND : "普通", entities);
       }
     }
     if (!boss.alive) {
@@ -1476,6 +1483,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     eliteCount,
     damage,
     hits,
+    reflect: Math.max(0, Math.round((player.reflectTaken || 0) - reflectStart)),
     // 0.11.26：首领阶段 1 实耗秒数（进入阶段 2/3 或直接击杀时为 null → 记 bossTime）。
     bossPhase1: Math.round(phase1Time == null ? bossTime : phase1Time),
     summonCount,
@@ -1708,7 +1716,7 @@ function main() {
   // 总耗时与 CSV 导出。
   const csvPath = CSV_PATH;
   const lines = [
-    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,summonDamage,hazardDamage,normalHits,eliteHits,bossHits,summonHits,hazardHits,maxHp,endHp,minHpPct,minHpAt,threatId,threatDamage,bossPhase1,summonCount",
+    "classId,index,mapId,level,clearTime,bossTime,totalTime,deaths,potionUsed,weaponPower,gold,eliteCount,normalDamage,eliteDamage,bossDamage,summonDamage,hazardDamage,normalHits,eliteHits,bossHits,summonHits,hazardHits,maxHp,endHp,minHpPct,minHpAt,threatId,threatDamage,bossPhase1,summonCount,reflectDamage",
     ...results.flatMap(({ classId, details }) =>
       details.map((d) =>
         [
@@ -1741,7 +1749,8 @@ function main() {
           d.threatId || "",
           Math.round(d.damage.threat || 0),
           d.bossPhase1,
-          d.summonCount || 0
+          d.summonCount || 0,
+          Math.round(d.reflect || 0)
         ].join(",")
       )
     )
