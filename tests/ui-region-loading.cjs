@@ -19,9 +19,7 @@ const mapsGate = new Promise((resolve) => {
 const readRegion = (page) =>
   page.evaluate(() => ({
     tip: (document.querySelector(".region-tip")?.textContent || "").trim(),
-    nodes: [...document.querySelectorAll("#regionList .region-node")].map((node) =>
-      node.textContent.replace(/\s+/g, " ").trim()
-    ),
+    nodes: [...document.querySelectorAll("#regionList .region-node")].map((node) => node.textContent.replace(/\s+/g, " ").trim()),
     mapsReady: window.__ONEKNIFE_E2E__.maps.ready === true
   }));
 
@@ -67,9 +65,7 @@ const readRegion = (page) =>
     );
 
     assert.deepEqual(errors, [], `页面异常：${errors.join(" | ")}`);
-    console.log(
-      `PASS 区域导航未就绪：「${loading.tip}」1 个占位 → 补齐 ${ready.nodes.length} 格「${ready.tip}」`
-    );
+    console.log(`PASS 区域导航未就绪：「${loading.tip}」1 个占位 → 补齐 ${ready.nodes.length} 格「${ready.tip}」`);
     await context.close();
   } finally {
     releaseMaps();
