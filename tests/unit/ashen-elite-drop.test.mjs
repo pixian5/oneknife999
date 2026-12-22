@@ -50,6 +50,7 @@ test("guaranteeExtra 不会给非灰烬池加词缀", () => {
 });
 
 test("spawnDrop 只在灰烬 + 精英时打开保底词缀", () => {
-  assert.match(main, /guaranteeExtraAffix: difficulty\.id === "ashen" && Boolean\(source\?\.elite\)/);
+  // 0.11.201：灰烬通关抽取也要必带专属词缀，所以保底开关多了 forceEquipment 一条入口。
+  assert.match(main, /guaranteeExtraAffix: difficulty\.id === "ashen" && Boolean\(source\?\.elite \|\| forceEquipment\)/);
   assert.match(main, /const dropRolls = rollDropCountFor\(\{ source: target, difficultyId: difficulty\.id, guideFirstKill \}\);/);
 });

@@ -55,6 +55,10 @@ export const DIFFICULTY_TIERS = [
     // 依据 §4 矩阵：首领残血 ×1.2 让战士 F4 承伤 +10.9%（15917→17647）、20 种子多 1 死；
     // ×1.4 会多 6 死（9→15），对已经 1.9 倍攻击的灰烬首领太狠，所以取 1.2。
     bossPhaseMult: 1.2,
+    // 0.11.201 灰烬档第六层差异（通关有额外收益）：每张图通关额外给一份「灰烬抽取」——金币 + 1 件必带专属词缀的装备。
+    // 前五层差异全在「变难」，没有一层给「多打一遍的回报」；灰烬档要求百图通关 + 深层 10 层，
+    // 缺回报时玩家只会打一次看个新鲜。数值刻意克制（金币接近一次通关奖励的 4 倍、装备 1 件），避免刷图通胀。
+    clearReward: { gold: 240, drops: 1 },
     // 0.11.198：后段药水规则不写进 desc——640×360 的难度面板已经顶满（见 ui-difficulty 用例），
     // 再加一句就会让面板内部滚动。规则改为进图时用 toast + 日志告知（真正生效的那一刻才需要知道）。
     desc: "生命 +120% / 攻击 +90%，经验 +60%，品质 +2 档，掉落带专属词缀（收割/爆裂）"
@@ -101,6 +105,13 @@ export function bossPhaseAttackMult(tierId, hp = 1, maxHp = 1, clearedMaps = 0, 
   const mult = tier?.bossPhaseMult || 1;
   if (mult <= 1) return 1;
   return hp <= maxHp * 0.5 ? mult : 1;
+}
+
+// 灰烬档通关额外收益（0.11.201）：非灰烬档一律返回 0 / 0，保证常规与烬火的行为逐字不变。
+export function clearRewardFor(tierId, clearedMaps = 0, abyssBest = 0) {
+  const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
+  const reward = tier?.clearReward;
+  return reward ? { gold: reward.gold, drops: reward.drops } : { gold: 0, drops: 0 };
 }
 
 // 已解锁的难度列表（供 UI 展示与循环切换）。

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.201 — 2026-12-22
+
+- 灰烬档第六层差异：**通关「灰烬抽取」**——每张图通关额外给 240 金币 + 1 件必带专属词缀（收割/爆裂）的装备。
+  前五层差异全是「变难」，这一层补的是「多打一遍的回报」。
+- `endgame.js` 新增纯函数 `clearRewardFor(tierId, clearedMaps, abyssBest)`，灰烬档 `clearReward: { gold: 240, drops: 1 }`；
+  常规 / 烬火恒返回 `{0, 0}`，灰烬未解锁时 `resolveDifficulty` 回退常规，天然不触发。
+- `drops.rollDropItem` 新增 `forceEquipment`：先按装备过滤地图掉落池，再跳过加权池直接取，
+  否则「必给装备」会被药水（权重 36）/ 金币袋（权重 20）挤掉。
+- `main.js`：`checkMapCompletion()` 在 `rewardClaimed` 之后发放，走 `spawnDrop(source, roll, true)`，
+  `guaranteeExtraAffix` 同步多一条 `forceEquipment` 入口。
+- 新增 `tests/unit/ashen-clear-reward.test.mjs`（5 条）与 `tests/ui-ashen-clear-reward.cjs`（全量 UI 第 98 条）：
+  灰烬 +300 金币 / 常规 +60 / 未解锁按常规发奖，三组同页采样。
+- 首屏 76,794B / 77,000B（余 206B）：为此删 toast、压缩文案、去掉 `clearRewardFor` 的防御性取整。
+
 ## 0.11.200 — 2026-12-22
 
 - 法师生存补强：新增职业被动「**余烬护体**」——任意来源的致命一击留 1 血，同时驱散中毒并给 1 秒无敌，

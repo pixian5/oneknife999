@@ -8,9 +8,9 @@
 
 | 项           | 值                                                                                                                                            |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.200**                                                                                                                                  |
+| 当前版本     | **0.11.201**                                                                                                                                  |
 | 代码提交     | 见 `git log`（0.11.197 灰烬档精英掉落保底）                                                                                                   |
-| Tag          | `v0.11.200`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                           |
+| Tag          | `v0.11.201`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                          |
 | 线上内容版本 | **0.11.200**（`DEPLOY PASS bootBr=76567`，`/VERSION` 复核，smoke 3/3）                                                                        |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                         |
@@ -661,6 +661,23 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 教训：**空数据下点「全选 / 全展开」永远要做空表守卫**，否则算出来的状态与到位后的真实列表错位。- 发布：`DEPLOY PASS version=0.11.186 commit=204ec1f bootBr=75078 bootReqs=6`，`/VERSION=0.11.186`。
 - **待跟进**：线上探针在面板刚开、懒包/CSS 未就绪时点总开关，`scrollHeight` 读数与按钮位置会错位（探针撞到的是章节标题），
   线上复核应以「等 `#bestiaryList` 出现 10 个 `.bestiary-chapter-head` 且 deferred CSS 到位」为前提重写探针，本地用例已覆盖该链路。
+
+### 11.48 0.11.201 灰烬档第六层差异：通关「灰烬抽取」（2026-12-22 16:23）
+
+- 前五层差异全是「变难」，没有一层回答「为什么再打一遍灰烬」（它要百图通关 + 深层 10 层才能进）。
+  本轮补回报侧：每张图通关额外 **240 金币 + 1 件必带专属词缀（收割/爆裂）的装备**。
+- 数值克制：240 ≈ 一次通关奖励（60）的 4 倍；装备 1 件；只在通关触发，不与「首领 2 次掉落」「精英必掉」叠加。
+- 实现：`endgame.clearRewardFor(tierId, clearedMaps, abyssBest)` + ashen `clearReward: { gold: 240, drops: 1 }`；
+  `main.js` 在 `checkMapCompletion()` 的 `rewardClaimed` 之后发放；`drops.rollDropItem` 新增 `forceEquipment`
+  （不筛装备时，加权池里药水 36 / 金币袋 20 / 地图装备 20，等于四成掉药水）。
+- 测试：单测 `tests/unit/ashen-clear-reward.test.mjs`（5 条）+ UI 第 98 条 `tests/ui-ashen-clear-reward.cjs`
+  （同页三次采样：灰烬 +300 金币 / 常规 +60 / 深层 9 层的灰烬参数按常规发奖）。
+  反向验证：`clearReward` 归零 + build → UI 红「灰烬档通关金币应为 +300（实际 60）」+ 单测 2 红。
+- 坑一：UI 日志断言必须**每次采样前 `clearTimeline()`**（挂在 `__ONEKNIFE_E2E__` 根上，不在 `testApi` 里），
+  否则常规档采样会读到灰烬档留下的「灰烬抽取」。
+- 坑二：旧单测 `ashen-elite-drop.test.mjs` 锁死 `Boolean(source?.elite)` 原文，加 `forceEquipment` 入口后必红——那是设计变更应有的红，改断言。
+- 预算：76,567 → **76,794B / 77,000B（余 206B）**。为塞进来删了 toast、压了两处文案、去掉 `clearRewardFor` 的防御性取整。
+  **余量不足 250B，下一轮动首屏前必须先做瘦身（文案外迁到 `chunks/render-hud-panels.js`，5,940B，不在 6 请求口径）。**
 
 ### 11.47 0.11.200 法师「余烬护体」+ 模拟器死因统计（2026-12-22 15:51）
 

@@ -62,9 +62,13 @@ export function rollDropItem({
   potionDropMult = 1,
   goldMult = 1,
   affixExtraPool = [],
-  guaranteeExtraAffix = false
+  guaranteeExtraAffix = false,
+  // 0.11.201：灰烬档通关抽取必须真给装备，所以允许跳过加权池直接抽装备类。
+  forceEquipment = false
 }) {
-  const mapItem = mapDrops[Math.floor(random() * mapDrops.length)];
+  const equipmentPool = forceEquipment ? mapDrops.filter(isEquipmentDrop) : [];
+  const poolSource = equipmentPool.length ? equipmentPool : mapDrops;
+  const mapItem = poolSource[Math.floor(random() * poolSource.length)];
   // 0.11.11：下限从 1 放开到 0.01，负向倍率才能生效（供后段药水掉落实验与平衡探针使用）。
   const potionMult = Math.max(0.01, Number(potionDropMult) || 1);
   const pool = commonDrops.map((item) => ({
@@ -73,7 +77,7 @@ export function rollDropItem({
   }));
   pool.push({ item: mapItem, weight: source.boss ? 62 : 20 });
   if (source.boss) pool.push({ item: BOSS_MARK_SHARD, weight: 18 });
-  const rolled = weightedPick(pool, random);
+  const rolled = forceEquipment && equipmentPool.length ? mapItem : weightedPick(pool, random);
   const isEquipment = isEquipmentDrop(rolled);
   const affixes = isEquipment
     ? rollAffixes({ level: source.level, random, extraPool: affixExtraPool, guaranteeExtra: guaranteeExtraAffix })

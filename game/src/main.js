@@ -142,6 +142,7 @@ import {
   difficultyLockHint,
   potionRules,
   bossPhaseAttackMult,
+  clearRewardFor,
   DIFFICULTY_TIERS,
   abyssMultipliers,
   capAbyssBossAttack,
@@ -289,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.200";
+const CURRENT_APP_VERSION = "0.11.201";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1784,6 +1785,13 @@ export function checkMapCompletion() {
     state.player.gold += QUEST_REWARD.gold;
     state.player.marks += QUEST_REWARD.marks;
   }
+  // 0.11.201 灰烬档第六层差异：每次通关额外给「灰烬抽取」——金币 + 1 件必带专属词缀的装备。
+  const clearExtra = clearRewardFor(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest || 0);
+  if (clearExtra.gold > 0 || clearExtra.drops > 0) {
+    state.player.gold += clearExtra.gold;
+    for (let roll = 0; roll < clearExtra.drops; roll += 1) spawnDrop({ name: "灰烬抽取" }, roll, true);
+    log(`<b>灰烬抽取</b>：金币 +${clearExtra.gold}，装备 ${clearExtra.drops} 件。`, "loot");
+  }
   syncCampaignGrowth();
   log(`<b>剧情揭示</b>：${map.story.reveal}`, "loot");
   if (rule.next) {
@@ -1803,7 +1811,7 @@ export function checkMapCompletion() {
 }
 
 // 掉落生成：物品与随机都来自 drops.js，这里只把结果放进场景并写日志。
-export function spawnDrop(source, roll = 0) {
+export function spawnDrop(source, roll = 0, forceEquipment = false) {
   const map = activeMap();
   // 0.11.194：灰烬档的掉落可以带专属词缀（收割 / 爆裂）。难度必须在滚词缀**之前**定下来，
   // 否则同一件装备会出现「品质按灰烬提档、词缀却还是基础池」的撕裂状态。
@@ -1818,7 +1826,8 @@ export function spawnDrop(source, roll = 0) {
     goldMult: abyssStat("goldMult"),
     affixExtraPool: difficulty.id === "ashen" ? ASHEN_AFFIX_POOL : [],
     // 0.11.197：灰烬档精英掉出的装备必带一条专属词缀（补齐逻辑在 drops.rollAffixes 里）。
-    guaranteeExtraAffix: difficulty.id === "ashen" && Boolean(source?.elite)
+    guaranteeExtraAffix: difficulty.id === "ashen" && Boolean(source?.elite || forceEquipment),
+    forceEquipment
   });
   // 0.6.0 P2 难度模式：烬火 / 灰烬难度掉落的品质整体提档（docs/03 高品质地面表现随之变化）。
   if (item.quality) {
