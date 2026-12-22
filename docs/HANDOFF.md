@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.211 灰烬档精英密度只压法师）                                                                                                   |
 | Tag          | `v0.11.211`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                          |
-| 线上内容版本 | **0.11.211**（`DEPLOY PASS bootBr=76945 files=71 ok=71`，`/VERSION` 复核，smoke 3/3）                                    |
+| 线上内容版本 | **0.11.211**（`DEPLOY PASS commit=8ceb317 bootBr=76904 files=71 ok=71`，`/VERSION` 复核，smoke 3/3）                                    |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                         |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                        |
 | 首屏预算     | **76,904B / 77,000B（余 96B）**；按「+0.0.1 口径」76,902B（余 98B） — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -1034,6 +1034,8 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   灰烬仍比烬火（323/539/31）硬 3–4 倍，精英密度仍是常规档近 2 倍，档位性格不变。
 - 模拟器新增 `ELITE_CHANCE=x` 实验覆盖（默认仍取自 `tier.eliteChance`），两条契约断言同步。
 - 验证：单测 **579/579**、check 七项 PASS、全量 UI **105/105（913s）**、首屏 **76,904B（余 96B）**。
+- 发布：commit `8ceb317`、tag `v0.11.211` 双远端；`DEPLOY PASS version=0.11.211 commit=8ceb317 bootBr=76904 files=71 ok=71`；
+  线上 smoke **3/3**；curl 线上 `vendor.js` 复核 `hpMult:1.6,atkMult:1.4,eChance:.22,eCap:4` 已生效。
 - **首屏字节收敛（本轮顺带）**：pre-push 的 `release:e2e` 会先种子一个 +0.0.1 的模拟发布再跑 preflight，
   而 brotli 对**版本号 1 字节变化**会抖 +60B（源码体积完全相同）——「余 55B」直接变成 −5B 被拦。
   两招省出 103B：15 个档位字段改短名（`monsterHp→hpMult`、`eliteChance→eChance`、`potionRuleFrom→capFrom`…，省 65B）
