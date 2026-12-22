@@ -70,6 +70,26 @@ function mulberry32(seed) {
 }
 
 // ---------- 玩家状态 ----------
+// 0.11.209：后段药水硬上限支持「按职业」——`LATE_POTION_CAP_BY_CLASS="mage:3"`。
+// 依据 0.11.208 的 100 种子数据：全局 1 瓶会把法师打到 364 死（F99 99 / F95 92），
+// 而法师后段承伤是「杂兵+红圈+追击首领」三层叠加，和战士吃首领单体完全不是一个模型。
+// 未列出的职业回落到 LATE_POTION_CAP（-1 = 不限）。
+const LATE_POTION_CAP_BY_CLASS = (() => {
+  const out = {};
+  for (const pair of String(process.env.LATE_POTION_CAP_BY_CLASS || "").split(",")) {
+    const [key, value] = pair.split(":");
+    if (!key || value === undefined) continue;
+    const n = Number(value);
+    if (Number.isFinite(n) && n >= 0) out[key.trim()] = n;
+  }
+  return out;
+})();
+function latePotionCap(player) {
+  const own = LATE_POTION_CAP_BY_CLASS[player.classId];
+  if (own !== undefined) return own;
+  return Number(process.env.LATE_POTION_CAP || -1);
+}
+
 function createPlayer(classId) {
   const hero = CLASSES[classId];
   const equipment = Object.fromEntries(Object.keys(EQUIPMENT_SLOTS).map((key) => [key, null]));
@@ -139,7 +159,7 @@ function createPlayer(classId) {
     reforgeCost: 0
   };
   player.hp = maxHp(player);
-  const __CAP = Number(process.env.LATE_POTION_CAP || -1);
+  const __CAP = latePotionCap(player);
   if (__CAP >= 0 && player.completedMaps >= 50) player.potion = Math.min(player.potion, __CAP);
   return player;
 }
@@ -1159,7 +1179,7 @@ function simulateMap(player, map, rule, stats, logLine) {
   // 0.11.13 修正：LATE_POTION_CAP 原来只在 createPlayer 里生效一次，后段等于没开。
   // 现在每关进关都按上限封顶（F51+），用于「后段一瓶药都没有」的极限对照。
   {
-    const lateCap = Number(process.env.LATE_POTION_CAP || -1);
+    const lateCap = latePotionCap(player);
     if (lateCap >= 0 && player.completedMaps >= 50) player.potion = Math.min(player.potion || 0, lateCap);
   }
 

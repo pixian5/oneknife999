@@ -51,6 +51,16 @@ export const DIFFICULTY_TIERS = [
     potionHealMult: 0.5,
     potionCap: 1,
     potionRuleFrom: 51,
+    // 0.11.209 按职业分档的后段药水上限：法师 3 瓶，其余沿用 potionCap=1。
+    // 依据 0.11.208 的 100 种子：全局 1 瓶时三职业后段死亡 战 58 / 法 364（F99 99、F95 92）/ 道 20，
+    // 法师被打崩的原因是后段承伤是「杂兵 + 红圈 + 追击首领」三层叠加，战士只吃首领单体。
+    // 3 瓶是「保留后段压力、又不把法系压成必死」的折中值（20 种子实测见 docs/20261222-2xxx）。
+    potionCapByClass: { mage: 3 },
+    // 0.11.209 第七层差异（首领开始追人）：第 51 关起首领以 1.15 倍基础移速接近玩家，走到普攻可及的 92% 处停。
+    // 依据 0.11.208 的 100 种子：仅 F51+ 开启时死亡数完全不变（57/108/1），但法师峰值承伤 88.8%→283.8%、
+    // 道士 59.8%→176.5%，法师后段跌破 50% 的关次 ×11 —— 这是「督战感」而不是「加死亡」的旋钮，
+    // 正好补上灰烬档后段「站着不动也不死」的空白。常规 / 烬火档不配置即恒为 0，行为逐字不变。
+    bossChase: 1.15,
     // 0.11.199 灰烬档第五层差异（首领本人变强）：生命 ≤50% 后进入灰烬形态，攻击 ×1.2。
     // 依据 §4 矩阵：首领残血 ×1.2 让战士 F4 承伤 +10.9%（15917→17647）、20 种子多 1 死；
     // ×1.4 会多 6 死（9→15），对已经 1.9 倍攻击的灰烬首领太狠，所以取 1.2。
@@ -91,11 +101,16 @@ export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
 // cap = -1 表示不限制；只有配置了 potionRuleFrom 的档位（当前仅灰烬）在「后段关卡」收紧。
 // 门槛用当前地图的 stageNumber 而不是通关数：灰烬档本身要求百图通关（clearedMaps 恒为 100），
 // 拿通关数当门槛会让「第 51 关」永远不成立。
-export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0) {
+// 0.11.209：第 5 参 classId 支持按职业给不同上限（灰烬档法师 3 瓶 / 其他 1 瓶）；
+// 同时把「首领追击倍率」并进同一份档位规则（chase），让进图时算一次就够，updateBoss 直接读。
+// 传空 classId 时退回全局 potionCap，保证旧调用点行为逐字不变。
+export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0, classId = "") {
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
   const from = tier?.potionRuleFrom || 0;
-  if (!from || stageNo < from) return { healMult: 1, cap: -1 };
-  return { healMult: tier.potionHealMult ?? 1, cap: tier.potionCap ?? -1 };
+  if (!from || stageNo < from) return { healMult: 1, cap: -1, chase: 0 };
+  const byClass = tier.potionCapByClass;
+  const own = byClass && classId ? byClass[classId] : undefined;
+  return { healMult: tier.potionHealMult ?? 1, cap: own ?? tier.potionCap ?? -1, chase: tier.bossChase || 0 };
 }
 
 // 首领灰烬形态（0.11.199）：生命 ≤50% 时的攻击倍率。纯函数，方便单测锁数值。

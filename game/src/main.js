@@ -291,7 +291,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.208";
+const CURRENT_APP_VERSION = "0.11.209";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -708,7 +708,15 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   state.quest = mapProgress(mapId);
   // 0.11.198 灰烬档第四层差异：第 51 关起每关入场最多带 1 瓶药水（多买的按补给上限丢弃）。
   // 只对明确配置了 potionRuleFrom 的档位生效，常规 / 烬火 cap = -1 完全不进这段，行为逐字不变。
-  const potionRule = potionRules(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest || 0, map.stageNumber || 0);
+  const potionRule = potionRules(
+    state.difficulty,
+    clearedMapCount(state.mapProgress),
+    state.abyssBest || 0,
+    map.stageNumber || 0,
+    state.classId
+  );
+  // 0.11.209：首领追击倍率随档位规则一起算好，updateBoss 每帧直接读（不重复解析难度档）。
+  state.bossChase = potionRule.chase;
   if (potionRule.cap >= 0 && (state.player.potion || 0) > potionRule.cap) {
     log(
       `<b>灰烬 · 后段补给限制</b>：本关入场最多携带 ${potionRule.cap} 瓶生命药水（${state.player.potion} → ${potionRule.cap}）。`,
@@ -2870,7 +2878,9 @@ export function updateBoss(boss, dt) {
   const def = map.boss;
   // 0.11.19 首领追击（仅 ?bossChase 打开时执行）：与普攻判定同源算 reach，
   // 走到 reach 的 92% 处停住 —— 既进得了自己的攻击范围，又不会和玩家重叠。
-  if (BOSS_CHASE > 0 && boss.alive && state.player && state.player.hp > 0) {
+  // 0.11.209：追击倍率 = 调试开关 ?bossChase（优先）或档位规则（灰烬档 F51+ 1.15，进图时算好）。
+  const chaseMult = BOSS_CHASE || state.bossChase || 0;
+  if (chaseMult > 0 && boss.alive && state.player && state.player.hp > 0) {
     const chaseShape = attackShapeConfig(boss.abilities?.attack || "normal", {
       hpRatio,
       rageStacks: boss.rageStacks || 0
@@ -2880,7 +2890,7 @@ export function updateBoss(boss, dt) {
     const cdy = state.player.y - boss.y;
     const clen = Math.hypot(cdx, cdy) || 1;
     if (clen > chaseStop) {
-      const stepDist = Math.min(activeHero().speed * BOSS_CHASE * dt, clen - chaseStop);
+      const stepDist = Math.min(activeHero().speed * chaseMult * dt, clen - chaseStop);
       boss.x = clamp(boss.x + (cdx / clen) * stepDist, 55, map.width - 55);
       boss.y = clamp(boss.y + (cdy / clen) * stepDist, 55, map.height - 55);
       boss.moving = true;
