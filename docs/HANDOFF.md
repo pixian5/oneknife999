@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.207 模拟器口径对齐线上余烬护体，法师基线 192→108）                                                                                                   |
 | Tag          | `v0.11.207`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                          |
-| 线上内容版本 | **0.11.206**（`DEPLOY PASS bootBr=76784 files=71 ok=71`，`/VERSION` 复核，smoke 3/3，390 线上目标卡 208×41 / 5.6%）                                    |
+| 线上内容版本 | **0.11.207**（`DEPLOY PASS bootBr=76801 files=71 ok=71`，`/VERSION` 复核，smoke 3/3）                                    |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                         |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                        |
 | 首屏预算     | **76,801B / 77,000B（余 199B）** — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -1003,4 +1003,8 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   驱毒默认开、致死路径真的调用护体（≥2 处）。单测 568/568。
 - 首屏 76,801B / 77,000B（余 199B）；本轮不动首屏与 UI。
 - 文档：[20261222-2128-模拟器口径对齐线上余烬护体-豆包.md](20261222-2128-模拟器口径对齐线上余烬护体-豆包.md)
+- 发布：commit `2a8b098`（prettier 格式修 `9a42b5c`）、tag `v0.11.207`（重打到 `9a42b5c`）、
+  `DEPLOY PASS version=0.11.207 commit=9a42b5c bootBr=76801 bootReqs=6 files=71 ok=71`，
+  线上 `smoke:online` **3/3**（desktop 1046×603 / mobile 372×375 / 360 342×231，受击+喝药+击杀 0→1+续玩全绿）。
+  注：pre-push 的 `release:e2e` 首次因 `format:check` 拦下 `tests/balance-sim.mjs` 拒绝推送，格式化后通过。
 
