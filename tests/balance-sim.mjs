@@ -383,11 +383,14 @@ function takeHitsLegacy(player, entities, dt) {
     .sort((a, b) => distance(player, a) - distance(player, b))[0];
   if (!attacker) return false;
   if (RNG() <= dt * (attacker.boss ? 0.6 : 0.32)) {
-    const amount = computeIncomingDamage({
+    let amount = computeIncomingDamage({
       attack: attacker.attack,
       attackerLevel: attacker.level,
       defense: playerDefense(player)
     });
+    // 0.11.219 诊断（legacy 路径）：道士专属承伤倍率，跟随档位或 env 覆盖。
+    const legacyMult = DMG_TAOIST_OVERRIDE || player.incomingMult || 1;
+    if (legacyMult !== 1 && player.classId === "taoist") amount = Math.max(1, Math.round(amount * legacyMult));
     player.hp = Math.max(0, player.hp - amount);
     const bucket = damageBucket(attacker);
     player.damageBuckets[bucket] += amount;
@@ -450,6 +453,10 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
     });
   }
   total *= shieldMult;
+  // 0.11.219：线上口径的「按职业承伤倍率」（灰烬档道士 ×1.08），进图时写进 player.incomingMult；
+  // DMG_TAOIST 是扫描用的覆盖开关（0 = 跟随档位）。
+  const dmgMult = DMG_TAOIST_OVERRIDE || player.incomingMult || 1;
+  if (dmgMult !== 1) total = Math.max(1, Math.round(total * dmgMult));
   player.hp = Math.max(0, player.hp - total);
   // 0.11.200：记录致死来源，用于回答「到底是谁打死的」——没有这个，所有护盾/闪避调整都只能靠猜。
   if (player.hp <= 0) {
@@ -508,6 +515,13 @@ const TAOIST_KIND = process.env.TAOIST_KIND || "道符";
 // 把治疗强度低估了 5 倍，导致所有道士相关结论都偏「更容易死」（0.11.213 关号口径之后第二处建模偏差）。
 // 默认按满额 32%（上限假设：玩家站满法阵）；TAOIST_HEAL_PCT=0 可回退旧口径做历史对照。
 const TAOIST_HEAL_PCT = Math.min(1, Math.max(0, Number(process.env.TAOIST_HEAL_PCT ?? 0.32) || 0));
+// 0.11.219 诊断：道士承伤倍率（灰烬档「道士专属压力」候选旋钮）。
+// 0.11.217/0.11.218 的归因显示道士每关承伤 997，比战士 1346 低 26%、比法师 1394 低 29%，
+// 根因是远程站位 + 骨卫挡刀，压治疗/压药水都无效（治疗 5%→32% 只让死亡 73→50）。
+// 这里给一个只对道士生效的承伤倍率，用来验证「按职业加压」能不能把它拉回 3.0–4.0 死/卷。
+// 默认 1 = 完全不影响现有结论。
+// 0 = 跟随档位配置（线上 byClass[职业][2]）；> 0 = 诊断覆盖。
+const DMG_TAOIST_OVERRIDE = Math.min(3, Math.max(0, Number(process.env.DMG_TAOIST ?? 0) || 0));
 // 0.11.24 地图威胁开关：NO_THREAT=1 回到 0.11.23 口径（完全不结算 heat/storm/rot/dust），
 // 用于逐位复现上一版数字、证明本轮变化只来自威胁这一层。
 const NO_THREAT = process.env.NO_THREAT === "1";
@@ -1174,6 +1188,8 @@ function simulateMap(player, map, rule, stats, logLine) {
   // 0.11.213：关号也写给 player —— 药水收紧 / 章节补给 / 首领追击都以「当前是第几关」为准，
   // 与线上 potionRules(..., stageNo, ...) 同口径；重打与接力时通关数不再等价于关号。
   player.stageNo = __stageNo;
+  // 0.11.219：按职业的怪物普攻倍率（线上 state.incomingMult），与档位规则同源。
+  player.incomingMult = tierRulesFor(player, __stageNo).dmg ?? 1;
   const aggroRange = aggroRangeFor(map.difficulty) * AGGRO_MULT;
   // 0.11.5：模拟玩家看到「禁门力场」会主动走进 200 内再打，而不是永远停在 220。
   // 只改模拟站位，不改游戏运行时的射程、力场倍率或 Boss 数值。

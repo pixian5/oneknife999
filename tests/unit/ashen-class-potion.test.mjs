@@ -15,23 +15,23 @@ const { DIFFICULTY_TIERS, potionRules } = await import("../../game/src/endgame.j
 const tier = (id) => DIFFICULTY_TIERS.find((row) => row.id === id);
 
 test("灰烬档按职业药水上限：法师 3 瓶 / 回复 70%，战/道 1 瓶 / 50%", () => {
-  assert.deepEqual(tier("ashen").byClass, { mage: [3, 0.7] });
+  assert.deepEqual(tier("ashen").byClass, { mage: [3, 0.7], taoist: [1, 0.23, 1.08] });
   // 0.11.212 的 0.7 + 0.11.209 的 3 瓶，0.11.218 合并成同一行；战士 / 道士仍 1 瓶 / 0.23。
-  assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.7, cap: 3, chase: 1.15 });
-  assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.23, cap: 1, chase: 1.15 });
-  assert.deepEqual(potionRules("ashen", 100, 10, 51, "taoist"), { healMult: 0.23, cap: 1, chase: 1.15 });
+  assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.7, cap: 3, chase: 1.15, dmg: 1 });
+  assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.23, cap: 1, chase: 1.15, dmg: 1 });
+  assert.deepEqual(potionRules("ashen", 100, 10, 51, "taoist"), { healMult: 0.23, cap: 1, chase: 1.15, dmg: 1.08 });
 });
 
 test("不传 classId 时与 0.11.198 逐字一致（保护旧调用点）", () => {
-  assert.deepEqual(potionRules("ashen", 100, 10, 51), { healMult: 0.23, cap: 1, chase: 1.15 });
+  assert.deepEqual(potionRules("ashen", 100, 10, 51), { healMult: 0.23, cap: 1, chase: 1.15, dmg: 1 });
 });
 
 test("按职业上限只在该档、该关数生效", () => {
-  assert.deepEqual(potionRules("ashen", 100, 10, 50, "mage"), { healMult: 1, cap: -1, chase: 0 }, "第 50 关仍在门槛前");
+  assert.deepEqual(potionRules("ashen", 100, 10, 50, "mage"), { healMult: 1, cap: -1, chase: 0, dmg: 1 }, "第 50 关仍在门槛前");
   for (const id of ["normal", "ember"]) {
-    assert.deepEqual(potionRules(id, 100, 99, 60, "mage"), { healMult: 1, cap: -1, chase: 0 }, `${id} 档法师不该受限`);
+    assert.deepEqual(potionRules(id, 100, 99, 60, "mage"), { healMult: 1, cap: -1, chase: 0, dmg: 1 }, `${id} 档法师不该受限`);
   }
-  assert.deepEqual(potionRules("ashen", 100, 9, 60, "mage"), { healMult: 1, cap: -1, chase: 0 }, "灰烬未解锁时按常规解析");
+  assert.deepEqual(potionRules("ashen", 100, 9, 60, "mage"), { healMult: 1, cap: -1, chase: 0, dmg: 1 }, "灰烬未解锁时按常规解析");
 });
 
 test("首领追击只在灰烬档第 51 关起生效（与药水规则同一门槛 capFrom）", () => {

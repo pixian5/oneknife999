@@ -74,7 +74,12 @@ export const DIFFICULTY_TIERS = [
     //     法师被打崩是「杂兵 + 红圈 + 追击首领」三层叠加）；0.11.212 再放宽到每瓶回 70%
     //     （20 种子：0.50 → 法 359；0.60 → 329；0.70 → 284；0.85 → 255，战/道 全程不动）。
     // 未列出的职业沿用 potionMax / healMult（即 1 瓶 / 0.23）。
-    byClass: { mage: [3, 0.7] },
+    // 0.11.219：第三位是「该职业吃到的怪物普攻倍率」——0.11.217/0.218 的归因显示
+    // 道士每关承伤 997，比战士 1346 低 26%、比法师 1394 低 29%（远程站位 + 骨卫挡刀），
+    // 压治疗/压药水都无效（治疗 5%→32% 只让死亡 73→50）。40 种子扫描：1.0 → 道 50（2.5/卷）、
+    // 1.08 → 78（3.9/卷）、1.10 → 84（4.2/卷）。取 1.08 把道士拉进 3.0–4.0 死/卷目标区间，
+    // 战士 / 法师不受影响（他们没配第三位，恒 ×1）。
+    byClass: { mage: [3, 0.7], taoist: [1, 0.23, 1.08] },
     // 0.11.209 第七层差异（首领开始追人）：第 51 关起首领以 1.15 倍基础移速接近玩家，走到普攻可及的 92% 处停。
     // 依据 0.11.208 的 100 种子：仅 F51+ 开启时死亡数完全不变（57/108/1），但法师峰值承伤 88.8%→283.8%、
     // 道士 59.8%→176.5%，法师后段跌破 50% 的关次 ×11 —— 这是「督战感」而不是「加死亡」的旋钮，
@@ -126,10 +131,16 @@ export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
 export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0, classId = "") {
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
   const from = tier?.capFrom || 0;
-  if (!from || stageNo < from) return { healMult: 1, cap: -1, chase: 0 };
+  if (!from || stageNo < from) return { healMult: 1, cap: -1, chase: 0, dmg: 1 };
   // 0.11.218：一张 byClass 表同时给出 [上限, 回复倍率]，少一次查表也少一份首屏字节。
   const own = tier.byClass?.[classId];
-  return { healMult: own?.[1] ?? tier.healMult ?? 1, cap: own?.[0] ?? tier.potionMax ?? -1, chase: tier.chaseRate || 0 };
+  return {
+    healMult: own?.[1] ?? tier.healMult ?? 1,
+    cap: own?.[0] ?? tier.potionMax ?? -1,
+    chase: tier.chaseRate || 0,
+    // 0.11.219：按职业的怪物普攻倍率（未配置恒 1），进图时写进 state.incomingMult。
+    dmg: own?.[2] ?? 1
+  };
 }
 
 // 首领灰烬形态（0.11.199）：生命 ≤50% 时的攻击倍率。纯函数，方便单测锁数值。

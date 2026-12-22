@@ -291,7 +291,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.218";
+const CURRENT_APP_VERSION = "0.11.219";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -717,6 +717,8 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   );
   // 0.11.209：首领追击倍率随档位规则一起算好，updateBoss 每帧直接读（不重复解析难度档）。
   state.chaseRate = potionRule.chase;
+  // 0.11.219：灰烬档「道士专属压力」——按职业的怪物普攻倍率，进图时算一次，受击时直接乘。
+  state.incomingMult = potionRule.dmg;
   if (potionRule.cap >= 0 && (state.player.potion || 0) > potionRule.cap) {
     log(
       `<b>灰烬 · 后段补给限制</b>：本关入场最多携带 ${potionRule.cap} 瓶生命药水（${state.player.potion} → ${potionRule.cap}）。`,
@@ -2273,6 +2275,8 @@ export function playerDamage(dt) {
         }
         // 护盾 / 反伤等防御被动（怪物侧）在玩家攻击时结算，此处只处理控制类。
         if (TEST_MODE) console.info(`[dmg] ${attacker.id} ${total} hits=${hits}`);
+        // 0.11.219：按职业的承伤倍率（灰烬档道士 ×1.08），其余档位 / 职业恒 1，行为逐字不变。
+        if (state.incomingMult && state.incomingMult !== 1) total = Math.max(1, Math.round(total * state.incomingMult));
         state.player.hp = Math.max(0, state.player.hp - total);
         state.player.hitFlash = 0.2;
         // 0.8.26 受击瞬间叠加短促格挡姿态（guard），与 hitFlash 叠加但不覆盖其优先级。
@@ -3531,7 +3535,7 @@ export function usePotion() {
   state.player.potion -= 1;
   if (TEST_MODE) potionsUsed += 1;
   // 0.11.198：灰烬后段每瓶回 23%（potionRules），其余档位 healMult = 1，取整与旧版一致。
-  // 0.11.218：这里原来漏传 state.classId，导致 0.11.212 的 healByClass（法师 0.7）从来没生效——
+  // 0.11.219：这里原来漏传 state.classId，导致 0.11.212 的 healByClass（法师 0.7）从来没生效——
   // 法师线上按 0.23 回药、模拟器按 0.7 回药，两边口径分裂了一个版本。补上第 5 参即恢复设计值。
   const healMult = potionRules(
     state.difficulty,
