@@ -18,12 +18,12 @@ test("灰烬档按职业药水上限：法师 3 瓶 / 回复 70%，战/道 1 瓶
   assert.deepEqual(tier("ashen").capByClass, { mage: 3 });
   // 0.11.212：法师后段回复单独放宽到 70%（healByClass），战士 / 道士仍 50%。
   assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.7, cap: 3, chase: 1.15 });
-  assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.5, cap: 1, chase: 1.15 });
-  assert.deepEqual(potionRules("ashen", 100, 10, 51, "taoist"), { healMult: 0.5, cap: 1, chase: 1.15 });
+  assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.23, cap: 1, chase: 1.15 });
+  assert.deepEqual(potionRules("ashen", 100, 10, 51, "taoist"), { healMult: 0.23, cap: 1, chase: 1.15 });
 });
 
 test("不传 classId 时与 0.11.198 逐字一致（保护旧调用点）", () => {
-  assert.deepEqual(potionRules("ashen", 100, 10, 51), { healMult: 0.5, cap: 1, chase: 1.15 });
+  assert.deepEqual(potionRules("ashen", 100, 10, 51), { healMult: 0.23, cap: 1, chase: 1.15 });
 });
 
 test("按职业上限只在该档、该关数生效", () => {

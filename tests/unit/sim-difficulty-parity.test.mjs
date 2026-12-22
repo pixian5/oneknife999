@@ -77,7 +77,8 @@ test("灰烬档实测口径与 endgame.js 一致", () => {
   assert.equal(ashen.chaseRate, 1.15);
   assert.equal(ashen.phaseMult, 1.2);
   assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.7, cap: 3, chase: 1.15 });
-  assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.5, cap: 1, chase: 1.15 });
+  // 0.11.214：近战两职业的后段药水回复由 0.5 降到 0.23（法师走 healByClass 0.7 不受影响）。
+  assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.23, cap: 1, chase: 1.15 });
   // 常规档必须完全没有档位加成，否则历史数据不可比。
   const normal = DIFFICULTY_TIERS.find((row) => row.id === "normal");
   assert.equal(normal.hpMult, 1);

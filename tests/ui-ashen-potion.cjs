@@ -1,7 +1,8 @@
-// 0.11.198 灰烬档第四层差异：后段药水资源收紧（第 51 关起每瓶只回 50%、入场最多带 1 瓶）。
+// 0.11.198 灰烬档第四层差异：后段药水资源收紧（第 51 关起每瓶只回档位 healMult、入场最多带 1 瓶）。
+// 0.11.214：healMult 由 0.50 收紧到 0.23，断言改为从 endgame.js 动态读取，避免再改数值时又失配。
 // 三条断言（都靠 e2e 桥调生产 usePotion / loadMap，不走点画布）：
 //   1. 常规档第 60 关：回血 = round(最大生命 × 0.32)，入场不截断药水；
-//   2. 灰烬档第 60 关：入场从 5 瓶截到 1 瓶，回血 = round(最大生命 × 0.16)；
+//   2. 灰烬档第 60 关：入场从 5 瓶截到 1 瓶，回血 = round(最大生命 × 0.32 × 档位 healMult)；
 //   3. 灰烬档第 30 关（门槛前）：入场不截断，回血仍是 32% —— 证明收紧只发生在后段。
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -64,8 +65,13 @@ const SAVE = path.join(__dirname, "..", "saves", "warrior-100-complete.json");
     // 2. 灰烬档后段：截到 1 瓶 + 回 16%
     assert.equal(result.ashenLate.entryPotion, 1, "灰烬档第 60 关入场应只剩 1 瓶");
     assert.equal(result.ashenLate.left, 0, "喝掉那 1 瓶后应为 0");
-    const half = Math.round(result.ashenLate.maxHp * 0.16);
-    assert.ok(Math.abs(result.ashenLate.gain - half) <= 2, `灰烬档第 60 关应回 ${half} 点（32% 的一半），实际 ${result.ashenLate.gain}`);
+    const { potionRules } = await import("../game/src/endgame.js");
+    const ashenHeal = potionRules("ashen", 100, 10, 60).healMult;
+    const half = Math.round(result.ashenLate.maxHp * 0.32 * ashenHeal);
+    assert.ok(
+      Math.abs(result.ashenLate.gain - half) <= 2,
+      `灰烬档第 60 关应回 ${half} 点（32% × healMult ${ashenHeal}），实际 ${result.ashenLate.gain}`
+    );
 
     // 3. 灰烬档前段：不截断、仍回 32%
     assert.equal(result.ashenEarly.entryPotion, 5, "灰烬档第 30 关不该截断药水");
