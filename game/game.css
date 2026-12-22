@@ -3423,6 +3423,57 @@ body.paused .action-bar {
   .guide-banner {
     top: 30px;
   }
+  /* 0.11.203：320×480 时画布只有 302×69，键位提示 25 高就吃掉 17.3%，而触屏上「J 普攻 · F 拾取」
+     说的就是画布上的两颗浮键，纯冗余，本档直接隐藏。 */
+  .canvas-wrap .combat-hint {
+    display: none;
+  }
+}
+
+/* 0.11.203：画布矮到放不下画布内浮键的档（320×480 实测画布 302×69）。
+   原 `.canvas-pause{bottom:52}` / `.canvas-interact{bottom:50}` 是按更高画布算的，这两键
+   40×38 / 48×44 的顶部有 25~27px 落在画布外，被 .canvas-wrap 的 overflow:hidden 裁成「半个按钮」，
+   可点区域也只剩画布内那半截。这里把两键贴到底部一行：交互键守住 44×44 触摸下限（既有 UI 契约），
+   暂停键用 34×30（基础档本就 40×38，不属于 44 契约范围），两键间距 14px。
+   注意查询高度 560px 而不是 680px：320×568 / 360×640 的画布有 150+，原布局不被裁，别一起改。 */
+@media (max-width: 400px) and (max-height: 560px) and (orientation: portrait) {
+  /* 引导条也压到画布顶部：原来 top:30 与底部 44 高的交互键纵向相交（实测压住 55px²）。 */
+  .guide-banner {
+    top: 2px;
+    max-width: calc(100% - 8px);
+    padding: 1px 6px;
+    line-height: 14px;
+  }
+  .canvas-wrap .canvas-pause {
+    left: 2px;
+    /* 与 44 高的交互键垂直居中对齐（(44-30)/2 = 7），否则两键顶边错位看着像坏了。 */
+    bottom: 7px;
+    width: 34px;
+    height: 30px;
+    border-radius: 5px;
+  }
+  .canvas-wrap .canvas-pause b {
+    font-size: 13px;
+  }
+  .canvas-wrap .canvas-pause span {
+    font-size: 8px;
+    line-height: 1;
+  }
+  .canvas-wrap .canvas-interact {
+    left: 50px;
+    bottom: 0;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 5px;
+    border-radius: 5px;
+  }
+  .canvas-wrap .canvas-interact b {
+    font-size: 14px;
+  }
+  .canvas-wrap .canvas-interact span {
+    font-size: 8px;
+    line-height: 1;
+  }
 }
 
 /* 0.11.102：761–900 宽竖屏平板（768×1024 / 820×1180）的目标卡被挤成 152×140 的竖塔——
