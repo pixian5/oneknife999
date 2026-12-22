@@ -53,7 +53,13 @@ import { mapThreatFor } from "../game/src/maps.js";
 // 0.11.210：难度档口径对齐。此前模拟器完全不建模难度档（灰烬档的怪物 ×2.2 生命 / ×1.9 攻击、
 // 精英率 0.30 / 上限 4、后段药水回复减半、首领残血 ×1.2 全部缺席），
 // 于是「灰烬档法师 3 瓶够不够」这类判断其实跑在常规档怪物数值上。这里直接复用线上纯函数，常数不手抄。
-import { potionRules as tierPotionRules, resolveDifficulty, bossPhaseAttackMult } from "../game/src/endgame.js";
+import {
+  potionRules as tierPotionRules,
+  resolveDifficulty,
+  bossPhaseAttackMult,
+  abyssMultipliers,
+  capAbyssBossAttack
+} from "../game/src/endgame.js";
 import { engageRange } from "./lib/engage-range.mjs";
 import { clamp, distance } from "../game/src/util.js";
 import { writeFileSync } from "node:fs";
@@ -1119,6 +1125,11 @@ function hazardHitsPlayer(boss, player, bossBase) {
 
 function simulateMap(player, map, rule, stats, logLine) {
   const hero = player.hero;
+  // 0.11.221：深层（abyss-F*）与线上 createEntities 同口径——怪物先乘层数成长，再乘难度档；
+  // 首领攻击乘完后过 capAbyssBossAttack（F231+ 上限 1,500）。普通地图 abyssMult 为 null，行为逐字不变。
+  const abyssMult = map.abyssFloor ? abyssMultipliers(map.abyssFloor) : null;
+  const abyssHp = abyssMult?.hp ?? 1;
+  const abyssAtk = abyssMult?.attack ?? 1;
   const eliteFlags = buildEliteFlags(map);
   const eliteCount = eliteFlags.filter(Boolean).length;
   // 生成实体：普通怪（spawn 点，含精英）+ 首领。
@@ -1146,9 +1157,9 @@ function simulateMap(player, map, rule, stats, logLine) {
       spawnX: spawn[0],
       spawnY: spawn[1],
       // 0.11.210：难度档缩放（灰烬 ×2.2 生命 / ×1.9 攻击）；normal 档两者都是 1，历史数据不变。
-      maxHp: Math.round(type.hp * TIER_MONSTER_HP),
-      hp: Math.round(type.hp * TIER_MONSTER_HP),
-      attack: Math.round(type.attack * TIER_MONSTER_ATK),
+      maxHp: Math.round(type.hp * abyssHp * TIER_MONSTER_HP),
+      hp: Math.round(type.hp * abyssHp * TIER_MONSTER_HP),
+      attack: Math.round(type.attack * abyssAtk * TIER_MONSTER_ATK),
       defense: type.defense,
       radius: type.radius,
       alive: true,
@@ -1182,7 +1193,8 @@ function simulateMap(player, map, rule, stats, logLine) {
       .map((pair) => pair.split(":").map(Number))
       .filter(([stage, atk]) => Number.isFinite(stage) && Number.isFinite(atk))
   );
-  const __stageNo = MAP_ORDER.indexOf(map.id) + 1;
+  // 深层地图不在 MAP_ORDER 里，用 buildAbyssMap 自带的 stageNumber（100+层）。
+  const __stageNo = map.abyssFloor ? map.stageNumber : MAP_ORDER.indexOf(map.id) + 1;
   // 破甲口径要按关号判断，先把当前关号写给承伤函数。
   CURRENT_STAGE_NO = __stageNo;
   // 0.11.213：关号也写给 player —— 药水收紧 / 章节补给 / 首领追击都以「当前是第几关」为准，
@@ -1200,9 +1212,11 @@ function simulateMap(player, map, rule, stats, logLine) {
     level: map.levelMax + 2,
     x: bossBase.x,
     y: bossBase.y,
-    maxHp: Math.round(bossBase.hp * TIER_MONSTER_HP),
-    hp: Math.round(bossBase.hp * TIER_MONSTER_HP),
-    attack: BOSS_ATK_BY_STAGE.has(__stageNo) ? BOSS_ATK_BY_STAGE.get(__stageNo) : Math.round(bossBase.attack * TIER_MONSTER_ATK),
+    maxHp: Math.round(bossBase.hp * abyssHp * TIER_MONSTER_HP),
+    hp: Math.round(bossBase.hp * abyssHp * TIER_MONSTER_HP),
+    attack: BOSS_ATK_BY_STAGE.has(__stageNo)
+      ? BOSS_ATK_BY_STAGE.get(__stageNo)
+      : capAbyssBossAttack(map.abyssFloor || 0, Math.round(bossBase.attack * abyssAtk * TIER_MONSTER_ATK)),
     defense: bossBase.defense,
     radius: bossBase.radius,
     gold: bossBase.gold,
@@ -1548,7 +1562,7 @@ function simulateMap(player, map, rule, stats, logLine) {
       }
     }
     // 0.11.18 首领追击：走到刚好进入普攻可及距离就停，避免站到玩家身上。
-    const chaseStageNo = MAP_ORDER.indexOf(map.id) + 1;
+    const chaseStageNo = map.abyssFloor ? map.stageNumber : MAP_ORDER.indexOf(map.id) + 1;
     // 0.11.210：默认跟随档位（灰烬 F51+ 1.15）；BOSS_CHASE / BOSS_CHASE_FROM 环境变量仍可覆盖。
     const chaseMult = BOSS_CHASE > 0 ? BOSS_CHASE : tierRulesFor(player, chaseStageNo).chase;
     const chaseFrom = BOSS_CHASE > 0 ? BOSS_CHASE_FROM || 1 : 1;
@@ -2048,4 +2062,8 @@ function main() {
   }
 }
 
-main();
+// 0.11.221：被 `tools/abyss-play-sim.mjs` import 时不要执行百图主跑（否则一 import 就跑 40 分钟）。
+const __isMainEntry = process.argv[1] ? process.argv[1].endsWith("balance-sim.mjs") : false;
+if (__isMainEntry) main();
+
+export { simulateMap, runClass, createPlayer, applyTier, maxHp, playerDefense, TIER_MONSTER_ATK, TIER_MONSTER_HP };

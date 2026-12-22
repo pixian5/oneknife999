@@ -15,7 +15,11 @@ const sim = readFileSync(new URL("../balance-sim.mjs", import.meta.url), "utf8")
 const { DIFFICULTY_TIERS, resolveDifficulty, potionRules } = await import("../../game/src/endgame.js");
 
 test("模拟器从 endgame.js 读档位，不手抄常数", () => {
-  assert.match(sim, /import \{ potionRules as tierPotionRules, resolveDifficulty, bossPhaseAttackMult \}/);
+  // 0.11.221：import 改成多行（新增 abyssMultipliers / capAbyssBossAttack），正则按「同一模块、含四者」匹配。
+  assert.match(
+    sim,
+    /import \{[\s\S]*?potionRules as tierPotionRules[\s\S]*?resolveDifficulty[\s\S]*?bossPhaseAttackMult[\s\S]*?\} from "\.\.\/game\/src\/endgame\.js";/
+  );
   assert.match(sim, /let DIFFICULTY_ID = process\.env\.DIFFICULTY \|\| "normal";/, "默认必须 normal");
   assert.match(sim, /let tier = resolveDifficulty\(DIFFICULTY_ID, 100, 10\);/, "灰烬档要按已解锁口径解析");
   // 0.11.210：倍率变量允许被 TIER_HP / TIER_ATK 覆盖（扫新值用），但默认仍必须取自 tier。
@@ -43,10 +47,23 @@ test("接力口径：切档保留玩家进度，但关号改用当前地图", ()
 });
 
 test("怪物与首领的生命/攻击真的乘档位倍率", () => {
-  assert.match(sim, /maxHp: Math\.round\(type\.hp \* TIER_MONSTER_HP\)/, "普通怪生命必须缩放");
-  assert.match(sim, /attack: Math\.round\(type\.attack \* TIER_MONSTER_ATK\)/, "普通怪攻击必须缩放");
-  assert.match(sim, /maxHp: Math\.round\(bossBase\.hp \* TIER_MONSTER_HP\)/, "首领生命必须缩放");
-  assert.match(sim, /Math\.round\(bossBase\.attack \* TIER_MONSTER_ATK\)/, "首领攻击必须缩放");
+  // 0.11.221：深层地图多一层 abyssMultipliers 因子（普通地图 abyssHp/abyssAtk 恒 1），
+  // 正则允许该因子，但档位倍率本身仍是必须的。
+  assert.match(sim, /maxHp: Math\.round\(type\.hp \* (?:abyssHp \* )?TIER_MONSTER_HP\)/, "普通怪生命必须缩放");
+  assert.match(sim, /attack: Math\.round\(type\.attack \* (?:abyssAtk \* )?TIER_MONSTER_ATK\)/, "普通怪攻击必须缩放");
+  assert.match(sim, /maxHp: Math\.round\(bossBase\.hp \* (?:abyssHp \* )?TIER_MONSTER_HP\)/, "首领生命必须缩放");
+  assert.match(sim, /Math\.round\(bossBase\.attack \* (?:abyssAtk \* )?TIER_MONSTER_ATK\)/, "首领攻击必须缩放");
+});
+
+test("深层地图按线上口径叠层数成长并封顶首领攻击", () => {
+  // 0.11.221：深层（map.abyssFloor 存在）必须复用线上两条函数，不许在模拟器里另写一套。
+  assert.match(sim, /const abyssMult = map\.abyssFloor \? abyssMultipliers\(map\.abyssFloor\) : null;/, "深层要走 abyssMultipliers");
+  assert.match(sim, /capAbyssBossAttack\(map\.abyssFloor \|\| 0, Math\.round\(bossBase\.attack/, "首领攻击必须过封顶");
+  assert.match(
+    sim,
+    /const __stageNo = map\.abyssFloor \? map\.stageNumber : MAP_ORDER\.indexOf\(map\.id\) \+ 1;/,
+    "深层关号取 stageNumber"
+  );
 });
 
 test("精英率与上限取「档位与基线更高者」", () => {
