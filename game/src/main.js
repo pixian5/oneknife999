@@ -291,7 +291,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.207";
+const CURRENT_APP_VERSION = "0.11.208";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2466,8 +2466,20 @@ export function die() {
   // 复活血量 / 资源 / 免疫 / 毒层 / 目标由 loadMap 统一满额重置（防低血量复活死循环的有意设计，
   // 见 loadMap 内注释），此处不再单独赋值——原先的 55% 血量 / 45% 资源从未生效，属误导性死代码（0.4.4 移除）。
   setMoveTarget(null);
-  log(`<b>你在野外倒下</b>，已返回${activeMap().name}安全营地；当前关卡进度保留。`, "warn");
-  showToast("已在当前地图安全区复活");
+  // 0.11.208：死因回述。diagnostics.deaths 里刚 push 的那条已经有 killer / 首领剩余血 / 毒层 /
+  // 脚下危险区，但此前只进日志文件与诊断、玩家界面只说「已复活」——死了不知道为什么死。
+  // 这里零新采集，只把已有字段拼成一句话同时给日志与 toast。
+  const recap = state.diagnostics.deaths[state.diagnostics.deaths.length - 1];
+  const cause = [
+    recap.killer,
+    recap.bossHpPct != null && `首领 ${recap.bossHpPct}%`,
+    recap.poison && `毒 ${recap.poison} 层`,
+    recap.underfoot && "脚下危险区"
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  log(`<b>你在野外倒下</b>（${cause}），已返回${activeMap().name}安全营地；当前关卡进度保留。`, "warn");
+  showToast(`已在安全区复活：${cause}`);
   loadMap(mapId, safeSpawn.x, safeSpawn.y, true, true);
   // loadMap 第 5 参 keepBossHp=true（合并自远程 0.4.2 分支）：同图复活保留首领已损失生命。
   // 场景重置完成后回填爆装掉落：装备不会被 autoPickupPass 自动拾取，玩家需跑尸按 F 捡回。
