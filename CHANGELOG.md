@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.202 — 2026-12-22
+
+- 极矮画布档**目标卡停靠进地图栏**：320×480 原来 290×67.6 的卡片盖住 302×69 画布的 **87.7%**
+  （卡底 150.6 已越过画布底 146 被裁），480×320 42.2%。主会话决策第 19 条点名「移出画布或收成地图栏单行」。
+- 新增 `game/src/objective-dock.js`：断点 `(≤400px 宽 and ≤680px 高 and 竖屏)` 与
+  `(≤1000px 宽 and ≤520px 高 and 横屏)` 内把 `#mapObjective` 搬进 `.map-header`、把 `#travelBtn`
+  搬到画布右下角 46×44 浮键；断点外按原 DOM 顺序还原（卡回 `#bossAlert` 之后），旋转/改窗口幂等。
+- 改后实测遮挡：320×480 / 360×640 / 480×320 / 640×360 / 844×390 五档全部 **0px²**，卡高 13–15px。
+- 三个坑：46px 键装不下「前往出口 ▶」（撑到约 90×110）→ `font-size:0` + `::after{"出口 ▶"}`；
+  `span:last-of-type` 压不过媒体块的 `#mapObjectiveText` id 选择器 → 隐藏规则带 id；
+  横屏媒体块把 `.objective-checks` 整块 `display:none` → 停靠时补 `display:flex`。
+- 守卫：新增 `tests/ui-objective-dock.cjs`（全量 UI 第 99 条：五档停靠 + 还原 + 同页旋转 + 完成态浮键，
+  断言用矩形交集面积，不用「卡高 ÷ 画布高」）；`ui-compact-portrait` / `ui-landscape-game` /
+  `ui-travel-entry` 判据同步改（引导条重叠改「矩形不相交」）。
+- 首屏预算：**76,816B / 77,000B（余 184B）**。release 首次 preflight 曾因 main +240B 超门限 34B，
+  遂把 `objective-dock.js` 改成懒包（`import()`，只在进战斗后加载，菜单期不需要搬 DOM），
+  main 回到 37,128B、总账 76,816B。
+
 ## 0.11.201 — 2026-12-22
 
 - 灰烬档第六层差异：**通关「灰烬抽取」**——每张图通关额外给 240 金币 + 1 件必带专属词缀（收割/爆裂）的装备。

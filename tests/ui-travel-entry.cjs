@@ -56,16 +56,33 @@ async function audit(browser, viewport) {
       return { w: r.width, h: r.height, l: r.left, t: r.top, r: r.right, b: r.bottom };
     };
     const btn = document.querySelector("#travelBtn");
+    const wrap = document.querySelector("#canvasWrap");
+    const canvasRect = R(wrap);
+    const btnRect = R(btn);
     return {
-      btn: R(btn),
+      btn: btnRect,
       card: R(document.querySelector("#mapObjective")),
-      canvas: R(document.querySelector("#canvasWrap")),
-      hidden: btn.classList.contains("hidden")
+      canvas: canvasRect,
+      hidden: btn.classList.contains("hidden"),
+      // 0.11.202：极矮档（竖屏 ≤400×≤680 / 横屏 ≤1000×≤520）按钮被搬到画布右下角做 46×44 浮键，
+      // 不再铺满卡片——这两种形态用不同断言。
+      floating: btn.classList.contains("travel-float"),
+      insideCanvas:
+        btnRect.l >= canvasRect.l - 0.5 &&
+        btnRect.t >= canvasRect.t - 0.5 &&
+        btnRect.r <= canvasRect.r + 0.5 &&
+        btnRect.b <= canvasRect.b + 0.5
     };
   });
   assert.equal(geo.hidden, false, `${viewport.name}：完成后「前往出口」没有出现`);
   assert.ok(geo.btn.h >= viewport.minHeight, `${viewport.name}：按钮只有 ${Math.round(geo.btn.h)}px 高`);
-  assert.ok(geo.btn.w >= geo.card.w - 30, `${viewport.name}：按钮 ${Math.round(geo.btn.w)}px 宽没铺满卡片`);
+  if (geo.floating) {
+    // 停靠档：46×44 浮键，必须落在画布矩形内（不再要求铺满卡片）
+    assert.ok(geo.btn.w >= 44, `${viewport.name}：出口浮键只有 ${Math.round(geo.btn.w)}px 宽（应 ≥44）`);
+    assert.ok(geo.insideCanvas, `${viewport.name}：出口浮键不在画布矩形内`);
+  } else {
+    assert.ok(geo.btn.w >= geo.card.w - 30, `${viewport.name}：按钮 ${Math.round(geo.btn.w)}px 宽没铺满卡片`);
+  }
   assert.ok(geo.btn.b <= geo.canvas.b + 1, `${viewport.name}：按钮探出画布底部`);
 
   // 3) 点它必须真换图

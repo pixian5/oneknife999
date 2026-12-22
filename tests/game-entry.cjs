@@ -118,6 +118,8 @@ async function enterGame(page, baseUrl) {
         },
         { timeout: 30000, polling: 50 }
       );
+      // 0.11.202：目标卡停靠是懒包（首屏预算），进战斗后才异步到位；取样前等它就绪。
+      await page.waitForFunction(() => document.documentElement.dataset.objectiveDock === "1", { timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(200);
       return;
     } catch (error) {

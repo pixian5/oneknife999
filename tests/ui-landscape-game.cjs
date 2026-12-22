@@ -35,6 +35,8 @@ async function enterGame(page) {
   await page.waitForTimeout(250);
   // 0.11.81：HUD/动作条几何全在 deferred 里，此前靠 250ms 猜样式到没到。
   await ensureDeferredCss(page);
+  // 0.11.202：目标卡停靠是懒包，量几何前等它就绪。
+  await page.waitForFunction(() => document.documentElement.dataset.objectiveDock === "1", { timeout: 5000 }).catch(() => {});
 }
 
 function readLayout(page) {
@@ -88,6 +90,14 @@ function readLayout(page) {
         const node = document.querySelector("#mapObjectiveText");
         return { shown: getComputedStyle(node).display !== "none", text: node.textContent.trim() };
       })(),
+      // 0.11.202：极矮横屏档目标卡停靠进地图栏后，长文案（#mapObjectiveText）让位，
+      // 进度改由 .objective-checks（「○ 普通怪 3/8」）承担。
+      objectiveChecks: (() => {
+        const node = document.querySelector("#mapObjectiveChecks");
+        const style = getComputedStyle(node);
+        return { shown: style.display !== "none" && style.visibility !== "hidden", text: node.textContent.replace(/\s+/g, " ").trim() };
+      })(),
+      objectiveDocked: document.querySelector(".map-objective")?.classList.contains("objective-docked") ?? false,
       guide: {
         ...rect(guide),
         hidden: guide.classList.contains("hidden"),
@@ -204,8 +214,12 @@ function readToast(page) {
       );
       // 0.11.56：目标卡显示进度后宽度约 203px，放不进引导条右侧；
       // 已下移到引导条下沿，因此改为「横向分离 或 纵向分离」二者其一。
+      // 0.11.202：目标卡停靠后在地图栏（引导条上方），「卡在引导条下沿」这一条不再成立；
+      // 改判两块矩形是否相交（横向或纵向任一方向无交集即分离）。
+      const guideCardX = Math.min(layout.guide.right, layout.objective.right) - Math.max(layout.guide.left, layout.objective.left);
+      const guideCardY = Math.min(layout.guide.bottom, layout.objective.bottom) - Math.max(layout.guide.top, layout.objective.top);
       assert.ok(
-        layout.guide.right <= layout.objective.left - 2 || layout.objective.top >= layout.guide.bottom - 1,
+        guideCardX <= 0 || guideCardY <= 0,
         `${tag} 引导条压住目标卡（引导 ${layout.guide.left}-${layout.guide.right}/${layout.guide.top}-${layout.guide.bottom}，目标 ${layout.objective.left}-${layout.objective.right}/${layout.objective.top}-${layout.objective.bottom}）`
       );
       assert.ok(layout.canvas.bottom <= layout.sidePanel.top + 1, `${tag} canvas 与玩家条重叠`);
@@ -225,12 +239,22 @@ function readToast(page) {
       }
       // 0.11.56：目标块在 ≤560 宽被隐藏，目标卡必须带进度，且不能与首访引导条叠字。
       if (viewport.width <= 560) {
-        assert.ok(layout.objectiveText.shown, `${tag} 目标卡未显示进度文案`);
-        assert.ok(/当前/.test(layout.objectiveText.text), `${tag} 目标卡进度缺「当前」：${layout.objectiveText.text}`);
-        assert.ok(
-          layout.objective.top >= layout.guide.bottom - 1,
-          `${tag} 目标卡与引导条重叠（目标卡 top ${layout.objective.top} < 引导条 bottom ${layout.guide.bottom}）`
-        );
+        if (layout.objectiveDocked) {
+          // 0.11.202：停靠后长文案让位给地图栏，进度必须由 checks 行承担（否则信息被搬没了）。
+          assert.ok(layout.objectiveChecks.shown, `${tag} 停靠后目标卡未显示进度行`);
+          assert.ok(/\d+\s*\/\s*\d+/.test(layout.objectiveChecks.text), `${tag} 停靠后进度行缺「x/y」数字：${layout.objectiveChecks.text}`);
+          assert.ok(
+            layout.objective.bottom <= layout.guide.top + 1,
+            `${tag} 目标卡与引导条重叠（目标卡 bottom ${layout.objective.bottom} > 引导条 top ${layout.guide.top}）`
+          );
+        } else {
+          assert.ok(layout.objectiveText.shown, `${tag} 目标卡未显示进度文案`);
+          assert.ok(/当前/.test(layout.objectiveText.text), `${tag} 目标卡进度缺「当前」：${layout.objectiveText.text}`);
+          assert.ok(
+            layout.objective.top >= layout.guide.bottom - 1,
+            `${tag} 目标卡与引导条重叠（目标卡 top ${layout.objective.top} < 引导条 bottom ${layout.guide.bottom}）`
+          );
+        }
       }
       // 0.11.53：药水按钮内容不得比按钮内宽更宽（否则最右数量被裁）。
       assert.ok(

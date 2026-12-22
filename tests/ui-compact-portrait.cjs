@@ -56,6 +56,8 @@ async function boot(browser) {
   // 800ms 的 class-revealing 窗口内就返回；本档（≤760 宽）class-revealing 下侧栏 display:none，
   // rect 全 0，会量出「侧栏顶 0 压到画布底」。与 enterGame/ui-landscape-game 一致，等揭示结束再量。
   await page.waitForFunction(() => !document.body.classList.contains("class-revealing"), { timeout: 8000 });
+  // 0.11.202：目标卡停靠是懒包，量几何前等它搬完 DOM。
+  await page.waitForFunction(() => document.documentElement.dataset.objectiveDock === "1", { timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(300);
   return { context, page, pageErrors };
 }
@@ -125,13 +127,49 @@ function readLayout(page) {
           height: Number(rect.height.toFixed(1))
         };
       })(),
+      // 0.11.202：极矮档（≤400×≤680 竖屏 / ≤1000×≤520 横屏）目标卡停靠进 .map-header，
+      // 完成态的「前往出口」按钮也从卡内搬到画布右下角——这里直接用 #travelBtn，
+      // 并判断按钮是否真的落在画布矩形内（浮在画布外的按钮等于又一个遮挡物）。
+      objectiveDocked: (() => {
+        const node = document.querySelector(".map-objective");
+        return Boolean(node && node.classList.contains("objective-docked"));
+      })(),
+      objectiveParent: (() => {
+        const node = document.querySelector(".map-objective");
+        return node?.parentElement?.className ?? null;
+      })(),
+      // 目标卡与画布的真实交集面积（px²）：停靠后必须是 0，才叫「不遮挡战斗区」。
+      objectiveCanvasOverlap: (() => {
+        const card = document.querySelector(".map-objective");
+        const canvas = document.querySelector("#gameCanvas");
+        if (!card || !canvas) return null;
+        const a = card.getBoundingClientRect();
+        const b = canvas.getBoundingClientRect();
+        const w = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+        const h = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+        return Math.round(w * h);
+      })(),
       objectiveTravel: (() => {
-        const btn = document.querySelector(".map-objective .objective-travel");
+        const btn = document.getElementById("travelBtn");
         if (!btn) return null;
         const style = getComputedStyle(btn);
-        if (style.display === "none" || style.visibility === "hidden") return { visible: false };
+        if (style.display === "none" || style.visibility === "hidden" || btn.classList.contains("hidden")) {
+          return { visible: false };
+        }
         const rect = btn.getBoundingClientRect();
-        return { visible: true, width: rect.width, height: rect.height };
+        const canvas = document.querySelector("#gameCanvas")?.getBoundingClientRect();
+        return {
+          visible: true,
+          width: Number(rect.width.toFixed(1)),
+          height: Number(rect.height.toFixed(1)),
+          insideCanvas: Boolean(
+            canvas &&
+            rect.left >= canvas.left - 0.5 &&
+            rect.top >= canvas.top - 0.5 &&
+            rect.right <= canvas.right + 0.5 &&
+            rect.bottom <= canvas.bottom + 0.5
+          )
+        };
       })(),
       topbar: box(".topbar"),
       skillBadge: (() => {
@@ -203,9 +241,19 @@ async function main() {
       );
       if (layout.objectiveTravel?.visible) {
         assert.ok(layout.objectiveTravel.height >= 40, `${label}：「前往出口」按钮高 ${layout.objectiveTravel.height}，低于 40 不好点`);
+        // 0.11.202：按钮是画布右下角浮键，必须落在画布内。
+        assert.ok(layout.objectiveTravel.insideCanvas, `${label}：「前往出口」浮键不在画布矩形内`);
       } else {
         assert.ok(layout.objective.height <= 26, `${label}：战斗态目标卡高 ${layout.objective.height}，极矮档必须单行（≤26）`);
       }
+      // 0.11.202：极矮档目标卡停靠进地图栏，与画布矩形零交集。改动前 320×480 存档态实测压住 87.7%。
+      assert.equal(layout.objectiveDocked, true, `${label}：极矮档目标卡应停靠（objective-docked）`);
+      assert.ok(
+        String(layout.objectiveParent).includes("map-header"),
+        `${label}：目标卡父节点是「${layout.objectiveParent}」，应在地图栏 .map-header 内`
+      );
+      assert.equal(layout.objectiveCanvasOverlap, 0, `${label}：目标卡与画布重叠 ${layout.objectiveCanvasOverlap}px²，停靠后必须为 0`);
+      assert.ok(layout.objective.height <= 18, `${label}：停靠后目标卡高 ${layout.objective.height}，单行应 ≤18`);
       assert.ok(
         layout.objective.right <= layout.canvas.right + 1,
         `${label}：目标卡右边 ${layout.objective.right} 超出画布右边 ${layout.canvas.right}`
@@ -310,16 +358,19 @@ async function main() {
         assert.ok(layout.canvas, `${label}：找不到 #gameCanvas`);
         assert.ok(layout.objective, `${label}：找不到 .map-objective`);
         assert.equal(layout.objectiveTravel?.visible ?? false, false, `${label}：新档不该出现「前往出口」按钮`);
+        // 0.11.202：停靠后卡在地图栏，与画布零交集（改动前 320×480 新档也压住约 30%）。
+        assert.equal(layout.objectiveDocked, true, `${label}：极矮档目标卡应停靠（objective-docked）`);
+        assert.equal(layout.objectiveCanvasOverlap, 0, `${label}：目标卡与画布重叠 ${layout.objectiveCanvasOverlap}px²，停靠后必须为 0`);
         assert.ok(layout.objective.height <= 26, `${label}：战斗态目标卡高 ${layout.objective.height}，极矮档必须单行（≤26）`);
         assert.ok(
           layout.objective.bottom <= layout.canvas.bottom + 1,
           `${label}：目标卡底 ${layout.objective.bottom} 掉出画布底 ${layout.canvas.bottom}`
         );
         assert.equal(layout.objectiveStepShown, false, `${label}：极矮档的「步骤 N/3」行应隐藏`);
-        assert.ok(
-          layout.objective.height / layout.canvas.height <= 0.24,
-          `${label}：目标卡占画布 ${Math.round((layout.objective.height / layout.canvas.height) * 1000) / 10}%，极矮档应 ≤24%`
-        );
+        // 0.11.202：旧口径「卡高 / 画布高 ≤24%」在停靠后失去意义（卡已不在画布内），
+        // 改为真实遮挡面积比：停靠后必须是 0%。
+        const overlapPct = (layout.objectiveCanvasOverlap / (layout.canvas.width * layout.canvas.height)) * 100;
+        assert.equal(Math.round(overlapPct * 10) / 10, 0, `${label}：目标卡遮挡画布 ${overlapPct.toFixed(1)}%，极矮档必须为 0%`);
         // 0.11.96：引导条必须让开目标卡（窄屏下两者都贴着画布顶部，整条压上去等于文字全糊）。
         if (layout.guide?.visible) {
           const overlap = Math.max(
@@ -335,7 +386,7 @@ async function main() {
         }
         assert.deepEqual(pageErrors, [], `${label}：页面异常 ${JSON.stringify(pageErrors)}`);
         console.log(
-          `[compact] ${label} PASS：画布 ${layout.canvas.width}×${layout.canvas.height}、目标卡 ${layout.objective.width}×${layout.objective.height}（占画布 ${Math.round((layout.objective.height / layout.canvas.height) * 1000) / 10}%）、` +
+          `[compact] ${label} PASS：画布 ${layout.canvas.width}×${layout.canvas.height}、目标卡 ${layout.objective.width}×${layout.objective.height}（遮挡画布 0%）、` +
             `引导 ${layout.guide?.visible ? `${layout.guide.height} 高 @${layout.guide.top}` : "隐藏"}`
         );
       } finally {

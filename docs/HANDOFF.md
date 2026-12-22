@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> 更新时间：2026-12-22（0.11.181 轮）
+> 更新时间：2026-12-22（0.11.202 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -8,14 +8,14 @@
 
 | 项           | 值                                                                                                                                            |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.201**                                                                                                                                  |
-| 代码提交     | 见 `git log`（0.11.197 灰烬档精英掉落保底）                                                                                                   |
-| Tag          | `v0.11.201`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                           |
+| 当前版本     | **0.11.202**                                                                                                                                  |
+| 代码提交     | 见 `git log`（0.11.202 极矮档目标卡停靠）                                                                                                   |
+| Tag          | `v0.11.202`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                          |
 | 线上内容版本 | **0.11.201**（`DEPLOY PASS bootBr=76794`，`/VERSION` 复核，smoke 3/3）                                                                        |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                         |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                        |
-| 首屏预算     | **76,794B / 77,000B（余 206B）** — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
+| 首屏预算     | **76,816B / 77,000B（余 184B）** — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
 | 开局三包     | **约 56.0KB br**（main 36,985 + vendor 17,004 + start-map 2,043，3 请求）                                                                     |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
@@ -875,3 +875,28 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   A 未就绪 → 0 章 + 统计「载入中…」+ 状态行；B/C 补齐 → 10 章「0 / 106」、状态行消失、地图包确有请求；重开面板不回退。
   反向验证：`if (false && !mapsLoaded())` → A 段红「地图未就绪时不应渲染章节列表，实际 1 章」。
 - 教训：**读「还没加载完的全局清单」渲染 UI，必须先给加载态**；否则玩家看到的是一份看起来正常、其实是残卷的数据。
+
+### 11.37 0.11.202 极矮档目标卡停靠（2026-12-22 17:15）
+
+- 背景：主会话决策第 19 条点名「320×480 等极矮画布目标卡移出画布或收成地图栏单行，最高优先级是不遮挡战斗区」。
+  改前实测遮挡 320×480 **87.7%**（卡 290×67.6 / 画布 302×69，卡片底 150.6 已掉出画布底 146）、
+  480×320 42.2%、360×640 35.3%、844×390 16.2%。
+- 方案：新增 `game/src/objective-dock.js`。断点
+  `(max-width:400px) and (max-height:680px) and (orientation:portrait)`、
+  `(max-width:1000px) and (max-height:520px) and (orientation:landscape)` 内：
+  `#mapObjective` → `.map-header`（加 `.objective-docked`），`#travelBtn` → `.canvas-wrap`（加 `.travel-float`）。
+  断点外按原顺序还原（卡插回 `#bossAlert` 之后，按钮插回卡内），`matchMedia` + `resize` 双触发、幂等。
+- 三个必须记住的坑：
+  1. **浮键文案会把按钮撑爆**：静态文案「前往出口 ▶」在 `min-width:46` 里不受约束，实测视觉块约 90×110，
+     比原卡片还糟。用 `overflow:hidden; font-size:0` + `::after{"出口 ▶"}` 才锁住 46×44。
+  2. **`span:last-of-type` 压不过 id 选择器**：媒体块写的是 `.map-objective #mapObjectiveText{display:block}`，
+     想隐藏长文案必须写 `.objective-docked #mapObjectiveText{display:none}`（带 id）。
+  3. **既有判据要跟着改**：`ui-landscape-game` 的「卡在引导条下沿」在卡搬到引导条上方后误报，
+     改成矩形不相交（x 或 y 任一方向无交集）；`ui-compact-portrait` / `ui-travel-entry` 的选择器与铺满断言同理。
+- 守卫：新增 `tests/ui-objective-dock.cjs`（第 99 条 UI）：五档停靠 + 断点外还原 + 同页旋转
+  320×480→480×320→390×844→320×480 + 完成态浮键 46×44 且在画布内 + 无 pageerror。
+- 预算教训：第一版把停靠逻辑放进 `main`，release preflight 实测 **77,034B 超门限 34B** 被拦。
+  改成懒包 `import("./objective-dock.js")`（进战斗才加载，菜单期不需要搬 DOM）后 main 37,128B、
+  总账 **76,816B（余 184B）**。UI 用例靠 `documentElement.dataset.objectiveDock === "1"` 等懒包就绪。
+- 未做（待拍板）：390×844 / 412×915 等常规竖屏仍是画布内 208×66（16.3%）；320×480 画布里的
+  暂停/交互浮键（40×38 + 48×44）也占左上约 30%，同类问题，下一轮可量。
