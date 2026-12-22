@@ -8,9 +8,9 @@
 
 | 项           | 值                                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.192**                                                                                                     |
-| 代码提交     | 见 `git log`（0.11.192 区域导航残卷窗口）                                                                       |
-| Tag          | `v0.11.192`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
+| 当前版本     | **0.11.193**                                                                                                     |
+| 代码提交     | 见 `git log`（0.11.193 确认工厂收编最后两处）                                                                       |
+| Tag          | `v0.11.193`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
 | 线上内容版本 | **0.11.192**（`DEPLOY PASS bootBr=75292`，`/VERSION` 复核）                                                    |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
@@ -657,6 +657,18 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
 - 教训：**空数据下点「全选 / 全展开」永远要做空表守卫**，否则算出来的状态与到位后的真实列表错位。- 发布：`DEPLOY PASS version=0.11.186 commit=204ec1f bootBr=75078 bootReqs=6`，`/VERSION=0.11.186`。
 - **待跟进**：线上探针在面板刚开、懒包/CSS 未就绪时点总开关，`scrollHeight` 读数与按钮位置会错位（探针撞到的是章节标题），
   线上复核应以「等 `#bestiaryList` 出现 10 个 `.bestiary-chapter-head` 且 deferred CSS 到位」为前提重写探针，本地用例已覆盖该链路。
+
+### 11.40 0.11.193 确认工厂收编最后两处（2026-12-22 10:52）
+
+- 工厂加两个能力：`resolveMessage(el)`（按元素现算文案，返回假值表示「这次不 arm」，原因由它自己 toast）、
+  `handler(el)` + `paint(true, el)`（按元素孤立，只有同一个按钮的第二击才算确认）。
+- 背包格「拆」（`[data-salvage-id]`，桌面 pointer:fine 才可见）与装备格「强化」（`[data-equip-slot]`）
+  两处手写 `dataset.confirm` + 裸 timer 全部删除，各剩一行调用；`equipmentGrid` 里重复的「没穿戴就 toast」也并入 `resolveMessage`。
+- **按元素孤立是安全需求，不是洁癖**：工厂原语义是「同 selector 全部一起变样」（顶栏 + 设置两处重置需要），
+  直接套到装备格会变成「arm 了武器槽，误点有装备的护甲槽 → 当场强化护甲并扣钱」。
+- `tests/ui-confirm-factory.cjs`（第 90 条）守三段：A 第一击只 arm、第二击才强化；B 跨槽位不互认（护甲 +0、金币不变、护甲接替 arm）；
+  C 背包拆两段式（第一击物品还在，第二击材料 +1、金币增加）。
+  反向验证：改回全局判定 → 红「点护甲槽第一击不能直接强化护甲，实际 +1」；拆解 id 传错 → 红「第二击应把头盔拆掉」。
 
 ### 11.39 0.11.192 区域导航的「残卷窗口」（2026-12-22 10:21）
 

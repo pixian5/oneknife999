@@ -403,17 +403,24 @@ export function setupInput() {
   // 所有入口（顶栏按钮 / 设置面板存档行）共用一份状态，一起变样——否则「左上看不出来、右下已经在等你再点」。
   // 0.11.191：加 `armedLabel` / `idleLabel`——详情条的「拆解」靠改文案表达确认态（原来手写了一份），
   // 收编后四处不可逆操作（重置 / 导入 / 拆解 / 强化文案）共用一套状态机与撤销计时。
-  function createTwoStageConfirm({ selector, message, onConfirm, armedLabel = "", idleLabel = "" }) {
+  // 0.11.193：再扩两处能力，收编最后两个手写确认态（背包格「拆」、装备格「强化」）：
+  //   - `resolveMessage(el)`：文案按元素现算，返回假值表示「这一次不进确认态」（调用方已 toast 原因）；
+  //   - `handler(el)`：按元素孤立状态——只有同一个按钮的第二次点击才算确认，
+  //     否则相邻格子的误触会替玩家把上一个确认按下去。
+  function createTwoStageConfirm({ selector, message, onConfirm, armedLabel = "", idleLabel = "", resolveMessage = null }) {
     let armedUntil = 0;
     let timer = null;
+    let armedEl = null;
+    let armedMessage = "";
     const buttons = () => [...document.querySelectorAll(selector)];
-    const paint = (armed) => {
-      buttons().forEach((button) => {
+    const paint = (armed, target = null) => {
+      const list = target ? [target] : buttons();
+      list.forEach((button) => {
         button.classList.toggle("confirming", armed);
         if (armedLabel) button.textContent = armed ? armedLabel : idleLabel;
         if (armed) {
           button.dataset.confirm = "1";
-          button.setAttribute("aria-label", message);
+          button.setAttribute("aria-label", armedMessage || "");
         } else {
           delete button.dataset.confirm;
           button.removeAttribute("aria-label");
@@ -422,19 +429,31 @@ export function setupInput() {
     };
     const clear = () => {
       armedUntil = 0;
+      armedEl = null;
+      armedMessage = "";
       if (timer) clearTimeout(timer);
       timer = null;
       paint(false);
     };
-    const handler = () => {
-      if (performance.now() < armedUntil) {
+    // target 传了就只作用于该元素（动态重建的背包格 / 装备格）；
+    // 不传保持原语义：所有同 selector 的按钮一起变样（顶栏与设置面板两处重置）。
+    const handler = (target = null) => {
+      const element = target || buttons()[0];
+      if (!element) return;
+      const armed = target ? armedEl === element : performance.now() < armedUntil;
+      if (armed && performance.now() < armedUntil) {
         clear();
-        onConfirm();
+        onConfirm(element);
         return;
       }
+      if (armedEl && armedEl !== element) clear();
+      const text = resolveMessage ? resolveMessage(element) : message;
+      if (!text) return;
       armedUntil = performance.now() + CONFIRM_WINDOW_MS;
-      paint(true);
-      showToast(message);
+      armedEl = target ? element : null;
+      armedMessage = text;
+      paint(true, target);
+      showToast(text);
       if (timer) clearTimeout(timer);
       timer = setTimeout(clear, CONFIRM_WINDOW_MS);
     };
@@ -613,19 +632,9 @@ export function setupInput() {
     if (salvageBtn) {
       // 0.11.156：拆解是不可逆的（装备直接消失，只返 1 件材料 + 10% 金币），
       // 手机上「拆」只有十几像素、紧贴装备格，单击即拆的误触代价太大。
-      // 改成与强化同款的两段式：第一次只进确认态（CONFIRM_WINDOW_MS 后自动撤销），再点一次才拆。
-      if (salvageBtn.dataset.confirm !== "1") {
-        salvageBtn.dataset.confirm = "1";
-        salvageBtn.classList.add("confirming");
-        showToast("再次点击「拆」确认：返还 1 黑铁矿石与 10% 价值金币，装备会消失");
-        setTimeout(() => {
-          if (!salvageBtn.isConnected) return;
-          delete salvageBtn.dataset.confirm;
-          salvageBtn.classList.remove("confirming");
-        }, CONFIRM_WINDOW_MS);
-        return;
-      }
-      salvageItem(salvageBtn.dataset.salvageId);
+      // 0.11.193：改为公共工厂的按元素实例（原来手写 dataset.confirm + 裸 timer），
+      // 与重置 / 导入 / 详情条拆解共用同一套确认窗口与撤销逻辑。
+      handleGridSalvage(salvageBtn);
       return;
     }
     const button = event.target.closest("[data-item-index]");
@@ -743,38 +752,41 @@ export function setupInput() {
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && itemSheet?.style.display === "flex") closeItemSheet();
   });
+  // 背包格内「拆」（桌面端 pointer:fine 才可见）：不可逆，按元素独立两段式。
+  const handleGridSalvage = createTwoStageConfirm({
+    selector: "[data-salvage-id]",
+    message: "再次点击「拆」确认：返还 1 黑铁矿石与 10% 价值金币，装备会消失",
+    onConfirm: (button) => salvageItem(button.dataset.salvageId)
+  });
+
+  // 装备格强化：不可逆（扣金币 + 可能失败），两段式；报价与失败原因按元素现算。
+  const handleEquipEnhance = createTwoStageConfirm({
+    selector: "[data-equip-slot]",
+    resolveMessage: (button) => {
+      const slot = button.dataset.equipSlot;
+      const item = state?.player?.equipment?.[slot];
+      if (!item) {
+        showToast(`${EQUIPMENT_SLOTS[slot]?.label || slot}部位还没有穿戴装备`);
+        return "";
+      }
+      const quote = enhanceQuote(item, state.player.gold, state.inventory || []);
+      if (!quote.canEnhance) {
+        showToast(quote.reason);
+        return "";
+      }
+      return `再次点击「${EQUIPMENT_SLOTS[slot]?.label || slot}」强化 +${(item.enhance || 0) + 1}：消耗 ${quote.cost} 金币，成功率 ${Math.round(quote.rate * 100)}%`;
+    },
+    onConfirm: (button) => enhanceItem(button.dataset.equipSlot)
+  });
+
   // 0.8.43：装备槽不再“点一下就扣钱强化”。首次点击只显示报价，3 秒内再点一次才执行，
   // 避免玩家想查看装备时误触强化（旧版单击直接扣金币且可能失败）。
   $("equipmentGrid").addEventListener("click", (event) => {
     const button = event.target.closest("[data-equip-slot]");
     if (!button) return;
-    const slot = button.dataset.equipSlot;
-    const item = state?.player?.equipment?.[slot];
-    if (!item) {
-      showToast(`${EQUIPMENT_SLOTS[slot]?.label || slot}部位还没有穿戴装备`);
-      return;
-    }
-    if (button.dataset.confirm !== "1") {
-      const quote = enhanceQuote(item, state.player.gold, state.inventory || []);
-      if (!quote.canEnhance) {
-        showToast(quote.reason);
-        return;
-      }
-      button.dataset.confirm = "1";
-      button.classList.add("confirming");
-      showToast(
-        `再次点击「${EQUIPMENT_SLOTS[slot]?.label || slot}」强化 +${(item.enhance || 0) + 1}：消耗 ${quote.cost} 金币，成功率 ${Math.round(quote.rate * 100)}%`
-      );
-      setTimeout(() => {
-        if (!button.isConnected) return;
-        delete button.dataset.confirm;
-        button.classList.remove("confirming");
-      }, CONFIRM_WINDOW_MS);
-      return;
-    }
-    delete button.dataset.confirm;
-    button.classList.remove("confirming");
-    enhanceItem(slot);
+    // 0.11.193：强化报价由工厂的 resolveMessage 现算（原来手写一份同款状态机）。
+    // 未穿戴 / 报价不通过时 resolveMessage 返回空串，工厂不再往下走——原因 toast 在 resolveMessage 里发。
+    handleEquipEnhance(button);
   });
   // 城镇杂货商（0.3.5）：购买与词缀重铸都走事件委托，面板重建不需要重绑。
   $("shopClose").addEventListener("click", closeShop);
