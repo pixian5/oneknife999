@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.186 图鉴总开关空表守卫）                                                                   |
 | Tag          | `v0.11.186`（本地 + GitCode + GitHub 镜像同名 tag）                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                             |
-| 线上内容版本 | **0.11.185**（0.11.186 部署后按 `DEPLOY PASS` + `/VERSION` 复核）                                                         |
+| 线上内容版本 | **0.11.186**（`DEPLOY PASS` + `/VERSION` 一致；图鉴总开关线上探针受渲染时序影响不稳定，以本地 85/85 用例为准）                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                            |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                           |
 | 首屏预算     | **75,015B / 77,000B（余 1,985B）**，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -654,4 +654,6 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   此时点「全部展开」会算出「展开 0 章」，随后章节到位就停在「点过一次、只有一章展开」的怪状态（线上实测 `grids=1`）。
 - 改法：`toggleAllBestiaryChapters()` 开头 `if (chapters.length === 0) return;` —— 空表不响应，等列表到位再点。
 - 复测：`test:ui:bestiary-collapse` 全绿（663 ↔ 2,577），单测 521/521，`check` 全 PASS。
-- 教训：**空数据下点「全选 / 全展开」永远要做空表守卫**，否则算出来的状态与到位后的真实列表错位。
+- 教训：**空数据下点「全选 / 全展开」永远要做空表守卫**，否则算出来的状态与到位后的真实列表错位。- 发布：`DEPLOY PASS version=0.11.186 commit=204ec1f bootBr=75078 bootReqs=6`，`/VERSION=0.11.186`。
+- **待跟进**：线上探针在面板刚开、懒包/CSS 未就绪时点总开关，`scrollHeight` 读数与按钮位置会错位（探针撞到的是章节标题），
+  线上复核应以「等 `#bestiaryList` 出现 10 个 `.bestiary-chapter-head` 且 deferred CSS 到位」为前提重写探针，本地用例已覆盖该链路。
