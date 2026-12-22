@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.215 临时目录打满致浏览器静默退出）                                                                                                                                       |
 | Tag          | `v0.11.215`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                                                                         |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                                        |
-| 线上内容版本 | **0.11.215**（部署中，待回填 DEPLOY PASS；0.11.214 为 `DEPLOY PASS commit=339086f bootBr=76880 files=71 ok=71` + smoke 3/3）                                                                |
+| 线上内容版本 | **0.11.215**（`DEPLOY PASS commit=ed4470b bootBr=76948 bootReqs=6 files=71 ok=71`，smoke 3/3；0.11.214 为 `commit=339086f bootBr=76880` + smoke 3/3）                                       |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                                       |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                                      |
 | 首屏预算     | **76,948B / 77,000B（余 52B）**（本版口径实测；0.11.214 为 76,880B / 余 120B） — 三版累计 +281B，余量不足 1KB，口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -1024,6 +1024,40 @@ npm run release:rollback -- --to <版本或 backup/pre-x.y.z> --yes
   叠加 `LATE_POTION_CAP=1` → 战士 58 / 法师 **364**（F99 99、F95 92）/ 道士 20：能出死亡，但一刀切打崩法师。
 - 验证：单测 568/568、全量 UI **104/104**（1,079s）、check 七项 PASS、格式 PASS。
 - 文档：[20261222-2215-死亡回述与§4新口径数据-豆包.md](20261222-2215-死亡回述与§4新口径数据-豆包.md)
+
+## 0.11.215 临时克隆不清理把 /tmp 打满、浏览器静默退出（2026-12-23 03:45）
+
+- **症状**：0.11.214 部署成功后 `smoke:online` 只打印两行（目标 URL、线上 VERSION）就结束，**退出码 0**；
+  几分钟前刚通过 3 次的 `test:ui:ashen-potion` 也复现。没有 PASS 也没有 FAIL —— 靠退出码判断的流水线会读成绿灯。
+- **根因**：`/tmp` 分区 **9.8G/9.8G 100%**。17 个 `oneknife999-e2e.*`（pre-push 每次推 155MB，`cleanup()` 从不删 `$TMP`）
+  加 `bumptest` 1.5G / `bootexp` 1.5G / `v212` 978M。chromium 报 `Unable to create cache` 与
+  `Failed to create directory: .../Shared Dictionary/cache` 后崩溃，playwright 的 promise 悬空 → node 事件循环空 → 正常退出 0。
+- **定位关键**：把子脚本 stdout/stderr 重定向到文件再看全文（`npm run` + `tail` 会截掉浏览器 stderr）；
+  换本地 URL 复现同样静默退出，排除网络与目标站。
+- **修复**：`tools/release-e2e.sh` 的 `cleanup()` 默认 `rm -rf "$TMP"`，失败时 `KEEP_TMP=1` 保留现场；
+  `release-e2e.sh`（`/tmp` < 1GB）与 `deploy-instabox.sh`（< 512MB）开工前各加磁盘守卫。
+- **验证**：清理 9.6G 后 0.11.214 线上 smoke 复测 **3/3**；0.11.215 推送后 `/tmp` 无残留（修复生效）；
+  单测 580/580、check 七项 PASS、全量 UI **105/105**（891s）、首屏 **76,948B / 77,000B（余 52B）**。
+- 文档：[20261223-0345-临时目录打满致浏览器静默退出-豆包.md](20261223-0345-临时目录打满致浏览器静默退出-豆包.md)
+- 发布：commit `ed4470b`、tag `v0.11.215`（GitCode + GitHub 双远端）、
+  `DEPLOY PASS version=0.11.215 commit=ed4470b bootBr=76948 bootReqs=6 files=71 ok=71`、线上 smoke **3/3**、
+  `check-three-end` **drift 0**。
+
+## 0.11.214 灰烬档后段药水回复 50% → 23%（2026-12-23 03:15）
+
+- **背景**：0.11.213 把口径修正为「切档接力」（满装 Lv.41 打 F51+）后，灰烬档 20 种子死亡是 战 2 / 法 73 / 道 0
+  —— 最高难度档只对法师成立。上一轮 `nearAtk: 1.25`（近战怪物攻击 ×1.25）数据干净（战 2→24、道 0→18、法师不变），
+  但线上实现让首屏 76,916B → **76,987B（余 13B）**，按 +0.0.1 口径必爆，已回滚。
+- **改法**：不动结构，只改 `tier.healMult` 0.5 → **0.23**。该字段只作用于战 / 道，
+  法师走 0.11.212 的 `healByClass: 0.7` 隔离 —— 与 `nearAtk` 同效果但**零首屏增量**。
+- **扫描（40 种子 × 每职业 2,000 关次）**：0.25 → 战 83 / 道 58；**0.23 → 战 98（4.9/卷）/ 法 139（6.95/卷）/ 道 71（3.55/卷）**；
+  0.20 → 战士 79 **反超**法师 73（法师恒定 139），故取 0.23。
+- 结论：三职业都进死亡区间，法师仍最难；职业梯度从 30 倍悬殊收窄到 2 倍内。道士仍是最轻松的（治疗吃承伤）。
+- 测试同步：`ashen-class-potion` / `ashen-potion-rule` / `sim-difficulty-parity` 共 7 处断言；
+  `test:ui:ashen-potion` 原写死「回 16%（32% 的一半）」，改为从 `endgame.js` 动态读 `potionRules(...).healMult`。
+  全量 UI 首跑 104/105 命中该条 → 修好后单跑 3 次通过（1326 血回 98 点）。
+- 文档：[20261223-0315-灰烬后段药水收紧-豆包.md](20261223-0315-灰烬后段药水收紧-豆包.md)
+- 发布：commit `339086f`、tag `v0.11.214`、`DEPLOY PASS version=0.11.214 commit=339086f bootBr=76880`、smoke **3/3**、drift 0。
 
 ## 0.11.213 模拟器难度档接力口径修正（2026-12-23 02:20）
 
