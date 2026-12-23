@@ -238,12 +238,24 @@ check("档位掉落奖励同源", "endgame.js applyDropQuality / main.js spawnDr
     hint: "线上 spawnDrop 没走 applyAbyssDropPower（深层「越深越肥」会丢）"
   },
   {
-    ok: /if \(map\.abyssFloor > 0 && !NO_ABYSS_POWER\) applyAbyssDropPower\(item, map\.abyssFloor\);/.test(sim),
+    ok: /if \(map\.abyssFloor > 0 && !NO_ABYSS_POWER\) \{[\s\S]{0,300}?applyAbyssDropPower\(item, map\.abyssFloor\);/.test(sim),
     hint: "模拟器没接深层战力系数（ABYSS_POWER=0 对照会失真）"
   },
+
   {
     ok: /ABYSS_DROP_POWER_PER_FLOOR = 0\.0006/.test(endgame),
     hint: "深层战力系数被改（改这里要同步 docs 与单测）"
+  },
+  // 0.11.242：深层掉落的章节锯齿归一化——F311 不能再掉回第 1 章新手档（power 37–58）。
+  {
+    ok:
+      /drops: abyssNormalisedDrops\(baseStage, dropPowerMult\)/.test(maps) &&
+      /dropPowerMult = abyssDropPowerTierMult\(chapterIndex\)/.test(maps),
+    hint: "深层掉落表没做章节锯齿归一化（F311 会掉回第 1 章新手档）"
+  },
+  {
+    ok: /const NO_ABYSS_DROP_NORM = process\.env\.ABYSS_DROP_NORM === "0";/.test(sim),
+    hint: "模拟器没接深层掉落归一化的反归一化对照（ABYSS_DROP_NORM=0）"
   }
 ]);
 

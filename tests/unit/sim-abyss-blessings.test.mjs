@@ -64,9 +64,14 @@ test("退化为零祝福的开关存在，且默认不退化", () => {
   assert.match(sim, /return NO_ABYSS_BLESSINGS \? BASE_BLESSING_STATS : player\.abyssStats \|\| BASE_BLESSING_STATS;/);
 });
 
-test("工具侧：进 FROM 层前先累积祝福，之后每 5 层三选一，且抽卡可复现（run-seed）", () => {
-  assert.match(tool, /for \(let floor = 5; floor < FROM; floor \+= 5\) blessings = pickBlessing\(blessings, floor\);/);
-  assert.match(tool, /if \(!NO_BLESSINGS && floor % 5 === 0 && !offeredFloors\.has\(floor\)\)/);
+// 0.11.242：改成「按层预计算祝福」——种子在外层、层在内层，跨层口径下每层只能抽一次，
+// 所以先把 FROM..TO 每层的祝福汇总算成表，再让每个种子按层取用。
+test("工具侧：从 FROM 层起每 5 层三选一，预计算成按层表，种子循环按层取用（run-seed）", () => {
+  assert.match(tool, /let running = blessings;/);
+  assert.match(tool, /for \(let floor = FROM; floor <= TO; floor \+= 1\)/);
+  assert.match(tool, /if \(!NO_BLESSINGS && floor % 5 === 0 && !offered\.has\(floor\)\)/);
+  assert.match(tool, /running = pickBlessing\(running, floor\);/);
+  assert.match(tool, /blessingsByFloor\.set\(floor, running\);/);
   assert.match(tool, /drawBlessingChoices\(\{ runSeed: RUN_SEED, floor, blessings \}\)/);
-  assert.match(tool, /template\.abyssStats = summarizeBlessings\(currentBlessings\);/);
+  assert.match(tool, /player\.abyssStats = summarizeBlessings\(blessingsByFloor\.get\(floor\)\);/);
 });

@@ -237,6 +237,8 @@ export function abyssDropPowerMult(floor) {
 
 // 把层数系数落到一件装备上（与 applyDropQuality 同样是原地改，调用方与模拟器共用）。
 // 没有 power 的掉落（药水/金币/材料/首领印记）原样返回，避免造出「战力 1」的空壳字段。
+// 0.11.242：章节锯齿（每 10 层循环回新手档）改在 maps.js 的掉落表里归一化，
+// 这里只负责「深一层更肥」的连续放大，两者正交、互不重复。
 export function applyAbyssDropPower(item, floor) {
   if (!item || !item.power) return item;
   const mult = abyssDropPowerMult(floor);

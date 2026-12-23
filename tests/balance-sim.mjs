@@ -1073,7 +1073,12 @@ function handleDrops(player, source, map, stats) {
     }
     // 0.11.241：深层「越深越肥」——装备战力随层数放大（与线上 applyAbyssDropPower 同源）。
     // ABYSS_POWER=0 复现 0.11.240 之前的口径，供配对 A/B 用。
-    if (map.abyssFloor > 0 && !NO_ABYSS_POWER) applyAbyssDropPower(item, map.abyssFloor);
+    if (map.abyssFloor > 0 && !NO_ABYSS_POWER) {
+      // 0.11.242：掉落表已在 maps.js 归一化过「章节锯齿」，这里默认沿用；
+      // ABYSS_DROP_NORM=0 时反归一化，用来对照「归一化到底值多少」。
+      if (NO_ABYSS_DROP_NORM && map.dropPowerMult > 1) item.power = Math.max(1, Math.round(item.power / map.dropPowerMult));
+      applyAbyssDropPower(item, map.abyssFloor);
+    }
     if (item.kind === "gold") {
       player.gold += item.amount || 0;
     } else if (item.kind === "health_potion") {
@@ -2083,6 +2088,8 @@ const stage7PotionsArg = Number(argValue("stage7-potions", "0"));
 const NO_Q_SCALE = process.env.Q_POWER_SCALE === "0";
 // 0.11.241：关掉「深层战力随层数放大」，用于与线上新口径做配对对照。
 const NO_ABYSS_POWER = process.env.ABYSS_POWER === "0";
+// 0.11.242：关掉深层掉落「章节锯齿归一化」，回到 F311=新手档 的旧口径（只做对照）。
+const NO_ABYSS_DROP_NORM = process.env.ABYSS_DROP_NORM === "0";
 const STAGE7_POTIONS = LEGACY ? 0 : Number.isFinite(stage7PotionsArg) ? Math.max(0, Math.floor(stage7PotionsArg)) : 0;
 // main.js 当前 readyToWindup 没有检查 attackCooldown；--no-cooldown 用于对齐线上现状，
 // 默认仍按 combat.js 注释的「前摇 + 冷却」设计口径。

@@ -89,6 +89,7 @@ export function buildAbyssMap(floor) {
   const chapter = CHAPTERS[chapterIndex];
   const layout = generatedAbyssLayout(f, chapter);
   const baseStage = chapterIndex * 10 + 5;
+  const dropPowerMult = abyssDropPowerTierMult(chapterIndex);
   // 0.10.2：深层 sting 只对 F301 起、且本层 specialKind 真的是 sting 的层生效（F303/F307/F311…）。
   const bossSpecialKind = ["crack", "logs", "devour", "sting"][f % 4];
   const deepSting = f >= DEEP_STING_POLICY.fromFloor && bossSpecialKind === "sting";
@@ -856,11 +857,43 @@ export function buildAbyssMap(floor) {
       ...(bossTuning?.specialInterval ? { specialInterval: bossTuning.specialInterval } : {})
     },
     // 掉落沿用该章基准关的掉落表（含 setKey 套装件），品质提档由 spawnDrop 的深层加成处理。
-    drops: generatedMap(baseStage).drops,
+    // 0.11.242：深层每 10 层循环回到第 1 章，掉落表也跟着回到新手档（power 37–58），
+    // 而第 10 章档是 96–202 —— F311 掉新手档、F320 掉终章档、F321 又跌回新手档，
+    // 「越深越肥」在这条线上是反的。这里直接把掉落表的 power 按「终章均值 / 本章均值」抬到同一档，
+    // 章节差异只保留名字/套装/部位构成，不再体现为数值倒退；
+    // 「深一层更肥」仍由 spawnDrop 的 applyAbyssDropPower 连续放大，两件事正交。
+    drops: abyssNormalisedDrops(baseStage, dropPowerMult),
+    // 系数留在图上：模拟器要用它做 ABYSS_DROP_NORM=0 的反归一化对照，审计也据此校验。
+    dropPowerMult,
     // 深层无出口：下层唯一途径是按 T（首领层需击败首领）。
     // 这同时根治「isForwardExit 对非 MAP_ORDER id 判 indexOf=-1，把百图出口当深层前进出口」的错位。
     exits: []
   };
+}
+
+// 0.11.242：把一章的基准掉落表整体抬到「终章档」。
+// 只动有 power 的条目（装备），材料/药水/印记原样返回；每次新建对象，绝不改 generatedMap 缓存里的原件。
+function abyssNormalisedDrops(baseStage, mult) {
+  const drops = generatedMap(baseStage).drops;
+  if (!mult || mult <= 1) return drops;
+  return drops.map((item) => (item.power > 0 ? { ...item, power: Math.max(1, Math.round(item.power * mult)) } : item));
+}
+
+// 0.11.242：深层掉落的「章节锯齿」归一化。
+// 基准 = 第 10 章（终章）基准关掉落表的平均 power；分子分母都只按装备（有 slot、非材料、有 power）算，
+// 避免材料/药水数量变化影响系数。结果缓存在 Map 里：一章只生成一次基准图。
+const ABYSS_DROP_TIER_CACHE = new Map();
+function chapterDropMeanPower(chapterIndex) {
+  if (ABYSS_DROP_TIER_CACHE.has(chapterIndex)) return ABYSS_DROP_TIER_CACHE.get(chapterIndex);
+  const items = generatedMap(chapterIndex * 10 + 5).drops.filter((item) => item.slot && item.slot !== "material" && item.power > 0);
+  const mean = items.length ? items.reduce((sum, item) => sum + item.power, 0) / items.length : 1;
+  ABYSS_DROP_TIER_CACHE.set(chapterIndex, mean || 1);
+  return ABYSS_DROP_TIER_CACHE.get(chapterIndex);
+}
+
+function abyssDropPowerTierMult(chapterIndex) {
+  const index = Math.max(0, Math.min(CHAPTERS.length - 1, Math.floor(Number(chapterIndex) || 0)));
+  return chapterDropMeanPower(CHAPTERS.length - 1) / chapterDropMeanPower(index);
 }
 
 // 幂等注册第 floor 层：注册进 MAPS/MAP_CLEAR_RULES 但不进 MAP_ORDER——

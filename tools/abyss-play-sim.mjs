@@ -17,6 +17,11 @@ import { runClass, simulateMap, maxHp, setRngSeed } from "../tests/balance-sim.m
 import { buildAbyssMap } from "../game/src/maps.js";
 import { abyssMultipliers } from "../game/src/endgame.js";
 import { addBlessing, drawBlessingChoices, summarizeBlessings } from "../game/src/abyss-blessings.js";
+import { effectiveItemPower } from "../game/src/config.js";
+
+// 0.11.242：DETAIL 模式下打印当前装备总战力（跨层携带后这一列是「越来越肥」的唯一证据）。
+const gearPower = (player) =>
+  Math.round(Object.values(player.equipment || {}).reduce((sum, item) => (item ? sum + effectiveItemPower(item) : sum), 0));
 
 const args = process.argv.slice(2);
 const argValue = (name, fallback) => {
@@ -43,6 +48,9 @@ const DETAIL = args.includes("--detail");
 const RUN_SEED = Math.floor(Number(argValue("run-seed", "20261022")) || 20261022);
 const BLESSING_PREFER = ["edge", "tough", "haste", "focus", "iron", "regen", "greed", "insight", "swift", "pouch"];
 const NO_BLESSINGS = process.env.NO_ABYSS_BLESSINGS === "1";
+// 0.11.242：跨层携带。默认开启（每个种子走完整一趟，装备/金币/药水累积）；
+// ABYSS_CARRY=0 复现 0.11.241 及以前「每层都从百图模板 clone」的旧口径。
+const CARRY = process.env.ABYSS_CARRY !== "0";
 const pickBlessing = (blessings, floor) => {
   const choices = drawBlessingChoices({ runSeed: RUN_SEED, floor, blessings });
   if (!choices.length) return blessings;
@@ -88,31 +96,44 @@ const avg = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.leng
 
 for (const { classId, result } of runners) {
   const template = clonePlayer(result.player);
-  // 0.11.228：把「进 FROM 层前已累积的祝福」挂到模板上，之后每 5 层再补一次。
-  let currentBlessings = blessings;
-  const offeredFloors = new Set();
-  template.abyssStats = summarizeBlessings(currentBlessings);
   print(
-    `\n===== ${classId} 起点：Lv.${template.level} 生命 ${maxHp(template)} 防御 ${template.defense ?? "-"} 金色 ${Math.round(template.gold)} · 种子 ${SEEDS} 个 =====`
+    `\n===== ${classId} 起点：Lv.${template.level} 生命 ${maxHp(template)} 防御 ${template.defense ?? "-"} 金色 ${Math.round(template.gold)} · 种子 ${SEEDS} 个${CARRY ? " · 跨层携带" : " · 每层重置(旧口径)"} =====`
   );
-  const rows = [];
-  for (let floor = FROM; floor <= TO; floor += 1) {
-    // 每 5 层三选一（线上 floor % 5 === 0 触发）：抽到就先记上，再按新汇总跑这一层。
-    if (!NO_BLESSINGS && floor % 5 === 0 && !offeredFloors.has(floor)) {
-      offeredFloors.add(floor);
-      currentBlessings = pickBlessing(currentBlessings, floor);
-      template.abyssStats = summarizeBlessings(currentBlessings);
-      print(`  · F${floor} 抽取祝福 → 当前 ${currentBlessings.map((e) => `${e.id}×${e.stacks}`).join(" ")}`);
+  // 0.11.242：祝福按层预计算（与种子无关：RUN_SEED + floor 决定），跨层口径下每层只抽一次。
+  const blessingsByFloor = new Map();
+  {
+    let running = blessings;
+    const offered = new Set();
+    for (let floor = FROM; floor <= TO; floor += 1) {
+      // 每 5 层三选一（线上 floor % 5 === 0 触发）：抽到就先记上，再按新汇总跑这一层。
+      if (!NO_BLESSINGS && floor % 5 === 0 && !offered.has(floor)) {
+        offered.add(floor);
+        running = pickBlessing(running, floor);
+        print(`  · F${floor} 抽取祝福 → 当前 ${running.map((e) => `${e.id}×${e.stacks}`).join(" ")}`);
+      }
+      blessingsByFloor.set(floor, running);
     }
-    const map = buildAbyssMap(floor);
-    const mult = abyssMultipliers(floor);
-    const samples = [];
-    for (let i = 0; i < SEEDS; i += 1) {
-      const player = clonePlayer(template);
+  }
+  const mapsByFloor = new Map();
+  const mapsFor = (floor) => {
+    if (!mapsByFloor.has(floor)) mapsByFloor.set(floor, buildAbyssMap(floor));
+    return mapsByFloor.get(floor);
+  };
+  // 0.11.242：种子在外层、层在内层。
+  // 旧口径（ABYSS_CARRY=0）每层都从模板 clone，深层掉落/换装/金币完全不跨层 ——
+  // 任何「掉落侧」改动（品质、词缀、战力系数）在配对里都会恒等于 0 效果。
+  // 新口径让每个种子走完整一趟 F311→F330：装备、金币、药水、材料逐层累积，种子之间仍同起点。
+  const samplesByFloor = new Map();
+  for (let i = 0; i < SEEDS; i += 1) {
+    const carried = clonePlayer(template);
+    for (let floor = FROM; floor <= TO; floor += 1) {
+      const map = mapsFor(floor);
+      const player = CARRY ? carried : clonePlayer(template);
+      player.abyssStats = summarizeBlessings(blessingsByFloor.get(floor));
       setRngSeed(BASE_SEED + floor * 131 + i * 7919);
       const detail = simulateMap(player, map, { kills: CLEAR_KILLS }, freshStats(), () => {});
       const dmg = detail.damage || {};
-      samples.push({
+      const sample = {
         deaths: detail.deaths ?? 0,
         potion: detail.potionUsed ?? 0,
         clear: Math.round(detail.clearTime ?? 0),
@@ -127,17 +148,23 @@ for (const { classId, result } of runners) {
         bossDealt: Math.round(detail.bossDealt ?? 0),
         bossDealtHits: Math.round(detail.bossDealtHits ?? 0),
         bossAttacks: Math.round(detail.bossAttacks ?? 0)
-      });
+      };
+      if (!samplesByFloor.has(floor)) samplesByFloor.set(floor, []);
+      samplesByFloor.get(floor).push(sample);
       if (DETAIL) {
-        const one = samples[samples.length - 1];
         const kinds = Object.entries(player.byKind || {})
           .map(([kind, slot]) => `${kind} ${Math.round(slot.d)}×${slot.n}`)
           .join(" / ");
         print(
-          `  · F${floor} seed#${i} 死${one.deaths} 药${one.potion} 总${one.total}s 伤 普${one.dmgNormal} 回${one.dmgBoss} 危${one.dmgHazard} 精${one.dmgElite} | elapsed=${Math.round(player.elapsed)}s | 对 Boss 按出手：${kinds}`
+          `  · F${floor} seed#${i} 死${sample.deaths} 药${sample.potion} 总${sample.total}s 伤 普${sample.dmgNormal} 回${sample.dmgBoss} 危${sample.dmgHazard} 精${sample.dmgElite} | 战力${gearPower(player)} 金${Math.round(player.gold)} | elapsed=${Math.round(player.elapsed)}s | 对 Boss 按出手：${kinds}`
         );
       }
     }
+  }
+  const rows = [];
+  for (let floor = FROM; floor <= TO; floor += 1) {
+    const samples = samplesByFloor.get(floor) || [];
+    const mult = abyssMultipliers(floor);
     const deaths = samples.map((item) => item.deaths);
     rows.push({
       floor,
