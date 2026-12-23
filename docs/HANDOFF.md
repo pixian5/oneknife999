@@ -1904,6 +1904,13 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
 首屏 **76,641B / 77,000B（余 359B）**、三包 56,093B（main 36,929 + vendor 17,121 + start 2,043）——
 `endgame.js` 加了函数，但 vendor 因 terser 复用反而降了 38B。单测 638 → **641**、`sim-audit` **18/18**。
 
+**5.1 发布记录（0.11.247）**
+
+- commit `eaf873b` · tag `v0.11.247`（双远端同名）· `E2E OK | 0.11.247 -> 0.11.248` · `history OK+ROLLBACK`。
+- `DEPLOY PASS version=0.11.247 commit=eaf873b bootBr=76641 bootReqs=6 files=74 ok=74`。
+- smoke **3/3** · `THREE-END drift 0` · 全量 UI **109/109**（1123s，零 flake）·
+  单测 **641** · `sim-audit` **18/18**。
+
 **6. 下一轮**
 
 P0 战士 1.4 死/层归因：先用 `player.damageBuckets` 出「死因桶占比」，>40% 才动对应字段。
