@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.226 per-map 自检 + 深层三档基线重跑）                                                                                                                                                          |
 | Tag          | `v0.11.226`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                                                                                    |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                                                   |
-| 线上内容版本 | **0.11.225**（`DEPLOY PASS version=0.11.225 bootBr=76946 bootReqs=6 files=71 ok=71`，smoke 3/3、drift 0） |
+| 线上内容版本 | **0.11.226**（`DEPLOY PASS version=0.11.226 bootBr=76900 bootReqs=6 files=71 ok=71`，smoke 3/3、drift 0） |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                                                  |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                                                 |
 | 首屏预算     | **76,900B / 77,000B（余 100B）**（0.11.226 实测；本轮只改 `tests/`，`game/` 下仅版本串，重打包后 76,900B）。口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
