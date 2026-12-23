@@ -1747,7 +1747,15 @@ F300 1.180 → F301 1.194（分界只跳 1.2%，无断崖）→ F311 **1.336** �
 继承报价下沉到 `game/src/enhance-inherit.js`（只被懒包 `render-hud-panels` 引用），主线只留 6 行内联判定。
 试过用 `null` + 可选链替代 `{ canInherit: false }` 字面量，反而**多 72B**（两处 `?.` 比一个对象字面量贵），已回退。
 
-**5. 下一轮**
+**5. 发布记录（0.11.244）**
+
+- commit `73911ee`（功能）+ `1109e12`（继承报价下沉懒包，修首屏 preflight）· tag `v0.11.244`（双远端同名）。
+- `E2E OK | 0.11.244 -> 0.11.245 | history OK+ROLLBACK | deploy-guard OK`。
+- `DEPLOY PASS version=0.11.244 commit=1109e12 bootBr=76781 bootReqs=6 files=73 ok=73`。
+- smoke **3/3**（desktop / mobile / mobile-360）· `THREE-END drift 0` · 全量 UI **109/109**（1070s）·
+  单测 **638** · `sim-audit` **17/17** · 主线 20 图新旧口径逐字节一致。
+
+**6. 下一轮**
 
 - P0 远程深层可测性（风筝模型 / 只用战士做闸门）。
 - P1 深层金币溢出（F311–F330 几万花不掉）→ 强化上限随层抬升 +16…+20。
