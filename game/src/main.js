@@ -17,7 +17,8 @@ import {
   QUEST_REWARD,
   ASHEN_AFFIX_POOL,
   killHealBonus,
-  killBurstBonus
+  killBurstBonus,
+  enhanceInheritQuote
 } from "./config.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, loadMaps, mapsLoaded, ensureAbyssMap, mapsStats } from "./maps-store.js";
 import { campaignGrowth, ABYSS_MAP_PREFIX, abyssFloorFromId, aggroRangeFor } from "./maps-core.js";
@@ -289,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.243";
+const CURRENT_APP_VERSION = "0.11.244";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2075,9 +2076,22 @@ export function equipItem(item) {
     return;
   }
   const previous = state.player.equipment[item.slot];
+  // 0.11.244：换装继承旧件的强化等级（按部位），只收一笔线性工费。
+  // 旧实现把强化绑在单件装备上，玩家+10 以上的装备永远换不掉，深层掉落在真实游戏里等于不存在。
+  // 只在深层（F≥311）生效：主线 F1–F100 逐关校准，允许继承会把第 4/5/6/7 关的死亡基线整条拉塌。
+  const inherit =
+    state.abyssFloor > 0 && previous && previous !== item ? enhanceInheritQuote(previous, item, state.player.gold) : { canInherit: false };
   state.player.equipment[item.slot] = item;
   state.inventory = (state.inventory || []).filter((entry) => entry.id !== item.id);
   if (previous) state.inventory.push(previous);
+  if (inherit.canInherit) {
+    item.enhance = Math.max(Number(item.enhance) || 0, inherit.level);
+    previous.enhance = 0;
+    state.player.gold -= inherit.fee;
+    log(`<b>强化继承</b>：+${inherit.level} 已转到「${item.name}」，旧件归零（工费 ${inherit.fee} 金币）。`, "loot");
+  } else if (inherit.level > 0) {
+    log(`<b>强化未继承</b>：${inherit.reason}；旧件 +${inherit.level} 仍在背包。`, "warn");
+  }
   sfx.pickup();
   log(
     `穿戴 <b style="color:${item.color}">${item.name}</b>，战力 ${effectiveItemPower(item)}${item.affixes?.length ? `（含 ${item.affixes.length} 条词缀）` : ""}。`,

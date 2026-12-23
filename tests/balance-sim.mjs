@@ -15,7 +15,14 @@
 // 随机数用 mulberry32 种子注入，输出可复现。
 
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth, aggroRangeFor } from "../game/src/maps.js";
-import { COMMON_DROPS, EQUIPMENT_SLOTS, effectiveItemPower, equipmentHpBonus, equipmentDefenseBonus } from "../game/src/config.js";
+import {
+  COMMON_DROPS,
+  EQUIPMENT_SLOTS,
+  effectiveItemPower,
+  equipmentHpBonus,
+  equipmentDefenseBonus,
+  enhanceInheritQuote
+} from "../game/src/config.js";
 import { CLASSES } from "../game/src/class-data.js";
 import { addBlessing, drawBlessingChoices, summarizeBlessings, BASE_BLESSING_STATS } from "../game/src/abyss-blessings.js";
 import { advanceMonsterAttack, applyRangeWard, computeDamage, computeIncomingDamage, MONSTER_ATTACK_RULES } from "../game/src/combat.js";
@@ -1101,18 +1108,62 @@ function handleDrops(player, source, map, stats) {
   }
 }
 
-// 穿戴策略：武器槽按「强化收益折算」比较——新武器按 +10 强化（1.8 倍）预估有效战力，
-// 超过旧武器当前有效战力才换（真实玩家会等新武器值得练才换，避免过渡期战力低谷
-// 与强化重置的重复开销）；其他部位按有效战力比较（词缀收益要保留）。
+// 穿戴策略（0.11.244 起）：强化继承上线后，比较只看「基础战力」（power + 攻击词缀），
+// 强化等级跟着部位走 —— 旧逻辑里武器按 1.8 倍折算（假设换装要重新练强化），那是
+// 「强化绑定单件」时代的悲观口径：装备一强化过，之后所有掉落都不可能「更值」，
+// 深层的成长在模拟器和真实游戏里同时不可见。
+function slotBasePower(item) {
+  if (!item) return 0;
+  const affixAttack = (item.affixes || []).filter((affix) => affix.key === "attack").reduce((sum, affix) => sum + affix.value, 0);
+  return (item.power || 0) + affixAttack;
+}
+
+// 0.11.244：LEGACY_EQUIP=1 复现旧「强化绑定单件」口径（武器按 1.8 倍折算、不继承强化），
+// 用来量化「强化继承」到底值多少条命；不设该变量时走新口径。
+const LEGACY_EQUIP = process.env.LEGACY_EQUIP === "1";
+
 function tryEquip(player, slotKey, stats) {
   const candidate = player.inventory.find((entry) => entry.slot === slotKey);
   if (!candidate) return;
   const current = player.equipment[slotKey];
-  const better =
-    slotKey === "weapon"
-      ? (candidate.power || 0) * 1.8 > effectiveItemPower(current || { power: 0 })
-      : effectiveItemPower(candidate) > effectiveItemPower(current);
+  if (LEGACY_EQUIP) {
+    const legacyBetter =
+      slotKey === "weapon"
+        ? (candidate.power || 0) * 1.8 > effectiveItemPower(current || { power: 0 })
+        : effectiveItemPower(candidate) > effectiveItemPower(current);
+    if (!current || legacyBetter) {
+      player.equipment[slotKey] = candidate;
+      player.inventory = player.inventory.filter((entry) => entry.id !== candidate.id);
+      if (current) player.inventory.push(current);
+      stats.itemsEquipped += 1;
+    }
+    return;
+  }
+  // 强化继承只在深层生效（与线上 equipItem 同源）：主线逐关校准过，不能被继承削弱。
+  if ((player.abyssFloor || 0) <= 0) {
+    const mainlineBetter =
+      slotKey === "weapon"
+        ? (candidate.power || 0) * 1.8 > effectiveItemPower(current || { power: 0 })
+        : effectiveItemPower(candidate) > effectiveItemPower(current);
+    if (!current || mainlineBetter) {
+      player.equipment[slotKey] = candidate;
+      player.inventory = player.inventory.filter((entry) => entry.id !== candidate.id);
+      if (current) player.inventory.push(current);
+      stats.itemsEquipped += 1;
+    }
+    return;
+  }
+  const better = slotBasePower(candidate) > slotBasePower(current);
   if (!current || better) {
+    // 强化继承：与线上 equipItem 同源（enhanceInheritQuote 判金币、扣工费、旧件归零）。
+    const quote = current && current !== candidate ? enhanceInheritQuote(current, candidate, player.gold) : null;
+    if (quote?.canInherit) {
+      player.gold -= quote.fee;
+      candidate.enhance = Math.max(candidate.enhance || 0, quote.level);
+      current.enhance = 0;
+      stats.goldSpent += quote.fee;
+      stats.enhanceInherits = (stats.enhanceInherits || 0) + 1;
+    }
     player.equipment[slotKey] = candidate;
     player.inventory = player.inventory.filter((entry) => entry.id !== candidate.id);
     if (current) player.inventory.push(current);

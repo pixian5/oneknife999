@@ -1,6 +1,14 @@
 // 0.10.49：HUD 面板懒加载 chunk（装备 / 背包 / 商店 / 图鉴 / 技能 / 指南 / 键位 / 旅行确认）。
 // 由 render-hud.js 在首帧后空闲时预取；本模块只做 DOM 渲染，不改玩法与数值。
-import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, MARKS_SET, MARKS_SET_PRICE, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
+import {
+  EQUIPMENT_SLOT_KEYS,
+  EQUIPMENT_SLOTS,
+  MARKS_SET,
+  MARKS_SET_PRICE,
+  SKILL_UPGRADE,
+  effectiveItemPower,
+  enhanceInheritQuote
+} from "./config.js";
 import {
   DIFFICULTY_TIERS,
   bestiaryChapterProgress,
@@ -162,7 +170,20 @@ export function renderInventory() {
         : "";
       // 0.6.0 P2 套装提示：带 setKey 的装备显示「套装 X · 已穿 N 件 · 再 M 件触发 T 件套」。
       const setHint = setHintFor(item);
-      const title = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}：${item.desc}${affixText ? `；词缀：${affixText}` : ""}；有效战力 ${powerValue}${setHint ? `\n${setHint}` : ""}${previewText ? `\n${previewText}` : ""}`;
+      // 0.11.244 强化继承：背包里就能看到「穿上后旧件的 +N 会跟过来、要多少工费」，
+      // 否则玩家只会看到「这件战力更高」却不敢换（怕强化打水漂）。
+      const equippedSame = state.player.equipment?.[item.slot];
+      const inheritQuote =
+        state.abyssFloor > 0 && equippedSame && equippedSame !== item && (equippedSame.enhance || 0) > 0
+          ? enhanceInheritQuote(equippedSame, item, state.player.gold)
+          : null;
+      const inheritHint =
+        inheritQuote && inheritQuote.level > 0
+          ? inheritQuote.canInherit
+            ? `\n强化 +${inheritQuote.level} 继承（工费 ${inheritQuote.fee} 金）`
+            : `\n强化 +${inheritQuote.level} 不可继承：${inheritQuote.reason}`
+          : "";
+      const title = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}：${item.desc}${affixText ? `；词缀：${affixText}` : ""}；有效战力 ${powerValue}${setHint ? `\n${setHint}` : ""}${previewText ? `\n${previewText}` : ""}${inheritHint}`;
       // 背包格图标按物品类型映射（消耗品/货币/材料用各自图，装备用部位图，左右手镯/戒指共用）
       const invIcon = equipIconKey(item.slot || "weapon");
       // 0.11.155：只有装备能拆。消耗品 / 货币此前也挂了「拆」按钮，点下去只会弹「该物品不能拆解」，

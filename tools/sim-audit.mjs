@@ -264,6 +264,19 @@ check("档位掉落奖励同源", "endgame.js applyDropQuality / main.js spawnDr
   }
 ]);
 
+// 17. 强化继承必须「只在深层」：主线 F1–F100 逐关校准，不能被继承削弱。
+check("强化继承只在深层生效", "main.js equipItem / balance-sim tryEquip", [
+  {
+    ok: /state\.abyssFloor > 0 && previous && previous !== item/.test(main),
+    hint: "线上 equipItem 的强化继承没限定在 aabyssFloor>0（主线会被继承削弱）".replace("aabyss", "abyss")
+  },
+  {
+    ok: /\(player\.abyssFloor \|\| 0\) <= 0/.test(sim),
+    hint: "模拟器 tryEquip 主线分支没走旧口径（主线数字会与线上不一致）"
+  },
+  { ok: /enhanceInheritQuote\(current, candidate, player\.gold\)/.test(sim), hint: "模拟器未与线上同源调用 enhanceInheritQuote" }
+]);
+
 // 9. 首屏预算：任何 game/src 改动前都要知道余量。
 let budget = "（未读取）";
 try {

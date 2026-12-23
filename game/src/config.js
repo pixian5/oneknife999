@@ -136,6 +136,30 @@ export const ENHANCE_RULES = {
   powerStep: 0.08 // 每级强化按基础 power 的 8% 提升有效战力
 };
 
+// 0.11.244：强化继承（按部位）——换装不再把强化等级砸掉，只付一笔「重铸工费」。
+// 背景：深层掉落已经比百图装备强 20%~60%，但只要身上那件强化过 +10 以上，
+// 换装就等于把几万金币作废 → 玩家永远不换，深层成长在真实游戏里完全不可见（模拟器也测不出来）。
+// 口径：继承旧件的全部等级，旧件等级清零（留在背包可再强化）；工费按等级线性，不吃复利。
+const ENHANCE_INHERIT = { feePerLevel: 150, minFee: 150 };
+
+function inheritEnhanceFee(level) {
+  const n = Math.max(0, Math.floor(Number(level) || 0));
+  if (n <= 0) return 0;
+  return Math.max(ENHANCE_INHERIT.minFee, n * ENHANCE_INHERIT.feePerLevel);
+}
+
+// 强化继承报价（纯函数，UI/主流程/模拟器共用同一口径）：
+// 返回 { canInherit, level, fee, reason }。level 是「会被继承的等级」，
+// 即使金币不足也回填，方便 UI 告诉玩家「继承 +12 需要 X 金币」。
+export function enhanceInheritQuote(previous, next, gold) {
+  const level = Math.max(0, Math.min(ENHANCE_RULES.max, Math.floor(Number(previous?.enhance) || 0)));
+  if (!previous || !next || level <= 0) return { canInherit: false, level: 0, fee: 0, reason: "" };
+  if ((Number(next.enhance) || 0) >= level) return { canInherit: false, level: 0, fee: 0, reason: "" };
+  const fee = inheritEnhanceFee(level);
+  if ((Number(gold) || 0) < fee) return { canInherit: false, level, fee, reason: `金币不足（继承 +${level} 需要 ${fee}）` };
+  return { canInherit: true, level, fee, reason: "" };
+}
+
 // 关卡通关奖励（docs/03 确定性目标：首领印记与基础材料）。
 // checkMapCompletion 发放，任务链任务卡同步展示，避免奖励文案与发放漂移。
 export const QUEST_REWARD = { gold: 60, marks: 8 };
