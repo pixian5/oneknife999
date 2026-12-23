@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.258";
+const CURRENT_APP_VERSION = "0.11.259";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2252,11 +2252,15 @@ export function playerDamage(dt) {
     // 醒来后从冻结的节奏继续，不会因为麻痹白送一次抬手。
     if (isParalyzed(attacker)) return;
     const rules = attacker.boss ? MONSTER_ATTACK_RULES.boss : MONSTER_ATTACK_RULES.normal;
-    const step = advanceMonsterAttack(
-      { windup: attacker.windup, windupTotal: attacker.windupTotal, cooldown: attacker.attackCooldown },
-      dt,
-      rules
-    );
+    // attacker 上就是这三个字段，直接传它可以省掉一份字面量（首屏字节）。
+    const step = advanceMonsterAttack(attacker, dt, rules);
+    // 0.11.259：首领第一次抬手的时机教一次「蓄力可躲」。依据：战士射程 70 < 首领可及 110，
+    // 近战只能贴着打；而蓄力 0.6s 够后撤脱离（sim 给 hit&run 建模后战士 14.2→0.8 死），
+    // 所以「玩家不知道能躲」比数值更致命。只提示一次，不占存档。TIPTEXT
+    if (attacker.boss && !state.tipB && !step.strike && step.windup > 0) {
+      state.tipB = 1;
+      showToast("蓄力可后撤躲避");
+    }
     attacker.windup = step.windup;
     attacker.windupTotal = step.windupTotal;
     attacker.attackCooldown = step.cooldown;
