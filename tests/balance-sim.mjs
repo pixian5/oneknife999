@@ -530,6 +530,11 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
   attackPower *= enrageMultiplier(passives, player.hp / Math.max(1, maxHp(player)));
   // 0.10.98 回响：玩家 3 秒内放过技能，这次命中附带余波伤害。
   if (!NO_AFFIXES) attackPower *= echoDamageMult(attacker, player.lastSkillAge ?? 99);
+  // 0.11.258 诊断：近战对首领蓄力普攻的 hit&run 躲避（默认关闭，仅模拟器）。
+  if (MELEE_KITE > 0 && attacker.boss && player.classId === "warrior" && RNG() < MELEE_KITE) {
+    player.kiteCount = (player.kiteCount || 0) + 1;
+    return false;
+  }
   // 法师保命工具（诊断）：闪避先判定（完全免伤），护盾再按就绪状态吃一刀。
   if (player.classId === "mage" && MAGE_BLINK > 0 && RNG() < MAGE_BLINK) {
     player.dodgeCount = (player.dodgeCount || 0) + 1;
@@ -637,6 +642,12 @@ const EARLY_HIT_CAP = (() => {
   const raw = Number(process.env.EARLY_HIT_CAP || 0);
   return Number.isFinite(raw) && raw > 0 ? Math.min(1, raw) : 0;
 })();
+
+// 0.11.258 诊断：近战 hit&run 躲避率（只对首领蓄力普攻生效，默认 0 = 线上口径）。
+// 背景：战士 range 70 < 首领 reach ≈110，模拟器里近战玩家可以完全不挨打，
+// 而首领 windup 0.6s × 战士移速 218 = 可后撤 130px > 距离差 40px，真实玩家理论上能躲掉大部分首领普攻。
+// 所以「战士 A 段 16 死」里有多少是建模失真，只有把这一层建出来才知道。
+const MELEE_KITE = Math.min(0.95, Math.max(0, Number(process.env.MELEE_KITE) || 0));
 
 const DMG_TAOIST_OVERRIDE = Math.min(3, Math.max(0, Number(process.env.DMG_TAOIST ?? 0) || 0));
 // 0.11.24 地图威胁开关：NO_THREAT=1 回到 0.11.23 口径（完全不结算 heat/storm/rot/dust），
