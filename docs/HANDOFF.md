@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.236 深层药水预算按职业收口）                                                                                                                                                          |
 | Tag          | `v0.11.236`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                                                                                    |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                                                   |
-| 线上内容版本 | **0.11.236**（`DEPLOY PASS version=0.11.236`，smoke 3/3、drift 0；部署行见第 23 节） |
+| 线上内容版本 | **0.11.236**（`DEPLOY PASS version=0.11.236 commit=b6554c4 bootBr=76779 bootReqs=6 files=71 ok=71`，smoke 3/3、drift 0） |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                                                  |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                                                 |
 | 首屏预算     | **76,788B / 77,000B（余 212B）**（0.11.236 实测）。口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -1496,3 +1496,7 @@ smoke 3/3 PASS；`check-three-end` drift 0（本地=gitcode=github=0c52ce6，tag
 
 **遗留（下一轮 P0）**：模拟器未建模「深层入口补给 +1/层（整十 +5）」，战士等于每层少 1 瓶，表里 2.3 应略高估；
 补上要重跑三档 6 种子基线。
+
+**部署**：`DEPLOY PASS version=0.11.236 commit=b6554c445dfa3f5ea195f9d4f81454f30bd083d1 bootBr=76779 bootReqs=6 files=71 ok=71`；
+smoke 3/3 PASS（desktop / mobile / mobile-360，营药 3→2、击杀 0→1）；`check-three-end` drift 0（本地=gitcode=github=b6554c4，tag v0.11.236 双远端）。
+全量 UI 109/109 PASS（1147s，`confirm-factory` 首跑失败重试通过——与并发跑单测抢 2 核有关）。

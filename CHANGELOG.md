@@ -36,6 +36,7 @@
 - 新增 `tests/ui-deep-potion-cap.cjs`（三段：法师 9+1→3 且日志含「深层药水预算」、战士 9+1→10、灰烬法师 9+1→10），
   全量 UI 108 → **109 条**；新增 `tests/unit/deep-potion-budget.test.mjs`（4 条），单测 615 → **619**。
 - 首屏 76,788B / 门限 77,000B（余 **212B**）。
+- 部署：`DEPLOY PASS version=0.11.236 commit=b6554c4 bootBr=76779 files=71 ok=71`；线上 smoke 3/3、`check-three-end` drift 0。
 
 ## 0.11.235 — 2026-12-23
 
