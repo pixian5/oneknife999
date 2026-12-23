@@ -1,0 +1,141 @@
+// 模拟器口径自检（0.11.231）：把「模拟器必须与线上一致」的关键口径写成可执行断言。
+//
+// 背景：0.11.223–0.11.227 五轮调参都建立在一个错误前提上（深层不可通关），根因是模拟器有两处
+// 把玩家算弱的口径偏差：0.11.228 发现「完全没建模深层祝福」，0.11.230 发现「复活血量用的是
+// 0.4.4 就已删除的 55% 死代码」。两次都让「太难」的判断看起来成立。
+//
+// 这个脚本不做新测量，只把已经人工核对过的口径固化成机器检查：任何一侧被改动都会在这里红掉，
+// 提醒「先核口径，再拿基线数据下结论」。用法：npm run sim:audit（或在 check 里单独调用）。
+import { readFileSync } from "node:fs";
+
+const root = new URL("../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf8");
+
+const main = read("game/src/main.js");
+const runtime = read("game/src/runtime.js");
+const endgame = read("game/src/endgame.js");
+const maps = read("game/src/maps.js");
+const sim = read("tests/balance-sim.mjs");
+const tool = read("tools/abyss-play-sim.mjs");
+
+// 非注释行文本（自检只看真正生效的代码）。
+const codeLines = (text) =>
+  text
+    .split("\n")
+    .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+    .join("\n");
+const simCode = codeLines(sim);
+
+let failures = 0;
+const rows = [];
+function check(name, liveHint, assertions) {
+  const problems = [];
+  for (const { ok, hint } of assertions) if (!ok) problems.push(hint);
+  if (problems.length) failures += 1;
+  rows.push({ name, liveHint, ok: problems.length === 0, problems });
+}
+
+// 1. 复活血量：线上 die() 走 loadMap 满血重置，模拟器默认满血复活。
+check("复活 = 满血 + 满资源", "main.js die() → loadMap()", [
+  {
+    ok: /loadMap\(mapId, safeSpawn\.x, safeSpawn\.y, true, true\);/.test(main),
+    hint: "线上 die() 未再走 loadMap(mapId, x, y, true, true)"
+  },
+  { ok: /state\.player\.hp = playerMaxHp\(\);/.test(main), hint: "loadMap 内未把 hp 重置为上限" },
+  {
+    ok: /const deathHeal = process\.env\.DEATH_HEAL === "0" \? 0\.55 : 1;/.test(sim),
+    hint: "模拟器复活口径开关缺失或被改"
+  },
+  {
+    ok: /player\.hp = Math\.round\(maxHp\(player\) \* deathHeal\);/.test(sim),
+    hint: "模拟器复活血量未使用 deathHeal"
+  }
+]);
+
+// 2. 深层祝福六维：模拟器必须逐项接线（缺任一维都会让深层看起来更难）。
+check("深层祝福六维接线", "game/src/abyss-blessings.js + main.js abyssStat()", [
+  { ok: /function abyssBlessStats\(player\)/.test(sim), hint: "缺少 abyssBlessStats" },
+  { ok: /damage \*= bless\.damageMult \|\| 1;/.test(sim), hint: "damageMult 未接" },
+  { ok: /damage \*= bless\.skillDamageMult \|\| 1;/.test(sim), hint: "skillDamageMult 未接" },
+  {
+    ok: (sim.match(/abyssBlessStats\(player\)\.cooldownMult/g) || []).length >= 2,
+    hint: "cooldownMult 应接在清怪段与首领段两处"
+  },
+  { ok: /abyssBlessStats\(player\)\.maxHpMult/.test(sim), hint: "maxHpMult 未接" },
+  { ok: /abyssBlessStats\(player\)\.defenseMult/.test(sim), hint: "defenseMult 未接" },
+  { ok: /advanceBlessingRegen\(player\)/.test(sim), hint: "regenPctPer5s 未接" },
+  {
+    ok: /potionDropMult: Number\(process\.env\.LATE_POTION_DROP \|\| 1\) \* abyssBlessStats\(player\)\.potionDropMult/.test(sim),
+    hint: "potionDropMult 未接"
+  }
+]);
+
+// 3. moveSpeedMult 故意不接：模拟器没有风筝走位，接上只会制造伪影。
+check("moveSpeedMult 故意不接（防伪影）", "main.js:2542（线上移速）", [
+  {
+    ok: !/moveSpeedMult/.test(simCode),
+    hint: "模拟器出现了 moveSpeedMult 使用；它需要风筝行为才能体现收益，接上会让远程职业被误判更难"
+  }
+]);
+
+// 4. 药水规则必须能识别「这是深层层」（0.11.223 起 abyssFloor>0 回落到常规档）。
+check("深层药水规则回落", "endgame.js potionRules(…, abyssFloor)", [
+  { ok: /player\.abyssFloor = map\.abyssFloor \|\| 0;/.test(sim), hint: "模拟器未把 abyssFloor 写给 player" },
+  {
+    ok: /const floor = abyssFloor \|\| player\.abyssFloor \|\| 0;/.test(sim),
+    hint: "tierRulesFor 未读取 abyssFloor"
+  }
+]);
+
+// 5. 中毒节奏：线上 1.2 秒一跳、每跳 poison × 4。
+check("中毒节奏 1.2s / poison×4", "main.js:2380 起", [
+  { ok: /state\.player\.poisonTimer = 1\.2;/.test(main), hint: "线上中毒间隔不再是 1.2s" },
+  { ok: /const amount = state\.player\.poison \* 4;/.test(main), hint: "线上中毒单跳不再是 poison×4" },
+  { ok: /player\.poisonTimer = 1\.2;/.test(sim), hint: "模拟器中毒间隔与线上不一致" },
+  { ok: /player\.poison \* 4/.test(sim), hint: "模拟器中毒单跳与线上不一致" }
+]);
+
+// 6. 深层每层清怪数：buildAbyssMap 写死 5 只，模拟器默认也必须是 5。
+check("深层每层清怪 5 只", "maps.js buildAbyssMap kills", [
+  { ok: /kills: 5,/.test(maps), hint: "线上深层 kills 不再是 5" },
+  {
+    ok: /process\.env\.CLEAR_KILLS|const CLEAR_KILLS = 5|--kills=/.test(tool),
+    hint: "模拟工具未声明清怪数口径"
+  }
+]);
+
+// 7. 首领攻击上限：深层首领攻击有封顶，模拟器同源调用。
+check("深层首领攻击封顶", "endgame.js capAbyssBossAttack", [
+  { ok: /capAbyssBossAttack/.test(sim), hint: "模拟器未调用 capAbyssBossAttack" },
+  { ok: /ABYSS_BOSS_ATTACK_CAP/.test(endgame), hint: "线上缺少 ABYSS_BOSS_ATTACK_CAP" }
+]);
+
+// 8. 每图统计必须清零（0.11.225 的 DPS 归因事故）。
+check("每图统计清零", "tests/balance-sim.mjs simulateMap", [
+  { ok: /player\.bossDamageDealt = 0;/.test(sim), hint: "bossDamageDealt 未按图清零" },
+  { ok: /player\.byKind = \{\};/.test(sim), hint: "byKind 未按图清零" }
+]);
+
+// 9. 首屏预算：任何 game/src 改动前都要知道余量。
+let budget = "（未读取）";
+try {
+  const packs = JSON.parse(read("game/asset-packs.json"));
+  const budgetCfg = JSON.parse(read("tools/boot-budget.json"));
+  budget = `门限 ${budgetCfg.limitBytes}B / ${budgetCfg.requestCount} 请求 · asset-packs 版本 ${packs.version}`;
+} catch {
+  budget = "（asset-packs / 门限读取失败）";
+}
+
+// 输出表格
+process.stdout.write("[sim-audit] 模拟器口径自检\n");
+for (const row of rows) {
+  process.stdout.write(`  ${row.ok ? "PASS" : "FAIL"} ${row.name}  ←  ${row.liveHint}\n`);
+  for (const problem of row.problems) process.stdout.write(`       ! ${problem}\n`);
+}
+process.stdout.write(`[sim-audit] 首屏预算：${budget}\n`);
+
+if (failures) {
+  process.stdout.write(`[sim-audit] FAIL ${failures}/${rows.length} 项不一致 —— 先修口径，再用基线数据下结论\n`);
+  process.exit(1);
+}
+process.stdout.write(`[sim-audit] PASS ${rows.length}/${rows.length} 项口径一致\n`);
