@@ -204,6 +204,21 @@ check("深层药水预算同源", "endgame.js potionRules(abyssFloor) / balance-
   { ok: /const tierCap = tierRulesFor\(player, stageNo\)\.cap;/.test(sim), hint: "模拟器上限没走整份档位规则（深层拿不到 cap）" }
 ]);
 
+// 15（0.11.237）：深层入口补给——线上每层首访 +1（整十 +5），模拟器此前完全没建模。
+check("深层入口补给建模", "endgame.js abyssEntrySupplyGain / balance-sim 进关补给段", [
+  { ok: /if \(depth >= 90 && depth % 10 === 0\) return 5;/.test(endgame), hint: "整十层补给 +5 被改（改这里要同步模拟器与 docs）" },
+  {
+    ok: /return 1;\n\}/.test(endgame) && /abyssEntrySupplyGain\(map\.id, map\.abyssFloor, true\)/.test(sim),
+    hint: "模拟器没建模深层入口补给"
+  },
+  {
+    ok:
+      simCode.indexOf("abyssEntrySupplyGain(map.id, map.abyssFloor, true)") >= 0 &&
+      simCode.indexOf("abyssEntrySupplyGain(map.id, map.abyssFloor, true)") < simCode.indexOf("const lateCap = latePotionCap(player);"),
+    hint: "模拟器补给段必须排在削瓶之前（线上是「先补后削」）"
+  }
+]);
+
 // 9. 首屏预算：任何 game/src 改动前都要知道余量。
 let budget = "（未读取）";
 try {

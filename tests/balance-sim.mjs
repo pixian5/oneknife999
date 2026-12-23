@@ -56,6 +56,7 @@ import { mapThreatFor } from "../game/src/maps.js";
 // 于是「灰烬档法师 3 瓶够不够」这类判断其实跑在常规档怪物数值上。这里直接复用线上纯函数，常数不手抄。
 import {
   potionRules as tierPotionRules,
+  abyssEntrySupplyGain,
   resolveDifficulty,
   bossPhaseAttackMult,
   abyssMultipliers,
@@ -1413,6 +1414,16 @@ function simulateMap(player, map, rule, stats, logLine) {
     console.log(
       `[stage7] completedMaps=${player.completedMaps} weaponPower=${weaponSlotPower(player)} threshold=${STAGE7_GUARANTEE} pending=${player.stage7GuaranteePending}`
     );
+  }
+  // 0.11.237：深层每层入口补给（线上 abyssEntrySupplyGain：每层首访 +1，整十层 +5）。
+  // 此前模拟器完全没建模，等于每层少给 1 瓶——对不限携带的战士，死亡数被系统性高估。
+  // 必须排在下面的削瓶之前：线上也是「先补后削」，顺序反了会得到「限 3 瓶却带 4 瓶」。
+  if (!LEGACY && map.abyssFloor > 0) {
+    const supply = abyssEntrySupplyGain(map.id, map.abyssFloor, true);
+    if (supply > 0) {
+      player.potion += supply;
+      stats.abyssEntryPotions = (stats.abyssEntryPotions || 0) + supply;
+    }
   }
   // 0.11.16 章节递减补给的关键：先按本章上限封顶携带量，再补货。
   // 只改补货目标没用——药水主要靠掉落积累，背包早就顶到 5 瓶，补货逻辑根本不会触发。
