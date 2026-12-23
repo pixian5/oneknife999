@@ -99,8 +99,11 @@ for (const { classId, result } of runners) {
       });
       if (DETAIL) {
         const one = samples[samples.length - 1];
+        const kinds = Object.entries(player.byKind || {})
+          .map(([kind, slot]) => `${kind} ${Math.round(slot.d)}×${slot.n}`)
+          .join(" / ");
         print(
-          `  · F${floor} seed#${i} 死${one.deaths} 药${one.potion} 总${one.total}s 伤 普${one.dmgNormal} 回${one.dmgBoss} 危${one.dmgHazard} 精${one.dmgElite}`
+          `  · F${floor} seed#${i} 死${one.deaths} 药${one.potion} 总${one.total}s 伤 普${one.dmgNormal} 回${one.dmgBoss} 危${one.dmgHazard} 精${one.dmgElite} | elapsed=${Math.round(player.elapsed)}s | 对 Boss 按出手：${kinds}`
         );
       }
     }

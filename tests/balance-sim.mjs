@@ -322,6 +322,14 @@ function attackTarget(player, target, multiplier, kind, entities = []) {
   // 0.11.3：与 main.js 同源的距离衰减。0.11.5 起模拟玩家会按力场边界走到 195，
   // 但这一层仍必须接：防止未来站位逻辑回退，也让非法/边界距离按真实规则结算。
   damage = applyRangeWard(damage, distance(player, target), target.rangeWard);
+  // 0.11.224：按「出手类型」累计对首领的实伤与次数（战士 破甲/范围/冲锋/普通/爆发，
+  // 法师 火球/炎弹/范围/穿透/爆发）。上一版只有总实伤，无法回答「法师是伤害低还是出手少」。
+  if (target.boss) {
+    player.byKind = player.byKind || {};
+    const slot = (player.byKind[kind] = player.byKind[kind] || { d: 0, n: 0 });
+    slot.d += damage;
+    slot.n += 1;
+  }
   if (NO_ABILITIES) {
     damage = applyAffixDefense(player, target, damage, entities);
     target.hp = Math.max(0, target.hp - damage);
