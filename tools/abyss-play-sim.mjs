@@ -16,6 +16,7 @@
 import { runClass, simulateMap, maxHp, setRngSeed } from "../tests/balance-sim.mjs";
 import { buildAbyssMap } from "../game/src/maps.js";
 import { abyssMultipliers } from "../game/src/endgame.js";
+import { addBlessing, drawBlessingChoices, summarizeBlessings } from "../game/src/abyss-blessings.js";
 
 const args = process.argv.slice(2);
 const argValue = (name, fallback) => {
@@ -35,6 +36,24 @@ const CLEAR_KILLS = 5;
 const SEEDS = Math.max(1, Math.min(20, Math.floor(Number(argValue("seeds", "1")) || 1)));
 const BASE_SEED = Math.floor(Number(argValue("seed", "20261022")) || 20261022);
 const DETAIL = args.includes("--detail");
+// 0.11.228：深层祝福（三选一）。线上每 5 层给一次，从 F5 一路累积到当前层；
+// 之前模拟器完全没建模，等于拿「零祝福」去测深层，死亡数被系统性高估（上限时 DPS ×2.1、有效生命 ×1.77）。
+// 选卡启发式：生存与输出交替（伤害 → 生命 → 冷却 → 技能 → 防御 → 回复 → 其余），
+// 用 --run-seed 可换一套抽卡序列；NO_ABYSS_BLESSINGS=1 时退化为零祝福（复现旧口径）。
+const RUN_SEED = Math.floor(Number(argValue("run-seed", "20261022")) || 20261022);
+const BLESSING_PREFER = ["edge", "tough", "haste", "focus", "iron", "regen", "greed", "insight", "swift", "pouch"];
+const NO_BLESSINGS = process.env.NO_ABYSS_BLESSINGS === "1";
+const pickBlessing = (blessings, floor) => {
+  const choices = drawBlessingChoices({ runSeed: RUN_SEED, floor, blessings });
+  if (!choices.length) return blessings;
+  const pick = BLESSING_PREFER.find((id) => choices.includes(id)) || choices[0];
+  return addBlessing(blessings, pick);
+};
+// 进 FROM 层之前已经把前面的楼层祝福吃满（线上口径），之后每 5 层再抽一次。
+let blessings = [];
+if (!NO_BLESSINGS) {
+  for (let floor = 5; floor < FROM; floor += 5) blessings = pickBlessing(blessings, floor);
+}
 
 // runClass 会把百图逐关明细全打出来，深层跑批时先把这些噪音静音；
 // 只保留本脚本自己的行（用原生的 process.stdout.write）。
@@ -69,11 +88,22 @@ const avg = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.leng
 
 for (const { classId, result } of runners) {
   const template = clonePlayer(result.player);
+  // 0.11.228：把「进 FROM 层前已累积的祝福」挂到模板上，之后每 5 层再补一次。
+  let currentBlessings = blessings;
+  const offeredFloors = new Set();
+  template.abyssStats = summarizeBlessings(currentBlessings);
   print(
     `\n===== ${classId} 起点：Lv.${template.level} 生命 ${maxHp(template)} 防御 ${template.defense ?? "-"} 金色 ${Math.round(template.gold)} · 种子 ${SEEDS} 个 =====`
   );
   const rows = [];
   for (let floor = FROM; floor <= TO; floor += 1) {
+    // 每 5 层三选一（线上 floor % 5 === 0 触发）：抽到就先记上，再按新汇总跑这一层。
+    if (!NO_BLESSINGS && floor % 5 === 0 && !offeredFloors.has(floor)) {
+      offeredFloors.add(floor);
+      currentBlessings = pickBlessing(currentBlessings, floor);
+      template.abyssStats = summarizeBlessings(currentBlessings);
+      print(`  · F${floor} 抽取祝福 → 当前 ${currentBlessings.map((e) => `${e.id}×${e.stacks}`).join(" ")}`);
+    }
     const map = buildAbyssMap(floor);
     const mult = abyssMultipliers(floor);
     const samples = [];

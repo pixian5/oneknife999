@@ -17,6 +17,7 @@
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth, aggroRangeFor } from "../game/src/maps.js";
 import { COMMON_DROPS, EQUIPMENT_SLOTS, effectiveItemPower, equipmentHpBonus, equipmentDefenseBonus } from "../game/src/config.js";
 import { CLASSES } from "../game/src/class-data.js";
+import { addBlessing, drawBlessingChoices, summarizeBlessings, BASE_BLESSING_STATS } from "../game/src/abyss-blessings.js";
 import { advanceMonsterAttack, applyRangeWard, computeDamage, computeIncomingDamage, MONSTER_ATTACK_RULES } from "../game/src/combat.js";
 import {
   ELITE_TUNING,
@@ -243,13 +244,37 @@ function createPlayer(classId) {
   return player;
 }
 
+// 0.11.228：深层祈福（abyss-blessings）接入 —— 之前模拟器完全没有建模，等于把「满祝福的深层」
+// 当成「零祝福」来测，死亡数被系统性高估（上限时 DPS ×2.1、有效生命 ×1.77）。
+// 默认开启；NO_ABYSS_BLESSINGS=1 可复现旧口径。祝福汇总挂在 player.abyssStats 上。
+const NO_ABYSS_BLESSINGS = process.env.NO_ABYSS_BLESSINGS === "1";
+function abyssBlessStats(player) {
+  return NO_ABYSS_BLESSINGS ? BASE_BLESSING_STATS : player.abyssStats || BASE_BLESSING_STATS;
+}
+
+// 0.11.228：深层祝福的「每 5 秒回复 regenPctPer5s 最大生命」。
+function advanceBlessingRegen(player) {
+  const bless = abyssBlessStats(player);
+  if (!bless.regenPctPer5s) return;
+  // 模拟固定步长 1/30 秒（与 simulateMap 内的 DT 同值，这里不能直接引用其局部常量）。
+  player.blessRegenTimer = (player.blessRegenTimer || 0) + 1 / 30;
+  if (player.blessRegenTimer < 5) return;
+  player.blessRegenTimer -= 5;
+  const cap = maxHp(player);
+  player.hp = Math.min(cap, player.hp + Math.round(cap * bless.regenPctPer5s));
+}
+
 function maxHp(player) {
   const bonus = Object.keys(EQUIPMENT_SLOTS).reduce((sum, slotKey) => sum + equipmentHpBonus(player.equipment[slotKey], slotKey), 0);
-  return player.hero.hp + player.level * 18 + bonus;
+  return Math.round((player.hero.hp + player.level * 18 + bonus) * abyssBlessStats(player).maxHpMult);
 }
 
 function playerDefense(player) {
-  return Object.keys(EQUIPMENT_SLOTS).reduce((sum, slotKey) => sum + equipmentDefenseBonus(player.equipment[slotKey]), player.hero.defense);
+  const base = Object.keys(EQUIPMENT_SLOTS).reduce(
+    (sum, slotKey) => sum + equipmentDefenseBonus(player.equipment[slotKey]),
+    player.hero.defense
+  );
+  return Math.round(base * abyssBlessStats(player).defenseMult);
 }
 
 function playerWeaponPower(player) {
@@ -325,6 +350,12 @@ function attackTarget(player, target, multiplier, kind, entities = []) {
   // 0.11.24：矿尘（dust）图玩家造成的伤害 ×0.92（线上 threatDamageMultiplier，安全区内不压）。
   // 效果不是直接扣血，而是清怪变慢 → 怪物出手窗口变长 → 承伤上升，必须乘在伤害上才算得对。
   damage *= player.threatDamageMult || 1;
+  // 0.11.228：深层祝福 —— 全局伤害与技能伤害分开（与线上 abyssStat("damageMult") / skillDamageMult 同口径）。
+  {
+    const bless = abyssBlessStats(player);
+    damage *= bless.damageMult || 1;
+    if (kind !== "普通" && kind !== "火球" && kind !== "道符") damage *= bless.skillDamageMult || 1;
+  }
   // 0.11.3：与 main.js 同源的距离衰减。0.11.5 起模拟玩家会按力场边界走到 195，
   // 但这一层仍必须接：防止未来站位逻辑回退，也让非法/边界距离按真实规则结算。
   damage = applyRangeWard(damage, distance(player, target), target.rangeWard);
@@ -1423,7 +1454,7 @@ function simulateMap(player, map, rule, stats, logLine) {
         attackTarget(player, target, mult, "爆发", entities);
       } else if (!trySkills(player, target, entities)) {
         if (player.attackTimer <= 0) {
-          player.attackTimer = hero.cooldown;
+          player.attackTimer = hero.cooldown * (abyssBlessStats(player).cooldownMult || 1);
           player.resource = clamp(
             player.resource + (player.classId === "warrior" ? 6 : player.classId === "taoist" ? 4 : -8),
             0,
@@ -1469,6 +1500,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     player.cooldowns = player.cooldowns.map((cd) => Math.max(0, cd - DT));
     player.lastSkillAge = Math.min(99, (player.lastSkillAge ?? 99) + DT);
     player.resource = clamp(player.resource + hero.resource * 0.008 * DT, 0, hero.resource);
+    advanceBlessingRegen(player);
   }
   clearTime = elapsed - clearStart;
 
@@ -1629,7 +1661,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     } else if (!trySkills(player, boss, entities)) {
       if (player.attackTimer <= 0) {
         player.bossAttacks = (player.bossAttacks || 0) + 1;
-        player.attackTimer = hero.cooldown;
+        player.attackTimer = hero.cooldown * (abyssBlessStats(player).cooldownMult || 1);
         player.resource = clamp(
           player.resource + (player.classId === "warrior" ? 6 : player.classId === "taoist" ? 4 : -8),
           0,
@@ -1665,6 +1697,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     player.cooldowns = player.cooldowns.map((cd) => Math.max(0, cd - DT));
     player.lastSkillAge = Math.min(99, (player.lastSkillAge ?? 99) + DT);
     player.resource = clamp(player.resource + hero.resource * 0.008 * DT, 0, hero.resource);
+    advanceBlessingRegen(player);
   }
   // 0.11.226：per-map 自检 —— 单层首领实伤不可能超过本层血量太多。
   // 0.11.225 的「全百图累计」bug 就是分子分母错位却一路静默跑到底，这里让它当场炸掉。

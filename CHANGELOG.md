@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.11.228 — 2026-12-23
+
+### 纠错
+
+- 深层「烬火/灰烬 8–11 死/层、实际不可通关」的结论作废：`tests/balance-sim.mjs` 从未建模深层祝福
+  （`game/src/abyss-blessings.js`，每 5 层三选一），满祝福上限为 DPS ×2.1、有效生命 ×1.77。
+  以零祝福口径评估深层，等于把玩家削弱到线上的约 1/3.7。
+
+### 测试与工具
+
+- `tests/balance-sim.mjs` 接入祝福六维：`maxHpMult`、`defenseMult`、`damageMult`、`skillDamageMult`、
+  `cooldownMult`、`regenPctPer5s`；新增 `advanceBlessingRegen`；`NO_ABYSS_BLESSINGS=1` 复现零祝福。
+- `tools/abyss-play-sim.mjs` 新增 `--run-seed`（默认 20261022），进 FROM 层前补抽 F5…FROM-5 的全部祝福，
+  之后每 5 层三选一；选卡启发式 edge → tough → haste → focus → iron → regen → greed → insight → swift → pouch。
+- 新增 `tests/unit/sim-abyss-blessings.test.mjs`（5 条）；`sim-boss-stats-per-map` 的冷却正则放宽为
+  `hero.cooldown[^\n]*;`（接祝福后必然带倍率）。单测 600 → 605。
+
+### 结论（有祝福口径，F311–F320 × 3 种子，死/层）
+
+| 档位 | 战士 | 法师 | 道士 |
+| --- | --- | --- | --- |
+| normal | 0.0 | 0.0 | 0.0 |
+| ember | 2.8 | 0.0 | 0.0 |
+| ashen | 3.0 | 1.9 | 1.2 |
+
+1–3 死/层目标已达成，档位倒挂消失。本轮不改玩法数值。
+
 ## 0.11.227 — 2026-12-23
 
 ### 工具

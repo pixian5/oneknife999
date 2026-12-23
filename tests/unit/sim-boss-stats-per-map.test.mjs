@@ -32,7 +32,9 @@ test("首领普攻出手次数单独计数：只在 boss 循环的普攻分支�
   const bumps = sim.match(/player\.bossAttacks = \(player\.bossAttacks \|\| 0\) \+ 1;/g) || [];
   assert.equal(bumps.length, 1, "bossAttacks 只应该在首领循环的普攻分支自增一次");
   // 自增点必须紧贴 attackTimer 置 cooldown 的那一行（说明它记的是「真的出手」而不是伤害事件）。
-  assert.match(sim, /player\.bossAttacks = \(player\.bossAttacks \|\| 0\) \+ 1;\s*\n\s*player\.attackTimer = hero\.cooldown;/);
+  // 0.11.228：普攻冷却现在还会乘深层祝福的 cooldownMult，这里只要求「紧接着重置冷却」，
+  // 不再锁定 `hero.cooldown;` 的精确写法（否则一接祝福就误报）。
+  assert.match(sim, /player\.bossAttacks = \(player\.bossAttacks \|\| 0\) \+ 1;\s*\n\s*player\.attackTimer = hero\.cooldown[^\n]*;/);
 });
 
 test("detail 透出 bossAttacks，工具输出把「击（伤害事件）」与「手（出手）」分开显示", () => {
