@@ -1538,6 +1538,14 @@ smoke 3/3 PASS；`check-three-end` drift 0（本地=gitcode=github=6134c03，tag
 模拟器新增 `Q_POWER_SCALE=0` A/B 开关。日志 `/home/user/calib-0.11.238-qscale.log`、
 `/home/user/calib-ember-warrior-12seed.log`、`/home/user/calib-ember-warrior-noreflect.log`、`/home/user/calib-mainline-q.log`。
 
-**红线**：首屏 **76,798B / 77,000B（余 202B）**，`minMarginBytes` 是 200 —— 下一轮必须先腾挪再谈新功能。
+**首屏**：新功能后 76,798B（余 202B），`release:e2e` 模拟升到 0.11.239 时报 **198B FAIL**、`pre-push` 直接拒绝。
+排查结论：① 同一份源码构建确定性（md5 一致）；② 改源码会让 terser 标识符重排、brotli 抖几十字节，
+「删几行省字节」实测反而是负收益（202B → 188B）。最终收短三段无断言、非主流程的文案 → **76,730B（余 270B）**。
+
+**发布**：commit `4bb5586`、tag `v0.11.238`、`E2E OK`、`DEPLOY PASS bootBr=76730 bootReqs=6 files=71 ok=71`、
+smoke 3/3、全量 UI 109/109、单测 623/623、`drift 0`。
+
+**顺带修**：`test:ui:shop` 偶发红（夹具被 HUD 重新隐藏 → 宽度 0px），改成每帧重摘 `hidden` + 强制回流 +
+连续 3 帧签名稳定再断言。
 
 **下一轮 P0**：反伤与战力耦合（按目标生命封顶 / 每层总反伤预算 / 词缀降权 三选），修完必须重跑 6/12 种子。
