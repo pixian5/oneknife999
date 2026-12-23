@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.252 灰烬深层系数 法 0.35 / 道 0.6）                                                                                                                   |
 | Tag          | `v0.11.252`（本地 + GitCode + GitHub 镜像同名）                                                                                                                          |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                     |
-| 线上内容版本 | **0.11.251**（0.11.252 待部署，部署行见第 29 节）                                                                                                                        |
+| 线上内容版本 | **0.11.252**（部署行见第 29 节）                                                                                                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                    |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                   |
 | 首屏预算     | **76,770B / 77,000B（余 230B）**（0.11.252 升版后实测）。口径 6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B。余量已贴 200B 下限，再加 vendor 模块前必须先腾字节 |
@@ -1754,6 +1754,13 @@ F300 1.180 → F301 1.194（分界只跳 1.2%，无断崖）→ F311 **1.336** �
 - `DEPLOY PASS version=0.11.244 commit=1109e12 bootBr=76781 bootReqs=6 files=73 ok=73`。
 - smoke **3/3**（desktop / mobile / mobile-360）· `THREE-END drift 0` · 全量 UI **109/109**（1070s）·
   单测 **638** · `sim-audit` **17/17** · 主线 20 图新旧口径逐字节一致。
+
+**5.6 发布记录（0.11.252）**
+
+- commit `d858ed7` · tag `v0.11.252` · `E2E OK | 0.11.252 -> 0.11.253`。
+- `DEPLOY PASS version=0.11.252 commit=d858ed79 bootBr=76770 bootReqs=6 files=74 ok=74`。
+- smoke **3/3** · `THREE-END drift 0` · 全量 UI **109/109**（1081s，`confirm-factory` 首跑假红重试过）· 单测 **646** · `sim-audit` **19/19**。
+- 结果：灰烬 战 0.3 / 法 **0.5** / 道 **0.4**（死/层），档位顺序三职业同时成立。
 
 **6. 下一轮**
 
