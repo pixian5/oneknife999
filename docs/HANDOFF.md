@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.254 首领追击 HUD 提示 + moving 每帧复位）                                                                                                               |
 | Tag          | `v0.11.254`（本地 + GitCode + GitHub 镜像同名）                                                                                                                            |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                       |
-| 线上内容版本 | **0.11.253**（0.11.254 待部署，部署行见第 29 节）                                                                                                                          |
+| 线上内容版本 | **0.11.254**（部署行见第 29 节）                                                                                                                                           |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                      |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                     |
 | 首屏预算     | **76,726B / 77,000B（余 274B）**（0.11.254 升版后实测）。口径 6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B。余量贴 200B 下限附近，再加 vendor 模块前必须先腾字节 |
@@ -1769,6 +1769,12 @@ F300 1.180 → F301 1.194（分界只跳 1.2%，无断崖）→ F311 **1.336** �
 - smoke **3/3** · `THREE-END drift 0` · 全量 UI **109/109**（1057s，无假红）· 单测 **651** · `sim-audit` **19/19** ·
   `deep:band` 10 种子 PASS（`档位梯度 ember 0.30 → ashen 0.40`）。
 - 本版是工具/门禁版：运行时逻辑与 0.11.252 相同，只多了 `deep:band` 的档位单调闸门和 `--mock`。
+
+**5.8 发布记录（0.11.254）**
+
+- commit `d2f245ab` · tag `v0.11.254` · `E2E OK | 0.11.254 -> 0.11.255`。
+- `DEPLOY PASS version=0.11.254 commit=d2f245ab bootBr=76726 bootReqs=6 files=74 ok=74`。
+- smoke **3/3** · `THREE-END drift 0` · 全量 UI **109/109**（1050s，无假红）· 单测 **651** · `sim-audit` **19/19**。
 
 **6. 下一轮**
 
