@@ -107,6 +107,8 @@ let TIER_MONSTER_HP = TIER_NO_MONSTER ? 1 : TIER_HP_OVERRIDE > 0 ? TIER_HP_OVERR
 let TIER_MONSTER_ATK = TIER_NO_MONSTER ? 1 : TIER_ATK_OVERRIDE > 0 ? TIER_ATK_OVERRIDE : tier?.atkMult || 1;
 // ELITE_CHANCE=x 直接覆盖档位精英率，用于给灰烬档找不崩法师的精英密度。
 const ELITE_CHANCE_ENV = Number(process.env.ELITE_CHANCE || 0);
+// 0.11.226：深层内档位倍率保留比例（ABYSS_TIER_KEEP=0.35 之类），默认 0 与 0.11.223 行为等价。
+const ABYSS_TIER_KEEP = Math.max(0, Math.min(1, Number(process.env.ABYSS_TIER_KEEP || 0)));
 let TIER_ELITE_CHANCE = TIER_NO_ELITE ? 0 : ELITE_CHANCE_ENV > 0 ? ELITE_CHANCE_ENV : tier?.eChance || 0;
 let TIER_ELITE_CAP = TIER_NO_ELITE ? 0 : tier?.eCap || 0;
 // 接力口径开关：>0 表示「先用常规档跑这么多关」。三档里只有常规档是真实起点
@@ -1150,8 +1152,10 @@ function simulateMap(player, map, rule, stats, logLine) {
   const abyssHp = abyssMult?.hp ?? 1;
   const abyssAtk = abyssMult?.attack ?? 1;
   // 0.11.223：与 main.js 的 fightDifficulty 同源——深层内难度档不再叠怪物生命/攻击。
-  const tierHp = map.abyssFloor ? 1 : TIER_MONSTER_HP;
-  const tierAtk = map.abyssFloor ? 1 : TIER_MONSTER_ATK;
+  // 0.11.226：深层内保留多少档位倍率（0 = 现状完全抹平，1 = 完全按档）。
+  // 起因：抹平后奖励更高的灰烬档装备更好，导致深层「烬火比灰烬更难」的档位倒挂。
+  const tierHp = map.abyssFloor ? 1 + (TIER_MONSTER_HP - 1) * ABYSS_TIER_KEEP : TIER_MONSTER_HP;
+  const tierAtk = map.abyssFloor ? 1 + (TIER_MONSTER_ATK - 1) * ABYSS_TIER_KEEP : TIER_MONSTER_ATK;
   const eliteFlags = buildEliteFlags(map);
   const eliteCount = eliteFlags.filter(Boolean).length;
   // 生成实体：普通怪（spawn 点，含精英）+ 首领。
@@ -1657,6 +1661,13 @@ function simulateMap(player, map, rule, stats, logLine) {
     player.cooldowns = player.cooldowns.map((cd) => Math.max(0, cd - DT));
     player.lastSkillAge = Math.min(99, (player.lastSkillAge ?? 99) + DT);
     player.resource = clamp(player.resource + hero.resource * 0.008 * DT, 0, hero.resource);
+  }
+  // 0.11.226：per-map 自检 —— 单层首领实伤不可能超过本层血量太多。
+  // 0.11.225 的「全百图累计」bug 就是分子分母错位却一路静默跑到底，这里让它当场炸掉。
+  if (player.bossDamageDealt > boss.maxHp * 3) {
+    throw new Error(
+      `[balance-sim] 首领实伤疑似跨图累计：bossDamageDealt=${Math.round(player.bossDamageDealt)} > maxHp×3=${Math.round(boss.maxHp * 3)}（${map.id}）`
+    );
   }
   bossTime = elapsed - bossStart;
   stats.deaths += stats0.deaths;

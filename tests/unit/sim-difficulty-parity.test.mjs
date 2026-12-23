@@ -50,8 +50,23 @@ test("怪物与首领的生命/攻击真的乘档位倍率", () => {
   // 0.11.221：深层地图多一层 abyssMultipliers 因子（普通地图 abyssHp/abyssAtk 恒 1）。
   // 0.11.223：档位倍率改由 tierHp/tierAtk 承载——深层内恒为 1（难度档不叠怪物数值），
   // 主线仍取 TIER_MONSTER_HP / TIER_MONSTER_ATK，两者不可互相替代。
-  assert.match(sim, /const tierHp = map\.abyssFloor \? 1 : TIER_MONSTER_HP;/, "深层内档位生命倍率必须回落到 1");
-  assert.match(sim, /const tierAtk = map\.abyssFloor \? 1 : TIER_MONSTER_ATK;/, "深层内档位攻击倍率必须回落到 1");
+  // 0.11.226：深层内回落为 1 的口径保留，但改成 `1 + (x-1)*K` 形式，K 默认 0（= 回落为 1），
+  // 只作为模拟器诊断开关（0.11.226 用它证伪「深层保留部分档位倍率」）。
+  assert.match(
+    sim,
+    /const ABYSS_TIER_KEEP = Math\.max\(0, Math\.min\(1, Number\(process\.env\.ABYSS_TIER_KEEP \|\| 0\)\)\);/,
+    "ABYSS_TIER_KEEP 必须默认 0 且夹在 [0,1]"
+  );
+  assert.match(
+    sim,
+    /const tierHp = map\.abyssFloor \? 1 \+ \(TIER_MONSTER_HP - 1\) \* ABYSS_TIER_KEEP : TIER_MONSTER_HP;/,
+    "深层内档位生命倍率必须回落到 1（K=0 时）"
+  );
+  assert.match(
+    sim,
+    /const tierAtk = map\.abyssFloor \? 1 \+ \(TIER_MONSTER_ATK - 1\) \* ABYSS_TIER_KEEP : TIER_MONSTER_ATK;/,
+    "深层内档位攻击倍率必须回落到 1（K=0 时）"
+  );
   assert.match(sim, /maxHp: Math\.round\(type\.hp \* (?:abyssHp \* )?tierHp\)/, "普通怪生命必须缩放");
   assert.match(sim, /attack: Math\.round\(type\.attack \* (?:abyssAtk \* )?tierAtk\)/, "普通怪攻击必须缩放");
   assert.match(sim, /maxHp: Math\.round\(bossBase\.hp \* (?:abyssHp \* )?tierHp\)/, "首领生命必须缩放");

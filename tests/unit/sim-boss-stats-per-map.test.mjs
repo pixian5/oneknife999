@@ -1,0 +1,51 @@
+// 0.11.226 模拟器首领统计 per-map 契约：0.11.225 之前 `bossDamageDealt` / `bossHitsDealt` / `byKind`
+// 从不清零，而 `player` 对象在 `runClass` 里百图复用 → `abyss-play-sim --detail` 的「Boss 伤」是全百图累计，
+// 分母却是单层首领秒数，直接让 0.11.223 / 0.11.224 两轮 DPS 结论全部作废。
+// 这里锁四件事：① 四个累计量必须在 `simulateMap` 内按图清零；② 首领普攻必须单独记「出手次数」；
+// ③ detail 必须把出手次数透出给工具；④ 单层结束时要有运行时自检，超量直接抛错而不是静默产出脏数据。
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const sim = readFileSync(new URL("../balance-sim.mjs", import.meta.url), "utf8");
+const tool = readFileSync(new URL("../../tools/abyss-play-sim.mjs", import.meta.url), "utf8");
+
+test("首领统计四项在 simulateMap 内按图清零，与 elapsed 同级重置", () => {
+  // 顺序无关，但四个都必须出现在「每图重置段」里：紧跟 elapsed 重置之后的一段。
+  assert.match(sim, /player\.elapsed = 0;/, "每图重置段必须仍然存在");
+  for (const field of ["bossDamageDealt", "bossHitsDealt", "bossAttacks"]) {
+    assert.match(sim, new RegExp(`player\\.${field} = 0;`), `${field} 必须在 simulateMap 每图重置段清零，否则又是全百图累计`);
+  }
+  assert.match(sim, /player\.byKind = \{\};/, "byKind 是每图按出手类型的分布，同样必须清零");
+});
+
+test("清零点必须落在 simulateMap 内、且只有一处（防止再被复制到别处或只改一半）", () => {
+  const resetBlock = sim.match(/player\.bossDamageDealt = 0;/g) || [];
+  assert.equal(resetBlock.length, 1, "清零语句应恰好一处，出现多处说明有人复制了重置段");
+  // 清零点必须早于首领循环（否则首领已经打完才清零）。
+  const resetAt = sim.indexOf("player.bossDamageDealt = 0;");
+  const bossLoopAt = sim.indexOf("while (boss.alive && elapsed < MAX_TIME)");
+  assert.ok(resetAt > 0 && bossLoopAt > resetAt, "清零必须发生在首领循环之前");
+});
+
+test("首领普攻出手次数单独计数：只在 boss 循环的普攻分支自增", () => {
+  const bumps = sim.match(/player\.bossAttacks = \(player\.bossAttacks \|\| 0\) \+ 1;/g) || [];
+  assert.equal(bumps.length, 1, "bossAttacks 只应该在首领循环的普攻分支自增一次");
+  // 自增点必须紧贴 attackTimer 置 cooldown 的那一行（说明它记的是「真的出手」而不是伤害事件）。
+  assert.match(sim, /player\.bossAttacks = \(player\.bossAttacks \|\| 0\) \+ 1;\s*\n\s*player\.attackTimer = hero\.cooldown;/);
+});
+
+test("detail 透出 bossAttacks，工具输出把「击（伤害事件）」与「手（出手）」分开显示", () => {
+  assert.match(sim, /bossAttacks: player\.bossAttacks \|\| 0,/);
+  assert.match(tool, /bossAttacks: Math\.round\(detail\.bossAttacks \?\? 0\)/);
+  assert.match(tool, /bossAttacks: Math\.round\(avg\(samples\.map\(\(item\) => item\.bossAttacks\)\)\)/);
+  assert.match(tool, /Boss伤\$\{row\.bossDealt\}\(\$\{row\.bossDealtHits\}击\/\$\{row\.bossAttacks\}手\)/);
+});
+
+test("单层结束时有运行时自检：首领实伤超过本层血量 3 倍就抛错，不静默产出脏数据", () => {
+  assert.match(
+    sim,
+    /if \(player\.bossDamageDealt > boss\.maxHp \* 3\) \{\s*\n\s*throw new Error\(/,
+    "缺少 per-map 自检（0.11.225 的跨图累计 bug 就是靠这个才能第一时间暴露）"
+  );
+});
