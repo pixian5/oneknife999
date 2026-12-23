@@ -1807,6 +1807,13 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
 - 「金币没出口」先查花费侧：深层金币被药水吃掉是正确设计。
 - 抬上限只有当「净收入 × 层数 > 下一代价格」时才可能被玩家点到。
 
+**5.1 发布记录（0.11.245）**
+
+- commit `0edf434` · tag `v0.11.245`（本地 + GitCode + GitHub 同名）· `E2E OK | 0.11.245 -> 0.11.246 | history OK+ROLLBACK | deploy-guard OK`。
+- `DEPLOY PASS version=0.11.245 commit=0edf434 bootBr=76629 bootReqs=6 files=74 ok=74`（Instabox）。
+- smoke **3/3**（desktop / mobile / mobile-360；首跑 mobile 存档续玩假红，重跑即过）· `THREE-END drift 0`。
+- 单测 **638** · `sim-audit` **17/17** · 全量 UI **109/109**（1075s）。
+
 **6. 下一轮**
 
 - P0 远程深层可测性（先补保守走位模型，闸门：加走位后战士 F311–F330 死亡仍 ≈1.4）。
