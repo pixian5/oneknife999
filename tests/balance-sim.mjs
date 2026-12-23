@@ -510,6 +510,10 @@ const BOSS_CHASE = Math.max(0, Number(process.env.BOSS_CHASE) || 0);
 // 0.11.194 §4-4 诊断：BOSS_CHASE_FROM=51 表示只让第 51 关及之后的首领追击。
 // 线上 BOSS_CHASE 只是一个 URL 开关（全关生效），「只对后段生效」必须先在这里验证收益/风险，才值得改线上。
 const BOSS_CHASE_FROM = Math.max(0, Number(process.env.BOSS_CHASE_FROM) || 0);
+// 0.11.222 深层诊断：ABYSS_CHASE = 深层（abyss-F*）首领的基础追击倍率。
+// 背景：常规档 chase=0，法师 220 射程站在仇恨圈外，首领战 dmgBoss 恒为 0（零风险）。
+// 这里用来量「给首领加追击后远程会不会真的挨打」；实测 1.02 更差、1.10 与基线持平 → 该方向已证伪。
+const ABYSS_CHASE = Math.max(0, Number(process.env.ABYSS_CHASE) || 0);
 // 0.11.23 反伤诊断开关：NO_REFLECT=1 回到 0.11.22 口径（模拟器完全不结算 meleeReflect 反噬），
 // 用来做「加反伤前 / 后」的干净对照，也方便未来怀疑反伤记账时一键关掉。
 const NO_REFLECT = process.env.NO_REFLECT === "1";
@@ -1564,7 +1568,7 @@ function simulateMap(player, map, rule, stats, logLine) {
     // 0.11.18 首领追击：走到刚好进入普攻可及距离就停，避免站到玩家身上。
     const chaseStageNo = map.abyssFloor ? map.stageNumber : MAP_ORDER.indexOf(map.id) + 1;
     // 0.11.210：默认跟随档位（灰烬 F51+ 1.15）；BOSS_CHASE / BOSS_CHASE_FROM 环境变量仍可覆盖。
-    const chaseMult = BOSS_CHASE > 0 ? BOSS_CHASE : tierRulesFor(player, chaseStageNo).chase;
+    const chaseMult = BOSS_CHASE > 0 ? BOSS_CHASE : Math.max(tierRulesFor(player, chaseStageNo).chase, map.abyssFloor ? ABYSS_CHASE : 0);
     const chaseFrom = BOSS_CHASE > 0 ? BOSS_CHASE_FROM || 1 : 1;
     if (chaseMult > 0 && chaseStageNo >= chaseFrom) {
       const stopAt = (boss.radius + 70) * bossReachMultiplier(player.stageNo);
@@ -2066,4 +2070,9 @@ function main() {
 const __isMainEntry = process.argv[1] ? process.argv[1].endsWith("balance-sim.mjs") : false;
 if (__isMainEntry) main();
 
-export { simulateMap, runClass, createPlayer, applyTier, maxHp, playerDefense, TIER_MONSTER_ATK, TIER_MONSTER_HP };
+// 0.11.222：深层多种子跑批需要在同一进程里重置随机序列（每层 × 种子独立抽签）。
+function setRngSeed(seed) {
+  RNG = mulberry32(seed);
+}
+
+export { simulateMap, runClass, createPlayer, applyTier, maxHp, playerDefense, setRngSeed, TIER_MONSTER_ATK, TIER_MONSTER_HP };

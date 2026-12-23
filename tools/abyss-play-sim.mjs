@@ -13,7 +13,7 @@
 //   - 深层怪物 = buildAbyssMap 的档位表 × abyssMultipliers(层) × 难度档（模拟器内 TIER_MONSTER_*）；
 //   - 首领攻击乘完后过 capAbyssBossAttack（F231+ 上限 1,500），由 balance-sim 的 abyss 分支处理；
 //   - 每层清怪需求按线上深层规则取 5 只 + 击破回响。
-import { runClass, simulateMap, maxHp } from "../tests/balance-sim.mjs";
+import { runClass, simulateMap, maxHp, setRngSeed } from "../tests/balance-sim.mjs";
 import { buildAbyssMap } from "../game/src/maps.js";
 import { abyssMultipliers } from "../game/src/endgame.js";
 
@@ -30,6 +30,11 @@ const CLASS_IDS = String(argValue("classes", "warrior,mage,taoist"))
   .filter(Boolean);
 // 线上深层每层清怪需求（main.js 的深层清层规则）。
 const CLEAR_KILLS = 5;
+// 0.11.222：深层死亡数对随机序列极敏感（同一层一次 54 死、换个种子只 8 死），
+// 单 seed 数据不能当结论，必须多种子取均值/区间。
+const SEEDS = Math.max(1, Math.min(20, Math.floor(Number(argValue("seeds", "1")) || 1)));
+const BASE_SEED = Math.floor(Number(argValue("seed", "20261022")) || 20261022);
+const DETAIL = args.includes("--detail");
 
 // runClass 会把百图逐关明细全打出来，深层跑批时先把这些噪音静音；
 // 只保留本脚本自己的行（用原生的 process.stdout.write）。
@@ -47,41 +52,83 @@ quiet();
 const runners = CLASS_IDS.map((classId) => ({ classId, result: runClass(classId) }));
 loud();
 
+// 玩家状态深拷贝：模板只读，每次抽样都在副本上跑，避免上一层的死亡/掉落污染下一层。
+// （player 是纯数据对象：hero/abilities 都是配置对象，没有函数与循环引用。）
+const clonePlayer = (player) => JSON.parse(JSON.stringify(player));
+const freshStats = () => ({
+  deaths: 0,
+  itemsPicked: 0,
+  itemsEquipped: 0,
+  enhanceCount: 0,
+  stuckMaps: 0,
+  goldSpent: 0,
+  shieldBlocked: 0,
+  dodgeCount: 0
+});
+const avg = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
+
 for (const { classId, result } of runners) {
-  const player = result.player;
-  const stats = {
-    deaths: 0,
-    itemsPicked: 0,
-    itemsEquipped: 0,
-    enhanceCount: 0,
-    stuckMaps: 0,
-    goldSpent: 0,
-    shieldBlocked: 0,
-    dodgeCount: 0
-  };
+  const template = clonePlayer(result.player);
   print(
-    `\n===== ${classId} 起点：Lv.${player.level} 生命 ${maxHp(player)} 防御 ${player.defense ?? "-"} 金色 ${Math.round(player.gold)} =====`
+    `\n===== ${classId} 起点：Lv.${template.level} 生命 ${maxHp(template)} 防御 ${template.defense ?? "-"} 金色 ${Math.round(template.gold)} · 种子 ${SEEDS} 个 =====`
   );
   const rows = [];
   for (let floor = FROM; floor <= TO; floor += 1) {
     const map = buildAbyssMap(floor);
-    const before = stats.deaths;
-    const detail = simulateMap(player, map, { kills: CLEAR_KILLS }, stats, () => {});
     const mult = abyssMultipliers(floor);
+    const samples = [];
+    for (let i = 0; i < SEEDS; i += 1) {
+      const player = clonePlayer(template);
+      setRngSeed(BASE_SEED + floor * 131 + i * 7919);
+      const detail = simulateMap(player, map, { kills: CLEAR_KILLS }, freshStats(), () => {});
+      const dmg = detail.damage || {};
+      samples.push({
+        deaths: detail.deaths ?? 0,
+        potion: detail.potionUsed ?? 0,
+        clear: Math.round(detail.clearTime ?? 0),
+        boss: Math.round(detail.bossTime ?? 0),
+        total: Math.round(detail.totalTime ?? 0),
+        dmgNormal: Math.round(dmg.normal ?? 0),
+        dmgBoss: Math.round(dmg.boss ?? 0),
+        dmgHazard: Math.round(dmg.hazard ?? 0),
+        dmgElite: Math.round(dmg.elite ?? 0),
+        hits: Math.round(detail.hits?.total ?? 0)
+      });
+      if (DETAIL) {
+        const one = samples[samples.length - 1];
+        print(
+          `  · F${floor} seed#${i} 死${one.deaths} 药${one.potion} 总${one.total}s 伤 普${one.dmgNormal} 回${one.dmgBoss} 危${one.dmgHazard} 精${one.dmgElite}`
+        );
+      }
+    }
+    const deaths = samples.map((item) => item.deaths);
     rows.push({
       floor,
-      deaths: stats.deaths - before,
-      clear: Math.round(detail.clearTime ?? 0),
-      boss: Math.round(detail.bossTime ?? 0),
-      total: Math.round(detail.totalTime ?? 0),
-      hp: maxHp(player),
-      weapon: Math.round(detail.weaponPower ?? 0),
+      avgDeaths: avg(deaths),
+      minDeaths: Math.min(...deaths),
+      maxDeaths: Math.max(...deaths),
+      deathFree: deaths.filter((n) => n === 0).length,
+      clear: Math.round(avg(samples.map((item) => item.clear))),
+      boss: Math.round(avg(samples.map((item) => item.boss))),
+      total: Math.round(avg(samples.map((item) => item.total))),
+      potion: avg(samples.map((item) => item.potion)),
+      dmgNormal: Math.round(avg(samples.map((item) => item.dmgNormal))),
+      dmgBoss: Math.round(avg(samples.map((item) => item.dmgBoss))),
+      dmgHazard: Math.round(avg(samples.map((item) => item.dmgHazard))),
+      dmgElite: Math.round(avg(samples.map((item) => item.dmgElite))),
+      hits: Math.round(avg(samples.map((item) => item.hits))),
       mult: mult.attack
     });
   }
-  const totalDeaths = rows.reduce((sum, row) => sum + row.deaths, 0);
+  const totalAvg = rows.reduce((sum, row) => sum + row.avgDeaths, 0);
+  print(`层  平均死 区间   零死  清/Boss/总(s)      伤 普/回/危/精        命中  层倍率`);
   for (const row of rows) {
-    print(`F${row.floor} 死${row.deaths} 清${row.clear}s Boss${row.boss}s 总${row.total}s 生命${row.hp} 层倍率${row.mult.toFixed(2)}`);
+    print(
+      `F${row.floor} ${row.avgDeaths.toFixed(1).padStart(5)}  ${String(row.minDeaths)}-${String(row.maxDeaths)}  ` +
+        `${row.deathFree}/${SEEDS}  ${String(row.clear).padStart(3)}/${String(row.boss).padStart(3)}/${String(row.total).padStart(3)}  ` +
+        `${String(row.dmgNormal).padStart(5)}/${String(row.dmgBoss).padStart(5)}/${String(row.dmgHazard).padStart(5)}/${String(row.dmgElite).padStart(4)}  ` +
+        `${String(row.hits).padStart(4)}  ${row.mult.toFixed(2)}`
+    );
   }
-  print(`${classId}：F${FROM}–F${TO} 累计死亡 ${totalDeaths} 次（每层最多 10 分钟上限）`);
+  print(`${classId}：F${FROM}–F${TO} 平均每层死亡 ${(totalAvg / rows.length).toFixed(1)} 次（${SEEDS} 种子均值，单层上限 10 分钟）`);
 }
