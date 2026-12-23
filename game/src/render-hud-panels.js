@@ -35,6 +35,32 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
   }
 }
 
+// 0.11.261：护体徽标懒创建。复用既有 .status-chip 圆形规格（32px）与右上角 em 徽标位，
+// 圆形里放一个字「护」代替其他状态图标的 webp（不新增图片请求），秒数走既有 em 样式。
+// 内联样式只作用于这一个徽标，不改 game-deferred.css，避免影响其它 chip 的布局契约。
+const GUARD_GLYPH_STYLE =
+  "display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:15px;color:#e7b36b;font-weight:600;";
+function ensureGuardChip() {
+  const strip = document.querySelector("#playerStatusStrip");
+  if (!strip) return null;
+  let chip = document.querySelector("#statusGuard");
+  if (!chip) {
+    chip = document.createElement("span");
+    chip.setAttribute("id", "statusGuard");
+    chip.className = "status-chip";
+    chip.title = "余烬护体：致命一击留 1 血并清毒，冷却中";
+    chip.setAttribute("aria-label", chip.title);
+    const glyph = document.createElement("b");
+    glyph.textContent = "护";
+    glyph.style.cssText = GUARD_GLYPH_STYLE;
+    const count = document.createElement("em");
+    count.setAttribute("id", "statusGuardCount");
+    chip.append(glyph, count);
+    strip.appendChild(chip);
+  }
+  return chip;
+}
+
 export function renderStatusIcons() {
   if (!state?.player) return;
   const player = state.player;
@@ -42,7 +68,11 @@ export function renderStatusIcons() {
   const slow = Math.max(0, Number(player.slowTimer) || 0);
   const stun = Math.max(0, Number(player.stunTimer) || 0);
   const blind = Math.max(0, Number(player.blindTimer) || 0);
-  const hasPlayerStatus = poison > 0 || slow > 0 || stun > 0 || blind > 0;
+  // 0.11.261：法师「余烬护体」（致命一击留 1 血 + 清毒，45 秒冷却）此前只在触发时写一行日志，
+  // 冷却期间玩家完全无从判断。这里把「护体还剩几秒」放进玩家状态条；非法师没有该字段，永远不显示。
+  // 徽标由本懒包按需创建，index.html 不新增任何 DOM（首屏 0 字节）。
+  const guardCd = Math.max(0, Number(player.emberGuardCd) || 0);
+  const hasPlayerStatus = poison > 0 || slow > 0 || stun > 0 || blind > 0 || guardCd > 0;
 
   const toggle = (id, active, count = "") => {
     const el = $(id);
@@ -56,6 +86,10 @@ export function renderStatusIcons() {
   toggle("statusSlow", slow > 0, slow > 0 ? `${Math.ceil(slow)}s` : "");
   toggle("statusStun", stun > 0);
   toggle("statusBlind", blind > 0, blind > 0 ? `${Math.ceil(blind)}s` : "");
+  // 护体徽标：只在冷却中显示，就绪后立即收起（不常驻占位）。
+  const guard = ensureGuardChip();
+  guard?.classList.toggle("hidden", guardCd <= 0);
+  if (guardCd > 0) setText(document.querySelector("#statusGuardCount"), `${Math.ceil(guardCd)}s`);
   $("playerStatusStrip")?.classList.toggle("hidden", !hasPlayerStatus);
 
   // 破甲挂在当前目标身上，不是玩家自身状态；目标切走后立即收起。

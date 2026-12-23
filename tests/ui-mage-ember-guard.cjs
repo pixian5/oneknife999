@@ -92,6 +92,26 @@ async function main() {
     const firstLogs = (await page.evaluate(() => window.__ONEKNIFE_E2E__.timeline(80))).map((entry) => JSON.stringify(entry)).join(" ");
     assert.match(firstLogs, /余烬护体/, "日志应出现「余烬护体」");
 
+    // —— 0.11.261：护体冷却必须在玩家状态条上可见（此前只有一行日志，玩家无从判断还剩几秒） ——
+    const chipState = () =>
+      page.evaluate(() => {
+        const chip = document.querySelector("#statusGuard");
+        const strip = document.querySelector("#playerStatusStrip");
+        return {
+          exists: Boolean(chip),
+          hidden: chip ? chip.classList.contains("hidden") : null,
+          text: chip ? chip.textContent.trim() : "",
+          title: chip ? chip.getAttribute("title") || "" : "",
+          stripHidden: strip ? strip.classList.contains("hidden") : null
+        };
+      });
+    const onCd = await chipState();
+    assert.equal(onCd.exists, true, "状态条应懒创建护体徽标");
+    assert.equal(onCd.hidden, false, "冷却中护体徽标应可见");
+    assert.equal(onCd.stripHidden, false, "只有护体冷却时状态条也应展开");
+    assert.match(onCd.text, /^护\d+s$/, `徽标应显示「护 + 剩余秒数」，实际：${onCd.text}`);
+    assert.match(onCd.title, /余烬护体/, "徽标 title 应说明余烬护体");
+
     // —— 冷却未结束：第二次致命一击直接死亡 ——
     const second = await forceLethal(page);
     assert.equal(second.deaths, 1, "冷却中再次致命应真的死亡");
@@ -113,6 +133,20 @@ async function main() {
     assert.equal(third.used, 2, "冷却结束后应能再次触发");
     assert.equal(third.deaths, 1, "再次兜住不应增加死亡数");
 
+    // —— 冷却清零后徽标与状态条一起收起（不常驻占位、不残留旧秒数） ——
+    await page.evaluate(async () => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.player.emberGuardCd = 0;
+      st.player.poison = 0;
+      st.player.slowTimer = 0;
+      st.player.stunTimer = 0;
+      st.player.blindTimer = 0;
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    const offCd = await chipState();
+    assert.equal(offCd.hidden, true, "护体就绪后徽标应收起");
+    assert.equal(offCd.stripHidden, true, "没有其它状态时状态条应一并收起");
+
     assert.deepEqual(errors, [], `页面不应有未捕获异常：${errors.join(" | ")}`);
     await context.close();
 
@@ -126,9 +160,15 @@ async function main() {
     assert.equal(warrior.used, 0, "战士不应触发余烬护体");
     const warriorLogs = (await wPage.evaluate(() => window.__ONEKNIFE_E2E__.timeline(80))).map((entry) => JSON.stringify(entry)).join(" ");
     assert.equal(/余烬护体/.test(warriorLogs), false, "战士日志不应出现「余烬护体」");
+    const warriorChip = await wPage.evaluate(() => {
+      const chip = document.querySelector("#statusGuard");
+      return { exists: Boolean(chip), hidden: chip ? chip.classList.contains("hidden") : null };
+    });
+    // 徽标是懒创建的：战士也会建一个空壳，但必须永远隐藏，不能凭空显示一个不存在的被动。
+    assert.notEqual(warriorChip.hidden, false, "战士不应显示护体徽标");
     await wContext.close();
 
-    console.log("UI PASS 法师余烬护体：致命一击兜底 / 冷却中不再兜底 / 战士对照无被动");
+    console.log("UI PASS 法师余烬护体：致命一击兜底 / 冷却徽标可见可收 / 冷却中不再兜底 / 战士对照无被动");
     await sleep(10);
   } finally {
     await browser.close();

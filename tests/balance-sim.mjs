@@ -540,6 +540,12 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
     player.kiteCount = (player.kiteCount || 0) + 1;
     return false;
   }
+  // 0.11.261 诊断：精英普攻的同一层失真。精英 reach 与首领同源（radius+70），
+  // 远程玩家同样站不进去；0.11.260 只修了首领这一路，A 段「精英普攻」死因仍是站桩口径。
+  if (RANGED_KITE_ELITE > 0 && attacker.elite && player.classId !== "warrior" && RNG() < RANGED_KITE_ELITE) {
+    player.kiteEliteCount = (player.kiteEliteCount || 0) + 1;
+    return false;
+  }
   // 法师保命工具（诊断）：闪避先判定（完全免伤），护盾再按就绪状态吃一刀。
   if (player.classId === "mage" && MAGE_BLINK > 0 && RNG() < MAGE_BLINK) {
     player.dodgeCount = (player.dodgeCount || 0) + 1;
@@ -660,6 +666,8 @@ const MELEE_KITE = Math.min(0.95, Math.max(0, Number(process.env.MELEE_KITE) || 
 // RANGED_KITE=x 让每次首领普攻有 x 概率「玩家已重新拉开距离 → 落空」，用来量化 D 段远程死亡里
 // 有多少是建模失真、有多少是真实必死。
 const RANGED_KITE = Math.min(0.95, Math.max(0, Number(process.env.RANGED_KITE) || 0));
+// 0.11.261 诊断：精英普攻的远程躲避率（默认 0 = 线上口径）。
+const RANGED_KITE_ELITE = Math.min(0.95, Math.max(0, Number(process.env.RANGED_KITE_ELITE) || 0));
 
 const DMG_TAOIST_OVERRIDE = Math.min(3, Math.max(0, Number(process.env.DMG_TAOIST ?? 0) || 0));
 // 0.11.24 地图威胁开关：NO_THREAT=1 回到 0.11.23 口径（完全不结算 heat/storm/rot/dust），
