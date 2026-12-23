@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.237 模拟器补齐深层入口补给）                                                                                                                                                          |
 | Tag          | `v0.11.237`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                                                                                    |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                                                   |
-| 线上内容版本 | **0.11.237**（部署行见第 24 节） |
+| 线上内容版本 | **0.11.237**（`DEPLOY PASS version=0.11.237 commit=6134c03 bootBr=76701 bootReqs=6 files=71 ok=71`，smoke 3/3、drift 0） |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                                                  |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                                                 |
 | 首屏预算     | **76,701B / 77,000B（余 299B）**（0.11.237 实测）。口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -1515,5 +1515,8 @@ smoke 3/3 PASS（desktop / mobile / mobile-360，营药 3→2、击杀 0→1）�
 
 **守卫**：`sim-audit` 14 → **15 项**（整十 +5 未被改 / 模拟器确实调用 / 调用早于 `latePotionCap`）。
 单测 **619**、全量 UI **109**、首屏 **76,701B（余 299B）**。日志 `/home/user/calib-final-0.11.237.log`。
+
+**部署**：`DEPLOY PASS version=0.11.237 commit=6134c03637bf77dc17cdbff2b1595d687f45aee4 bootBr=76701 bootReqs=6 files=71 ok=71`；
+smoke 3/3 PASS；`check-three-end` drift 0（本地=gitcode=github=6134c03，tag v0.11.237 双远端）。全量 UI 109/109 PASS（1111s，无 flake）。
 
 **下一轮候选**：灰烬深层可玩上沿（法师 3.4 越线）三选；`qBonus` 掉落品质仍未进模拟器。
