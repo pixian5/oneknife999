@@ -26,7 +26,8 @@ async function prepare(page) {
     state.player.level = 30;
     state.player.invulnerable = 999; // 只测火球，不让怪物反打干扰采样
     state.player.attackTimer = 0;
-    state.player.resource = 240;
+    // 0.11.234：法师普攻改为「出手回法力 2」，这里刻意不拉满，才能看出来回蓝。
+    state.player.resource = 200;
     state.player.autoAttackId = null;
     const target = state.entities.find((entity) => entity.alive && !entity.boss && !entity.npc && !entity.friendly);
     if (!target) throw new Error("灰烬村外没有可用测试怪");
@@ -84,8 +85,9 @@ async function read(page, id) {
 
     const pressed = await read(page, target.id);
     assert.equal(pressed.hp, target.hp, "火球按下瞬间不应立即扣血，必须先飞");
-    // 0.11.233：法师普攻改为不耗法力（法力只约束技能），这里断言「资源不变」。
-    assert.ok(Math.abs(pressed.resource - 240) <= 1, `法师普攻不应消耗法力，实际 ${pressed.resource}`);
+    // 0.11.233：法师普攻不耗法力（法力只约束技能）。
+    // 0.11.234：法师改为「出手回法力 2」（此前是唯一没有出手回资源的职业，深层技能吞吐只有战士 1/5）。
+    assert.ok(Math.abs(pressed.resource - 202) <= 1, `法师普攻应回 2 点法力且不耗蓝，实际 ${pressed.resource}`);
 
     await sleep(700);
     const hit = await read(page, target.id);

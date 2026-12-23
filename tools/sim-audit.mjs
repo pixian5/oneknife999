@@ -131,8 +131,29 @@ check("法师普攻耗蓝口径一致", "main.js MAGE_BASIC_COST / balance-sim �
     hint: "模拟器 manaReady 未按 MAGE_BASIC_COST 判门槛"
   },
   {
-    ok: /-MAGE_BASIC_COST/.test(sim),
-    hint: "模拟器普攻扣蓝未使用 MAGE_BASIC_COST"
+    ok: /MAGE_BASIC_COST/.test(sim) && /const MAGE_BASIC_COST = Number\.isFinite/.test(sim),
+    hint: "模拟器未声明可覆盖的 MAGE_BASIC_COST"
+  },
+  {
+    ok: new RegExp(`const MAGE_BASIC_COST = \\d+;`).test(main),
+    hint: "线上 MAGE_BASIC_COST 不是字面常量（无法核对）"
+  }
+]);
+
+// 9b. 法师出手回蓝：线上常数与模拟器默认值必须一致（0.11.234 补成 4，与战士 +6 / 道士 +4 同构）。
+check("法师出手回蓝口径一致", "main.js MAGE_HIT_RESOURCE / balance-sim 默认值", [
+  { ok: /const MAGE_HIT_RESOURCE = \d+;/.test(main), hint: "线上缺少 MAGE_HIT_RESOURCE 常量" },
+  {
+    ok: /MAGE_HIT_RESOURCE - normalAttackCost/.test(main),
+    hint: "线上普攻资源结算未使用 MAGE_HIT_RESOURCE"
+  },
+  {
+    ok: /MAGE_HIT_RESOURCE - MAGE_BASIC_COST/.test(sim),
+    hint: "模拟器普攻资源结算未使用 MAGE_HIT_RESOURCE"
+  },
+  {
+    ok: /\? Math\.max\(0, Number\(process\.env\.MAGE_HIT_RESOURCE\)\)/.test(sim),
+    hint: "模拟器 MAGE_HIT_RESOURCE 默认值不可覆盖或缺失"
   }
 ]);
 

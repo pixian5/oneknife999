@@ -288,7 +288,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.233";
+const CURRENT_APP_VERSION = "0.11.234";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1142,7 +1142,7 @@ export function normalAttack() {
   // 0.10.81：疾风只缩短普攻冷却，技能冷却仍按各自 cd，避免一张卡同时改变整套技能循环。
   state.player.attackTimer = hero.cooldown * abyssStat("cooldownMult");
   state.player.resource = clamp(
-    state.player.resource + (state.classId === "warrior" ? 6 : state.classId === "taoist" ? 4 : -normalAttackCost),
+    state.player.resource + (state.classId === "warrior" ? 6 : state.classId === "taoist" ? 4 : MAGE_HIT_RESOURCE - normalAttackCost),
     0,
     hero.resource
   );
@@ -3573,8 +3573,17 @@ export function usePotion() {
 }
 
 // 0.11.233：法师普攻耗蓝（线上事实源）。0 = 普攻不消耗法力，法力只约束技能。
-// 这个常数被 tools/sim-audit.mjs 与 tests/balance-sim.mjs 双向核对，改它必须两边一起改。
+// 0.11.234：法师此前是**唯一**没有「出手回资源」的职业 —— 战士 +6 怒气/次、道士 +4 符力/次，
+// 法师只有 1.92/s 的固定回复，于是深层首领战里技能吞吐只有战士 1/5（F321：法师 117s vs 战士 59s）。
+// 这里补成「出手回法力」，与另两职业同构：出手越多 → 资源越多 → 越能放技能，本身随成长自洽，
+// 不需要再动「法力上限随等级成长」（那要改 23 处 clamp，收益反而更小：实测上限 ×4 只从 117s 变 115s）。
+// 取值实测（F321 首领战 / 灰烬档 F311–F330 平均每层死亡，8 种子）：
+//   +0 → 117s / 0.2 死；+2 → 80s / 1.3 死；+3 → 78s / 0.0 死；+4 → 69s / 0.3 死。
+// 选 2：既把法师从「深层必超时」拉回可通关（80s，对比战士 59s、道士 65s），
+// 又保住灰烬档 1–3 死/层的张力；+4 会让法师成为最难被打死的职业（0.3 死，远低于战士 2.5），与「90 血无甲」定位冲突。
+// 这两个常数被 tools/sim-audit.mjs 与 tests/balance-sim.mjs 双向核对，改它必须两边一起改。
 const MAGE_BASIC_COST = 0;
+const MAGE_HIT_RESOURCE = 2;
 
 // 0.11.153：强化成功率的那一次骰子。生产恒用 Math.random；
 // 只有 e2e（TEST_MODE 下的 setEnhanceRoll）能注入定值——否则 +6 起的失败分支

@@ -689,6 +689,10 @@ const NO_BURN = process.env.NO_BURN === "1";
 // 诊断旋钮：MAGE_RESOURCE_MULT 放大法师法力上限（回复按上限比例，故同比例上升），
 // 用来回答「法力随成长要放大多少倍，法师首领战才回到战士量级」。默认 1 = 线上现状。
 const MAGE_RESOURCE_MULT = Math.max(0.1, Number(process.env.MAGE_RESOURCE_MULT) || 1);
+// 诊断旋钮：MAGE_HIT_RESOURCE = 法师每次出手的回蓝（0.11.234 线上默认 2，与战士 +6 / 道士 +4 同构）。
+// 用途：法师此前是唯一没有「出手回资源」的职业（只有 1.92/s 固定回复），深层技能吞吐只有战士 1/5；
+// 这个旋钮用来量化「出手回蓝」要多少才够，而不是先改线上再猜。
+const MAGE_HIT_RESOURCE = Number.isFinite(Number(process.env.MAGE_HIT_RESOURCE)) ? Math.max(0, Number(process.env.MAGE_HIT_RESOURCE)) : 2;
 
 const POISON_CAP_RATIO = Math.max(0, Number(process.env.POISON_CAP_RATIO) || 0);
 // 当前正在模拟的关号（simulateMap 里写入），供破甲口径判断「第 51 关起」。
@@ -1534,7 +1538,7 @@ function simulateMap(player, map, rule, stats, logLine) {
         if (player.attackTimer <= 0 && manaReady(player)) {
           player.attackTimer = hero.cooldown * (abyssBlessStats(player).cooldownMult || 1);
           player.resource = clamp(
-            player.resource + (player.classId === "warrior" ? 6 : player.classId === "taoist" ? 4 : -MAGE_BASIC_COST),
+            player.resource + (player.classId === "warrior" ? 6 : player.classId === "taoist" ? 4 : MAGE_HIT_RESOURCE - MAGE_BASIC_COST),
             0,
             hero.resource
           );
@@ -1734,7 +1738,7 @@ function simulateMap(player, map, rule, stats, logLine) {
         player.bossAttacks = (player.bossAttacks || 0) + 1;
         player.attackTimer = hero.cooldown * (abyssBlessStats(player).cooldownMult || 1);
         player.resource = clamp(
-          player.resource + (player.classId === "warrior" ? 6 : player.classId === "taoist" ? 4 : -MAGE_BASIC_COST),
+          player.resource + (player.classId === "warrior" ? 6 : player.classId === "taoist" ? 4 : MAGE_HIT_RESOURCE - MAGE_BASIC_COST),
           0,
           hero.resource
         );
