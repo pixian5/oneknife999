@@ -963,6 +963,20 @@ function restockPotions(player, stats, target = supplyTargetFor(player.stageNo))
   return bought;
 }
 
+// 0.11.256：死亡按段归因。全局死因只能回答「谁打死的」，回答不了「哪一段被打死的」——
+// 0.11.255 发现灰烬主线战士 48% 死亡集中在 1–10 关、道士反而集中在 61–100 关，
+// 但两段的死因混在一个总数里，无法判断是首领普攻还是杂兵围杀，也就无法定旋钮。
+const STAGE_SEGMENTS = [
+  { key: "A", name: "1-10关", from: 1, to: 10 },
+  { key: "B", name: "11-30关", from: 11, to: 30 },
+  { key: "C", name: "31-60关", from: 31, to: 60 },
+  { key: "D", name: "61-100关", from: 61, to: 100 }
+];
+function stageSegment(stageNo) {
+  const n = Number(stageNo) || 0;
+  return STAGE_SEGMENTS.find((seg) => n >= seg.from && n <= seg.to) || null;
+}
+
 // 死亡：回营地 55% 生命 + 3 秒无敌，关卡进度保留。
 function handleDeath(player, map, stats, totals = stats) {
   player.deaths += 1;
@@ -971,6 +985,13 @@ function handleDeath(player, map, stats, totals = stats) {
   const cause = player.lastKiller || "未知";
   totals.deathCauses = totals.deathCauses || {};
   totals.deathCauses[cause] = (totals.deathCauses[cause] || 0) + 1;
+  // 0.11.256：同一份死因再按段记一份（深层 abyssFloor > 0 的关号不落在 A–D 任何一段，自然不计）。
+  const seg = stageSegment(player.stageNo);
+  if (seg) {
+    totals.deathCausesBySeg = totals.deathCausesBySeg || {};
+    const bucket = (totals.deathCausesBySeg[seg.key] = totals.deathCausesBySeg[seg.key] || {});
+    bucket[cause] = (bucket[cause] || 0) + 1;
+  }
   player.lastKiller = null;
   // 0.11.230 口径修正：线上 die() 直接 loadMap(mapId, …, true, true)，复活是**满血 + 满资源 + 3 秒无敌 + 清毒**；
   // 「55% 血 / 45% 资源」是 0.4.4 就已删除的死代码，模拟器却一直沿用 —— 复活血少 → 更容易再死 → 死亡数被高估。
@@ -2232,6 +2253,15 @@ function runClass(classId) {
   // 0.11.200 死因分布单独一行：不做归因就没法判断「护盾/闪避该不该做」。
   const __causes = Object.entries(stats.deathCauses || {}).sort((x, y) => y[1] - x[1]);
   if (__causes.length) console.log(`死因分布: ${__causes.map(([k, v]) => `${k}×${v}`).join(" / ")}`);
+  // 0.11.256：按段死因。没有这一行，「A 段为什么难」只能靠猜是首领还是杂兵。
+  const __segCauses = stats.deathCausesBySeg || {};
+  for (const seg of STAGE_SEGMENTS) {
+    const bucket = __segCauses[seg.key];
+    if (!bucket) continue;
+    const rowsSeg = Object.entries(bucket).sort((x, y) => y[1] - x[1]);
+    const totalSeg = rowsSeg.reduce((sum, [, v]) => sum + v, 0);
+    console.log(`死因·${seg.key}段(${seg.name}, 共${totalSeg}死): ${rowsSeg.map(([k, v]) => `${k}×${v}`).join(" / ")}`);
+  }
   // 0.11.227：百图段结束，把档位切回目标档，后续深层按 DIFFICULTY 的规则跑。
   if (TEMPLATE_TIER && TEMPLATE_TIER !== TARGET_TIER) applyTier(TARGET_TIER);
   return { classId, stats, player, rows, details };
@@ -2394,4 +2424,16 @@ function setRngSeed(seed) {
   RNG = mulberry32(seed);
 }
 
-export { simulateMap, runClass, createPlayer, applyTier, maxHp, playerDefense, setRngSeed, TIER_MONSTER_ATK, TIER_MONSTER_HP };
+export {
+  simulateMap,
+  runClass,
+  createPlayer,
+  applyTier,
+  maxHp,
+  playerDefense,
+  setRngSeed,
+  stageSegment,
+  STAGE_SEGMENTS,
+  TIER_MONSTER_ATK,
+  TIER_MONSTER_HP
+};
