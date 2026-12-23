@@ -5,6 +5,7 @@
 //   2. +10 起失败积累祝福值（tier 9~12 每失败 +12），+8 起仍照扣 1 件材料；
 //   3. 金币按报价扣，不因失败退还；
 //   4. 祝福值满 100 后即使骰子点满（0.9999）下一次也必成，且成功后祝福值清零。
+// 0.11.232：强化/拆解已迁到商店懒包，调用返回 Promise，evaluate 内必须 await（否则读到中间态）。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -22,7 +23,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
   // 造一个「+9 武器 + 满金币 + 1 件材料」的确定局面。
   // 直接改 state 而不用真实掉落，是为了让这条用例只依赖强化逻辑本身。
-  const seed = await page.evaluate(() => {
+  const seed = await page.evaluate(async () => {
     const api = window.__ONEKNIFE_E2E__;
     const st = api.testApi.state();
     st.player.gold = 100000;
@@ -49,13 +50,13 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   assert.equal(seed.material, 2, "种子局面没造出来：材料应为 2 件");
 
   // 第一段：骰子 0.99 > 40%（+9→+10 档）→ 必失败。
-  const fail = await page.evaluate(() => {
+  const fail = await page.evaluate(async () => {
     const api = window.__ONEKNIFE_E2E__;
     const st = api.testApi.state();
     api.clearTimeline();
     api.setEnhanceRoll(0.99);
     const before = { gold: st.player.gold, material: st.inventory.find((e) => e.slot === "material")?.count ?? 0 };
-    api.enhance("weapon");
+    await api.enhance("weapon");
     const item = st.player.equipment.weapon;
     return {
       before,
@@ -79,14 +80,14 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   // 所以这里不靠 timeline 判失败——「等级不变 + 祝福值 +12 + 材料少 1」本身就是失败分支的指纹。
 
   // 第二段：祝福值堆到 100 → 即使骰子 0.9999 也必成，且成功后祝福值清零。
-  const blessed = await page.evaluate(() => {
+  const blessed = await page.evaluate(async () => {
     const api = window.__ONEKNIFE_E2E__;
     const st = api.testApi.state();
     st.player.equipment.weapon.blessing = 100;
     st.player.gold = 100000;
     api.clearTimeline();
     api.setEnhanceRoll(0.9999);
-    api.enhance("weapon");
+    await api.enhance("weapon");
     const item = st.player.equipment.weapon;
     return { enhance: item.enhance, blessing: item.blessing || 0, gold: st.player.gold };
   });
@@ -94,7 +95,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   assert.equal(blessed.blessing, 0, `强化成功后祝福值应清零，实际 ${blessed.blessing}`);
 
   // 第三段：普通成功路径（骰子 0）与失败路径对称，+10→+11 走 40% 档。
-  const success = await page.evaluate(() => {
+  const success = await page.evaluate(async () => {
     const api = window.__ONEKNIFE_E2E__;
     const st = api.testApi.state();
     st.player.gold = 100000;
@@ -104,7 +105,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     }
     api.setEnhanceRoll(0);
     const goldBefore = st.player.gold;
-    api.enhance("weapon");
+    await api.enhance("weapon");
     return { enhance: st.player.equipment.weapon.enhance, goldSpent: goldBefore - st.player.gold };
   });
   assert.equal(success.enhance, 11, `骰子 0 时应成功到 +11，实际 +${success.enhance}`);
@@ -112,7 +113,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
   // 第四段（0.11.155）：三条拒绝分支——上限 +15 / 金币不足 / +8 起缺材料。
   // 拒绝必须「一分钱不扣、等级不动」，否则玩家会在点不动的情况下看着金币掉。
-  const rejects = await page.evaluate(() => {
+  const rejects = await page.evaluate(async () => {
     const api = window.__ONEKNIFE_E2E__;
     const st = api.testApi.state();
     const item = st.player.equipment.weapon;
@@ -125,14 +126,14 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     (st.inventory || []).push({ id: "e2e-material-3", slot: "material", name: "黑铁矿石", count: 1, quality: "blue", power: 0 });
     const atCapBefore = snapshot();
     api.setEnhanceRoll(0);
-    api.enhance("weapon");
+    await api.enhance("weapon");
     const atCapAfter = snapshot();
 
     // ② 金币不足（+14→+15 报价 round(70×1.5^15)=30667）
     item.enhance = 14;
     st.player.gold = 100;
     const poorBefore = snapshot();
-    api.enhance("weapon");
+    await api.enhance("weapon");
     const poorAfter = snapshot();
 
     // ③ +8 起缺材料（+9→+10 需要 1 件材料）
@@ -140,7 +141,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     st.player.gold = 100000;
     st.inventory = (st.inventory || []).filter((entry) => entry.slot !== "material");
     const noMatBefore = snapshot();
-    api.enhance("weapon");
+    await api.enhance("weapon");
     const noMatAfter = snapshot();
 
     // 收尾把武器换成正常可强化状态，避免影响后续人工调试。
@@ -156,7 +157,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   assert.deepEqual(rejects.noMat[1], rejects.noMat[0], "+8 起缺材料时被扣费或改等级");
 
   // 收尾：把骰子恢复真实随机，避免影响同页面后续断言。
-  await page.evaluate(() => window.__ONEKNIFE_E2E__.setEnhanceRoll(null));
+  await page.evaluate(async () => window.__ONEKNIFE_E2E__.setEnhanceRoll(null));
 
   assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
   await context.close();

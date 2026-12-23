@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.11.232 — 2026-12-23
+
+### 首屏（唯一目的：把 12B 的死局打开）
+
+- 强化 `enhanceItem`（78 行）与拆解 `salvageItem`（31 行）实现体从 `game/src/main.js` 迁入商店懒包 `game/src/shop-ui.js`；
+  主包只保留 `runShopUi` 转发。e2e 注入骰子仍由主包持有并随调用传入，生产恒 `Math.random()`。
+- 清理迁出后无引用的 import：`enhanceQuote` / `ENHANCE_RULES` / `salvageReward`。
+- 实测：main.js.br 37,274 → 36,642（-632B）；6 请求合计 76,988 → **76,411B**；余量 12 → **589B**。
+
+### 门禁
+
+- `tools/boot-budget.json` 新增 `minMarginBytes: 200`；`check-boot-budget.mjs` 余量低于下限即 FAIL，
+  并打印「移出低频功能，不要抬 limitBytes、不要删测试」。
+- 新增单测：余量不足必须 exit 1（单测 614 → 615）。
+
+### 测试
+
+- `tests/ui-enhance-fail.cjs` / `tests/ui-salvage.cjs`：`page.evaluate` 改 async + `await api.enhance/salvage`（懒包异步），断言未放宽。
+
+### 不变
+
+- 玩法、数值、深层基线全部不动（normal 0/0/0、ember 2.1/0/0、ashen 2.6/1.5/1.5）。
+
 ## 0.11.231 — 2026-12-23
 
 ### 工具

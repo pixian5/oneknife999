@@ -19,6 +19,12 @@ if (!Number.isInteger(CONFIG.baselineBytes) || CONFIG.baselineBytes <= 0) {
 if (!Number.isInteger(CONFIG.limitBytes) || CONFIG.limitBytes <= 0) {
   throw new Error(`boot-budget.json limitBytes 必须是正整数：${CONFIG.limitBytes}`);
 }
+// 0.11.232：余量下限。0.11.231 只剩 12B——任意一次业务改动都会顶穿，逼得人只能临时抬门限。
+// 这里把「余量必须留够」写成门禁：跌破 200B 就红，逼下一轮先做首屏腾挪（移出低频功能），
+// 而不是抬 limitBytes 或删测试。
+if (!Number.isInteger(CONFIG.minMarginBytes) || CONFIG.minMarginBytes <= 0) {
+  throw new Error(`boot-budget.json minMarginBytes 必须是正整数：${CONFIG.minMarginBytes}`);
+}
 for (const key of BOOT_REQUEST_KEYS) {
   if (typeof CONFIG.baselineFiles?.[key] !== "number") throw new Error(`boot-budget.json 缺少基线：${key}`);
 }
@@ -74,4 +80,15 @@ if (total > limit) {
   process.exit(1);
 }
 
-console.log("[boot-budget] PASS");
+if (margin < CONFIG.minMarginBytes) {
+  console.error(`[boot-budget] FAIL：余量 ${marginText} 低于下限 ${CONFIG.minMarginBytes}B（合计 ${total}B / 门限 ${limit}B）`);
+  console.error("[boot-budget] 处理方式：把低频功能移出首屏包（例如面板/强化/图鉴类逻辑移到懒包），不要抬 limitBytes、不要删测试。");
+  for (const file of files) {
+    console.error(
+      `  ${file.key.padEnd(12)} ${String(file.size).padStart(6)}B  基线 ${String(file.baseline).padStart(6)}B  差额 ${signed(file.delta)}`
+    );
+  }
+  process.exit(1);
+}
+
+console.log(`[boot-budget] PASS（余量下限 ${CONFIG.minMarginBytes}B）`);

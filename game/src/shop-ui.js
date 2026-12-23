@@ -1,7 +1,7 @@
 // 0.10.46：商店/强化业务从 main.js 拆出，仅在打开商店时动态加载。
 // 依赖通过 ctx 注入，避免与 main.js 形成静态循环；状态用 getState() 取当前引用。
-import { BASIC_MATERIAL, SKILL_UPGRADE } from "./config.js";
-import { stackMaterial, equipmentSlotCount } from "./drops.js";
+import { BASIC_MATERIAL, SKILL_UPGRADE, enhanceQuote, effectiveItemPower, ENHANCE_RULES } from "./config.js";
+import { stackMaterial, equipmentSlotCount, salvageReward } from "./drops.js";
 import { buyShopItem, reforgeQuote, reforgeAffix, buyMarksSetItem, MARKS_SET_ID } from "./shop.js";
 
 // 每次调用把当前 state 与 main 注入的依赖绑定到模块级临时变量，避免 7 个函数重复解构。
@@ -286,3 +286,115 @@ export function setSummonRune(ctx, rune) {
 }
 
 // 导出存档为 JSON 文件（换设备 / 备份）。
+
+// 0.11.232：强化与拆解从 main.js 迁到这里（首屏预算仅剩 12B，必须把低频功能移出主包）。
+// 行为与迁出前逐行一致：强化骰子仍可由 e2e 注入（ctx 调用方传 rollOverride，生产为 null → Math.random）。
+// 迁出后 main 只留转发（runShopUi），按钮语义、日志字段、提示文案全部不变。
+export function enhanceItem(ctx, slotKey, rollOverride) {
+  bind(ctx);
+  if (!state) return;
+  const item = state.player.equipment?.[slotKey];
+  if (!item) {
+    logDebug("equipment", "enhanceBlocked", { reason: "emptySlot", slot: slotKey });
+    showToast("该部位没有穿戴装备");
+    return;
+  }
+  const quote = enhanceQuote(item, state.player.gold, state.inventory || []);
+  if (!quote.canEnhance) {
+    logInfo("equipment", "enhanceBlocked", {
+      reason: quote.reason,
+      slot: slotKey,
+      item: item.name,
+      enhance: item.enhance || 0,
+      gold: state.player.gold,
+      cost: quote.cost ?? null
+    });
+    showToast(quote.reason);
+    return;
+  }
+  state.player.gold -= quote.cost;
+  if (quote.materialNeeded) {
+    // 消耗 1 件材料：堆叠材料 count-1，count 归零时移除（0.3.0 材料堆叠后）。
+    const materialIndex = (state.inventory || []).findIndex((entry) => entry.slot === "material");
+    const material = state.inventory[materialIndex];
+    const count = material?.count || 1;
+    if (count > 1) material.count = count - 1;
+    else state.inventory.splice(materialIndex, 1);
+  }
+  // 定值注入只在 e2e 生效；roll 一并写进日志，失败分支排查时能看出骰子点数。
+  const roll = rollOverride ?? Math.random();
+  const success = quote.rate >= 1 || roll < quote.rate;
+  if (success) {
+    item.enhance = (item.enhance || 0) + 1;
+    item.blessing = 0;
+    logInfo("equipment", "enhanceSuccess", {
+      slot: slotKey,
+      item: item.name,
+      enhance: item.enhance,
+      power: effectiveItemPower(item),
+      cost: quote.cost,
+      rate: quote.rate,
+      roll: Number(roll.toFixed(3)),
+      goldLeft: state.player.gold
+    });
+    sfx.enhanceSuccess();
+    log(`强化成功：<b style="color:${item.color}">${item.name} +${item.enhance}</b>，战力 ${effectiveItemPower(item)}。`, "loot");
+    showToast(`${item.name} 强化至 +${item.enhance}`);
+  } else {
+    const target = (item.enhance || 0) + 1;
+    const tier = ENHANCE_RULES.rates.find((rule) => target >= rule.from && target <= rule.to);
+    if (target >= 10) item.blessing = Math.min(100, (item.blessing || 0) + (tier?.blessingOnFail || 0));
+    logInfo("equipment", "enhanceFail", {
+      slot: slotKey,
+      item: item.name,
+      enhance: item.enhance || 0,
+      target,
+      rate: quote.rate,
+      blessing: item.blessing || 0,
+      roll: Number(roll.toFixed(3)),
+      cost: quote.cost,
+      goldLeft: state.player.gold
+    });
+    sfx.enhanceFail();
+    log(
+      `强化失败：${item.name} 保持 +${item.enhance || 0}${item.blessing ? `，祝福值 ${item.blessing}%` : "（不降级、不销毁）"}。`,
+      "warn"
+    );
+    showToast(`强化失败，保持 +${item.enhance || 0}`);
+  }
+  persistGame();
+  renderAll();
+}
+
+// 拆解背包装备（docs/03：返还 50% 基础强化材料与 10% 价值金币）。
+// 材料/消耗品/货币不可拆解；返还的基础材料与掉落共用堆叠（同名合并 count）。
+export function salvageItem(ctx, itemId) {
+  bind(ctx);
+  if (!state) return;
+  const item = (state.inventory || []).find((entry) => entry.id === itemId);
+  if (!item || item.slot === "material" || item.slot === "consumable" || item.slot === "currency") {
+    logInfo("equipment", "salvageBlocked", { itemId, found: Boolean(item), slot: item?.slot || null });
+    showToast("该物品不能拆解");
+    return;
+  }
+  const { rewards } = salvageReward(item);
+  state.inventory = state.inventory.filter((entry) => entry.id !== itemId);
+  for (const reward of rewards) {
+    if (reward.kind === "gold") state.player.gold += reward.amount;
+    else state.inventory = stackMaterial(state.inventory, reward);
+  }
+  const gold = rewards.find((reward) => reward.kind === "gold")?.amount || 0;
+  logInfo("equipment", "salvage", {
+    itemId,
+    name: item.name,
+    slot: item.slot,
+    power: item.power,
+    gold,
+    materials: rewards.filter((reward) => reward.kind !== "gold").map((reward) => reward.name)
+  });
+  sfx.salvage();
+  log(`拆解 <b style="color:${item.color}">${item.name}</b>：返还 1 黑铁矿石与 ${gold} 金币。`, "loot");
+  showToast(`${item.name} 已拆解，获得基础材料与 ${gold} 金币`);
+  persistGame();
+  renderAll();
+}

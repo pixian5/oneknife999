@@ -10,5 +10,6 @@
   "warrior": 516,
   "render": 12023,
   "render-hud": 7355
- }
+ },
+ "minMarginBytes": 200
 }

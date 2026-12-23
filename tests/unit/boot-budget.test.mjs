@@ -86,3 +86,22 @@ test("首屏预算：缺 vendor.js.br 必须 FAIL 并点名缺失请求", () => 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// 0.11.232：余量下限门禁。0.11.231 只剩 12B，任何业务改动都会顶穿，
+// 逼得只能抬门限。这里断言「没超门限但余量不足」也必须红，并给出腾挪指引。
+test("首屏预算：余量低于 minMarginBytes 必须 FAIL（即使没超门限）", () => {
+  const root = makeFixture();
+  try {
+    // 让合计刚好落在「limit - minMargin + 1」，即余量只剩 minMargin - 1B。
+    const tightTotal = CONFIG.limitBytes - CONFIG.minMarginBytes + 1;
+    const extra = tightTotal - BASELINE_TOTAL;
+    assert.ok(extra > 0 && extra < ADD_BYTES, `夹具前提不成立：extra=${extra}`);
+    writeFileSync(join(root, "game", "main.js.br"), Buffer.alloc(CONFIG.baselineFiles.main + extra, 0x20));
+    const fail = runBudget(root);
+    assert.equal(fail.status, 1, `余量不足必须退出 1：\n${fail.stdout}\n${fail.stderr}`);
+    assert.match(fail.stderr, new RegExp(`余量 ${CONFIG.minMarginBytes - 1}B 低于下限 ${CONFIG.minMarginBytes}B`));
+    assert.match(fail.stderr, /不要抬 limitBytes/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -11,9 +11,7 @@ import {
   DEATH_EFFECTS_ENABLED,
   STORAGE_KEY,
   EQUIPMENT_SLOT_KEYS,
-  enhanceQuote,
   effectiveItemPower,
-  ENHANCE_RULES,
   SKILL_UPGRADE,
   PK_RULES,
   QUEST_REWARD,
@@ -127,7 +125,6 @@ import {
   computeSiteEffect,
   stackMaterial,
   equipmentSlotCount,
-  salvageReward,
   normalizeInventory,
   isEquipmentDrop,
   pickRedNameDrop
@@ -291,7 +288,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.231";
+const CURRENT_APP_VERSION = "0.11.232";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3575,112 +3572,15 @@ export function usePotion() {
 let enhanceRollOverride = null;
 
 // 强化当前穿戴的装备（docs/03：+1~+5 必成，失败不降级不销毁，+10 起失败积累祝福值）。
+// 0.11.232：实现体迁到商店懒包（shop-ui.js），主包只留转发 —— 首屏预算见底，强化属低频操作。
+// e2e 注入的骰子点仍由主包持有（setEnhanceRoll），随调用一起传给懒包，语义不变。
 export function enhanceItem(slotKey) {
-  if (!state) return;
-  const item = state.player.equipment?.[slotKey];
-  if (!item) {
-    logDebug("equipment", "enhanceBlocked", { reason: "emptySlot", slot: slotKey });
-    showToast("该部位没有穿戴装备");
-    return;
-  }
-  const quote = enhanceQuote(item, state.player.gold, state.inventory || []);
-  if (!quote.canEnhance) {
-    logInfo("equipment", "enhanceBlocked", {
-      reason: quote.reason,
-      slot: slotKey,
-      item: item.name,
-      enhance: item.enhance || 0,
-      gold: state.player.gold,
-      cost: quote.cost ?? null
-    });
-    showToast(quote.reason);
-    return;
-  }
-  state.player.gold -= quote.cost;
-  if (quote.materialNeeded) {
-    // 消耗 1 件材料：堆叠材料 count-1，count 归零时移除（0.3.0 材料堆叠后）。
-    const materialIndex = (state.inventory || []).findIndex((entry) => entry.slot === "material");
-    const material = state.inventory[materialIndex];
-    const count = material?.count || 1;
-    if (count > 1) material.count = count - 1;
-    else state.inventory.splice(materialIndex, 1);
-  }
-  // 定值注入只在 e2e 生效；roll 一并写进日志，失败分支排查时能看出骰子点数。
-  const roll = enhanceRollOverride ?? Math.random();
-  const success = quote.rate >= 1 || roll < quote.rate;
-  if (success) {
-    item.enhance = (item.enhance || 0) + 1;
-    item.blessing = 0;
-    logInfo("equipment", "enhanceSuccess", {
-      slot: slotKey,
-      item: item.name,
-      enhance: item.enhance,
-      power: effectiveItemPower(item),
-      cost: quote.cost,
-      rate: quote.rate,
-      roll: Number(roll.toFixed(3)),
-      goldLeft: state.player.gold
-    });
-    sfx.enhanceSuccess();
-    log(`强化成功：<b style="color:${item.color}">${item.name} +${item.enhance}</b>，战力 ${effectiveItemPower(item)}。`, "loot");
-    showToast(`${item.name} 强化至 +${item.enhance}`);
-  } else {
-    const target = (item.enhance || 0) + 1;
-    const tier = ENHANCE_RULES.rates.find((rule) => target >= rule.from && target <= rule.to);
-    if (target >= 10) item.blessing = Math.min(100, (item.blessing || 0) + (tier?.blessingOnFail || 0));
-    logInfo("equipment", "enhanceFail", {
-      slot: slotKey,
-      item: item.name,
-      enhance: item.enhance || 0,
-      target,
-      rate: quote.rate,
-      blessing: item.blessing || 0,
-      roll: Number(roll.toFixed(3)),
-      cost: quote.cost,
-      goldLeft: state.player.gold
-    });
-    sfx.enhanceFail();
-    log(
-      `强化失败：${item.name} 保持 +${item.enhance || 0}${item.blessing ? `，祝福值 ${item.blessing}%` : "（不降级、不销毁）"}。`,
-      "warn"
-    );
-    showToast(`强化失败，保持 +${item.enhance || 0}`);
-  }
-  persistGame();
-  renderPlayer();
-  renderInventory();
+  return runShopUi("enhanceItem", [slotKey, enhanceRollOverride]);
 }
 
-// 拆解背包装备（docs/03：返还 50% 基础强化材料与 10% 价值金币）。
-// 材料/消耗品/货币不可拆解；返还的基础材料与掉落共用堆叠（同名合并 count）。
+// 拆解背包装备：同强化，0.11.232 迁到商店懒包。
 export function salvageItem(itemId) {
-  const item = (state.inventory || []).find((entry) => entry.id === itemId);
-  if (!item || item.slot === "material" || item.slot === "consumable" || item.slot === "currency") {
-    logInfo("equipment", "salvageBlocked", { itemId, found: Boolean(item), slot: item?.slot || null });
-    showToast("该物品不能拆解");
-    return;
-  }
-  const { rewards } = salvageReward(item);
-  state.inventory = state.inventory.filter((entry) => entry.id !== itemId);
-  for (const reward of rewards) {
-    if (reward.kind === "gold") state.player.gold += reward.amount;
-    else state.inventory = stackMaterial(state.inventory, reward);
-  }
-  const gold = rewards.find((reward) => reward.kind === "gold")?.amount || 0;
-  logInfo("equipment", "salvage", {
-    itemId,
-    name: item.name,
-    slot: item.slot,
-    power: item.power,
-    gold,
-    materials: rewards.filter((reward) => reward.kind !== "gold").map((reward) => reward.name)
-  });
-  sfx.salvage();
-  log(`拆解 <b style="color:${item.color}">${item.name}</b>：返还 1 黑铁矿石与 ${gold} 金币。`, "loot");
-  showToast(`${item.name} 已拆解，获得基础材料与 ${gold} 金币`);
-  persistGame();
-  renderPlayer();
-  renderInventory();
+  return runShopUi("salvageItem", [itemId]);
 }
 
 // 0.6.0 P2 无尽深层：百图通关后按 T / 走出最终关出口进入。
