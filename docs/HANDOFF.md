@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.250 深层目标带闸门 deep:band）                                                                                                                                                                  |
 | Tag          | `v0.11.250`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                                                                                                |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                                                               |
-| 线上内容版本 | **0.11.249**（部署行见第 29 节）                                                                                                                                                                                   |
+| 线上内容版本 | **0.11.250**（部署行见第 29 节）                                                                                                                                                                                   |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                                                              |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                                                             |
 | 首屏预算     | **76,656B / 77,000B（余 344B）**（0.11.250 升版后实测，按当版数字）。口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；`release:e2e` 会 +1 版本、字节会抖（main ±94B），验收按升版后数字留 300B 以上 |
@@ -1923,6 +1923,13 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
 - `DEPLOY PASS version=0.11.249 commit=14c9d7b bootBr=76766 bootReqs=6 files=74 ok=74`。
 - smoke **3/3** · `THREE-END drift 0` · 全量 UI **109/109**（1131s，零 flake）·
   单测 **646** · `sim-audit` **19/19** · `format:check` 全绿。
+
+**5.4 发布记录（0.11.250）**
+
+- commit `9a4f4f3` · tag `v0.11.250` · `E2E OK | 0.11.250 -> 0.11.251`。
+- `DEPLOY PASS version=0.11.250 commit=9a4f4f3 bootBr=76656 bootReqs=6 files=74 ok=74`。
+- smoke **3/3** · `THREE-END drift 0` · 全量 UI **109/109**（1073s，零 flake）·
+  单测 **646** · `sim-audit` **19/19** · `deep:band`(10 种子) PASS · `deep:band:full`(53s) PASS。
 
 **6. 下一轮**
 
