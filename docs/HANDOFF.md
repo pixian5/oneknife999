@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.235 追击停步口径纠错 + 深层震地追踪）                                                                                                                                                          |
 | Tag          | `v0.11.235`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                                                                                    |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                                                   |
-| 线上内容版本 | 见第 22 节（本轮部署结果回填） |
+| 线上内容版本 | **0.11.235**（`DEPLOY PASS version=0.11.235 commit=0c52ce6 bootBr=76672 bootReqs=6 files=71 ok=71`，smoke 3/3、drift 0） |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                                                  |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                                                 |
 | 首屏预算     | **76,672B / 77,000B（余 328B）**（0.11.235 实测）。口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -1459,4 +1459,5 @@ smoke 3/3 PASS（desktop / mobile / mobile-360）；`check-three-end` drift 0（
 **守卫**：`sim-audit` 11 → 13 项（追击停步 + 震波同源，负例实测 `FAIL 1/13`）；新增 `tests/ui-abyss-wave.cjs` 三段；
 `hazard-telegraph` 单测随 `spawnHazard(opts)` 更新。单测 615 全绿、check 八项 PASS、全量 UI 见下、首屏 76,672B（余 328B）。
 
-**部署**：见本节末尾回填。
+**部署**：`DEPLOY PASS version=0.11.235 commit=0c52ce63769cd4b0715461fd0cd6427e3a971fc7 bootBr=76672 bootReqs=6 files=71 ok=71`；
+smoke 3/3 PASS；`check-three-end` drift 0（本地=gitcode=github=0c52ce6，tag v0.11.235 双远端）。全量 UI 108/108 PASS（1103s）。
