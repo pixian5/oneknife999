@@ -1,0 +1,49 @@
+// 0.11.236 深层药水预算：烬火档深层按职业收携带量（法师 3 / 道士 2，战士不限）。
+// 契约四件事：
+//   1. 烬火档深层（abyssFloor > 0）法师 3 / 道士 2、战士 -1，回复恒 100%（healMult 1）；
+//   2. 这条上限必须在 capFrom 早退之前生效——烬火 / 常规档没有 capFrom，早退会把整段跳过；
+//   3. 灰烬档深层行为逐字不变（cap -1 + 追击 1.15 + 道士承受 ×1.08），常规档深层也不限；
+//   4. 线上真的接上了：进图按 cap 削瓶，且深层用独立文案（不能给玩家发「灰烬档」的提示）。
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const main = readFileSync(new URL("../../game/src/main.js", import.meta.url), "utf8");
+const sim = readFileSync(new URL("../balance-sim.mjs", import.meta.url), "utf8");
+const { DIFFICULTY_TIERS, potionRules } = await import("../../game/src/endgame.js");
+
+const tier = (id) => DIFFICULTY_TIERS.find((row) => row.id === id);
+
+test("烬火档深层：法师 3 / 道士 2、战士不限，回复仍 100%", () => {
+  assert.deepEqual(tier("ember").deepCapByClass, { mage: 3, taoist: 2 });
+  assert.deepEqual(potionRules("ember", 100, 10, 313, "mage", 313), { healMult: 1, cap: 3, chase: 0, dmg: 1 });
+  assert.deepEqual(potionRules("ember", 100, 10, 313, "taoist", 313), { healMult: 1, cap: 2, chase: 0, dmg: 1 });
+  assert.deepEqual(potionRules("ember", 100, 10, 313, "warrior", 313), { healMult: 1, cap: -1, chase: 0, dmg: 1 });
+});
+
+test("深层上限不看 stageNo：F311 与 F330 一致（capFrom 早退不能吃掉这段）", () => {
+  assert.equal(potionRules("ember", 100, 10, 311, "mage", 311).cap, 3);
+  assert.equal(potionRules("ember", 100, 10, 330, "mage", 330).cap, 3);
+  // 主线（abyssFloor = 0）仍然是完全不限，保护烬火档百图节奏。
+  assert.equal(potionRules("ember", 100, 10, 330, "mage").cap, -1);
+});
+
+test("灰烬 / 常规档深层逐字不变", () => {
+  assert.deepEqual(potionRules("ashen", 100, 10, 320, "mage", 320), { healMult: 1, cap: -1, chase: 1.15, dmg: 1 });
+  assert.deepEqual(potionRules("ashen", 100, 10, 320, "taoist", 320), {
+    healMult: 1,
+    cap: -1,
+    chase: 1.15,
+    dmg: 1.08
+  });
+  assert.deepEqual(potionRules("normal", 100, 10, 320, "mage", 320), { healMult: 1, cap: -1, chase: 0, dmg: 1 });
+});
+
+test("线上与模拟器同源接入", () => {
+  // 线上：进图按 cap 削瓶，且深层单独一条文案。
+  assert.match(main, /const deepCap = \(map\.abyssFloor \|\| 0\) > 0;/);
+  assert.match(main, /深层药水预算<\/b>：本层入场最多携带/);
+  assert.ok(main.includes("map.abyssFloor || 0"), "进图必须把 abyssFloor 传给 potionRules");
+  // 模拟器：深层上限直接取档位规则的 cap（不再只看 potionMax 是否存在）。
+  assert.match(sim, /const tierCap = tierRulesFor\(player, stageNo\)\.cap;/);
+});

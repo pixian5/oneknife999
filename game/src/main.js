@@ -288,7 +288,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.235";
+const CURRENT_APP_VERSION = "0.11.236";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -722,14 +722,6 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   state.chaseRate = potionRule.chase;
   // 0.11.219：灰烬档「道士专属压力」——按职业的怪物普攻倍率，进图时算一次，受击时直接乘。
   state.incomingMult = potionRule.dmg;
-  if (potionRule.cap >= 0 && (state.player.potion || 0) > potionRule.cap) {
-    log(
-      `<b>灰烬 · 后段补给限制</b>：本关入场最多携带 ${potionRule.cap} 瓶生命药水（${state.player.potion} → ${potionRule.cap}）。`,
-      "loot"
-    );
-    if (!silent) showToast(`灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（第 51 关起每瓶回复减半）`);
-    state.player.potion = potionRule.cap;
-  }
   // 0.8.81：深层每层入口一次性补给。必须在写 visitedMaps 之前判断首访；
   // 死亡复活（keepBossHp=true）不会重新领，刷新 / 重进也不重复领。
   const abyssEntryFirstVisit = map.id.startsWith(ABYSS_MAP_PREFIX) && !keepBossHp && !state.player.visitedMaps[mapId];
@@ -742,6 +734,27 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
       state.player.potion += supply;
       log(`深层入口补给：生命药水 +${supply}（每层首次进入只发一次，死亡保留）。`, "loot");
     }
+  }
+  // 0.11.236：削瓶必须排在入口补给之后——先补再削，玩家看到的是「本层最多带 N 瓶」的最终数，
+  // 否则「限 3 瓶」的提示后面还会 +1 层补给，实际带 4 瓶，与日志自相矛盾。
+  if (potionRule.cap >= 0 && (state.player.potion || 0) > potionRule.cap) {
+    // 上限有两个来源：灰烬档主线后段（每瓶回复减半）与烬火档深层（回复 100%，只收远程的携带量）。
+    // 文案必须分开，否则深层会收到一条「灰烬档」的提示。
+    const deepCap = (map.abyssFloor || 0) > 0;
+    const cut = `${state.player.potion} → ${potionRule.cap}`;
+    log(
+      deepCap
+        ? `<b>深层药水预算</b>：本层入场最多携带 ${potionRule.cap} 瓶生命药水（${cut}）。`
+        : `<b>灰烬 · 后段补给限制</b>：本关入场最多携带 ${potionRule.cap} 瓶生命药水（${cut}）。`,
+      "loot"
+    );
+    if (!silent)
+      showToast(
+        deepCap
+          ? `深层：本层入场限带 ${potionRule.cap} 瓶药水`
+          : `灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（第 51 关起每瓶回复减半）`
+      );
+    state.player.potion = potionRule.cap;
   }
   if (!silent) {
     log(`进入 <b>${map.name}</b>：推荐 Lv.${map.levelMin}-${map.levelMax}，${map.dangerLabel}。`, "loot");

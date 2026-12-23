@@ -95,7 +95,9 @@ test("后段药水回复与上限跟随档位（含按职业）", () => {
   assert.match(sim, /const floor = abyssFloor \|\| player\.abyssFloor \|\| 0;/);
   assert.match(sim, /const rules = tierPotionRules\(DIFFICULTY_ID, 100, 10, stageNo, player\.classId, floor\);/);
   assert.match(sim, /if \(TIER_NO_CHASE\) rules\.chase = 0;/, "拆解开关只清追击，不影响其余档位规则");
-  assert.match(sim, /const tierCap = tier\.potionMax !== undefined \? tierRulesFor\(player, stageNo\) : -1;/);
+  // 0.11.236：上限直接取整份档位规则的 cap——深层要能带出 deepCapByClass（法师/道士 3 瓶），
+  // 旧写法只在 potionMax 存在时才查规则，烬火 / 常规档的深层上限会被整个丢掉。
+  assert.match(sim, /const tierCap = tierRulesFor\(player, stageNo\)\.cap;/);
 });
 
 test("灰烬档实测口径与 endgame.js 一致", () => {

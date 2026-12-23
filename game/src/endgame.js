@@ -32,6 +32,13 @@ export const DIFFICULTY_TIERS = [
     atkMult: 1.25,
     expB: 0.25,
     qBonus: 1,
+    // 0.11.236：深层药水预算（按职业）。0.11.235 的极端实验证明「远程在深层不死」的瓶颈不是伤害
+    // （烬火 F311 法师单层吃 42,340、喝 139 瓶药仍 0 死），而是「回复 100% + 不限携带」的供给过剩。
+    // 全局限 3 瓶会把靠药水硬撑近战的战士打到 4.3 死/层，所以只收远程。
+    // 取值（F311–F330 / 6 种子 / 死每层）：法师 不限→0.0、3 瓶→0.9；道士 不限→0.0、3 瓶→0.4、
+    // 2 瓶→1.0、1 瓶→1.1（2 瓶已饱和，1 瓶不再增益）；战士 不限→2.3、3 瓶→4.3（不能收）。
+    // 取法师 3 / 道士 2：远程从「零死亡」进到 0.9–1.0，与战士 2.3 的差距从 3 倍量级收到 2.3 倍。
+    deepCapByClass: { mage: 3, taoist: 2 },
     desc: "生命 +35% / 攻击 +25%，经验 +25%，品质 +1 档"
   },
   {
@@ -130,13 +137,22 @@ export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
 // 传空 classId 时退回全局 potionMax，保证旧调用点行为逐字不变。
 export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0, classId = "", abyssFloor = 0) {
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
-  const from = tier?.capFrom || 0;
-  if (!from || stageNo < from) return { healMult: 1, cap: -1, chase: 0, dmg: 1 };
   // 0.11.218：一张 byClass 表同时给出 [上限, 回复倍率]，少一次查表也少一份首屏字节。
   const own = tier.byClass?.[classId];
-  // 0.11.223：深层内药水回落到常规档（回复 100%、不限携带），档位只收紧主线后段。
+  // 0.11.223：深层内药水回落到常规档（回复 100%），档位只收紧主线后段。
   // 依据：灰烬深层每层 35–37 死，主因是「1 瓶药 + 23% 回复」；放回常规后降到 1.3 死/层。
-  if (abyssFloor > 0) return { healMult: 1, cap: -1, chase: tier.chaseRate || 0, dmg: own?.[2] ?? 1 };
+  // 0.11.236：但「不限携带」留下了另一个洞——烬火/常规档深层远程 0 死，因为药水供给过剩。
+  // 改为按档位的 deepCapByClass 给深层携带上限（当前只有烬火配了法师 3 / 道士 3，战士不限）。
+  // 这一段必须在 capFrom 早退之前：烬火/常规没有 capFrom，早退会把深层上限整个跳过。
+  if (abyssFloor > 0)
+    return {
+      healMult: 1,
+      cap: tier.deepCapByClass?.[classId] ?? -1,
+      chase: tier.chaseRate || 0,
+      dmg: own?.[2] ?? 1
+    };
+  const from = tier?.capFrom || 0;
+  if (!from || stageNo < from) return { healMult: 1, cap: -1, chase: 0, dmg: 1 };
   return {
     healMult: own?.[1] ?? tier.healMult ?? 1,
     cap: own?.[0] ?? tier.potionMax ?? -1,

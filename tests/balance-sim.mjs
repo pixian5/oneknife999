@@ -153,7 +153,9 @@ function latePotionCap(player) {
   // 0.11.210：先按难度档取（灰烬档 = 法师 3 / 其他 1，第 51 关起），
   // 再用实验开关覆盖——这样「不设任何 env」跑出来就是线上常规档口径。
   const stageNo = player.stageNo || player.completedMaps + 1;
-  const tierCap = tier.potionMax !== undefined ? tierRulesFor(player, stageNo) : -1;
+  // 0.11.236：整份档位规则直接当上限用——烬火/常规档主线仍回落到 -1（没配 potionMax），
+  // 但深层会带出 deepCapByClass（法师/道士 3 瓶），与线上 potionRules 同源。
+  const tierCap = tierRulesFor(player, stageNo).cap;
   const own = LATE_POTION_CAP_BY_CLASS[player.classId];
   if (own !== undefined) return own;
   const env = process.env.LATE_POTION_CAP;

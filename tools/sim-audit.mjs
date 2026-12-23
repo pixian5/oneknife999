@@ -192,6 +192,18 @@ check("深层震地追踪口径一致", "main.js WAVE_RULES / balance-sim WAVE_*
   { ok: /if \(map\.abyssFloor > 0 && boss\.alive && player\.hp > 0\)/.test(sim), hint: "模拟器震波没有深层闸门" }
 ]);
 
+// 14（0.11.236）：深层药水预算——烬火档深层收远程携带量，两侧必须同源。
+// 依据：0.11.235 把震波推到极端（命中 100% / 1.5s / 倍率 1.0），烬火 F311 法师单层吃 42,340 仍 0 死，
+// 说明瓶颈在「回复 100% + 不限携带」的供给；若模拟器仍按不限携带跑，会把这次改动测成「没变化」。
+check("深层药水预算同源", "endgame.js potionRules(abyssFloor) / balance-sim latePotionCap", [
+  {
+    ok: /if \(abyssFloor > 0\)\s*\n\s*return \{\s*\n\s*healMult: 1,\s*\n\s*cap: tier\.deepCapByClass\?\.\[classId\] \?\? -1,/.test(endgame),
+    hint: "线上深层分支没有再读 deepCapByClass（或被挪到 capFrom 早退之后）"
+  },
+  { ok: /deepCapByClass: \{ mage: 3, taoist: 2 \}/.test(endgame), hint: "烬火档深层上限不是 法师3/道士2" },
+  { ok: /const tierCap = tierRulesFor\(player, stageNo\)\.cap;/.test(sim), hint: "模拟器上限没走整份档位规则（深层拿不到 cap）" }
+]);
+
 // 9. 首屏预算：任何 game/src 改动前都要知道余量。
 let budget = "（未读取）";
 try {
