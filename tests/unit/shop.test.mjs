@@ -12,7 +12,7 @@ import {
   marksSetItem,
   buyMarksSetItem
 } from "../../game/src/shop.js";
-import { MARKS_SET, MARKS_SET_PRICE } from "../../game/src/config.js";
+import { MARKS_SET, MARKS_SET_PRICE } from "../../game/src/marks-set.js";
 
 // 队列式假随机：按顺序返回随机值，用尽后回退 0，保证重铸结果可复现。
 const queueRandom = (values) => {

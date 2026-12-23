@@ -136,10 +136,6 @@ export const ENHANCE_RULES = {
   powerStep: 0.08 // 每级强化按基础 power 的 8% 提升有效战力
 };
 
-// 0.11.244：强化继承（按部位）——换装不再把强化等级砸掉，只付一笔「重铸工费」。
-// 背景：深层掉落已经比百图装备强 20%~60%，但只要身上那件强化过 +10 以上，
-// 换装就等于把几万金币作废 → 玩家永远不换，深层成长在真实游戏里完全不可见（模拟器也测不出来）。
-// 口径：继承旧件的全部等级，旧件等级清零（留在背包可再强化）；工费按等级线性，不吃复利。
 // 关卡通关奖励（docs/03 确定性目标：首领印记与基础材料）。
 // checkMapCompletion 发放，任务链任务卡同步展示，避免奖励文案与发放漂移。
 export const QUEST_REWARD = { gold: 60, marks: 8 };
@@ -196,81 +192,6 @@ export const ASHEN_AFFIX_POOL = [
 // 「30 天约 810 印记、约 37 天集齐八件」在原型回合粒度上的取整（800 也是旧 HUD 的遗留阈值）。
 // 八件取八个不重复类别槽（武器/头盔/衣服/项链/腰带/靴子/勋章/玉佩）；左右成对槽不进套装，
 // 避免「同款两件」稀释收集感。词缀手写固定值（兑换是确定收益，不做随机开箱）。
-export const MARKS_SET_PRICE = 800;
-export const MARKS_SET = [
-  {
-    slot: "weapon",
-    name: "烬誓·过渡长锋",
-    power: 210,
-    affixes: [
-      { group: "主属性", key: "attack", label: "攻击", value: 28 },
-      { group: "生存", key: "hp", label: "生命", value: 80 }
-    ]
-  },
-  {
-    slot: "armor",
-    name: "烬誓·过渡胸甲",
-    power: 170,
-    affixes: [
-      { group: "生存", key: "hp", label: "生命", value: 120 },
-      { group: "生存", key: "defense", label: "防御", value: 6 }
-    ]
-  },
-  {
-    slot: "helmet",
-    name: "烬誓·过渡面甲",
-    power: 140,
-    affixes: [
-      { group: "生存", key: "hp", label: "生命", value: 90 },
-      { group: "生存", key: "defense", label: "防御", value: 4 }
-    ]
-  },
-  {
-    slot: "neck",
-    name: "烬誓·过渡颈环",
-    power: 120,
-    affixes: [
-      { group: "主属性", key: "attack", label: "攻击", value: 16 },
-      { group: "生存", key: "hp", label: "生命", value: 70 }
-    ]
-  },
-  {
-    slot: "boots",
-    name: "烬誓·过渡战靴",
-    power: 110,
-    affixes: [
-      { group: "生存", key: "hp", label: "生命", value: 60 },
-      { group: "资源", key: "regen", label: "恢复", value: 2, percent: true }
-    ]
-  },
-  {
-    slot: "belt",
-    name: "烬誓·过渡束带",
-    power: 105,
-    affixes: [
-      { group: "生存", key: "hp", label: "生命", value: 70 },
-      { group: "生存", key: "defense", label: "防御", value: 3 }
-    ]
-  },
-  {
-    slot: "medal",
-    name: "烬誓·过渡勋章",
-    power: 95,
-    affixes: [
-      { group: "主属性", key: "attack", label: "攻击", value: 12 },
-      { group: "生存", key: "defense", label: "防御", value: 3 }
-    ]
-  },
-  {
-    slot: "talisman",
-    name: "烬誓·过渡玉佩",
-    power: 95,
-    affixes: [
-      { group: "主属性", key: "attack", label: "攻击", value: 10 },
-      { group: "生存", key: "hp", label: "生命", value: 50 }
-    ]
-  }
-];
 
 // 技能升级（docs/02「每级提高倍率」的原型简化：每级 +6% 技能倍率，上限 10 级）。
 export const SKILL_UPGRADE = { maxLevel: 10, multiplierPerLevel: 0.06, pointsPerLevel: 1 };

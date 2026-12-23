@@ -1,6 +1,7 @@
 // 0.10.49：HUD 面板懒加载 chunk（装备 / 背包 / 商店 / 图鉴 / 技能 / 指南 / 键位 / 旅行确认）。
 // 由 render-hud.js 在首帧后空闲时预取；本模块只做 DOM 渲染，不改玩法与数值。
-import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, MARKS_SET, MARKS_SET_PRICE, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
+import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
+import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 import { enhanceInheritQuote } from "./enhance-inherit.js";
 import {
   DIFFICULTY_TIERS,
@@ -18,6 +19,7 @@ import { $, formatNumber } from "./util.js";
 import { SHOP_GOODS, reforgeQuote, MARKS_SET_ID } from "./shop.js";
 import { resolveBossUiPortrait } from "./assets.js";
 import { equipmentSlotCount } from "./drops.js";
+import { abyssDropPowerMult } from "./endgame.js";
 import { KEYBIND_ACTIONS, keyLabel } from "./keybinds.js";
 import { state, activeMap, activeHero, equipmentItemStats, keybindCapture, mapProgress, previewEquipStats } from "./runtime.js";
 import { panelChanged, setClass, setHtml, setText } from "./render-hud.js";
@@ -176,7 +178,13 @@ export function renderInventory() {
             ? `\n强化 +${inheritQuote.level} 继承（工费 ${inheritQuote.fee} 金）`
             : `\n强化 +${inheritQuote.level} 不可继承：${inheritQuote.reason}`
           : "";
-      const title = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}：${item.desc}${affixText ? `；词缀：${affixText}` : ""}；有效战力 ${powerValue}${setHint ? `\n${setHint}` : ""}${previewText ? `\n${previewText}` : ""}${inheritHint}`;
+      // 0.11.245 深层档位：深层掉落的基础战力按层数放大（F311 已 ×1.34），但玩家看不到这层含义，
+      // 只会觉得「深层掉的东西和百图差不多」。装备格补一行档位倍率，让「越深越肥」可感知。
+      const abyssTierHint =
+        state.abyssFloor > 0 && EQUIPMENT_SLOT_KEYS.includes(item.slot)
+          ? `\n深层档位 ×${abyssDropPowerMult(state.abyssFloor).toFixed(2)}（F${state.abyssFloor} 掉落）`
+          : "";
+      const title = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}：${item.desc}${affixText ? `；词缀：${affixText}` : ""}；有效战力 ${powerValue}${setHint ? `\n${setHint}` : ""}${previewText ? `\n${previewText}` : ""}${inheritHint}${abyssTierHint}`;
       // 背包格图标按物品类型映射（消耗品/货币/材料用各自图，装备用部位图，左右手镯/戒指共用）
       const invIcon = equipIconKey(item.slot || "weapon");
       // 0.11.155：只有装备能拆。消耗品 / 货币此前也挂了「拆」按钮，点下去只会弹「该物品不能拆解」，

@@ -15,7 +15,14 @@
 // 随机数用 mulberry32 种子注入，输出可复现。
 
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth, aggroRangeFor } from "../game/src/maps.js";
-import { COMMON_DROPS, EQUIPMENT_SLOTS, effectiveItemPower, equipmentHpBonus, equipmentDefenseBonus } from "../game/src/config.js";
+import {
+  COMMON_DROPS,
+  ENHANCE_RULES,
+  EQUIPMENT_SLOTS,
+  effectiveItemPower,
+  equipmentHpBonus,
+  equipmentDefenseBonus
+} from "../game/src/config.js";
 import { enhanceInheritQuote } from "../game/src/enhance-inherit.js";
 import { CLASSES } from "../game/src/class-data.js";
 import { addBlessing, drawBlessingChoices, summarizeBlessings, BASE_BLESSING_STATS } from "../game/src/abyss-blessings.js";
@@ -1170,14 +1177,12 @@ function maybeEnhance(player, stats) {
   const weapon = player.equipment.weapon;
   if (!weapon) return;
   const current = weapon.enhance || 0;
-  if (current >= 15) return;
+  if (current >= ENHANCE_RULES.max) return;
   const target = current + 1;
-  const tier =
-    target <= 5
-      ? { rate: 1.0, cost: 70 * Math.pow(1.5, target) }
-      : target <= 8
-        ? { rate: 0.7, cost: 70 * Math.pow(1.5, target) }
-        : { rate: 0.4, cost: 70 * Math.pow(1.5, target) };
+  // 成功率直接取线上 ENHANCE_RULES.rates，避免两处手抄档位漂移（0.11.245 起）。
+  const rule = ENHANCE_RULES.rates.find((entry) => target >= entry.from && target <= entry.to) || ENHANCE_RULES.rates.at(-1);
+  // 深层封顶价与线上 enhanceQuote 同源：abyssFloor>0 时不超过 ENHANCE_RULES.abyssCostCap。
+  const tier = { rate: rule.rate, cost: Math.round(70 * Math.pow(1.5, target)) };
   if (player.gold < tier.cost) return;
   // 0.8.10：+8 起强化消耗 1 件黑铁矿石（与游戏内规则一致）。
   if (target > 8) {

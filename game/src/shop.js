@@ -1,4 +1,5 @@
-import { AFFIX_POOL, EQUIPMENT_SLOTS, MARKS_SET, MARKS_SET_PRICE } from "./config.js";
+import { AFFIX_POOL, EQUIPMENT_SLOTS } from "./config.js";
+import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 
 // 《一刀999》城镇杂货商与词缀重铸纯逻辑（0.3.5）。
 // 只描述价格、能否购买 / 重铸与重掷结果，不依赖 DOM 与游戏全局状态；
