@@ -116,6 +116,10 @@ let TIER_ELITE_CAP = TIER_NO_ELITE ? 0 : tier?.eCap || 0;
 const TIER_CARRY = Math.max(0, Math.floor(Number(process.env.TIER_CARRY) || 0));
 // 目标档必须在切档前存下来：applyTier 会改写 DIFFICULTY_ID。
 const TARGET_TIER = DIFFICULTY_ID;
+// 0.11.227：模板档分离 —— 用 A 档刷百图拿到起点装备，再按 B 档规则继续跑（深层）。
+// 用来回答「深层变难是规则造成的，还是玩家装备更差造成的」（0.11.226 档位倒挂的归因工具）。
+// 只影响模拟器的百图段，段末会切回目标档；线上不进产物。
+const TEMPLATE_TIER = String(process.env.TEMPLATE_TIER || "");
 // TIER_SKIP=N：接力口径下第 2 段跳过前 N 关（不模拟、不统计）。
 // 玩家切到灰烬档后真正会打的是后段（已通关的 F51–100）与深层，不是从 F1 重刷——
 // TIER_CARRY=100 TIER_SKIP=50 才是「满装 Lv.41 打灰烬后段」的口径。
@@ -1889,6 +1893,8 @@ const MAX_MAPS = Math.min(MAP_ORDER.length, Math.max(1, Number.isFinite(mapsArg)
 const CSV_PATH = argValue("out", MAX_MAPS < MAP_ORDER.length ? "tests/balance-out-partial.csv" : "tests/balance-out.csv");
 
 function runClass(classId) {
+  // 0.11.227：模板档与目标档可以不同（见 TEMPLATE_TIER）。
+  if (TEMPLATE_TIER && TEMPLATE_TIER !== TARGET_TIER) applyTier(TEMPLATE_TIER);
   const seed = seedOverride ?? 20261022 + (classId === "warrior" ? 1 : classId === "mage" ? 2 : 3);
   RNG = mulberry32(seed);
   const player = createPlayer(classId);
@@ -1957,6 +1963,8 @@ function runClass(classId) {
   // 0.11.200 死因分布单独一行：不做归因就没法判断「护盾/闪避该不该做」。
   const __causes = Object.entries(stats.deathCauses || {}).sort((x, y) => y[1] - x[1]);
   if (__causes.length) console.log(`死因分布: ${__causes.map(([k, v]) => `${k}×${v}`).join(" / ")}`);
+  // 0.11.227：百图段结束，把档位切回目标档，后续深层按 DIFFICULTY 的规则跑。
+  if (TEMPLATE_TIER && TEMPLATE_TIER !== TARGET_TIER) applyTier(TARGET_TIER);
   return { classId, stats, player, rows, details };
 }
 
