@@ -908,8 +908,12 @@ function handleDeath(player, map, stats, totals = stats) {
   totals.deathCauses = totals.deathCauses || {};
   totals.deathCauses[cause] = (totals.deathCauses[cause] || 0) + 1;
   player.lastKiller = null;
-  player.hp = Math.round(maxHp(player) * 0.55);
-  player.resource = player.hero.resource * 0.45;
+  // 0.11.230 口径修正：线上 die() 直接 loadMap(mapId, …, true, true)，复活是**满血 + 满资源 + 3 秒无敌 + 清毒**；
+  // 「55% 血 / 45% 资源」是 0.4.4 就已删除的死代码，模拟器却一直沿用 —— 复活血少 → 更容易再死 → 死亡数被高估。
+  // DEATH_HEAL=0 可退回旧口径（0.55 / 0.45）做对照。
+  const deathHeal = process.env.DEATH_HEAL === "0" ? 0.55 : 1;
+  player.hp = Math.round(maxHp(player) * deathHeal);
+  player.resource = player.hero.resource * (deathHeal === 1 ? 1 : 0.45);
   player.invulnerable = 3;
   player.poison = 0;
   player.poisonTimer = 0;
