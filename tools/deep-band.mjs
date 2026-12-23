@@ -16,6 +16,9 @@
 //     （最差档灰烬法师 0.7），再高就是「每层必死一次」的死亡循环。
 //   - 报告项：最低血最差。死亡一次就会归零，所以它只作报告，不作闸门
 //     （0 死才可能 >0，见 0.11.247 的法师 16%）。
+//   - 0.11.253 新增「档位单调」闸门：同职业下 常规 ≤ 烬火 ≤ 灰烬 不得倒挂，
+//     且最难档的均值必须比中间档明显更狠（≥ MONO_GAP）。0.11.252 之前灰烬道士 0.5
+//     与烬火道士 0.5 打平——那只靠人眼看表才发现，现在由闸门拦。
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -82,8 +85,66 @@ const parseSummary = (text) => {
   return rows;
 };
 
-const table = new Map();
-for (const tier of TIERS) {
+// 0.11.253：档位单调闸门。灰烬是「最难档」，它的均值必须至少比中间档高这么多，
+// 否则说明有人把两档调成了同一个手感（0.11.252 前灰烬道士与烬火道士都是 0.5）。
+const MONO_GAP = 0.05;
+const TIER_ORDER = ["normal", "ember", "ashen"];
+
+/** 只对同时出现在 TIERS 里的相邻档位做比较，缺档就跳过（--tiers 子集跑时不误报）。 */
+function checkMonotonic(table) {
+  const problems = [];
+  const present = TIER_ORDER.filter((tier) => table.has(tier));
+  for (const classId of CLASSES) {
+    for (let i = 1; i < present.length; i += 1) {
+      const lo = present[i - 1];
+      const hi = present[i];
+      const a = table.get(lo).get(classId);
+      const b = table.get(hi).get(classId);
+      if (!a || !b) continue;
+      // 倒挂：更难的档反而死得更少 —— 一定是系数配错。
+      if (b.deaths + 1e-9 < a.deaths) {
+        problems.push(`${classId}：${hi} ${b.deaths.toFixed(1)} < ${lo} ${a.deaths.toFixed(1)}（倒挂）`);
+      }
+    }
+  }
+  // 整体均值：最难档 vs 中间档。只有两档以上时才有意义。
+  if (present.length >= 2) {
+    const mean = (tier) => {
+      const values = CLASSES.map((id) => table.get(tier).get(id)?.deaths ?? 0);
+      return values.reduce((sum, v) => sum + v, 0) / values.length;
+    };
+    const top = present[present.length - 1];
+    const mid = present[present.length - 2];
+    const gap = mean(top) - mean(mid);
+    if (gap < MONO_GAP) {
+      problems.push(`${top} 均值 ${mean(top).toFixed(2)} 未比 ${mid} ${mean(mid).toFixed(2)} 高出 ${MONO_GAP}（两档手感塌成一样）`);
+    } else {
+      process.stdout.write(`[deep-band] 档位梯度 ${mid} ${mean(mid).toFixed(2)} → ${top} ${mean(top).toFixed(2)}（+${gap.toFixed(2)}）\n`);
+    }
+  }
+  return problems;
+}
+
+// 0.11.253：--mock 用假数据直接把矩阵喂进闸门（单测用，秒级验证闸门本身会不会响）。
+// 格式：--mock="normal:0.1/0/0,ember:0.3/0.4/0.2,ashen:0.3/0.5/0.4"（按 --classes 的顺序）。
+const MOCK = argValue("mock", "");
+function mockTable(spec) {
+  const out = new Map();
+  for (const chunk of spec.split(",")) {
+    const [tier, values] = chunk.split(":");
+    if (!tier || !values) continue;
+    const nums = values.split("/").map((v) => Number(v));
+    const rows = new Map();
+    CLASSES.forEach((classId, index) => {
+      rows.set(classId, { deaths: nums[index] ?? 0, minFloor: FROM, minHp: 0 });
+    });
+    out.set(tier, rows);
+  }
+  return out;
+}
+
+const table = MOCK ? mockTable(MOCK) : new Map();
+for (const tier of MOCK ? [] : TIERS) {
   const rows = parseSummary(await runTier(tier));
   if (rows.size !== CLASSES.length) {
     console.error(`[deep-band] FAIL ${tier}：只解析到 ${rows.size}/${CLASSES.length} 个职业（采样器输出格式变了？）`);
@@ -93,10 +154,14 @@ for (const tier of TIERS) {
 }
 
 const print = (line) => process.stdout.write(`${line}\n`);
+// 表里真正有数据的档位（--tiers 子集、--mock 都可能少于 TIERS），按固定顺序排。
+const RAN = TIER_ORDER.filter((tier) => table.has(tier));
+const EXTRA = [...table.keys()].filter((tier) => !TIER_ORDER.includes(tier));
+const shown = [...RAN, ...EXTRA];
 print(`[deep-band] F${FROM}–F${TO} · ${SEEDS} 种子 · 硬闸门 平均死/层 ≤ ${MAX_DEATHS}`);
 print(`档位    ${CLASSES.map((id) => id.padEnd(10)).join("")}`);
 let failed = 0;
-for (const tier of TIERS) {
+for (const tier of shown) {
   const rows = table.get(tier);
   const cells = CLASSES.map((classId) => {
     const row = rows.get(classId);
@@ -110,4 +175,9 @@ if (failed) {
   console.error(`[deep-band] FAIL ${failed} 个「档位 × 职业」超出 ${MAX_DEATHS} 死/层`);
   process.exit(1);
 }
-print(`[deep-band] PASS ${TIERS.length} 档 × ${CLASSES.length} 职业全部在带内`);
+const monoProblems = checkMonotonic(table);
+if (monoProblems.length) {
+  for (const item of monoProblems) console.error(`[deep-band] FAIL 档位单调：${item}`);
+  process.exit(1);
+}
+print(`[deep-band] PASS ${shown.length} 档 × ${CLASSES.length} 职业全部在带内（含档位单调）`);
