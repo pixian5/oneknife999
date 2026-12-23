@@ -515,6 +515,8 @@ function renderMapHeader() {
   const signature = [
     map.id,
     bossEntity?.alive,
+    // 0.11.254：首领追击态（灰烬档 F51+ 会执行）要能驱动刷新，否则提示永远停在首次渲染。
+    bossEntity?.moving ? 1 : 0,
     bossEntity && !bossEntity.alive ? Math.ceil(bossEntity.respawn) : bossEntity?.phase || 1,
     progress.completed,
     progress.siteClaimed,
@@ -534,7 +536,12 @@ function renderMapHeader() {
     dynamics.push(
       `<span class="world-event"><i></i> 首领已击破 · ${Math.ceil(bossEntity.respawn)}s 后${abyssFloor ? "回响重生" : "刷新"}</span>`
     );
-  else dynamics.push(`<span class="world-event"><i></i> 首领在场 · 阶段 ${bossEntity?.phase || 1}</span>`);
+  else
+    dynamics.push(
+      bossEntity?.moving
+        ? `<span class="world-event locked"><i></i> 首领锁定 · 追击中（本档首领比你快，转身跑不掉）· 阶段 ${bossEntity?.phase || 1}</span>`
+        : `<span class="world-event"><i></i> 首领在场 · 阶段 ${bossEntity?.phase || 1}</span>`
+    );
   const rule = MAP_CLEAR_RULES[map.id];
   if (abyssFloor)
     dynamics.push(

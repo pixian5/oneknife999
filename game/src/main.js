@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.253";
+const CURRENT_APP_VERSION = "0.11.254";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2933,6 +2933,9 @@ export function updateBoss(boss, dt) {
     boss.moving = false;
     return;
   }
+  // 0.11.254：moving 每帧先复位，只有追击段真的迈步才置 true。旧写法只在追击分支里复位，
+  // 档位不追击（或调试开关关掉）时会残留上一帧/上一档的 true，HUD 提示与后续判定都会被骗。
+  boss.moving = false;
   const hpRatio = boss.hp / boss.maxHp;
   const def = map.boss;
   // 0.11.19 首领追击（仅 ?chaseRate 打开时执行）：与普攻判定同源算 reach，
@@ -2949,8 +2952,6 @@ export function updateBoss(boss, dt) {
       boss.x = clamp(boss.x + (cdx / clen) * stepDist, 55, map.width - 55);
       boss.y = clamp(boss.y + (cdy / clen) * stepDist, 55, map.height - 55);
       boss.moving = true;
-    } else {
-      boss.moving = false;
     }
   }
   let newPhase = 1;

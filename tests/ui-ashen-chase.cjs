@@ -3,6 +3,8 @@
 //   1. 灰烬档 F51 法师入场被截到 3 瓶，战士/道士仍 1 瓶（按职业分档真的生效）；
 //   2. 灰烬档 F51 首领在 2 秒内明显靠近玩家（追击段真的执行）；
 //   3. 常规档第 51 关：药水不被截断、首领一动不动（对照组逐字不变）。
+//   4. 0.11.254：追击在 HUD 上必须可见（灰烬档出现「首领锁定 · 追击中」，常规档不出现）——
+//      首领比玩家快这件事玩家只能靠挨打才发现，没有提示等于暗改难度。
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -41,6 +43,9 @@ const measure = () =>
     };
   });
 
+// HUD 动态栏文本：追击态在 #mapDynamics 里渲染（render-hud 懒包）。
+const readDynamics = () => page.evaluate(() => (document.getElementById("mapDynamics") || {}).textContent || "");
+
 let page;
 
 (async () => {
@@ -66,6 +71,8 @@ let page;
     await page.waitForTimeout(2000);
     const later = await measure();
     assert.ok(later.dist < first.dist - 40, `灰烬档 F51 首领 2 秒内应明显靠近（${first.dist} → ${later.dist}）`);
+    const chasingText = await readDynamics();
+    assert.match(chasingText, /首领锁定 · 追击中/, `灰烬档追击时 HUD 应给出提示，实际「${chasingText}」`);
 
     // 2) 灰烬档 · 战士：同一关仍限 1 瓶
     await reseedAndReload(page, SAVE_KEY, stage51Save({ difficulty: "ashen", classId: "warrior" }));
@@ -82,11 +89,15 @@ let page;
     assert.equal(normalFirst.potion, 5, `常规档第 51 关不该截断药水，实际 ${normalFirst.potion}`);
     await page.waitForTimeout(2000);
     const normalLater = await measure();
+    const calmText = await readDynamics();
+    assert.doesNotMatch(calmText, /追击中/, `常规档不该出现追击提示，实际「${calmText}」`);
     assert.equal(normalLater.boss.x, normalFirst.boss.x, "常规档首领不该移动（x 变了）");
     assert.equal(normalLater.boss.y, normalFirst.boss.y, "常规档首领不该移动（y 变了）");
 
     assert.deepEqual(errors, [], "ashen chase 测试期间页面异常");
-    process.stdout.write(`UI ashen chase: PASS · 法师限 3 瓶 · 战士限 1 瓶 · 追击 ${first.dist}→${later.dist} · 常规档首领静止\n`);
+    process.stdout.write(
+      `UI ashen chase: PASS · 法师限 3 瓶 · 战士限 1 瓶 · 追击 ${first.dist}→${later.dist} · HUD 冒提示 · 常规档首领静止无提示\n`
+    );
   } finally {
     await context.close();
     await browser.close();
