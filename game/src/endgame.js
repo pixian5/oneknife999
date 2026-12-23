@@ -222,6 +222,29 @@ export function applyDropQuality(item, bonus = 0) {
   return item;
 }
 
+// 0.11.241：深层掉落随层数变强（「越深越肥」缺的另一半）。
+// 现状缺口：深层里怪物在长（生命 +14%/层、攻击 +7%/层），但玩家的装备来源只有百图那套
+// 章节掉落——词缀数值按 map.levelMin/levelMax（章节等级）缩放、品质加成又在 F20 就顶到橙。
+// 结果是 F20 之后再往下打，除了经验没有任何「变强」的理由，深层的正反馈只剩层数本身。
+// 系数按层线性、不设上限（0.06%/层：F100 +6%、F311 +18.7%、F330 +19.8%），只放大装备基础 power，
+// 不碰词缀/强化/战斗公式——差异全部落在「战力」这一个数字上，便于模拟器与原值对照。
+export const ABYSS_DROP_POWER_PER_FLOOR = 0.0006;
+
+export function abyssDropPowerMult(floor) {
+  const n = Math.max(0, Math.floor(Number(floor) || 0));
+  return 1 + n * ABYSS_DROP_POWER_PER_FLOOR;
+}
+
+// 把层数系数落到一件装备上（与 applyDropQuality 同样是原地改，调用方与模拟器共用）。
+// 没有 power 的掉落（药水/金币/材料/首领印记）原样返回，避免造出「战力 1」的空壳字段。
+export function applyAbyssDropPower(item, floor) {
+  if (!item || !item.power) return item;
+  const mult = abyssDropPowerMult(floor);
+  if (mult <= 1) return item;
+  item.power = Math.max(1, Math.round(item.power * mult));
+  return item;
+}
+
 // ============ 无尽深层 ============
 // 百图通关后解锁：层数无上限，每层继承上一层的数值成长，每 10 层一个 Boss。
 // 层数越高，怪物数值与掉落品质越高——这是百图之后的长期目标循环。

@@ -133,6 +133,7 @@ import {
   resolveDifficulty,
   scaleForDifficulty,
   applyDropQuality,
+  applyAbyssDropPower,
   recordBestiary,
   unlockedDifficulties,
   difficultyUnlocked,
@@ -144,6 +145,7 @@ import {
   abyssMultipliers,
   capAbyssBossAttack,
   abyssQualityBonus,
+  abyssDropPowerMult,
   isAbyssBossFloor,
   ABYSS_OPEN_MAX_FLOOR,
   ABYSS_SEALED_LABEL,
@@ -287,7 +289,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.240";
+const CURRENT_APP_VERSION = "0.11.241";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1867,6 +1869,8 @@ export function spawnDrop(source, roll = 0, forceEquipment = false) {
     const abyssBonus = state.abyssFloor > 0 ? abyssQualityBonus(state.abyssFloor) : 0;
     applyDropQuality(item, difficulty.qBonus + abyssBonus);
   }
+  // 0.11.241：深层「越深越肥」——装备基础战力随层数线性放大（与模拟器 applyAbyssDropPower 同源）。
+  if (state.abyssFloor > 0) applyAbyssDropPower(item, state.abyssFloor);
   // 0.8.31：普通怪与首领可无限刷新，装备又必须手动拾取；不设上限时同图长刷会让 drops 无界增长，
   // 每帧绘制与渐变创建成本线性上升。这里只保留最近 200 件（旧掉落优先淘汰）。
   const MAX_GROUND_DROPS = 200;
@@ -3716,7 +3720,9 @@ export function enterAbyss() {
   });
   loadMap(mapId, spawn.x, spawn.y, true);
   const bossFloor = isAbyssBossFloor(floor);
-  log(`<b>无尽深层第 ${floor} 层</b>：${map.name}。${bossFloor ? "首领层，击败后继续深入。" : "清怪后点目标卡或按 T 深入。"}`, "warn");
+  // 0.11.241：进层时把「越深越肥」写明（品质档数 + 战力系数），否则玩家看不到深层的回报。
+  const gain = `品质 +${abyssQualityBonus(floor)} 档 · 战力 +${Math.round((abyssDropPowerMult(floor) - 1) * 100)}%`;
+  log(`<b>深层第 ${floor} 层</b>：${map.name}，${gain}。${bossFloor ? "首领层，击败后深入。" : "清完后点目标卡或按 T 深入。"}`, "warn");
   showToast(`深层第 ${floor} 层${bossFloor ? " · 首领层" : ""}`);
   persistGame();
   renderAll();

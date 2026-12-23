@@ -232,6 +232,18 @@ check("档位掉落奖励同源", "endgame.js applyDropQuality / main.js spawnDr
   {
     ok: /rollDropCountFor\(\{ source, difficultyId: DIFFICULTY_ID, random: RNG \}\)/.test(sim),
     hint: "模拟器掉落次数没走 rollDropCountFor（灰烬精英至少 1 次掉落会丢）"
+  },
+  {
+    ok: /if \(state\.abyssFloor > 0\) applyAbyssDropPower\(item, state\.abyssFloor\);/.test(main),
+    hint: "线上 spawnDrop 没走 applyAbyssDropPower（深层「越深越肥」会丢）"
+  },
+  {
+    ok: /if \(map\.abyssFloor > 0 && !NO_ABYSS_POWER\) applyAbyssDropPower\(item, map\.abyssFloor\);/.test(sim),
+    hint: "模拟器没接深层战力系数（ABYSS_POWER=0 对照会失真）"
+  },
+  {
+    ok: /ABYSS_DROP_POWER_PER_FLOOR = 0\.0006/.test(endgame),
+    hint: "深层战力系数被改（改这里要同步 docs 与单测）"
   }
 ]);
 

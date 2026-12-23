@@ -59,6 +59,7 @@ import { mapThreatFor } from "../game/src/maps.js";
 import {
   potionRules as tierPotionRules,
   applyDropQuality,
+  applyAbyssDropPower,
   abyssQualityBonus,
   abyssEntrySupplyGain,
   resolveDifficulty,
@@ -1070,6 +1071,9 @@ function handleDrops(player, source, map, stats) {
       stats.qualityCounts = stats.qualityCounts || {};
       stats.qualityCounts[item.quality] = (stats.qualityCounts[item.quality] || 0) + 1;
     }
+    // 0.11.241：深层「越深越肥」——装备战力随层数放大（与线上 applyAbyssDropPower 同源）。
+    // ABYSS_POWER=0 复现 0.11.240 之前的口径，供配对 A/B 用。
+    if (map.abyssFloor > 0 && !NO_ABYSS_POWER) applyAbyssDropPower(item, map.abyssFloor);
     if (item.kind === "gold") {
       player.gold += item.amount || 0;
     } else if (item.kind === "health_potion") {
@@ -2077,6 +2081,8 @@ const STAGE7_GUARANTEE = LEGACY ? 0 : Number.isFinite(stage7Arg) ? Math.max(0, M
 const stage7PotionsArg = Number(argValue("stage7-potions", "0"));
 // 0.11.238：品质 → 战力缩放的实验开关（Q_POWER_SCALE=0 复现 0.11.237 之前「品质纯视觉」的口径）。
 const NO_Q_SCALE = process.env.Q_POWER_SCALE === "0";
+// 0.11.241：关掉「深层战力随层数放大」，用于与线上新口径做配对对照。
+const NO_ABYSS_POWER = process.env.ABYSS_POWER === "0";
 const STAGE7_POTIONS = LEGACY ? 0 : Number.isFinite(stage7PotionsArg) ? Math.max(0, Math.floor(stage7PotionsArg)) : 0;
 // main.js 当前 readyToWindup 没有检查 attackCooldown；--no-cooldown 用于对齐线上现状，
 // 默认仍按 combat.js 注释的「前摇 + 冷却」设计口径。
