@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.234 法师出手回法力 2）                                                                                                                                                          |
 | Tag          | `v0.11.234`（本地 + GitCode + GitHub 镜像同名 tag）                                                                                                                                                    |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                                                   |
-| 线上内容版本 | 见第 21 节（本轮部署结果回填） |
+| 线上内容版本 | **0.11.234**（`DEPLOY PASS version=0.11.234 commit=a490469 bootBr=76481 bootReqs=6 files=71 ok=71`，smoke 3/3、drift 0） |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                                                  |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                                                 |
 | 首屏预算     | **76,481B / 77,000B（余 519B）**（0.11.234 实测）。口径 6 请求 br 合计（0.11.90 起 `monster-data` 移出首屏，7→6）；动首屏前先量 |
@@ -1436,4 +1436,5 @@ main 只留 `runShopUi` 转发；e2e 骰子仍在主包随调用传入。顺带�
 **守卫**：`sim-audit` 10 → 11 项（新增出手回蓝口径；第 9 项改格式鲁棒 —— prettier 给 `-MAGE_BASIC_COST` 加空格导致误红）。
 `ui-fireball` 断言改「起始 200 → 出手后 202」（满 240 会被 clamp，测不出回蓝）。单测 615 全绿、check 八项 PASS、全量 UI 107/107。
 
-**部署**：见本节末尾回填。
+**部署**：`DEPLOY PASS version=0.11.234 commit=a49046982408b72b6c891d0ab6a120285f80d99f bootBr=76481 bootReqs=6 files=71 ok=71`；
+smoke 3/3 PASS（desktop / mobile / mobile-360）；`check-three-end` drift 0（本地=gitcode=github=a490469，tag v0.11.234 双远端）。
