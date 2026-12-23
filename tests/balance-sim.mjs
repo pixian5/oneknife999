@@ -552,6 +552,12 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
     });
   }
   total *= shieldMult;
+  // 0.11.257 诊断开关（只在本模拟器生效，不进产物）：前 10 关单次受击上限。
+  // 假设：战士 A 段死于「首领一刀占掉半个血池」，封顶比降怪物攻击更精准——
+  // 降攻击会破坏 4→5 关的手工图/生成图衔接（单测 405 明令禁止），封顶不动怪物曲线。
+  if (EARLY_HIT_CAP > 0 && (player.stageNo || 0) <= 10 && (player.abyssFloor || 0) === 0) {
+    total = Math.min(total, Math.max(1, Math.round(maxHp(player) * EARLY_HIT_CAP)));
+  }
   // 0.11.219：线上口径的「按职业承伤倍率」（灰烬档道士 ×1.08），进图时写进 player.incomingMult；
   // DMG_TAOIST 是扫描用的覆盖开关（0 = 跟随档位）。
   const dmgMult = DMG_TAOIST_OVERRIDE || player.incomingMult || 1;
@@ -626,6 +632,12 @@ const TAOIST_HEAL_PCT = Math.min(1, Math.max(0, Number(process.env.TAOIST_HEAL_P
 // 这里给一个只对道士生效的承伤倍率，用来验证「按职业加压」能不能把它拉回 3.0–4.0 死/卷。
 // 默认 1 = 完全不影响现有结论。
 // 0 = 跟随档位配置（线上 byClass[职业][2]）；> 0 = 诊断覆盖。
+// 0.11.257 诊断：前 10 关单次受击上限（占最大生命比例，0 = 关闭）。
+const EARLY_HIT_CAP = (() => {
+  const raw = Number(process.env.EARLY_HIT_CAP || 0);
+  return Number.isFinite(raw) && raw > 0 ? Math.min(1, raw) : 0;
+})();
+
 const DMG_TAOIST_OVERRIDE = Math.min(3, Math.max(0, Number(process.env.DMG_TAOIST ?? 0) || 0));
 // 0.11.24 地图威胁开关：NO_THREAT=1 回到 0.11.23 口径（完全不结算 heat/storm/rot/dust），
 // 用于逐位复现上一版数字、证明本轮变化只来自威胁这一层。

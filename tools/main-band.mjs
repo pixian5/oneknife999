@@ -149,6 +149,18 @@ function judge(table, { checkRatio = true } = {}) {
   return problems;
 }
 
+// 0.11.257：结构摘要。总死数对局部系数不敏感（三次实验 12.6–15.0），
+// 真正能反映「体验在哪一段崩」的是段占比，所以表后再打一列结构。
+function printStructure(table) {
+  const rows = [...table.entries()].map(([name, row]) => {
+    const segTotal = row.seg.A + row.seg.B + row.seg.C + row.seg.D;
+    if (!segTotal) return `${name} —`;
+    return `${name} A ${((row.seg.A / segTotal) * 100).toFixed(0)}% / D ${((row.seg.D / segTotal) * 100).toFixed(0)}%`;
+  });
+  process.stdout.write(`[main-band] 结构：${rows.join(" · ")}
+`);
+}
+
 function printTable(table) {
   const pad = (text, width) => String(text).padEnd(width, " ");
   process.stdout.write(
@@ -165,6 +177,7 @@ async function main() {
   if (MOCK) {
     const table = mockTable(MOCK);
     printTable(table);
+    printStructure(table);
     const problems = judge(table);
     if (problems.length) {
       for (const item of problems) process.stdout.write(`[main-band] FAIL ${item}\n`);
@@ -194,6 +207,7 @@ async function main() {
   }
 
   printTable(totals);
+  printStructure(totals);
   const problems = judge(totals, { checkRatio: SEEDS >= 3 });
   if (problems.length) {
     for (const item of problems) process.stdout.write(`[main-band] FAIL ${item}\n`);
