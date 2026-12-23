@@ -63,17 +63,17 @@ permission_denied: Free users are not able to change idle time: a free sandbox p
 
 ## 验证
 
-| 用例 | 结果 |
-| --- | --- |
-| 公网地址 `HEAD /` | 200 |
-| `<title>` | 一刀999 · 百图征途 |
-| 冷启动（全新 profile，CDP） | `readyState=complete`、1 个 canvas、三职业卡齐全，控制台 0 异常 |
-| 点「战士」 | 进入 `001 · 灰烬村外`，画布抽样 446/446 非空像素 |
-| resize（900×600 → 1440×900） | 无异常，画布随视口变化 |
-| `chooseClass` 落盘 | 选完即写入 `oneknife999-prototype-save-v4`，刷新回到原地图 |
-| `/src/` `/assets/` | 403（原为目录列表） |
-| `Range: bytes=0-99` | 206 + `Content-Range`，100 字节 |
-| 不存在资源 | 404 |
+| 用例                         | 结果                                                            |
+| ---------------------------- | --------------------------------------------------------------- |
+| 公网地址 `HEAD /`            | 200                                                             |
+| `<title>`                    | 一刀999 · 百图征途                                              |
+| 冷启动（全新 profile，CDP）  | `readyState=complete`、1 个 canvas、三职业卡齐全，控制台 0 异常 |
+| 点「战士」                   | 进入 `001 · 灰烬村外`，画布抽样 446/446 非空像素                |
+| resize（900×600 → 1440×900） | 无异常，画布随视口变化                                          |
+| `chooseClass` 落盘           | 选完即写入 `oneknife999-prototype-save-v4`，刷新回到原地图      |
+| `/src/` `/assets/`           | 403（原为目录列表）                                             |
+| `Range: bytes=0-99`          | 206 + `Content-Range`，100 字节                                 |
+| 不存在资源                   | 404                                                             |
 
 ## 遗留
 

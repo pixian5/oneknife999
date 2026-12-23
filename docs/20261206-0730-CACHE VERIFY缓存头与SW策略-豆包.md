@@ -40,22 +40,22 @@
 
 ### 1. 公网响应头（部署后回读）
 
-| 路径 | Cache-Control | Content-Type |
-| --- | --- | --- |
-| `/` `/index.html` | `no-store` | `text/html` |
-| `/game-deferred.css` | `public, max-age=3600` | `text/css` |
-| `/assets/hero-warrior.webp` | `public, max-age=3600` | `image/webp` |
-| `/main.js` | `no-cache` | `application/javascript` |
-| `/sw.js` `/VERSION` | `no-store` | `text/javascript` / `application/octet-stream` |
+| 路径                        | Cache-Control          | Content-Type                                   |
+| --------------------------- | ---------------------- | ---------------------------------------------- |
+| `/` `/index.html`           | `no-store`             | `text/html`                                    |
+| `/game-deferred.css`        | `public, max-age=3600` | `text/css`                                     |
+| `/assets/hero-warrior.webp` | `public, max-age=3600` | `image/webp`                                   |
+| `/main.js`                  | `no-cache`             | `application/javascript`                       |
+| `/sw.js` `/VERSION`         | `no-store`             | `text/javascript` / `application/octet-stream` |
 
 ### 2. SW 接管后是否回源（nginx access log）
 
 临时在生效配置上打开 `access_log`，清空日志后只做第二次 reload，统计源站实际收到的请求：
 
-| 版本 | 总请求 | 文档 | JS | CSS | 图片 | 结论 |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| 改前（CSS 仍在 `isCode`） | 14 | 1 | 10 | 1 | 1（新图未缓存）+ 1 个 sw.js | CSS/JS 都被 SW 的 network-first 带回源站 |
-| 改后（0.10.64） | 13 | 1 | 10 | **0** | 1（新图未缓存）+ 1 个 sw.js | CSS 不再回源；JS 10 个按设计回源 |
+| 版本                      | 总请求 | 文档 |  JS |   CSS |                        图片 | 结论                                     |
+| ------------------------- | -----: | ---: | --: | ----: | --------------------------: | ---------------------------------------- |
+| 改前（CSS 仍在 `isCode`） |     14 |    1 |  10 |     1 | 1（新图未缓存）+ 1 个 sw.js | CSS/JS 都被 SW 的 network-first 带回源站 |
+| 改后（0.10.64）           |     13 |    1 |  10 | **0** | 1（新图未缓存）+ 1 个 sw.js | CSS 不再回源；JS 10 个按设计回源         |
 
 改后 `caches` 为 `oneknife999-v0.10.64`；第二次访问页面侧 `sw 84 / network 0`，但源站日志证明 JS 仍由 SW 内部 network-first 取回，所以不能只看页面侧 network=0 就判断“没有回源”。
 
@@ -63,11 +63,11 @@
 
 测试入口：`https://8080-agqxoy6u363jxgfufg2onqxbm4.instabox.tech/?cacheverify=...`，桌面 1440×900，`waitEnter` 到可玩，首访后再等 8 秒让资源加载完。
 
-| 场景 | 第 1 次 | 第 2 次 | 第 2 次请求 | 第 2 次传输 | 第二次命中 |
-| --- | ---: | ---: | ---: | ---: | --- |
-| 全 no-store（CDP 禁缓存） | 3.882s | 3.052s | 85 | 2,328,512B | 0 |
-| HTTP 缓存（SW 关闭） | 4.666s | 3.490s | 83 | 48,975B | disk 59 + 其余内存缓存；JS/CSS 重新校验 |
-| HTTP 缓存 + SW | 3.924s | 3.381s | 84 | 0B | SW 84；页面侧 network 0 |
+| 场景                      | 第 1 次 | 第 2 次 | 第 2 次请求 | 第 2 次传输 | 第二次命中                              |
+| ------------------------- | ------: | ------: | ----------: | ----------: | --------------------------------------- |
+| 全 no-store（CDP 禁缓存） |  3.882s |  3.052s |          85 |  2,328,512B | 0                                       |
+| HTTP 缓存（SW 关闭）      |  4.666s |  3.490s |          83 |     48,975B | disk 59 + 其余内存缓存；JS/CSS 重新校验 |
+| HTTP 缓存 + SW            |  3.924s |  3.381s |          84 |          0B | SW 84；页面侧 network 0                 |
 
 - 字节：2,328,512B → 48,975B（HTTP）→ 0B（SW）；
 - 可玩时间：3.052s → 3.490s → 3.381s；差异在噪声范围，**没有稳定秒级收益**，`saved` 记 0.0s；

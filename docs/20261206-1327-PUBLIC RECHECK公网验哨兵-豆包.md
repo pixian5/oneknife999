@@ -17,13 +17,13 @@
 
 3 轮 warmup 丢弃（total 1906 / 2348 / 1832ms），5 轮采样：
 
-| 轮次 | total | doc TTFB | main.js | CSS |
-|---|---:|---:|---:|---|
-| 1 | 2056ms | 660ms | 200 | inline |
-| 2 | 2405ms | 1163ms | 200 | inline |
-| 3 | 2218ms | 1092ms | 200 | inline |
-| 4 | 2120ms | 754ms | 200 | inline |
-| 5 | 2175ms | 776ms | 200 | inline |
+| 轮次 |  total | doc TTFB | main.js | CSS    |
+| ---- | -----: | -------: | ------: | ------ |
+| 1    | 2056ms |    660ms |     200 | inline |
+| 2    | 2405ms |   1163ms |     200 | inline |
+| 3    | 2218ms |   1092ms |     200 | inline |
+| 4    | 2120ms |    754ms |     200 | inline |
+| 5    | 2175ms |    776ms |     200 | inline |
 
 - p50 **2175ms**，max **2405ms**；baseline 2948ms，p50 偏离 **-26.2%**（-773ms），max 偏离 **-18.4%**（-543ms）。
 - `click-load` p50 2148ms、max 2396ms；`load-play` p50 11ms、max 27ms；click→可操作几乎全在等主包/首屏，初始化只占十几毫秒。

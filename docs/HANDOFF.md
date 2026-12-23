@@ -1667,3 +1667,10 @@ dropPowerMult,                                             // 留给模拟器做
 - Instabox：`DEPLOY PASS version=0.11.242 commit=d3f39bc bootBr=76585 bootReqs=6 files=72 ok=72`
   （首次两轮 `fetch failed` 是 Instabox SDK 偶发，直接重跑脚本即可，脚本幂等）。
 - smoke 3/3（desktop / mobile / mobile-360）· `THREE-END drift 0` · 全量 UI **109/109**（1 条 flake 重试通过）。
+
+**7. 收尾 A/B（下轮动手前必读）**
+
+`ABYSS_DROP_NORM=0` 对照、warrior **8** 配对种子：A **1.93** vs B **1.91**，Δ **0.01 ± 0.35**，3/4/1，**p=1.000**。
+根因：怪物生命 **+14%/层** vs 掉落 power **+0.06%/层**（一次性 +14% ≈ 一层成长），斜率差两个数量级。
+→ **别再拧 `ABYSS_DROP_POWER_PER_FLOOR`**；深层要做难度杠杆只能走乘算收益（品质/词缀/强化上限），
+或者明确接受「深层就是硬」。本轮改动按「玩家可感知成长」保留。

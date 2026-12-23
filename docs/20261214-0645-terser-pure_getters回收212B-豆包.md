@@ -9,16 +9,16 @@
 
 统一在 `tools/build-bundles.mjs` 的 terser `compress` 上加单开关，每次 `npm run build` 后读 `check:boot-budget`（基线 76,953B / 余 47B）：
 
-| 开关 | 实测 | 相对基线 |
-|---|---:|---:|
-| `unsafe: true`（全家桶） | 76,847B | **-106B** |
-| `unsafe_comps: true` | 76,940B | -13B |
-| `unsafe_math: true` | 76,953B | 0 |
-| `unsafe_proto: true` | 76,953B | 0 |
-| `unsafe_arrows + hoist_props + inline:3` | 76,953B | 0 |
-| `pure_getters + unsafe_comps` | 76,826B | -127B |
-| **`pure_getters: true`（单开）** | **76,741B** | **-212B** |
-| 早前试过：`ecma:2020` | 76,938B | + |
+| 开关                                     |        实测 |  相对基线 |
+| ---------------------------------------- | ----------: | --------: |
+| `unsafe: true`（全家桶）                 |     76,847B | **-106B** |
+| `unsafe_comps: true`                     |     76,940B |      -13B |
+| `unsafe_math: true`                      |     76,953B |         0 |
+| `unsafe_proto: true`                     |     76,953B |         0 |
+| `unsafe_arrows + hoist_props + inline:3` |     76,953B |         0 |
+| `pure_getters + unsafe_comps`            |     76,826B |     -127B |
+| **`pure_getters: true`（单开）**         | **76,741B** | **-212B** |
+| 早前试过：`ecma:2020`                    |     76,938B |         + |
 
 结论：**单开 `pure_getters` 收益最大**，而且两个「组合」都比它差（`pure_getters+unsafe_comps` 只回收 127B）——terser 的优化之间会互相牵制，
 不要凭直觉叠加。

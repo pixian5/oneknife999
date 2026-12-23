@@ -142,46 +142,46 @@ npm run check:deploy-version -- --strict
 
 ## 四、哪些动作真的写远端/改 tag
 
-| 动作 | 本地文件 | 本地 tag | origin | gitcode | GitHub main | HF/Instabox |
-|---|---|---|---|---|---|---|
-| preflight | 否 | 否 | 否 | 否 | 否 | 否 |
-| bump（真实） | 7 文件 | 否 | 否 | 否 | 否 | 否 |
-| tag `--push` | 否 | 创建 | 推 tag | 推 tag | 否 | 否 |
-| ship（真实） | 否 | 复用/创建 | 推 tag | 推 tag | 否 | 否 |
-| mirror（真实） | 否 | 否 | 否 | 否 | **force push** | 否 |
-| release:all（真实） | 7 文件 + 提交 | 创建 | 推 tag | 推 tag + **push main** | **force push** | 否 |
-| 部署 | 否 | 否 | 否 | 否 | 否 | **写文件** |
-| postship | 否 | 否 | 否 | 否 | 否 | 否（只读） |
+| 动作                | 本地文件      | 本地 tag  | origin | gitcode                | GitHub main    | HF/Instabox |
+| ------------------- | ------------- | --------- | ------ | ---------------------- | -------------- | ----------- |
+| preflight           | 否            | 否        | 否     | 否                     | 否             | 否          |
+| bump（真实）        | 7 文件        | 否        | 否     | 否                     | 否             | 否          |
+| tag `--push`        | 否            | 创建      | 推 tag | 推 tag                 | 否             | 否          |
+| ship（真实）        | 否            | 复用/创建 | 推 tag | 推 tag                 | 否             | 否          |
+| mirror（真实）      | 否            | 否        | 否     | 否                     | **force push** | 否          |
+| release:all（真实） | 7 文件 + 提交 | 创建      | 推 tag | 推 tag + **push main** | **force push** | 否          |
+| 部署                | 否            | 否        | 否     | 否                     | 否             | **写文件**  |
+| postship            | 否            | 否        | 否     | 否                     | 否             | 否（只读）  |
 
 ## 五、0.10.77 实发证据
 
-| 项目 | 结果 |
-|---|---|
-| 一键命令 | `release:ship:full -- 0.10.77 --go`，末行 `ALL OK` |
-| creds | 4/4：HF_TOKEN、HF 仓库、Instabox、双远端 push 全通 |
-| release:all | 87.0s；preflight 32.9s；commit `69a045e`；tag `v0.10.77` |
-| mirror | 33.4s；GitHub `0c2edaa -> 62e5861`，workflow 0 |
-| Instabox | 94.8s；`DEPLOY PASS version=0.10.77 sevenBr=74004`，55/55 |
-| HF | 106.7s；55/55，`VERSION 0.10.77`，一次 retry 后通过 |
-| postship | 6.0s；1001/1001 文件、21,699,697 字节、`match y` |
-| strict | 5.1s；本地/HF/Instabox 均 `0.10.77` |
-| 首屏 | `74,004B / 74,584B`，余 580B |
-| CI | `Release E2E` #82、`Three End Gate` #29 通过 |
+| 项目        | 结果                                                      |
+| ----------- | --------------------------------------------------------- |
+| 一键命令    | `release:ship:full -- 0.10.77 --go`，末行 `ALL OK`        |
+| creds       | 4/4：HF_TOKEN、HF 仓库、Instabox、双远端 push 全通        |
+| release:all | 87.0s；preflight 32.9s；commit `69a045e`；tag `v0.10.77`  |
+| mirror      | 33.4s；GitHub `0c2edaa -> 62e5861`，workflow 0            |
+| Instabox    | 94.8s；`DEPLOY PASS version=0.10.77 sevenBr=74004`，55/55 |
+| HF          | 106.7s；55/55，`VERSION 0.10.77`，一次 retry 后通过       |
+| postship    | 6.0s；1001/1001 文件、21,699,697 字节、`match y`          |
+| strict      | 5.1s；本地/HF/Instabox 均 `0.10.77`                       |
+| 首屏        | `74,004B / 74,584B`，余 580B                              |
+| CI          | `Release E2E` #82、`Three End Gate` #29 通过              |
 
 ## 附：0.10.76 实发证据（历史）
 
-| 项目 | 结果 |
-|---|---|
-| 一键命令 | `release:ship:full -- 0.10.76 --go`，末行 `ALL OK` |
-| creds | 4/4：HF_TOKEN、HF 仓库、Instabox、双远端 push 全通 |
-| release:all | 86.8s；preflight 38.2s；commit `13b2d30`；tag `v0.10.76` |
-| mirror | 32.0s；GitHub `6503abd -> 02b2068`，workflow 0 |
-| Instabox | 93.5s；`DEPLOY PASS version=0.10.76 sevenBr=74064`，55/55 |
-| HF | 68.4s；55/55，`VERSION 0.10.76`，一次通过 |
-| postship | 6.4s；1001/1001 文件、21,699,697 字节、`match y` |
-| strict | 4.8s；本地/HF/Instabox 均 `0.10.76` |
-| 首屏 | `74,064B / 74,584B`，余 520B |
-| CI | `Release E2E` #72、`Three End Gate` #18 通过 |
+| 项目        | 结果                                                      |
+| ----------- | --------------------------------------------------------- |
+| 一键命令    | `release:ship:full -- 0.10.76 --go`，末行 `ALL OK`        |
+| creds       | 4/4：HF_TOKEN、HF 仓库、Instabox、双远端 push 全通        |
+| release:all | 86.8s；preflight 38.2s；commit `13b2d30`；tag `v0.10.76`  |
+| mirror      | 32.0s；GitHub `6503abd -> 02b2068`，workflow 0            |
+| Instabox    | 93.5s；`DEPLOY PASS version=0.10.76 sevenBr=74064`，55/55 |
+| HF          | 68.4s；55/55，`VERSION 0.10.76`，一次通过                 |
+| postship    | 6.4s；1001/1001 文件、21,699,697 字节、`match y`          |
+| strict      | 4.8s；本地/HF/Instabox 均 `0.10.76`                       |
+| 首屏        | `74,064B / 74,584B`，余 520B                              |
+| CI          | `Release E2E` #72、`Three End Gate` #18 通过              |
 
 首版文档提交 `bd46b29` 后，GitCode `main` 与 GitHub 镜像 `3361a3b` 同步；文档 CI `Release E2E` #73、`Three End Gate` #19 通过；后续补文档提交的 HEAD 以 `git log -1` 为准。
 

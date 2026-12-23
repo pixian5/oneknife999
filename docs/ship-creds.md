@@ -15,12 +15,12 @@ npm run release:preflight:creds
 
 ## 4 项检查
 
-| # | 检查 | 做法 | 缺口名 | 怎么配 |
-|---|---|---|---|---|
-| 1 | HF_TOKEN | 只读环境变量；显示长度/前 4 位 | `HF_TOKEN` | `export HF_TOKEN=hf_xxx`（Space 写权限） |
-| 2 | HF 仓库读 | GET `xbzsb-oneknife999.static.hf.space/VERSION`，要求 200 + 版本号 | `HF_REPO` | 确认 Space `xbzsb/oneknife999` 可访问或检查网络 |
-| 3 | Instabox 凭证 | 通过 `INSTABOX_RUN` 执行无害 `printf CREDS_OK`，要求 `EXIT:0` | `INSTABOX_CREDS` / `INSTABOX_RUN` | 设置 `INSTABOX_RUN`、恢复 helper API key、等冷却结束 |
-| 4 | GitHub/GitCode 推送令牌 | 两远端各跑一次 `git push --dry-run --no-verify` 到临时 ref；**不创建 ref** | `GITHUB_PUSH` / `GITCODE_PUSH` | 更新对应 remote 的 token，确保有 push 权限 |
+| #   | 检查                    | 做法                                                                       | 缺口名                            | 怎么配                                               |
+| --- | ----------------------- | -------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------- |
+| 1   | HF_TOKEN                | 只读环境变量；显示长度/前 4 位                                             | `HF_TOKEN`                        | `export HF_TOKEN=hf_xxx`（Space 写权限）             |
+| 2   | HF 仓库读               | GET `xbzsb-oneknife999.static.hf.space/VERSION`，要求 200 + 版本号         | `HF_REPO`                         | 确认 Space `xbzsb/oneknife999` 可访问或检查网络      |
+| 3   | Instabox 凭证           | 通过 `INSTABOX_RUN` 执行无害 `printf CREDS_OK`，要求 `EXIT:0`              | `INSTABOX_CREDS` / `INSTABOX_RUN` | 设置 `INSTABOX_RUN`、恢复 helper API key、等冷却结束 |
+| 4   | GitHub/GitCode 推送令牌 | 两远端各跑一次 `git push --dry-run --no-verify` 到临时 ref；**不创建 ref** | `GITHUB_PUSH` / `GITCODE_PUSH`    | 更新对应 remote 的 token，确保有 push 权限           |
 
 ## 当前环境实跑（2026-12-07）
 
