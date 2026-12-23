@@ -192,8 +192,7 @@ import { PASSIVE_FX, SKILL_FX, ULTIMATE_FX } from "./assets.js";
 import { prefetchNextChapter } from "./asset-packs.js";
 import { sfx } from "./audio.js";
 import { setupInput } from "./input.js";
-// 0.11.180：信息弹窗的「下滑查看更多」提示（纯 DOM class 同步，不碰状态）。
-import { initScrollHints } from "./scroll-hint.js";
+// 0.11.239：滚动提示只服务四个信息弹窗，首帧不需要，见下方 initScrollHints 的懒加载调用。
 // 0.11.202：极矮画布档把目标卡停靠到地图栏，画布区域不再被浮层压住。
 import { trackActionBarHeight } from "./overlay-metrics.js";
 import { keyLabel } from "./keybinds.js";
@@ -288,7 +287,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.239";
+const CURRENT_APP_VERSION = "0.11.240";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -4255,7 +4254,8 @@ setupInput();
 // 0.11.168：能力条高度写入 --actionbar-h，toast 才能贴到能力条上方而不是压在按键上。
 trackActionBarHeight();
 // 0.11.180：四个信息弹窗挂滚动提示；只绑一次监听，面板开合 / 懒渲染 / 尺寸变化都会重算。
-initScrollHints();
+// 0.11.239：改走懒包——提示只在弹窗里可见，首帧不需要这 2.6KB；失败时静默（提示缺失不影响可玩性）。
+void import("./scroll-hint.js").then((module) => module.initScrollHints()).catch(() => {});
 // 0.11.202：目标卡停靠（320×480 / 480×320 等极矮档），旋转或改窗口时自动还原。
 // 走懒包：首屏预算只剩 206B，而目标卡只在进入战斗后才可见，菜单期不需要搬家逻辑。
 void import("./objective-dock.js").then((module) => module.initObjectiveDock()).catch(() => {});
