@@ -47,12 +47,15 @@ test("接力口径：切档保留玩家进度，但关号改用当前地图", ()
 });
 
 test("怪物与首领的生命/攻击真的乘档位倍率", () => {
-  // 0.11.221：深层地图多一层 abyssMultipliers 因子（普通地图 abyssHp/abyssAtk 恒 1），
-  // 正则允许该因子，但档位倍率本身仍是必须的。
-  assert.match(sim, /maxHp: Math\.round\(type\.hp \* (?:abyssHp \* )?TIER_MONSTER_HP\)/, "普通怪生命必须缩放");
-  assert.match(sim, /attack: Math\.round\(type\.attack \* (?:abyssAtk \* )?TIER_MONSTER_ATK\)/, "普通怪攻击必须缩放");
-  assert.match(sim, /maxHp: Math\.round\(bossBase\.hp \* (?:abyssHp \* )?TIER_MONSTER_HP\)/, "首领生命必须缩放");
-  assert.match(sim, /Math\.round\(bossBase\.attack \* (?:abyssAtk \* )?TIER_MONSTER_ATK\)/, "首领攻击必须缩放");
+  // 0.11.221：深层地图多一层 abyssMultipliers 因子（普通地图 abyssHp/abyssAtk 恒 1）。
+  // 0.11.223：档位倍率改由 tierHp/tierAtk 承载——深层内恒为 1（难度档不叠怪物数值），
+  // 主线仍取 TIER_MONSTER_HP / TIER_MONSTER_ATK，两者不可互相替代。
+  assert.match(sim, /const tierHp = map\.abyssFloor \? 1 : TIER_MONSTER_HP;/, "深层内档位生命倍率必须回落到 1");
+  assert.match(sim, /const tierAtk = map\.abyssFloor \? 1 : TIER_MONSTER_ATK;/, "深层内档位攻击倍率必须回落到 1");
+  assert.match(sim, /maxHp: Math\.round\(type\.hp \* (?:abyssHp \* )?tierHp\)/, "普通怪生命必须缩放");
+  assert.match(sim, /attack: Math\.round\(type\.attack \* (?:abyssAtk \* )?tierAtk\)/, "普通怪攻击必须缩放");
+  assert.match(sim, /maxHp: Math\.round\(bossBase\.hp \* (?:abyssHp \* )?tierHp\)/, "首领生命必须缩放");
+  assert.match(sim, /Math\.round\(bossBase\.attack \* (?:abyssAtk \* )?tierAtk\)/, "首领攻击必须缩放");
 });
 
 test("深层地图按线上口径叠层数成长并封顶首领攻击", () => {
@@ -73,7 +76,9 @@ test("精英率与上限取「档位与基线更高者」", () => {
 
 test("后段药水回复与上限跟随档位（含按职业）", () => {
   assert.match(sim, /let tierHeal = tierRulesFor\(player, player\.stageNo \|\| player\.completedMaps \+ 1\)\.healMult;/);
-  assert.match(sim, /const rules = tierPotionRules\(DIFFICULTY_ID, 100, 10, stageNo, player\.classId\);/);
+  // 0.11.223：第 6 参 abyssFloor 让深层药水回落到常规档（主线后段仍按档位收紧）。
+  assert.match(sim, /const floor = abyssFloor \|\| player\.abyssFloor \|\| 0;/);
+  assert.match(sim, /const rules = tierPotionRules\(DIFFICULTY_ID, 100, 10, stageNo, player\.classId, floor\);/);
   assert.match(sim, /if \(TIER_NO_CHASE\) rules\.chase = 0;/, "拆解开关只清追击，不影响其余档位规则");
   assert.match(sim, /const tierCap = tier\.potionMax !== undefined \? tierRulesFor\(player, stageNo\) : -1;/);
 });

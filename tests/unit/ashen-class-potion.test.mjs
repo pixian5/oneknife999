@@ -46,7 +46,12 @@ test("首领追击只在灰烬档第 51 关起生效（与药水规则同一门�
 });
 
 test("线上调用点真的接上（只加纯函数不改调用点等于没改）", () => {
-  assert.match(main, /state\.classId\s*\n?\s*\);/, "potionRules 调用必须传 state.classId");
+  // 0.11.223：第 6 参 abyssFloor 接在 classId 之后，类名仍在调用里（顺序不能换，否则药水/追击全错位）。
+  assert.match(
+    main,
+    /state\.classId,\s*\n\s*\/\/ 0\.11\.223[\s\S]{0,60}map\.abyssFloor \|\| 0\s*\n\s*\);/,
+    "potionRules 调用必须传 state.classId 与 map.abyssFloor"
+  );
   assert.match(main, /state\.chaseRate = potionRule\.chase;/, "进图时必须把档位追击倍率存到 state.chaseRate");
   assert.match(main, /const chaseMult = BOSS_CHASE \|\| state\.chaseRate \|\| 0;/, "?chaseRate 调试开关必须优先于档位配置");
   assert.match(main, /activeHero\(\)\.speed \* chaseMult \* dt/, "追击步长必须用 chaseMult");

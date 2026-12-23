@@ -153,8 +153,10 @@ function latePotionCap(player) {
   if (env !== undefined) return Number(env || -1);
   return tierCap;
 }
-function tierRulesFor(player, stageNo) {
-  const rules = tierPotionRules(DIFFICULTY_ID, 100, 10, stageNo, player.classId);
+function tierRulesFor(player, stageNo, abyssFloor = 0) {
+  // 0.11.223：第 6 参 abyssFloor —— 深层内药水回落到常规档（与 main.js 同源）。
+  const floor = abyssFloor || player.abyssFloor || 0;
+  const rules = tierPotionRules(DIFFICULTY_ID, 100, 10, stageNo, player.classId, floor);
   if (TIER_NO_POTION) rules.cap = -1;
   if (TIER_NO_POTION) rules.healMult = 1;
   if (TIER_NO_CHASE) rules.chase = 0;
@@ -349,6 +351,11 @@ function attackTarget(player, target, multiplier, kind, entities = []) {
     });
     target.hp = Math.max(0, saved.hp);
     if (saved.saved) target.usedLethalSave = true;
+  }
+  // 0.11.223 首领 DPS 诊断：只记「打到首领身上的实伤」，用来解释「法师首领战耗时是战士 2.4 倍」。
+  if (target.boss && damage > 0) {
+    player.bossDamageDealt = (player.bossDamageDealt || 0) + damage;
+    player.bossHitsDealt = (player.bossHitsDealt || 0) + 1;
   }
   // 0.11.15 与 main.js 同源：普通怪/精英挨了实伤立刻仇恨（补上「远程打靶不还手」的漏洞）。
   if (damage > 0 && !target.boss && target.hp > 0) target.aggro = true;
@@ -1134,6 +1141,9 @@ function simulateMap(player, map, rule, stats, logLine) {
   const abyssMult = map.abyssFloor ? abyssMultipliers(map.abyssFloor) : null;
   const abyssHp = abyssMult?.hp ?? 1;
   const abyssAtk = abyssMult?.attack ?? 1;
+  // 0.11.223：与 main.js 的 fightDifficulty 同源——深层内难度档不再叠怪物生命/攻击。
+  const tierHp = map.abyssFloor ? 1 : TIER_MONSTER_HP;
+  const tierAtk = map.abyssFloor ? 1 : TIER_MONSTER_ATK;
   const eliteFlags = buildEliteFlags(map);
   const eliteCount = eliteFlags.filter(Boolean).length;
   // 生成实体：普通怪（spawn 点，含精英）+ 首领。
@@ -1161,9 +1171,9 @@ function simulateMap(player, map, rule, stats, logLine) {
       spawnX: spawn[0],
       spawnY: spawn[1],
       // 0.11.210：难度档缩放（灰烬 ×2.2 生命 / ×1.9 攻击）；normal 档两者都是 1，历史数据不变。
-      maxHp: Math.round(type.hp * abyssHp * TIER_MONSTER_HP),
-      hp: Math.round(type.hp * abyssHp * TIER_MONSTER_HP),
-      attack: Math.round(type.attack * abyssAtk * TIER_MONSTER_ATK),
+      maxHp: Math.round(type.hp * abyssHp * tierHp),
+      hp: Math.round(type.hp * abyssHp * tierHp),
+      attack: Math.round(type.attack * abyssAtk * tierAtk),
       defense: type.defense,
       radius: type.radius,
       alive: true,
@@ -1204,6 +1214,7 @@ function simulateMap(player, map, rule, stats, logLine) {
   // 0.11.213：关号也写给 player —— 药水收紧 / 章节补给 / 首领追击都以「当前是第几关」为准，
   // 与线上 potionRules(..., stageNo, ...) 同口径；重打与接力时通关数不再等价于关号。
   player.stageNo = __stageNo;
+  player.abyssFloor = map.abyssFloor || 0; // 0.11.223：药水规则要能判断「这是不是深层层」
   // 0.11.219：按职业的怪物普攻倍率（线上 state.incomingMult），与档位规则同源。
   player.incomingMult = tierRulesFor(player, __stageNo).dmg ?? 1;
   const aggroRange = aggroRangeFor(map.difficulty) * AGGRO_MULT;
@@ -1216,11 +1227,11 @@ function simulateMap(player, map, rule, stats, logLine) {
     level: map.levelMax + 2,
     x: bossBase.x,
     y: bossBase.y,
-    maxHp: Math.round(bossBase.hp * abyssHp * TIER_MONSTER_HP),
-    hp: Math.round(bossBase.hp * abyssHp * TIER_MONSTER_HP),
+    maxHp: Math.round(bossBase.hp * abyssHp * tierHp),
+    hp: Math.round(bossBase.hp * abyssHp * tierHp),
     attack: BOSS_ATK_BY_STAGE.has(__stageNo)
       ? BOSS_ATK_BY_STAGE.get(__stageNo)
-      : capAbyssBossAttack(map.abyssFloor || 0, Math.round(bossBase.attack * abyssAtk * TIER_MONSTER_ATK)),
+      : capAbyssBossAttack(map.abyssFloor || 0, Math.round(bossBase.attack * abyssAtk * tierAtk)),
     defense: bossBase.defense,
     radius: bossBase.radius,
     gold: bossBase.gold,
@@ -1730,6 +1741,9 @@ function simulateMap(player, map, rule, stats, logLine) {
     deaths: stats0.deaths,
     potionUsed: player.potionUsed,
     weaponPower,
+    // 0.11.223：首领战实伤与命中次数（配合 bossTime 算 DPS，用于定位远程首领战过慢）。
+    bossDealt: Math.round(player.bossDamageDealt || 0),
+    bossDealtHits: player.bossHitsDealt || 0,
     gold: Math.round(player.gold),
     eliteCount,
     damage,

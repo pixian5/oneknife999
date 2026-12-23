@@ -128,12 +128,15 @@ export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
 // 0.11.209：第 5 参 classId 支持按职业给不同上限（灰烬档法师 3 瓶 / 其他 1 瓶）；
 // 同时把「首领追击倍率」并进同一份档位规则（chase），让进图时算一次就够，updateBoss 直接读。
 // 传空 classId 时退回全局 potionMax，保证旧调用点行为逐字不变。
-export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0, classId = "") {
+export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0, classId = "", abyssFloor = 0) {
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
   const from = tier?.capFrom || 0;
   if (!from || stageNo < from) return { healMult: 1, cap: -1, chase: 0, dmg: 1 };
   // 0.11.218：一张 byClass 表同时给出 [上限, 回复倍率]，少一次查表也少一份首屏字节。
   const own = tier.byClass?.[classId];
+  // 0.11.223：深层内药水回落到常规档（回复 100%、不限携带），档位只收紧主线后段。
+  // 依据：灰烬深层每层 35–37 死，主因是「1 瓶药 + 23% 回复」；放回常规后降到 1.3 死/层。
+  if (abyssFloor > 0) return { healMult: 1, cap: -1, chase: tier.chaseRate || 0, dmg: own?.[2] ?? 1 };
   return {
     healMult: own?.[1] ?? tier.healMult ?? 1,
     cap: own?.[0] ?? tier.potionMax ?? -1,

@@ -291,7 +291,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.222";
+const CURRENT_APP_VERSION = "0.11.223";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -352,6 +352,10 @@ export function createEntities(map) {
   // 无尽深层（abyssFloor > 0）在难度倍率之上再叠一层层数成长。
   const difficulty = resolveDifficulty(state?.difficulty, clearedMapCount(state?.mapProgress), state?.abyssBest || 0);
   const abyss = state?.abyssFloor > 0 ? abyssMultipliers(state.abyssFloor) : { hp: 1, attack: 1, exp: 1 };
+  // 0.11.223：深层内难度档不再叠怪物生命/攻击——层数倍率（F330 已 ×24）足够，
+  // 再乘灰烬 1.6/1.4 会把回响单次推到 954（玩家 1,474 血两击死），实测每层 35–37 死＝档位在深层不可玩。
+  // 只对「怪物战斗数值」生效：经验、掉落、精英率、药水等其他档位规则照旧。
+  const fightTier = state?.abyssFloor > 0 ? { hpMult: 1, atkMult: 1 } : difficulty;
   // 0.8.13 精英：每张图最多 3 只，位置与词缀由「地图 id + 刷怪点序号」确定性生成，
   // 玩家重进关卡不会看到精英换位（e2e / 探针也能复现）。
   const order = MAP_ORDER.indexOf(map.id) + 1;
@@ -408,7 +412,7 @@ export function createEntities(map) {
     const roster = map.monsterRoster;
     const typeIndex = roster ? roster[spawn[2] % roster.length] : spawn[2];
     const baseType = map.monsterTypes[typeIndex];
-    const scaled = scaleForDifficulty({ hp: baseType.hp * abyss.hp, attack: baseType.attack * abyss.attack }, difficulty);
+    const scaled = scaleForDifficulty({ hp: baseType.hp * abyss.hp, attack: baseType.attack * abyss.attack }, fightTier);
     const type = { ...baseType, hp: scaled.hp, attack: scaled.attack };
     const level = clamp(map.levelMin + spawn[2] * 2 + (index % 3), map.levelMin, map.levelMax);
     // 0.8.90：深渊化怪（deepTuned）已经自带 HP×1.6；若再叠精英 HP×1.8，
@@ -463,7 +467,7 @@ export function createEntities(map) {
     });
   });
   const b = map.boss;
-  const bossScaled = scaleForDifficulty({ hp: b.hp * abyss.hp, attack: b.attack * abyss.attack }, difficulty);
+  const bossScaled = scaleForDifficulty({ hp: b.hp * abyss.hp, attack: b.attack * abyss.attack }, fightTier);
   // 0.9.4：F231 起深层回响普攻硬上限 1,500。此前 F237 已到 1,583、F240 到 2,278，
   // 任何命中都等于秒杀，5 瓶药水也无法覆盖；1,500 让满血吃一发剩 83，可喝药后再战。
   bossScaled.attack = capAbyssBossAttack(state?.abyssFloor, bossScaled.attack);
@@ -713,7 +717,9 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
     clearedMapCount(state.mapProgress),
     state.abyssBest || 0,
     map.stageNumber || 0,
-    state.classId
+    state.classId,
+    // 0.11.223：深层第 6 参 → 深层内药水回落到常规档。
+    map.abyssFloor || 0
   );
   // 0.11.209：首领追击倍率随档位规则一起算好，updateBoss 每帧直接读（不重复解析难度档）。
   state.chaseRate = potionRule.chase;
@@ -3542,7 +3548,8 @@ export function usePotion() {
     clearedMapCount(state.mapProgress),
     state.abyssBest || 0,
     activeMap()?.stageNumber || 0,
-    state.classId
+    state.classId,
+    activeMap()?.abyssFloor || 0
   ).healMult;
   const restore = Math.round(
     maxHp * 0.32 * healMult * threatPotionMultiplier(state.threat, nearTown() || nearWaterWell() || nearRestPoint())
