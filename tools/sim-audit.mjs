@@ -166,6 +166,32 @@ check("火球灼烧 3s / 8% 建模", "main.js updateFireballs 灼烧挂载", [
   { ok: /const tickBurns = \(\) =>/.test(sim), hint: "模拟器缺少逐帧灼烧结算" }
 ]);
 
+// 12/13（0.11.235）：首领追击停步与深层「震地追踪」——这两个数决定远程职业到底吃不吃首领伤害，
+// 而 0.11.234 之前的基线里它们全都是错的：停步用 100% reach（浮点边界外），震波根本不存在。
+check("首领追击停步 = reach × 0.92", "main.js updateBoss / balance-sim 追击块", [
+  { ok: /bossReachFor\(boss, hpRatio\) \* 0\.92/.test(main), hint: "线上追击停步不是 bossReachFor × 0.92" },
+  {
+    ok: /bossReachMultiplier\(player\.stageNo\) \* \(chaseShape\.rangeMult \|\| 1\) \* 0\.92/.test(sim),
+    hint: "模拟器追击停步与线上不同源（旧版停在 100% reach，远程职业靠浮点误差决定吃不吃伤害）"
+  }
+]);
+
+check("深层震地追踪口径一致", "main.js WAVE_RULES / balance-sim WAVE_*", [
+  {
+    ok: /WAVE_RULES = Object\.freeze\(\{ interval: 3\.2, damageMult: 0\.5, radius: 70, telegraph: 1\.2 \}\)/.test(main),
+    hint: "线上 WAVE_RULES 数值被改（四处同源，改这里就要同步模拟器/单测/docs）"
+  },
+  { ok: /state\.abyssFloor > 0 && boss\.alive/.test(main), hint: "线上震波没有「只在无尽深层」闸门（会污染百图主线 100 张图）" },
+  { ok: /spawnHazard\(boss, \{\s*atPlayer: true/.test(main), hint: "线上震波未走 spawnHazard(atPlayer) 落点" },
+  { ok: /opts\.atPlayer/.test(main) && /opts\.damageMult/.test(main), hint: "spawnHazard 缺少 opts 覆盖（atPlayer / damageMult）" },
+  { ok: /const WAVE_INTERVAL = Number\(process\.env\.WAVE_INTERVAL\) \|\| 3\.2;/.test(sim), hint: "模拟器 WAVE_INTERVAL 默认值不是 3.2" },
+  {
+    ok: /WAVE_DAMAGE_MULT = process\.env\.WAVE_DAMAGE_MULT === undefined \? 0\.5/.test(sim),
+    hint: "模拟器 WAVE_DAMAGE_MULT 默认值不是 0.5"
+  },
+  { ok: /if \(map\.abyssFloor > 0 && boss\.alive && player\.hp > 0\)/.test(sim), hint: "模拟器震波没有深层闸门" }
+]);
+
 // 9. 首屏预算：任何 game/src 改动前都要知道余量。
 let budget = "（未读取）";
 try {

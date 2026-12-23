@@ -694,6 +694,13 @@ const MAGE_RESOURCE_MULT = Math.max(0.1, Number(process.env.MAGE_RESOURCE_MULT) 
 // 这个旋钮用来量化「出手回蓝」要多少才够，而不是先改线上再猜。
 const MAGE_HIT_RESOURCE = Number.isFinite(Number(process.env.MAGE_HIT_RESOURCE)) ? Math.max(0, Number(process.env.MAGE_HIT_RESOURCE)) : 2;
 
+// 0.11.235：深层首领「震地追踪」口径（线上 main.js 的 WAVE_RULES 同源，由 sim-audit 第 12 项核对）。
+// interval 3.2s / damageMult 0.5 / 封顶沿用 hazardCapRatio（默认 70% 生命）。
+const WAVE_INTERVAL = Number(process.env.WAVE_INTERVAL) || 3.2;
+const WAVE_DAMAGE_MULT = process.env.WAVE_DAMAGE_MULT === undefined ? 0.5 : Number(process.env.WAVE_DAMAGE_MULT);
+// 落点在脚下、1.2s 预警：原地上约一半能走出去。WAVE_HIT=1 关闭躲避（看最坏情况），=0 完全关闭震波（旧口径对照）。
+const WAVE_HIT = process.env.WAVE_HIT === undefined ? 0.5 : Number(process.env.WAVE_HIT);
+
 const POISON_CAP_RATIO = Math.max(0, Number(process.env.POISON_CAP_RATIO) || 0);
 // 当前正在模拟的关号（simulateMap 里写入），供破甲口径判断「第 51 关起」。
 let CURRENT_STAGE_NO = 0;
@@ -1711,7 +1718,14 @@ function simulateMap(player, map, rule, stats, logLine) {
     const chaseMult = BOSS_CHASE > 0 ? BOSS_CHASE : Math.max(tierRulesFor(player, chaseStageNo).chase, map.abyssFloor ? ABYSS_CHASE : 0);
     const chaseFrom = BOSS_CHASE > 0 ? BOSS_CHASE_FROM || 1 : 1;
     if (chaseMult > 0 && chaseStageNo >= chaseFrom) {
-      const stopAt = (boss.radius + 70) * bossReachMultiplier(player.stageNo);
+      // 0.11.235：停步口径对齐线上 updateBoss —— live 是 `(radius+70) * chaseShape.rangeMult * 0.92`。
+      // 旧版这里停在自己的攻击距离 100% 处，于是 `distance <= reach` 只差浮点误差（实测 dist=104.0000…/
+      // reach=104）：法师整场 0 首领承伤、道士靠误差侥幸吃到 13340 —— 远程职业的危险度全靠机器精度决定。
+      const chaseShape = attackShapeConfig(boss.abilities?.attack || "normal", {
+        hpRatio: boss.hp / Math.max(1, boss.maxHp),
+        rageStacks: boss.rageStacks || 0
+      });
+      const stopAt = (boss.radius + 70) * bossReachMultiplier(player.stageNo) * (chaseShape.rangeMult || 1) * 0.92;
       const gap = distance(player, boss);
       if (gap > stopAt) {
         const dx = player.x - boss.x;
@@ -1720,6 +1734,50 @@ function simulateMap(player, map, rule, stats, logLine) {
         const move = Math.min(hero.speed * chaseMult * DT, gap - stopAt);
         boss.x = clamp(boss.x + (dx / len) * move, 55, map.width - 55);
         boss.y = clamp(boss.y + (dy / len) * move, 55, map.height - 55);
+      }
+    }
+    // 0.11.235 深层首领「震地追踪」：玩家停在首领普攻可及距离之外时，首领落地一圈追踪伤害。
+    // 线上只在无尽深层生效（state.abyssFloor > 0），百图主线 100 张图不受影响。
+    if (map.abyssFloor > 0 && boss.alive && player.hp > 0) {
+      const waveShape = attackShapeConfig(boss.abilities?.attack || "normal", {
+        hpRatio: boss.hp / Math.max(1, boss.maxHp),
+        rageStacks: boss.rageStacks || 0
+      });
+      const waveReach = (boss.radius + 70) * (waveShape.rangeMult || 1);
+      if (distance(player, boss) > waveReach) {
+        boss.waveTimer = (boss.waveTimer ?? WAVE_INTERVAL) - DT;
+        if (boss.waveTimer <= 0) {
+          boss.waveTimer = WAVE_INTERVAL;
+          if (RNG() < WAVE_HIT) {
+            const cappedWaveDamage = computeHazardDamage({
+              bossAttack: boss.attack,
+              hazardMult: map.difficulty?.hazardMult || 1,
+              hazardDamageMult: (Number(bossBase.hazardDamageMult) || 1) * WAVE_DAMAGE_MULT,
+              capRatio: Number(bossBase.hazardCapRatio) || 0.7,
+              playerMaxHp: maxHp(player)
+            });
+            const amount = computeIncomingDamage({
+              attack: cappedWaveDamage,
+              attackerLevel: boss.level,
+              defense: playerDefense(player)
+            });
+            const before = player.hp;
+            player.hp = Math.max(0, player.hp - amount);
+            const actual = Math.max(0, before - player.hp);
+            if (actual > 0) {
+              player.damageBuckets.hazard += actual;
+              player.hitBuckets.hazard += 1;
+            }
+            if (player.hp <= 0) {
+              player.lastKiller = "震地追踪";
+              if (applyLethalGuard(player)) continue;
+              handleDeath(player, map, stats0, stats);
+              continue;
+            }
+          }
+        }
+      } else if (boss.waveTimer !== undefined) {
+        boss.waveTimer = Math.min(WAVE_INTERVAL, boss.waveTimer + DT * 2);
       }
     }
     // 移动与攻击：带力场的 Boss 走到边界内侧（0.11.5），其余仍按职业射程。

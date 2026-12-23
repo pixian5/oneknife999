@@ -288,7 +288,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.234";
+const CURRENT_APP_VERSION = "0.11.235";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2894,11 +2894,7 @@ export function updateBoss(boss, dt) {
   // 0.11.209：追击倍率 = 调试开关 ?chaseRate（优先）或档位规则（灰烬档 F51+ 1.15，进图时算好）。
   const chaseMult = BOSS_CHASE || state.chaseRate || 0;
   if (chaseMult > 0 && boss.alive && state.player && state.player.hp > 0) {
-    const chaseShape = attackShapeConfig(boss.abilities?.attack || "normal", {
-      hpRatio,
-      rageStacks: boss.rageStacks || 0
-    });
-    const chaseStop = (boss.radius + 70) * chaseShape.rangeMult * 0.92;
+    const chaseStop = bossReachFor(boss, hpRatio) * 0.92;
     const cdx = state.player.x - boss.x;
     const cdy = state.player.y - boss.y;
     const clen = Math.hypot(cdx, cdy) || 1;
@@ -2989,21 +2985,64 @@ export function updateBoss(boss, dt) {
     boss.specialTimer = Math.max(2, def.specialInterval - boss.phase * 0.8);
     spawnHazard(boss);
   }
+  // 0.11.235 深层首领「震地追踪」：玩家停在首领普攻可及距离之外不动时，首领不再干瞪眼。
+  // 起因：烬火档不配追击（chaseRate 0），首领 reach≈104 而法师射程 220 / 道士 185，
+  // 于是远程职业整场首领战 0 承伤（模拟器 F311–F330 烬火：战 2.1 死/层、法 0.0、道 0.0）。
+  // 灰烬档首领本身会追到 reach 的 92% 处，几乎不触发；这条主要补烬火/常规深层。
+  // 只在无尽深层生效 —— 百图主线 100 张图的行为一个字节不动。
+  const outsideReach = distance(state.player, boss) > bossReachFor(boss, hpRatio);
+  if (state.abyssFloor > 0 && boss.alive && state.player.hp > 0 && outsideReach) {
+    boss.waveTimer = (boss.waveTimer ?? WAVE_RULES.interval) - dt;
+    if (boss.waveTimer <= 0) {
+      boss.waveTimer = WAVE_RULES.interval;
+      spawnHazard(boss, {
+        atPlayer: true,
+        damageMult: WAVE_RULES.damageMult,
+        radius: WAVE_RULES.radius,
+        telegraph: WAVE_RULES.telegraph,
+        kind: "wave"
+      });
+      log(`<b>${boss.name}</b> 震地追踪：站得太远也会被打。`, "warn");
+    }
+  } else if (boss.waveTimer !== undefined) {
+    // 回到可及距离就慢慢泄压，避免「退出去再进来」白嫖重置。
+    boss.waveTimer = Math.min(WAVE_RULES.interval, boss.waveTimer + dt * 2);
+  }
 }
 
-export function spawnHazard(boss) {
+// 0.11.235：首领普攻可及距离（与 updateMonsters 的 reach 同源），震波判定与追击停步都用它。
+function bossReachFor(boss, hpRatio = 1) {
+  const shape = attackShapeConfig(boss?.abilities?.attack || "normal", {
+    hpRatio,
+    rageStacks: boss?.rageStacks || 0
+  });
+  return ((Number(boss?.radius) || 0) + 70) * (shape.rangeMult || 1);
+}
+
+// 0.11.235：震地追踪参数（四处同源：live 判定 / 模拟器 / sim-audit / 单测）。
+// interval 3.2s = 站桩超过约 3 秒就会挨一发；damageMult 0.5 = 半次危险区伤害，
+// radius 更大（70）因为它是「追踪落地」，不是随机撒点；telegraph 1.2s 与常规危险区一致，留出走位窗口。
+export const WAVE_RULES = Object.freeze({ interval: 3.2, damageMult: 0.5, radius: 70, telegraph: 1.2 });
+
+// opts（0.11.235 震地追踪复用同一条链路）：
+//   atPlayer     落点强制压到玩家脚下（等价 sting 的跟脚落点）
+//   damageMult   伤害倍率（叠加在 hazardMult / hazardDamageMult 之上，仍走 70% 生命封顶）
+//   radius       覆盖落点半径
+//   telegraph    覆盖预警时长
+//   kind         覆盖形态名（统计/日志用；映射到「远程震波」）
+export function spawnHazard(boss, opts = {}) {
   const map = activeMap();
   const def = map.boss;
   const baseRadius = def.specialKind === "logs" ? 50 : def.specialKind === "devour" ? 70 : 55;
   // 0.10.18：单层落点半径覆盖，只给实验层用（缺省走形态默认值）。
-  const radius = Number(def.hazardRadius) || baseRadius;
+  const radius = Number(opts.radius) || Number(def.hazardRadius) || baseRadius;
   // 0.8.3：关卡级危险区修正。第 75 关的「红圈跟脚 + 最短特殊间隔」同时压住战士与法师，
   // 且惩罚的是远程职业「停在射程边缘」的正确打法，因此只降危险区伤害、不动首领本体输出。
   // 手工地图没有 difficulty 字段，缺省为 1。
   const hazardMult = map.difficulty?.hazardMult || 1;
   // 0.10.5：单层危险区伤害倍率，只影响该形态的地面危险区，不影响回响普攻。
   const hazardDamageMult = Number(def.hazardDamageMult) || 1;
-  const rawDamage = Math.round(boss.attack * 1.4 * hazardMult * hazardDamageMult);
+  const rawDamage = Math.round(boss.attack * 1.4 * hazardMult * hazardDamageMult * (Number(opts.damageMult) || 1));
   // 0.9.3：危险区伤害随 Boss 攻击逐章抬升，F219 的 sting 单次约 2,005 已高于 1,583 满血，
   // 任何一次命中必死、药水完全失效。所有危险区单次伤害默认封顶为最大生命的 70%：满血可吃一发，
   // 第二发仍会死，保留走位压力，不再出现“无法用操作弥补”的一击墙。
@@ -3012,7 +3051,10 @@ export function spawnHazard(boss) {
   const capRatio = Number(def.hazardCapRatio) || 0.7;
   const damage = Math.min(rawDamage, Math.round(playerMaxHp() * capRatio));
   let target;
-  if (def.specialKind === "logs") {
+  if (opts.atPlayer) {
+    // 震地追踪：直接压在玩家脚下，但留 telegraph 秒走位窗口。
+    target = { x: state.player.x, y: state.player.y };
+  } else if (def.specialKind === "logs") {
     // 森林巨猿：在玩家附近随机落木
     target = { x: state.player.x + rand(-100, 100), y: state.player.y + rand(-100, 100) };
   } else if (def.specialKind === "sting") {
@@ -3024,7 +3066,7 @@ export function spawnHazard(boss) {
     target = { x: boss.x + Math.cos(angle) * rand(80, 200), y: boss.y + Math.sin(angle) * rand(80, 200) };
   }
   target.r = radius;
-  target.life = Number(def.hazardTelegraph) || 1.2;
+  target.life = Number(opts.telegraph) || Number(def.hazardTelegraph) || 1.2;
   // 0.11.28：预警总时长随危险区一并保存，渲染读数用它，不再假设 1.2 秒。
   target.telegraph = target.life;
   target.snap = false;
@@ -3032,7 +3074,7 @@ export function spawnHazard(boss) {
   target.damage = damage;
   target.attackerLevel = boss.level;
   // 0.8.6：记录形态，引爆时按形态统计命中与伤害。
-  target.kind = def.specialKind || "other";
+  target.kind = opts.kind || def.specialKind || "other";
   // 0.8.88：首领特殊技单独标记，引爆时归入 bossSpecial，不再和普通地面危险区混算。
   target.bossHazard = true;
   state.hazards.push(target);

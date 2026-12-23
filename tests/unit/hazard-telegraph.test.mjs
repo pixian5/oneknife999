@@ -88,7 +88,8 @@ test("异常入参回落默认值，不让 NaN 进 canvas", () => {
 });
 
 test("spawnHazard 把预警总时长一并存进危险区", () => {
-  assert.match(mainSrc, /target\.life = Number\(def\.hazardTelegraph\) \|\| 1\.2;/);
+  // 0.11.235：震地追踪复用 spawnHazard，预警时长改为 opts.telegraph 优先、缺省回落到地图形态值。
+  assert.match(mainSrc, /target\.life = Number\(opts\.telegraph\) \|\| Number\(def\.hazardTelegraph\) \|\| 1\.2;/);
   assert.match(mainSrc, /target\.telegraph = target\.life;/);
 });
 
