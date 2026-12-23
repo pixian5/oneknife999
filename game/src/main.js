@@ -289,7 +289,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.245";
+const CURRENT_APP_VERSION = "0.11.246";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1887,8 +1887,11 @@ export function spawnDrop(source, roll = 0, forceEquipment = false) {
     groundDrops: state.drops.length
   });
   // 0.4.4：自动拾取上线后只有装备需要按 F，消耗品 / 货币 / 材料走近即自动入账，文案按类型区分。
+  // 0.11.246：深层掉落卡片标出档位倍率。此前玩家只看到「深层掉的装备和百图差不多」，
+  // 「越深越肥」这条设计在掉落侧完全不可感知（背包装备 tooltip 已有一份，这里补掉落瞬间）。
+  const tier = state.abyssFloor > 0 && isEquipmentDrop(item) ? `（深层档位 ×${abyssDropPowerMult(state.abyssFloor).toFixed(2)}）` : "";
   log(
-    `${source.name} 掉落 <b style="color:${item.color}">${item.name}</b>，${isEquipmentDrop(item) ? "按 F 拾取" : "走近自动拾取"}。`,
+    `${source.name} 掉落 <b style="color:${item.color}">${item.name}</b>${tier}，${isEquipmentDrop(item) ? "按 F 拾取" : "走近自动拾取"}。`,
     "loot"
   );
 }
@@ -2091,7 +2094,9 @@ export function equipItem(item) {
       state.player.gold -= fee;
     }
     log(
-      paid ? `<b>强化继承</b>：+${lv} → ${item.name}（工费 ${fee}）` : `<b>强化未继承</b>：金币不足，+${lv} 需 ${fee}`,
+      paid
+        ? `<b>强化继承</b>：+${lv} → ${item.name}（工费 ${fee}）`
+        : `<b>强化未继承</b>：金币不足，+${lv} 需 ${fee}（缺 ${fee - (state.player.gold || 0)}）`,
       paid ? "loot" : "warn"
     );
   }

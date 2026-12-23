@@ -147,7 +147,10 @@ for (const { classId, result } of runners) {
         // 0.11.223：对首领的实伤 / 命中数，DPS = bossDealt / boss 秒数。
         bossDealt: Math.round(detail.bossDealt ?? 0),
         bossDealtHits: Math.round(detail.bossDealtHits ?? 0),
-        bossAttacks: Math.round(detail.bossAttacks ?? 0)
+        bossAttacks: Math.round(detail.bossAttacks ?? 0),
+        // 0.11.246：死亡数看不出「0 死但一直在崩」的临界态——远程职业深层恒 0 死，
+        // 究竟是「很稳」还是「靠药水吊命」，只能看每层最低血量比例。
+        minHp: Math.round((detail.minHpRatio ?? 1) * 100)
       };
       if (!samplesByFloor.has(floor)) samplesByFloor.set(floor, []);
       samplesByFloor.get(floor).push(sample);
@@ -184,18 +187,22 @@ for (const { classId, result } of runners) {
       bossDealt: Math.round(avg(samples.map((item) => item.bossDealt))),
       bossDealtHits: Math.round(avg(samples.map((item) => item.bossDealtHits))),
       bossAttacks: Math.round(avg(samples.map((item) => item.bossAttacks))),
+      minHp: Math.round(avg(samples.map((item) => item.minHp))),
       mult: mult.attack
     });
   }
   const totalAvg = rows.reduce((sum, row) => sum + row.avgDeaths, 0);
-  print(`层  平均死 区间   零死  清/Boss/总(s)      伤 普/回/危/精        命中  层倍率`);
+  print(`层  平均死 区间   零死  清/Boss/总(s)      伤 普/回/危/精        命中  最低血  层倍率`);
   for (const row of rows) {
     print(
       `F${row.floor} ${row.avgDeaths.toFixed(1).padStart(5)}  ${String(row.minDeaths)}-${String(row.maxDeaths)}  ` +
         `${row.deathFree}/${SEEDS}  ${String(row.clear).padStart(3)}/${String(row.boss).padStart(3)}/${String(row.total).padStart(3)}  ` +
         `${String(row.dmgNormal).padStart(5)}/${String(row.dmgBoss).padStart(5)}/${String(row.dmgHazard).padStart(5)}/${String(row.dmgElite).padStart(4)}  ` +
-        `${String(row.hits).padStart(4)}  ${row.mult.toFixed(2)}  Boss伤${row.bossDealt}(${row.bossDealtHits}击/${row.bossAttacks}手)`
+        `${String(row.hits).padStart(4)}  ${String(row.minHp).padStart(4)}%  ${row.mult.toFixed(2)}  Boss伤${row.bossDealt}(${row.bossDealtHits}击/${row.bossAttacks}手)`
     );
   }
-  print(`${classId}：F${FROM}–F${TO} 平均每层死亡 ${(totalAvg / rows.length).toFixed(1)} 次（${SEEDS} 种子均值，单层上限 10 分钟）`);
+  const worstMin = rows.reduce((a, r) => (r.minHp < a.minHp ? r : a), rows[0]);
+  print(
+    `${classId}：F${FROM}–F${TO} 平均每层死亡 ${(totalAvg / rows.length).toFixed(1)} 次（${SEEDS} 种子均值，单层上限 10 分钟）· 最低血最差 F${worstMin.floor} ${worstMin.minHp}%`
+  );
 }
