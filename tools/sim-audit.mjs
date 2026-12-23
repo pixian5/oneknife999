@@ -293,6 +293,21 @@ check("深层单次受击封顶同源", "endgame.js capDeepHit / main.js 三处 
   }
 ]);
 
+check("深层近战承伤补偿同源", "endgame.js DEEP_DMG_BY_CLASS / potionRules / balance-sim 走 potionRules", [
+  {
+    ok: /export const DEEP_DMG_BY_CLASS = \{ normal: \{ warrior: 0\.45 \} \}/.test(endgame),
+    hint: "endgame.js 的 DEEP_DMG_BY_CLASS 不是「仅常规档战士 0.45」"
+  },
+  {
+    ok: /dmg: DEEP_DMG_BY_CLASS\[tier\.id\]\?\.\[classId\]/.test(endgame),
+    hint: "potionRules 深层分支没有按档位查 DEEP_DMG_BY_CLASS（会把烬火/灰烬一起改掉）"
+  },
+  {
+    ok: /tierPotionRules\(DIFFICULTY_ID/.test(sim),
+    hint: "balance-sim 没有走 potionRules 取深层系数（会把校准和线上拆成两套）"
+  }
+]);
+
 // 9. 首屏预算：任何 game/src 改动前都要知道余量。
 let budget = "（未读取）";
 try {

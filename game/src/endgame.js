@@ -135,6 +135,12 @@ export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
 // 0.11.209：第 5 参 classId 支持按职业给不同上限（灰烬档法师 3 瓶 / 其他 1 瓶）；
 // 同时把「首领追击倍率」并进同一份档位规则（chase），让进图时算一次就够，updateBoss 直接读。
 // 传空 classId 时退回全局 potionMax，保证旧调用点行为逐字不变。
+// 0.11.248：深层近战承伤补偿。归因（战 F311–F330，1 种子）：死亡 89% 来自「首领普攻」、承伤桶 boss 74%
+// ——近战必须贴身吃首领的每一发，远程靠 220 射程天然躲掉大半，这是形态税而不是数值问题。
+// 战士 F311–F330 实测（死/层）：1.0 → 0.55 档 1.4、0.7 档 0.7、0.55 档 0.2、0.45 档 0.1（4 种子 0.1 / 最低血 4%）。
+// 取 0.45：死亡降 93%，最低血从 0% 抬到 4%，且只作用于常规档——烬火/灰烬深层没有采样口径，不盲改。
+export const DEEP_DMG_BY_CLASS = { normal: { warrior: 0.45 } };
+
 export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0, classId = "", abyssFloor = 0) {
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
   // 0.11.218：一张 byClass 表同时给出 [上限, 回复倍率]，少一次查表也少一份首屏字节。
@@ -149,7 +155,7 @@ export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0,
       healMult: 1,
       cap: tier.deepCapByClass?.[classId] ?? -1,
       chase: tier.chaseRate || 0,
-      dmg: own?.[2] ?? 1
+      dmg: DEEP_DMG_BY_CLASS[tier.id]?.[classId] ?? own?.[2] ?? 1
     };
   const from = tier?.capFrom || 0;
   if (!from || stageNo < from) return { healMult: 1, cap: -1, chase: 0, dmg: 1 };

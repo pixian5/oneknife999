@@ -123,6 +123,10 @@ for (const { classId, result } of runners) {
   // 旧口径（ABYSS_CARRY=0）每层都从模板 clone，深层掉落/换装/金币完全不跨层 ——
   // 任何「掉落侧」改动（品质、词缀、战力系数）在配对里都会恒等于 0 效果。
   // 新口径让每个种子走完整一趟 F311→F330：装备、金币、药水、材料逐层累积，种子之间仍同起点。
+  // 0.11.248：死因与承伤桶占比。死亡数是总量，不能回答「谁打死的」——
+  // 战士深层 1.4 死/层要靠死因占比才能判断是「承伤总量超池」还是「某一类集中」。
+  const causeTotals = new Map();
+  const bucketTotals = new Map();
   const samplesByFloor = new Map();
   for (let i = 0; i < SEEDS; i += 1) {
     const carried = clonePlayer(template);
@@ -131,7 +135,14 @@ for (const { classId, result } of runners) {
       const player = CARRY ? carried : clonePlayer(template);
       player.abyssStats = summarizeBlessings(blessingsByFloor.get(floor));
       setRngSeed(BASE_SEED + floor * 131 + i * 7919);
-      const detail = simulateMap(player, map, { kills: CLEAR_KILLS }, freshStats(), () => {});
+      const stats = freshStats();
+      const detail = simulateMap(player, map, { kills: CLEAR_KILLS }, stats, () => {});
+      for (const [cause, count] of Object.entries(stats.deathCauses || {})) {
+        causeTotals.set(cause, (causeTotals.get(cause) || 0) + count);
+      }
+      for (const [bucket, amount] of Object.entries(player.damageBuckets || {})) {
+        bucketTotals.set(bucket, (bucketTotals.get(bucket) || 0) + Math.round(amount));
+      }
       const dmg = detail.damage || {};
       const sample = {
         deaths: detail.deaths ?? 0,
@@ -200,6 +211,16 @@ for (const { classId, result } of runners) {
         `${String(row.dmgNormal).padStart(5)}/${String(row.dmgBoss).padStart(5)}/${String(row.dmgHazard).padStart(5)}/${String(row.dmgElite).padStart(4)}  ` +
         `${String(row.hits).padStart(4)}  ${String(row.minHp).padStart(4)}%  ${row.mult.toFixed(2)}  Boss伤${row.bossDealt}(${row.bossDealtHits}击/${row.bossAttacks}手)`
     );
+  }
+  const causeSum = [...causeTotals.values()].reduce((a, b) => a + b, 0);
+  if (causeSum > 0) {
+    const top = [...causeTotals.entries()].sort((a, b) => b[1] - a[1]);
+    print(`  死因占比（共 ${causeSum} 死）：${top.map(([k, v]) => `${k} ${Math.round((v / causeSum) * 100)}%`).join(" / ")}`);
+  }
+  const bucketSum = [...bucketTotals.values()].reduce((a, b) => a + b, 0);
+  if (bucketSum > 0) {
+    const top = [...bucketTotals.entries()].sort((a, b) => b[1] - a[1]);
+    print(`  承伤桶占比：${top.map(([k, v]) => `${k} ${Math.round((v / bucketSum) * 100)}%`).join(" / ")}`);
   }
   const worstMin = rows.reduce((a, r) => (r.minHp < a.minHp ? r : a), rows[0]);
   print(

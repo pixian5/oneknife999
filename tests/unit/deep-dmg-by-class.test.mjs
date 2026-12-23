@@ -1,0 +1,28 @@
+// 0.11.248：深层近战承伤补偿（DEEP_DMG_BY_CLASS）。
+// 记这几条是因为它同时管三件事：
+// ① 战士深层承伤降到 0.45（归因：死亡 89% 来自首领普攻、boss 桶 74%，近战必须贴身吃每一发）；
+// ② 只作用于常规档——烬火/灰烬深层没有采样口径，不能被顺带改掉；
+// ③ 主线与远程职业必须原样返回，百图校准不能被这次补偿污染。
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DEEP_DMG_BY_CLASS, potionRules } from "../../game/src/endgame.js";
+
+test("战士常规档深层吃到 0.45 承伤系数", () => {
+  assert.equal(DEEP_DMG_BY_CLASS.normal.warrior, 0.45);
+  assert.equal(potionRules("normal", 100, 10, 320, "warrior", 311).dmg, 0.45);
+});
+
+test("远程职业深层承伤恒为 1（补偿只给近战）", () => {
+  assert.equal(potionRules("normal", 100, 10, 320, "mage", 311).dmg, 1);
+  assert.equal(potionRules("normal", 100, 10, 320, "taoist", 311).dmg, 1);
+});
+
+test("烬火 / 灰烬深层不吃这份补偿（未配置即恒等）", () => {
+  assert.equal(potionRules("ember", 100, 10, 320, "warrior", 311).dmg, 1);
+  assert.equal(potionRules("ashen", 100, 10, 320, "warrior", 311).dmg, 1);
+});
+
+test("主线（abyssFloor=0）不受影响", () => {
+  assert.equal(potionRules("normal", 0, 0, 3, "warrior", 0).dmg, 1);
+  assert.equal(potionRules("ashen", 100, 10, 60, "warrior", 0).dmg, 1);
+});
