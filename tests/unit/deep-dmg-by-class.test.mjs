@@ -26,8 +26,8 @@ test("烬火只补近战，远程走本档药水上限（不叠系数）", () =>
 
 test("灰烬三职业都有系数（首领追击抹平射程，没有药水税可收）", () => {
   assert.equal(potionRules("ashen", 100, 10, 320, "warrior", 311).dmg, 0.45);
-  assert.equal(potionRules("ashen", 100, 10, 320, "mage", 311).dmg, 0.4);
-  assert.equal(potionRules("ashen", 100, 10, 320, "taoist", 311).dmg, 0.65);
+  assert.equal(potionRules("ashen", 100, 10, 320, "mage", 311).dmg, 0.35);
+  assert.equal(potionRules("ashen", 100, 10, 320, "taoist", 311).dmg, 0.6);
   // 灰烬深层没有 deepCapByClass → 不限携带，难度靠系数而不是药水。
   assert.equal(potionRules("ashen", 100, 10, 320, "mage", 311).cap, -1);
 });

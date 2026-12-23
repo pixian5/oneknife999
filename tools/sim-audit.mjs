@@ -298,7 +298,7 @@ check("深层近战承伤补偿同源", "endgame.js DEEP_DMG_BY_CLASS / potionRu
     ok:
       /normal: \{ warrior: 0\.45 \}/.test(endgame) &&
       /ember: \{ warrior: 0\.4 \}/.test(endgame) &&
-      /ashen: \{ warrior: 0\.45, mage: 0\.4, taoist: 0\.65 \}/.test(endgame),
+      /ashen: \{ warrior: 0\.45, mage: 0\.35, taoist: 0\.6 \}/.test(endgame),
     hint: "endgame.js 的 DEEP_DMG_BY_CLASS 三档取值被改动（常规/烬火/灰烬 各职业）"
   },
   {
