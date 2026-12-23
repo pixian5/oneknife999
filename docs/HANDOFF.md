@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.253 deep:band 档位单调闸门）                                                                                                                              |
 | Tag          | `v0.11.253`（本地 + GitCode + GitHub 镜像同名）                                                                                                                              |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                         |
-| 线上内容版本 | **0.11.252**（0.11.253 待部署，部署行见第 29 节）                                                                                                                            |
+| 线上内容版本 | **0.11.253**（部署行见第 29 节）                                                                                                                                             |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                        |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                       |
 | 首屏预算     | **76,699B / 77,000B（余 301B）**（0.11.253 升版后实测）。口径 6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B。余量已贴 200B 下限附近，再加 vendor 模块前必须先腾字节 |
@@ -1761,6 +1761,14 @@ F300 1.180 → F301 1.194（分界只跳 1.2%，无断崖）→ F311 **1.336** �
 - `DEPLOY PASS version=0.11.252 commit=d858ed79 bootBr=76770 bootReqs=6 files=74 ok=74`。
 - smoke **3/3** · `THREE-END drift 0` · 全量 UI **109/109**（1081s，`confirm-factory` 首跑假红重试过）· 单测 **646** · `sim-audit` **19/19**。
 - 结果：灰烬 战 0.3 / 法 **0.5** / 道 **0.4**（死/层），档位顺序三职业同时成立。
+
+**5.7 发布记录（0.11.253）**
+
+- commit `ade8c4db` · tag `v0.11.253` · `E2E OK | 0.11.253 -> 0.11.254`。
+- `DEPLOY PASS version=0.11.253 commit=ade8c4db bootBr=76699 bootReqs=6 files=74 ok=74`。
+- smoke **3/3** · `THREE-END drift 0` · 全量 UI **109/109**（1057s，无假红）· 单测 **651** · `sim-audit` **19/19** ·
+  `deep:band` 10 种子 PASS（`档位梯度 ember 0.30 → ashen 0.40`）。
+- 本版是工具/门禁版：运行时逻辑与 0.11.252 相同，只多了 `deep:band` 的档位单调闸门和 `--mock`。
 
 **6. 下一轮**
 
