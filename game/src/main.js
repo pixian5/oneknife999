@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.250";
+const CURRENT_APP_VERSION = "0.11.251";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3066,9 +3066,12 @@ function bossReachFor(boss, hpRatio = 1) {
 }
 
 // 0.11.235：震地追踪参数（四处同源：live 判定 / 模拟器 / sim-audit / 单测）。
-// interval 3.2s = 站桩超过约 3 秒就会挨一发；damageMult 0.5 = 半次危险区伤害，
+// interval 3.2s = 站桩超过约 3 秒就会挨一发；damageMult 0.35 = 三分之一危险区伤害，
 // radius 更大（70）因为它是「追踪落地」，不是随机撒点；telegraph 1.2s 与常规危险区一致，留出走位窗口。
-export const WAVE_RULES = Object.freeze({ interval: 3.2, damageMult: 0.5, radius: 70, telegraph: 1.2 });
+// 0.11.251：damageMult 0.5 → 0.35。归因（烬火 F311–F330，10 种子）：远程死因 79–89% 是震地追踪，
+// 法师 0.7 死/层、道士 0.5；降到 0.35 后法师 0.4、道士 0.2，战士 0.3 不变（他在 reach 内，本来不吃震波）。
+// 这条的定位是「站桩督战」而不是处决：同名下限 0.25 会让远程比战士还安全（0.1/0.1），过软。
+export const WAVE_RULES = Object.freeze({ interval: 3.2, damageMult: 0.35, radius: 70, telegraph: 1.2 });
 
 // opts（0.11.235 震地追踪复用同一条链路）：
 //   atPlayer     落点强制压到玩家脚下（等价 sting 的跟脚落点）

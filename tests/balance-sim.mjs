@@ -716,7 +716,8 @@ const MAGE_HIT_RESOURCE = Number.isFinite(Number(process.env.MAGE_HIT_RESOURCE))
 // 0.11.235：深层首领「震地追踪」口径（线上 main.js 的 WAVE_RULES 同源，由 sim-audit 第 12 项核对）。
 // interval 3.2s / damageMult 0.5 / 封顶沿用 hazardCapRatio（默认 70% 生命）。
 const WAVE_INTERVAL = Number(process.env.WAVE_INTERVAL) || 3.2;
-const WAVE_DAMAGE_MULT = process.env.WAVE_DAMAGE_MULT === undefined ? 0.5 : Number(process.env.WAVE_DAMAGE_MULT);
+// 0.11.251：默认 0.5 → 0.35，与 main.js WAVE_RULES.damageMult 同源（远程死因 79–89% 是震波，见该处注释）。
+const WAVE_DAMAGE_MULT = process.env.WAVE_DAMAGE_MULT === undefined ? 0.35 : Number(process.env.WAVE_DAMAGE_MULT);
 // 落点在脚下、1.2s 预警：原地上约一半能走出去。WAVE_HIT=1 关闭躲避（看最坏情况），=0 完全关闭震波（旧口径对照）。
 const WAVE_HIT = process.env.WAVE_HIT === undefined ? 0.5 : Number(process.env.WAVE_HIT);
 
