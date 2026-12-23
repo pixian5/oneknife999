@@ -535,6 +535,11 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
     player.kiteCount = (player.kiteCount || 0) + 1;
     return false;
   }
+  // 0.11.260 诊断：远程拉开距离（道士/法师射程 185/220 均在首领 reach 之外）。
+  if (RANGED_KITE > 0 && attacker.boss && player.classId !== "warrior" && RNG() < RANGED_KITE) {
+    player.kiteCount = (player.kiteCount || 0) + 1;
+    return false;
+  }
   // 法师保命工具（诊断）：闪避先判定（完全免伤），护盾再按就绪状态吃一刀。
   if (player.classId === "mage" && MAGE_BLINK > 0 && RNG() < MAGE_BLINK) {
     player.dodgeCount = (player.dodgeCount || 0) + 1;
@@ -648,6 +653,13 @@ const EARLY_HIT_CAP = (() => {
 // 而首领 windup 0.6s × 战士移速 218 = 可后撤 130px > 距离差 40px，真实玩家理论上能躲掉大部分首领普攻。
 // 所以「战士 A 段 16 死」里有多少是建模失真，只有把这一层建出来才知道。
 const MELEE_KITE = Math.min(0.95, Math.max(0, Number(process.env.MELEE_KITE) || 0));
+
+// 0.11.260 诊断：远程「站桩失真」修正率（只对法师/道士 + 首领普攻生效，默认 0 = 线上口径）。
+// 背景：道士普攻射程 185、法师 220，都远大于首领 reach ≈110，真实玩家会站在环外输出，
+// 只有被追到贴身时才会挨首领普攻；而模拟器里远程玩家从不移动，一旦被 chase 贴上就 100% 吃刀。
+// RANGED_KITE=x 让每次首领普攻有 x 概率「玩家已重新拉开距离 → 落空」，用来量化 D 段远程死亡里
+// 有多少是建模失真、有多少是真实必死。
+const RANGED_KITE = Math.min(0.95, Math.max(0, Number(process.env.RANGED_KITE) || 0));
 
 const DMG_TAOIST_OVERRIDE = Math.min(3, Math.max(0, Number(process.env.DMG_TAOIST ?? 0) || 0));
 // 0.11.24 地图威胁开关：NO_THREAT=1 回到 0.11.23 口径（完全不结算 heat/storm/rot/dust），

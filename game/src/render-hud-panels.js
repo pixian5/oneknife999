@@ -563,6 +563,19 @@ export function renderGuide() {
   setText($("guideText"), guideTextFor(step));
 }
 
+// 0.11.260：把「能躲」写进玩家随时可查的地方（0.11.259 的蓄力 toast 只在第一次教一遍）。
+// 数值口径与 combat.js 首领前摇 0.6s / reach ≈110、职业配置战士 70 / 道士 185 / 法师 220 同源，
+// 依据见 docs 里 0.11.258（MELEE_KITE 5 种子）与 0.11.260（RANGED_KITE 5 种子）。
+// 文本放在键位列表尾部，属懒加载 chunk，不占首屏字节。
+const COMBAT_TIPS = [
+  "首领蓄力时脚下红环会收拢，收拢到底才出手：撤到环外就能落空，画面会飘「落空」",
+  "战士射程 70，要站进首领普攻范围才能输出：蓄力时先退一步，收拢后再贴回来打",
+  "法师 220 / 道士 185 的射程都在首领普攻范围外：边退边打，被贴身就先走位"
+];
+
+const combatTipsHtml = () =>
+  `<p class="skill-modal-tip"><strong>战斗要点</strong></p>` + COMBAT_TIPS.map((tip) => `<p class="skill-modal-tip">${tip}</p>`).join("");
+
 export function renderKeybindPanel() {
   const capturing = keybindCapture.action;
   setHtml(
@@ -573,7 +586,7 @@ export function renderKeybindPanel() {
         `<div class="keybind-row"><div class="keybind-row-info"><strong>${action.label}</strong><span>${action.hint}</span></div>` +
         `<button class="keybind-key${isCapturing ? " capturing" : ""}" data-keybind-action="${action.id}">${isCapturing ? "按任意键…" : keyLabel(action.id)}</button></div>`
       );
-    }).join("")
+    }).join("") + combatTipsHtml()
   );
   setText($("settingsHint"), capturing ? "等待新的按键（Esc 取消）" : "点击右侧按键后再按新键");
 }
