@@ -2,7 +2,8 @@
 // 背景：0.11.217/0.11.218 归因出道士每关承伤 997，比战士 1346 低 26%、比法师 1394 低 29%
 //（远程站位 + 骨卫挡刀），压治疗与压药水都无效。这里用 byClass 第三位给道士单独加压。
 // 契约五件事：
-//   1. 只有灰烬档第 51 关起给道士 1.08，战士 / 法师恒 1；
+//   1. 只有灰烬档第 51 关起生效：道士 1.08（加压）、战士 0.85（减负）、法师 1.2（加压，
+//      0.11.255 主线基线实测：百图 3 种子 战 23.7 / 法 6.7 / 道 7.3 死，法师主线几乎不死）；
 //   2. 门槛前（第 50 关及以前）与其它档位一律 1；
 //   3. 线上进图必须写 state.incomingMult，受击时必须真的乘上去（接线，不只看纯函数）；
 //   4. 倍率只作用怪物普攻结算，不混进药水回复与追击倍率；
@@ -17,19 +18,25 @@ const { DIFFICULTY_TIERS, potionRules } = await import("../../game/src/endgame.j
 
 const tier = (id) => DIFFICULTY_TIERS.find((row) => row.id === id);
 
-test("灰烬档道士 ×1.08，战士 / 法师 ×1", () => {
+test("灰烬档按职业承伤：道士 1.08 / 战士 0.85 / 法师 1.2", () => {
   assert.equal(tier("ashen").byClass.taoist[2], 1.08);
+  assert.equal(tier("ashen").byClass.warrior[2], 0.85);
+  assert.equal(tier("ashen").byClass.mage[2], 1.2);
   assert.equal(potionRules("ashen", 100, 10, 51, "taoist").dmg, 1.08);
-  assert.equal(potionRules("ashen", 100, 10, 51, "warrior").dmg, 1);
-  assert.equal(potionRules("ashen", 100, 10, 51, "mage").dmg, 1);
+  assert.equal(potionRules("ashen", 100, 10, 51, "warrior").dmg, 0.85);
+  assert.equal(potionRules("ashen", 100, 10, 51, "mage").dmg, 1.2);
 });
 
 test("门槛前与其它档位一律 ×1", () => {
   assert.equal(potionRules("ashen", 100, 10, 50, "taoist").dmg, 1);
   for (const id of ["normal", "ember"]) {
-    assert.equal(potionRules(id, 100, 99, 60, "taoist").dmg, 1, `${id} 档不该给道士加压`);
+    for (const classId of ["taoist", "warrior", "mage"]) {
+      assert.equal(potionRules(id, 100, 99, 60, classId).dmg, 1, `${id} 档不该改 ${classId} 承伤`);
+    }
   }
   assert.equal(potionRules("ashen", 100, 9, 60, "taoist").dmg, 1, "灰烬未解锁时不该加压");
+  assert.equal(potionRules("ashen", 100, 10, 50, "warrior").dmg, 1, "第 50 关不该减负");
+  assert.equal(potionRules("ashen", 100, 10, 50, "mage").dmg, 1, "第 50 关不该加压");
 });
 
 test("线上必须接线：进图写 incomingMult、受击乘上去", () => {

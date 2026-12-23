@@ -1,6 +1,7 @@
 // 0.11.209 灰烬档按职业给药水上限 + 首领追击（只作用于最高难度档）。
 // 契约五件事：
-//   1. 灰烬档 byClass 只有法师 [3, 0.7]（0.11.218 把 capByClass + healByClass 合并）；战 / 道 走 potionMax=1、healMult；
+//   1. 灰烬档 byClass 三职业都有第三位承伤倍率（0.11.255：战 0.85 / 法 1.2 / 道 1.08）；
+//      战士 [1, 0.23] 与道士 [1, 0.23] 的前两位沿用 potionMax / healMult；
 //   2. 不传 classId 时行为必须与 0.11.198 逐字一致（cap=1），保护旧调用点；
 //   3. 常规 / 烬火档任何职业都不受限，且灰烬未解锁时按常规解析（规则不生效）；
 //   4. chaseRateMult 只在灰烬档第 51 关起返回 1.15，其他档 / 其他关数返回 0（追击段完全不执行）；
@@ -15,10 +16,10 @@ const { DIFFICULTY_TIERS, potionRules } = await import("../../game/src/endgame.j
 const tier = (id) => DIFFICULTY_TIERS.find((row) => row.id === id);
 
 test("灰烬档按职业药水上限：法师 3 瓶 / 回复 70%，战/道 1 瓶 / 50%", () => {
-  assert.deepEqual(tier("ashen").byClass, { mage: [3, 0.7], taoist: [1, 0.23, 1.08] });
+  assert.deepEqual(tier("ashen").byClass, { warrior: [1, 0.23, 0.85], mage: [3, 0.7, 1.2], taoist: [1, 0.23, 1.08] });
   // 0.11.212 的 0.7 + 0.11.209 的 3 瓶，0.11.218 合并成同一行；战士 / 道士仍 1 瓶 / 0.23。
-  assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.7, cap: 3, chase: 1.15, dmg: 1 });
-  assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.23, cap: 1, chase: 1.15, dmg: 1 });
+  assert.deepEqual(potionRules("ashen", 100, 10, 51, "mage"), { healMult: 0.7, cap: 3, chase: 1.15, dmg: 1.2 });
+  assert.deepEqual(potionRules("ashen", 100, 10, 51, "warrior"), { healMult: 0.23, cap: 1, chase: 1.15, dmg: 0.85 });
   assert.deepEqual(potionRules("ashen", 100, 10, 51, "taoist"), { healMult: 0.23, cap: 1, chase: 1.15, dmg: 1.08 });
 });
 

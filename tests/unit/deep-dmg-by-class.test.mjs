@@ -32,7 +32,11 @@ test("灰烬三职业都有系数（首领追击抹平射程，没有药水税�
   assert.equal(potionRules("ashen", 100, 10, 320, "mage", 311).cap, -1);
 });
 
-test("主线（abyssFloor=0）不受影响", () => {
+test("深层系数不污染主线：主线走 byClass 第三位（0.11.255 起三职业都配了）", () => {
   assert.equal(potionRules("normal", 0, 0, 3, "warrior", 0).dmg, 1);
-  assert.equal(potionRules("ashen", 100, 10, 60, "warrior", 0).dmg, 1);
+  // 主线灰烬第 60 关：战士减负 0.85（深层同职业是 0.45，两者互不覆盖）。
+  assert.equal(potionRules("ashen", 100, 10, 60, "warrior", 0).dmg, 0.85);
+  assert.equal(potionRules("ashen", 100, 10, 60, "mage", 0).dmg, 1.2);
+  // 同职业同档，深层仍按 DEEP_DMG_BY_CLASS 取值。
+  assert.equal(potionRules("ashen", 100, 10, 60, "warrior", 311).dmg, 0.45);
 });
