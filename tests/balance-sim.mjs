@@ -1289,6 +1289,12 @@ function simulateMap(player, map, rule, stats, logLine) {
   player.poison = 0;
   player.poisonTimer = 0;
   player.attackTimer = 0;
+  // 0.11.225：首领实伤/命中/出手是「本图」指标，玩家对象在百图之间复用，
+  // 此前不清零导致 0.11.223/0.11.224 的 Boss 伤其实是全百图累计（F311 恰好接近单层体量，掩盖了错误）。
+  player.bossDamageDealt = 0;
+  player.bossHitsDealt = 0;
+  player.bossAttacks = 0;
+  player.byKind = {};
   player.cooldowns = [0, 0, 0, 0];
   player.attackGate = 0;
   player.elapsed = 0;
@@ -1614,6 +1620,7 @@ function simulateMap(player, map, rule, stats, logLine) {
       attackTarget(player, boss, mult, "爆发", entities);
     } else if (!trySkills(player, boss, entities)) {
       if (player.attackTimer <= 0) {
+        player.bossAttacks = (player.bossAttacks || 0) + 1;
         player.attackTimer = hero.cooldown;
         player.resource = clamp(
           player.resource + (player.classId === "warrior" ? 6 : player.classId === "taoist" ? 4 : -8),
@@ -1752,6 +1759,8 @@ function simulateMap(player, map, rule, stats, logLine) {
     // 0.11.223：首领战实伤与命中次数（配合 bossTime 算 DPS，用于定位远程首领战过慢）。
     bossDealt: Math.round(player.bossDamageDealt || 0),
     bossDealtHits: player.bossHitsDealt || 0,
+    // 0.11.225：普攻出手次数（与上面的「伤害事件数」区分，后者一次普攻可产生多段）。
+    bossAttacks: player.bossAttacks || 0,
     gold: Math.round(player.gold),
     eliteCount,
     damage,

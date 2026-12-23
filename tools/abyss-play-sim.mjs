@@ -95,7 +95,8 @@ for (const { classId, result } of runners) {
         hits: Math.round(detail.hits?.total ?? 0),
         // 0.11.223：对首领的实伤 / 命中数，DPS = bossDealt / boss 秒数。
         bossDealt: Math.round(detail.bossDealt ?? 0),
-        bossDealtHits: Math.round(detail.bossDealtHits ?? 0)
+        bossDealtHits: Math.round(detail.bossDealtHits ?? 0),
+        bossAttacks: Math.round(detail.bossAttacks ?? 0)
       });
       if (DETAIL) {
         const one = samples[samples.length - 1];
@@ -125,6 +126,7 @@ for (const { classId, result } of runners) {
       hits: Math.round(avg(samples.map((item) => item.hits))),
       bossDealt: Math.round(avg(samples.map((item) => item.bossDealt))),
       bossDealtHits: Math.round(avg(samples.map((item) => item.bossDealtHits))),
+      bossAttacks: Math.round(avg(samples.map((item) => item.bossAttacks))),
       mult: mult.attack
     });
   }
@@ -135,7 +137,7 @@ for (const { classId, result } of runners) {
       `F${row.floor} ${row.avgDeaths.toFixed(1).padStart(5)}  ${String(row.minDeaths)}-${String(row.maxDeaths)}  ` +
         `${row.deathFree}/${SEEDS}  ${String(row.clear).padStart(3)}/${String(row.boss).padStart(3)}/${String(row.total).padStart(3)}  ` +
         `${String(row.dmgNormal).padStart(5)}/${String(row.dmgBoss).padStart(5)}/${String(row.dmgHazard).padStart(5)}/${String(row.dmgElite).padStart(4)}  ` +
-        `${String(row.hits).padStart(4)}  ${row.mult.toFixed(2)}  Boss伤${row.bossDealt}(${row.bossDealtHits}击)`
+        `${String(row.hits).padStart(4)}  ${row.mult.toFixed(2)}  Boss伤${row.bossDealt}(${row.bossDealtHits}击/${row.bossAttacks}手)`
     );
   }
   print(`${classId}：F${FROM}–F${TO} 平均每层死亡 ${(totalAvg / rows.length).toFixed(1)} 次（${SEEDS} 种子均值，单层上限 10 分钟）`);
