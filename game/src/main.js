@@ -132,7 +132,7 @@ import {
 import {
   resolveDifficulty,
   scaleForDifficulty,
-  upgradeQuality,
+  applyDropQuality,
   recordBestiary,
   unlockedDifficulties,
   difficultyUnlocked,
@@ -288,7 +288,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.237";
+const CURRENT_APP_VERSION = "0.11.238";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -763,7 +763,7 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
     log(`${map.story.speaker}：${map.story.dialogue}`);
     showToast(`${map.name} · ${map.subtitle}（Lv.${map.levelMin}-${map.levelMax}）`);
     if (map.danger === "danger" || map.danger === "desolate")
-      log(`本区为<b style="color:#ee9b91">危险区</b>：实际游戏会按规则结算 PK 爆装，本原型仅作地图切换演示。`, "warn");
+      log(`本区为<b style="color:#ee9b91">危险区</b>：实际游戏会按规则结算 PK 爆装。`, "warn");
     const progress = mapProgress(mapId);
     if (!progress.completed) log(`目标：击败 <b>${progress.need} 只小怪</b>并击破<b>${MAP_CLEAR_RULES[mapId].boss}</b>。`, "loot");
   }
@@ -1863,9 +1863,10 @@ export function spawnDrop(source, roll = 0, forceEquipment = false) {
     forceEquipment
   });
   // 0.6.0 P2 难度模式：烬火 / 灰烬难度掉落的品质整体提档（docs/03 高品质地面表现随之变化）。
+  // 0.11.238：品质提档 + 战力按档位放大（统一入口，模拟器同源）。
   if (item.quality) {
     const abyssBonus = state.abyssFloor > 0 ? abyssQualityBonus(state.abyssFloor) : 0;
-    item.quality = upgradeQuality(item.quality, difficulty.qBonus + abyssBonus);
+    applyDropQuality(item, difficulty.qBonus + abyssBonus);
   }
   // 0.8.31：普通怪与首领可无限刷新，装备又必须手动拾取；不设上限时同图长刷会让 drops 无界增长，
   // 每帧绘制与渐变创建成本线性上升。这里只保留最近 200 件（旧掉落优先淘汰）。
@@ -3411,7 +3412,7 @@ export function saveGame() {
     return;
   }
   showToast("进度已保存在本机浏览器");
-  log("进度已保存：下次打开可继续当前职业、装备与地图通关状态。", "loot");
+  log("进度已保存：下次打开可继续当前进度。", "loot");
 }
 // 0.11.31：启动期资源加载失败与「存档损坏」是两件事。
 // 旧实现把 loadMaps()/职业包的任何异常都当坏档，提示「已回退到新档」并放出职业卡；
@@ -4323,7 +4324,7 @@ if (!bootBlocked) {
   const forceServiceWorker = TEST_MODE && new URLSearchParams(location.search).get("sw") === "1";
   if ((!TEST_MODE || forceServiceWorker) && "serviceWorker" in navigator && ["https:", "http:"].includes(location.protocol)) {
     navigator.serviceWorker.register(`sw.js?v=${CURRENT_APP_VERSION.slice(-2)}`).catch((error) => {
-      console.warn("[oneknife999] Service Worker 注册失败（不影响游戏）：", error);
+      console.warn("[oneknife999] SW 注册失败（不影响游戏）：", error);
     });
   }
 }

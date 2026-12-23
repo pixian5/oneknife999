@@ -201,6 +201,27 @@ export function upgradeQuality(quality, bonus = 0) {
   return QUALITY_ORDER[Math.min(QUALITY_ORDER.length - 1, index + Math.max(0, bonus))];
 }
 
+// 0.11.238：品质终于进结算了。0.11.237 查明 `quality` 此前只被掉落光束与日志读取——
+// 档位 desc 里的「品质 +1/+2 档」在数值上零效果，「灰烬档更肥」只是一句文案。
+// 现在每升一档品质，装备 base power 按系数放大（只缩放 power，不动 desc 文案：
+// desc 是「基础描述」，强化 / 词缀本来也都单独叠加）。金币 / 药水 / 材料没有 power，不受影响。
+const QUALITY_POWER_MULT = { white: 1, blue: 1.06, purple: 1.12, orange: 1.2 };
+export function qualityPowerMult(quality) {
+  return QUALITY_POWER_MULT[quality] || 1;
+}
+
+// 掉落品质统一入口：先提档，再按 from→to 的比值放大 power（一次掉落只放大一次）。
+// 线上 spawnDrop 与模拟器 handleDrops 都必须走这里，否则「品质 → 战力」会两侧漂移。
+export function applyDropQuality(item, bonus = 0) {
+  if (!item || !item.quality) return item;
+  const next = upgradeQuality(item.quality, bonus);
+  if (next === item.quality) return item;
+  const ratio = qualityPowerMult(next) / qualityPowerMult(item.quality);
+  item.quality = next;
+  if (item.power) item.power = Math.max(1, Math.round(item.power * ratio));
+  return item;
+}
+
 // ============ 无尽深层 ============
 // 百图通关后解锁：层数无上限，每层继承上一层的数值成长，每 10 层一个 Boss。
 // 层数越高，怪物数值与掉落品质越高——这是百图之后的长期目标循环。

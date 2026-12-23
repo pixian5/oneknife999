@@ -219,6 +219,22 @@ check("深层入口补给建模", "endgame.js abyssEntrySupplyGain / balance-sim
   }
 ]);
 
+// 16（0.11.238）：档位掉落奖励——品质提档要真加战力，灰烬的专属词缀池与精英保底也要进模拟器。
+// 起因：0.11.237 查明 `quality` 此前只喂掉落光束，档位 desc 的「品质 +1/+2 档」是零效果文案。
+check("档位掉落奖励同源", "endgame.js applyDropQuality / main.js spawnDrop / balance-sim handleDrops", [
+  {
+    ok: /const QUALITY_POWER_MULT = \{ white: 1, blue: 1\.06, purple: 1\.12, orange: 1\.2 \};/.test(endgame),
+    hint: "品质战力系数被改（四处同源，改这里要同步 docs 与单测）"
+  },
+  { ok: /applyDropQuality\(item, difficulty\.qBonus \+ abyssBonus\)/.test(main), hint: "线上 spawnDrop 没走 applyDropQuality" },
+  { ok: /affixExtraPool: DIFFICULTY_ID === "ashen" \? ASHEN_AFFIX_POOL : \[\]/.test(sim), hint: "模拟器没接灰烬档专属词缀池" },
+  { ok: /guaranteeExtraAffix: DIFFICULTY_ID === "ashen" && Boolean\(source\?\.elite\)/.test(sim), hint: "模拟器没接灰烬精英必带专属词缀" },
+  {
+    ok: /rollDropCountFor\(\{ source, difficultyId: DIFFICULTY_ID, random: RNG \}\)/.test(sim),
+    hint: "模拟器掉落次数没走 rollDropCountFor（灰烬精英至少 1 次掉落会丢）"
+  }
+]);
+
 // 9. 首屏预算：任何 game/src 改动前都要知道余量。
 let budget = "（未读取）";
 try {

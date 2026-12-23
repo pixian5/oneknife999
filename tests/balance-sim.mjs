@@ -43,7 +43,9 @@ import {
   resolveLethalSave,
   rollPassive
 } from "../game/src/monster-abilities.js";
-import { rollAffixes, rollDropItem, rollDropCount } from "../game/src/drops.js";
+import { rollAffixes, rollDropItem, rollDropCount, rollDropCountFor } from "../game/src/drops.js";
+// 0.11.238：灰烬档「专属词缀池」——此前模拟器没接，等于把灰烬的掉落奖励当成常规档来测。
+import { ASHEN_AFFIX_POOL } from "../game/src/config.js";
 import { buyShopItem, reforgeQuote, reforgeAffix } from "../game/src/shop.js";
 import { computeHazardDamage } from "./lib/hazard-damage.mjs";
 // 0.11.24：地图威胁（0.8.80 上线的 heat/storm/rot/dust/tide）此前模拟器整块没建模，
@@ -56,6 +58,8 @@ import { mapThreatFor } from "../game/src/maps.js";
 // 于是「灰烬档法师 3 瓶够不够」这类判断其实跑在常规档怪物数值上。这里直接复用线上纯函数，常数不手抄。
 import {
   potionRules as tierPotionRules,
+  applyDropQuality,
+  abyssQualityBonus,
   abyssEntrySupplyGain,
   resolveDifficulty,
   bossPhaseAttackMult,
@@ -1042,7 +1046,9 @@ function grantStage7Guarantee(player, source, map, stats) {
 function handleDrops(player, source, map, stats) {
   grantGuaranteedWeapon(player, source, map, stats);
   grantStage7Guarantee(player, source, map, stats);
-  const rolls = rollDropCount(source, RNG);
+  // 0.11.238：掉落次数走与线上同一个函数——灰烬档精英至少掉 1 次（旧版模拟器用裸 rollDropCount，
+  // 灰烬精英空手被当成常态，等于低估了「打得更难但更肥」里的后半句）。
+  const rolls = rollDropCountFor({ source, difficultyId: DIFFICULTY_ID, random: RNG });
   for (let roll = 0; roll < rolls; roll += 1) {
     const item = rollDropItem({
       source,
@@ -1052,8 +1058,18 @@ function handleDrops(player, source, map, stats) {
       now: Date.now(),
       roll,
       // 0.11.229：药囊祝福（potionDropMult）与旧 LATE_POTION_DROP 复选，口径同 main.js。
-      potionDropMult: Number(process.env.LATE_POTION_DROP || 1) * abyssBlessStats(player).potionDropMult
+      potionDropMult: Number(process.env.LATE_POTION_DROP || 1) * abyssBlessStats(player).potionDropMult,
+      // 0.11.238：灰烬档专属词缀池 + 精英必带一条专属词缀（线上 spawnDrop 同口径）。
+      affixExtraPool: DIFFICULTY_ID === "ashen" ? ASHEN_AFFIX_POOL : [],
+      guaranteeExtraAffix: DIFFICULTY_ID === "ashen" && Boolean(source?.elite)
     });
+    if (item.quality) {
+      // 0.11.238：品质提档 + 战力按档放大（与线上 applyDropQuality 同源）。Q_POWER_SCALE=0 可复现旧口径。
+      const bonus = NO_Q_SCALE ? 0 : (tier?.qBonus || 0) + (map.abyssFloor > 0 ? abyssQualityBonus(map.abyssFloor) : 0);
+      if (bonus > 0) applyDropQuality(item, bonus);
+      stats.qualityCounts = stats.qualityCounts || {};
+      stats.qualityCounts[item.quality] = (stats.qualityCounts[item.quality] || 0) + 1;
+    }
     if (item.kind === "gold") {
       player.gold += item.amount || 0;
     } else if (item.kind === "health_potion") {
@@ -2059,6 +2075,8 @@ const stage7Arg = Number(argValue("stage7-guarantee", "0"));
 const STAGE7_GUARANTEE = LEGACY ? 0 : Number.isFinite(stage7Arg) ? Math.max(0, Math.floor(stage7Arg)) : 0;
 // 第 7 关入口补药试验：--stage7-potions=2 表示首次进第 7 关补 2 瓶；默认关。
 const stage7PotionsArg = Number(argValue("stage7-potions", "0"));
+// 0.11.238：品质 → 战力缩放的实验开关（Q_POWER_SCALE=0 复现 0.11.237 之前「品质纯视觉」的口径）。
+const NO_Q_SCALE = process.env.Q_POWER_SCALE === "0";
 const STAGE7_POTIONS = LEGACY ? 0 : Number.isFinite(stage7PotionsArg) ? Math.max(0, Math.floor(stage7PotionsArg)) : 0;
 // main.js 当前 readyToWindup 没有检查 attackCooldown；--no-cooldown 用于对齐线上现状，
 // 默认仍按 combat.js 注释的「前摇 + 冷却」设计口径。

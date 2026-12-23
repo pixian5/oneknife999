@@ -50,8 +50,32 @@ async function audit(browser, viewport) {
   const data = await page.evaluate(async () => {
     const card = document.querySelector("#shopCard");
     const rect = (el) => (el ? el.getBoundingClientRect() : null);
-    // 等一帧：content-visibility 的卡片滚进视口后要下一帧才按真实内容排版。
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    // 等排版落地：两个坑叠在一起。
+    //   1) content-visibility:auto 的卡片滚进视口后要下一帧才按真实内容排版；
+    //   2) 局内 HUD 每帧会按 state.shopOpen 重算显隐——夹具是直接把 hidden 摘掉的，
+    //      所以某一帧会被 HUD 重新藏起来（隐藏时全部宽度读成 0px，桌面卡片还会停在 115px 占位高度）。
+    // 处理：每帧都重新摘一次 hidden 并强制回流，连续 3 帧签名不变才算稳定，最多 60 帧。
+    const keepVisible = () => {
+      card.classList.remove("hidden");
+      void card.offsetHeight;
+    };
+    const layoutSignature = () => {
+      const list = [...card.querySelectorAll(".shop-good .link-button, .shop-reforge-row .link-button")];
+      return [
+        Math.round(card.getBoundingClientRect().height),
+        list.map((el) => Math.round(el.getBoundingClientRect().width)).join(",")
+      ].join("|");
+    };
+    keepVisible();
+    let stable = 0;
+    let last = "";
+    for (let i = 0; i < 60 && stable < 3; i += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      keepVisible();
+      const now = layoutSignature();
+      stable = now === last ? stable + 1 : 0;
+      last = now;
+    }
     const buttons = [...card.querySelectorAll(".shop-good .link-button, .shop-reforge-row .link-button")].map((el) => {
       const r = el.getBoundingClientRect();
       return { w: Math.round(r.width), h: Math.round(r.height), text: el.textContent.trim() };
