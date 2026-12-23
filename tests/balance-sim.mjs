@@ -248,6 +248,10 @@ function createPlayer(classId) {
 // 当成「零祝福」来测，死亡数被系统性高估（上限时 DPS ×2.1、有效生命 ×1.77）。
 // 默认开启；NO_ABYSS_BLESSINGS=1 可复现旧口径。祝福汇总挂在 player.abyssStats 上。
 const NO_ABYSS_BLESSINGS = process.env.NO_ABYSS_BLESSINGS === "1";
+// 0.11.229 口径核查：逐项对齐 main.js / runtime.js 后，两个字段**故意不接**：
+// - moveSpeedMult：线上收益来自风筝走位，模拟器的「玩家移动」只有「超出攻击距离就靠近」，
+//   接上只会让角色更快贴脸 → 承伤上升。实测接入后灰烬法师 F311 从 0 死变 8 死，是伪影，必须不接。
+// - expMult / goldMult：单层模拟不结算跨层成长（经验、金币买装都在 runClass 之前完成），接了也无效果。
 function abyssBlessStats(player) {
   return NO_ABYSS_BLESSINGS ? BASE_BLESSING_STATS : player.abyssStats || BASE_BLESSING_STATS;
 }
@@ -257,11 +261,16 @@ function advanceBlessingRegen(player) {
   const bless = abyssBlessStats(player);
   if (!bless.regenPctPer5s) return;
   // 模拟固定步长 1/30 秒（与 simulateMap 内的 DT 同值，这里不能直接引用其局部常量）。
+  const cap = maxHp(player);
+  // 与 main.js「0.10.81 回春」同口径：满血时清零计时，残血才累计，避免残血瞬间连跳。
+  if (player.hp <= 0 || player.hp >= cap) {
+    player.blessRegenTimer = 0;
+    return;
+  }
   player.blessRegenTimer = (player.blessRegenTimer || 0) + 1 / 30;
   if (player.blessRegenTimer < 5) return;
   player.blessRegenTimer -= 5;
-  const cap = maxHp(player);
-  player.hp = Math.min(cap, player.hp + Math.round(cap * bless.regenPctPer5s));
+  player.hp = Math.min(cap, player.hp + Math.max(1, Math.round(cap * bless.regenPctPer5s)));
 }
 
 function maxHp(player) {
@@ -991,7 +1000,8 @@ function handleDrops(player, source, map, stats) {
       random: RNG,
       now: Date.now(),
       roll,
-      potionDropMult: Number(process.env.LATE_POTION_DROP || 1)
+      // 0.11.229：药囊祝福（potionDropMult）与旧 LATE_POTION_DROP 复选，口径同 main.js。
+      potionDropMult: Number(process.env.LATE_POTION_DROP || 1) * abyssBlessStats(player).potionDropMult
     });
     if (item.kind === "gold") {
       player.gold += item.amount || 0;

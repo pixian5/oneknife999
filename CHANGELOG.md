@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.229 — 2026-12-23
+
+### 测试（口径核准）
+
+- 逐条对齐 `game/src/main.js` / `runtime.js` 的 `abyssStat` 使用点后修两处、明确一处：
+  - 回春 `regenPctPer5s`：改为满血清零计时 + `max(1, round(maxHp×pct))`，与线上一致；
+  - 药囊 `potionDropMult`：接入掉落（与旧 `LATE_POTION_DROP` 复选）；
+  - `moveSpeedMult`：**故意不接**（模拟器无风筝走位，接入后灰烬法师 F311 从 0 死变 8 死）；
+  - `expMult` / `goldMult`：不接（单层模拟不结算跨层成长）。
+- `tests/browser-options.cjs` 自动探测系统 Chrome / chromium 回落，`npm run test:ui` 可裸跑。
+- 单测 605 → 607。
+
+### 结论
+
+- 基线复查（F311–F320 × 3 种子，死/层）：normal 0/0/0、ember 2.8/0/0、ashen 3.0/1.8/1.2，与 0.11.228 仅差法师 −0.1。
+- 战士深层 78% 承伤来自首领近身攻击；法师首领承伤 0 但首领战时长 ×1.9 → 「伤害换时间」权衡，不改数值。
+- `ABYSS_CHASE` 有祝福口径复核：1.15 与基线相同；3.0 使法师 0→7 死/层、只换回 35s → 证伪。
+
 ## 0.11.228 — 2026-12-23
 
 ### 纠错

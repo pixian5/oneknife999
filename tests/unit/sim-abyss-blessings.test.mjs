@@ -41,7 +41,22 @@ test("伤害与冷却接在正确的入口：attackTarget 乘 damageMult/skillDa
   const cooldowns = sim.match(/player\.attackTimer = hero\.cooldown \* \(abyssBlessStats\(player\)\.cooldownMult \|\| 1\);/g) || [];
   assert.equal(cooldowns.length, 2, "普攻冷却重置点在清怪段与首领段各一处，两处都要接祝福");
   assert.match(sim, /function advanceBlessingRegen\(player\)/);
-  assert.match(sim, /player\.hp = Math\.min\(cap, player\.hp \+ Math\.round\(cap \* bless\.regenPctPer5s\)\);/);
+  assert.match(sim, /player\.hp = Math\.min\(cap, player\.hp \+ Math\.max\(1, Math\.round\(cap \* bless\.regenPctPer5s\)\)\);/);
+});
+
+test("回春与药囊口径对齐 main.js：满血清零计时、最少回 1 点、potionDropMult 复选", () => {
+  // main.js:2403 起「0.10.81 回春」：满血时把计时器清零，残血才累计。
+  assert.match(sim, /if \(player\.hp <= 0 \|\| player\.hp >= cap\) \{\s*\n\s*player\.blessRegenTimer = 0;/);
+  assert.match(sim, /Math\.max\(1, Math\.round\(cap \* bless\.regenPctPer5s\)\)/);
+  assert.match(sim, /potionDropMult: Number\(process\.env\.LATE_POTION_DROP \|\| 1\) \* abyssBlessStats\(player\)\.potionDropMult/);
+});
+
+test("moveSpeedMult 故意不接：模拟器没有风筝走位，接上会制造悲观伪影", () => {
+  const used = sim
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("//"))
+    .filter((line) => line.includes("moveSpeedMult"));
+  assert.equal(used.length, 0, "非注释行不应使用 moveSpeedMult");
 });
 
 test("退化为零祝福的开关存在，且默认不退化", () => {
