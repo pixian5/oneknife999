@@ -17,8 +17,7 @@ import {
   QUEST_REWARD,
   ASHEN_AFFIX_POOL,
   killHealBonus,
-  killBurstBonus,
-  enhanceInheritQuote
+  killBurstBonus
 } from "./config.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, loadMaps, mapsLoaded, ensureAbyssMap, mapsStats } from "./maps-store.js";
 import { campaignGrowth, ABYSS_MAP_PREFIX, abyssFloorFromId, aggroRangeFor } from "./maps-core.js";
@@ -2076,21 +2075,25 @@ export function equipItem(item) {
     return;
   }
   const previous = state.player.equipment[item.slot];
-  // 0.11.244：换装继承旧件的强化等级（按部位），只收一笔线性工费。
-  // 旧实现把强化绑在单件装备上，玩家+10 以上的装备永远换不掉，深层掉落在真实游戏里等于不存在。
-  // 只在深层（F≥311）生效：主线 F1–F100 逐关校准，允许继承会把第 4/5/6/7 关的死亡基线整条拉塌。
-  const inherit =
-    state.abyssFloor > 0 && previous && previous !== item ? enhanceInheritQuote(previous, item, state.player.gold) : { canInherit: false };
+  // 0.11.244：深层换装继承旧件的强化等级（按部位），只收线性工费 150×等级。
+  // 强化原本绑单件，+10 以上的装备永远换不掉，深层掉落等于不存在。
+  // 主线 F1–F100 逐关校准，不允许继承（否则第 4/5/6/7 关的死亡基线整条塌）。
   state.player.equipment[item.slot] = item;
   state.inventory = (state.inventory || []).filter((entry) => entry.id !== item.id);
   if (previous) state.inventory.push(previous);
-  if (inherit.canInherit) {
-    item.enhance = Math.max(Number(item.enhance) || 0, inherit.level);
-    previous.enhance = 0;
-    state.player.gold -= inherit.fee;
-    log(`<b>强化继承</b>：+${inherit.level} 已转到「${item.name}」，旧件归零（工费 ${inherit.fee} 金币）。`, "loot");
-  } else if (inherit.level > 0) {
-    log(`<b>强化未继承</b>：${inherit.reason}；旧件 +${inherit.level} 仍在背包。`, "warn");
+  const lv = state.abyssFloor > 0 && previous && previous !== item ? Math.min(15, Number(previous.enhance) || 0) : 0;
+  if (lv > (Number(item.enhance) || 0)) {
+    const fee = 150 * lv;
+    const paid = state.player.gold >= fee;
+    if (paid) {
+      item.enhance = lv;
+      previous.enhance = 0;
+      state.player.gold -= fee;
+    }
+    log(
+      paid ? `<b>强化继承</b>：+${lv} → ${item.name}（工费 ${fee}）` : `<b>强化未继承</b>：金币不足，+${lv} 需 ${fee}`,
+      paid ? "loot" : "warn"
+    );
   }
   sfx.pickup();
   log(

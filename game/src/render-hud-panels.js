@@ -1,14 +1,7 @@
 // 0.10.49：HUD 面板懒加载 chunk（装备 / 背包 / 商店 / 图鉴 / 技能 / 指南 / 键位 / 旅行确认）。
 // 由 render-hud.js 在首帧后空闲时预取；本模块只做 DOM 渲染，不改玩法与数值。
-import {
-  EQUIPMENT_SLOT_KEYS,
-  EQUIPMENT_SLOTS,
-  MARKS_SET,
-  MARKS_SET_PRICE,
-  SKILL_UPGRADE,
-  effectiveItemPower,
-  enhanceInheritQuote
-} from "./config.js";
+import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, MARKS_SET, MARKS_SET_PRICE, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
+import { enhanceInheritQuote } from "./enhance-inherit.js";
 import {
   DIFFICULTY_TIERS,
   bestiaryChapterProgress,

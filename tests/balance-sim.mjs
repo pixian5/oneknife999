@@ -15,14 +15,8 @@
 // 随机数用 mulberry32 种子注入，输出可复现。
 
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, campaignGrowth, aggroRangeFor } from "../game/src/maps.js";
-import {
-  COMMON_DROPS,
-  EQUIPMENT_SLOTS,
-  effectiveItemPower,
-  equipmentHpBonus,
-  equipmentDefenseBonus,
-  enhanceInheritQuote
-} from "../game/src/config.js";
+import { COMMON_DROPS, EQUIPMENT_SLOTS, effectiveItemPower, equipmentHpBonus, equipmentDefenseBonus } from "../game/src/config.js";
+import { enhanceInheritQuote } from "../game/src/enhance-inherit.js";
 import { CLASSES } from "../game/src/class-data.js";
 import { addBlessing, drawBlessingChoices, summarizeBlessings, BASE_BLESSING_STATS } from "../game/src/abyss-blessings.js";
 import { advanceMonsterAttack, applyRangeWard, computeDamage, computeIncomingDamage, MONSTER_ATTACK_RULES } from "../game/src/combat.js";

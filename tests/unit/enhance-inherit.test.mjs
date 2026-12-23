@@ -3,7 +3,8 @@
 // 深层的成长（0.11.242 归一化 + 0.11.243 斜率）在真实游戏里完全不可见。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ENHANCE_RULES, enhanceInheritQuote } from "../../game/src/config.js";
+import { ENHANCE_RULES } from "../../game/src/config.js";
+import { enhanceInheritQuote } from "../../game/src/enhance-inherit.js";
 
 const prev = (level) => ({ slot: "weapon", name: "旧剑", power: 100, enhance: level });
 const next = (level = 0) => ({ slot: "weapon", name: "新剑", power: 160, enhance: level });
