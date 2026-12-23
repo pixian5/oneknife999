@@ -134,6 +134,7 @@ import {
   scaleForDifficulty,
   applyDropQuality,
   applyAbyssDropPower,
+  capDeepHit,
   recordBestiary,
   unlockedDifficulties,
   difficultyUnlocked,
@@ -289,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.246";
+const CURRENT_APP_VERSION = "0.11.247";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2325,6 +2326,8 @@ export function playerDamage(dt) {
         if (TEST_MODE) console.info(`[dmg] ${attacker.id} ${total} hits=${hits}`);
         // 0.11.219：按职业的承伤倍率（灰烬档道士 ×1.08），其余档位 / 职业恒 1，行为逐字不变。
         if (state.incomingMult && state.incomingMult !== 1) total = Math.max(1, Math.round(total * state.incomingMult));
+        // 0.11.247：深层单次受击封顶（≤35% 最大生命），去掉「一击从 60% 打到 4%」的尖峰。
+        total = capDeepHit(total, playerMaxHp(), state.abyssFloor);
         state.player.hp = Math.max(0, state.player.hp - total);
         state.player.hitFlash = 0.2;
         // 0.8.26 受击瞬间叠加短促格挡姿态（guard），与 hitFlash 叠加但不覆盖其优先级。
@@ -2394,7 +2397,11 @@ export function playerDamage(dt) {
       recordHazard(h.kind || "other", "detonated", 1);
       if (!atSanctuary && state.player.invulnerable <= 0 && distance(state.player, h) < h.r) {
         state.hazardStats.hit += 1;
-        const amount = computeIncomingDamage({ attack: h.damage, attackerLevel: h.attackerLevel, defense: playerDefense() });
+        const amount = capDeepHit(
+          computeIncomingDamage({ attack: h.damage, attackerLevel: h.attackerLevel, defense: playerDefense() }),
+          playerMaxHp(),
+          state.abyssFloor
+        );
         state.player.hp = Math.max(0, state.player.hp - amount);
         // 0.8.6：危险区承伤按「来源」与「形态」双记，用于区分 sting（跟脚落地）
         // 与 logs / devour（随机落点）哪一种才是真正的痛点。
@@ -3146,7 +3153,7 @@ export function updateThreat(dt) {
   for (const event of events) {
     if (event.kind === "heat") {
       const before = state.player.hp;
-      state.player.hp = Math.max(1, state.player.hp - event.amount);
+      state.player.hp = Math.max(1, state.player.hp - capDeepHit(event.amount, playerMaxHp(), state.abyssFloor));
       const actual = Math.max(0, Math.round(before - state.player.hp));
       if (actual > 0) {
         recordDamage("threat-heat", actual, "threat");

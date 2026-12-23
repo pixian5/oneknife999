@@ -238,6 +238,16 @@ export const ABYSS_DROP_POWER_PER_FLOOR = 0.0006;
 export const ABYSS_DROP_POWER_DEEP_FROM = 300;
 export const ABYSS_DROP_POWER_DEEP_PER_FLOOR = 0.012;
 
+// 0.11.247：深层「单次受击封顶」。深层首领与杂兵的单发伤害能达到玩家最大生命的 90%+，
+// 表现是「血条从 60% 一发压到 4%」——玩家没有操作空间，只有运气（法师 F311 最低血 4%、
+// 战士 1.4 死/层都是这一类尖峰）。深层内把单次受击压到 ≤35% 最大生命：
+// 不改总输出、不改怪物数量，只削「一击穿底」的形态。主线（abyssFloor=0）原样返回，逐关校准不受影响。
+export const DEEP_HIT_CAP = 0.3;
+export function capDeepHit(amount, maxHp, abyssFloor) {
+  if (!(abyssFloor > 0) || !(maxHp > 0)) return amount;
+  return Math.min(amount, Math.max(1, Math.round(maxHp * DEEP_HIT_CAP)));
+}
+
 export function abyssDropPowerMult(floor) {
   const n = Math.max(0, Math.floor(Number(floor) || 0));
   const shallow = 1 + Math.min(n, ABYSS_DROP_POWER_DEEP_FROM) * ABYSS_DROP_POWER_PER_FLOOR;

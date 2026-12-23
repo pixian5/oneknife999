@@ -23,6 +23,7 @@ import {
   equipmentHpBonus,
   equipmentDefenseBonus
 } from "../game/src/config.js";
+import { capDeepHit } from "../game/src/endgame.js";
 import { enhanceInheritQuote } from "../game/src/enhance-inherit.js";
 import { CLASSES } from "../game/src/class-data.js";
 import { addBlessing, drawBlessingChoices, summarizeBlessings, BASE_BLESSING_STATS } from "../game/src/abyss-blessings.js";
@@ -555,6 +556,8 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
   // DMG_TAOIST 是扫描用的覆盖开关（0 = 跟随档位）。
   const dmgMult = DMG_TAOIST_OVERRIDE || player.incomingMult || 1;
   if (dmgMult !== 1) total = Math.max(1, Math.round(total * dmgMult));
+  // 0.11.247：深层单次受击封顶（与线上 capDeepHit 同源）。
+  total = capDeepHit(total, maxHp(player), player.abyssFloor || 0);
   player.hp = Math.max(0, player.hp - total);
   // 0.11.200：记录致死来源，用于回答「到底是谁打死的」——没有这个，所有护盾/闪避调整都只能靠猜。
   if (player.hp <= 0) {
@@ -895,7 +898,7 @@ function tickThreat(player, threatRuntime, dt, hero) {
   for (const event of events) {
     if (event.kind === "heat") {
       const before = player.hp;
-      player.hp = Math.max(1, player.hp - event.amount); // 线上保底 1 血：灼热只把人烤到残血，收尾还得靠怪
+      player.hp = Math.max(1, player.hp - capDeepHit(event.amount, maxHp(player), player.abyssFloor || 0)); // 线上保底 1 血：灼热只把人烤到残血，收尾还得靠怪
       const actual = Math.max(0, Math.round(before - player.hp));
       if (actual > 0) {
         player.damageBuckets.threat += actual;
@@ -1782,7 +1785,7 @@ function simulateMap(player, map, rule, stats, logLine) {
             defense: playerDefense(player)
           });
           const before = player.hp;
-          player.hp = Math.max(0, player.hp - amount);
+          player.hp = Math.max(0, player.hp - capDeepHit(amount, maxHp(player), player.abyssFloor || 0));
           const actual = Math.max(0, before - player.hp);
           if (actual > 0) {
             player.damageBuckets.hazard += actual;
@@ -1850,7 +1853,7 @@ function simulateMap(player, map, rule, stats, logLine) {
               defense: playerDefense(player)
             });
             const before = player.hp;
-            player.hp = Math.max(0, player.hp - amount);
+            player.hp = Math.max(0, player.hp - capDeepHit(amount, maxHp(player), player.abyssFloor || 0));
             const actual = Math.max(0, before - player.hp);
             if (actual > 0) {
               player.damageBuckets.hazard += actual;

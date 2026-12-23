@@ -30,8 +30,9 @@ test("关号→威胁的映射与线上同一函数（mapThreatFor），不是�
 });
 
 test("灼热在模拟器里同样夹到 1 血：线上 heat 用 Math.max(1, ...) 永不直接致死", () => {
-  assert.match(main, /state\.player\.hp = Math\.max\(1, state\.player\.hp - event\.amount\);/);
-  assert.match(sim, /player\.hp = Math\.max\(1, player\.hp - event\.amount\); \/\/ 线上保底 1 血/);
+  // 0.11.247：两侧都套了深层单次受击封顶（capDeepHit），只需断言「保底 1 血」仍在。
+  assert.match(main, /state\.player\.hp = Math\.max\(1, state\.player\.hp - capDeepHit\(event\.amount/);
+  assert.match(sim, /player\.hp = Math\.max\(1, player\.hp - capDeepHit\(event\.amount/);
 });
 
 test("威胁承伤必须进桶并计入自检总和，否则 HP ACCOUNT 会把雷暴/灼烧当成漏记", () => {

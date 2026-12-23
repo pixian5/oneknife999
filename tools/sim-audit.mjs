@@ -277,6 +277,22 @@ check("强化继承只在深层生效", "main.js equipItem / balance-sim tryEqui
   { ok: /enhanceInheritQuote\(current, candidate, player\.gold\)/.test(sim), hint: "模拟器未与线上同源调用 enhanceInheritQuote" }
 ]);
 
+// 18. 深层单次受击封顶必须同源（endgame.capDeepHit + main.js 三处 + balance-sim 四处）
+check("深层单次受击封顶同源", "endgame.js capDeepHit / main.js 三处 / balance-sim 四处", [
+  {
+    ok: /export function capDeepHit/.test(endgame) && /DEEP_HIT_CAP = 0\.3/.test(endgame),
+    hint: "endgame.js 缺 capDeepHit 或 DEEP_HIT_CAP 不是 0.3"
+  },
+  {
+    ok: (main.match(/capDeepHit\(/g) || []).length >= 3,
+    hint: "main.js 的封顶落点少于 3 处（怪物普攻 / 危险区 / 威胁热度）"
+  },
+  {
+    ok: (sim.match(/capDeepHit\(/g) || []).length >= 4,
+    hint: "balance-sim 的封顶落点少于 4 处"
+  }
+]);
+
 // 9. 首屏预算：任何 game/src 改动前都要知道余量。
 let budget = "（未读取）";
 try {
