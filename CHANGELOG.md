@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.249 — 2026-12-23
+
+### 深层采样加 `--tier=`，三档承伤系数落地
+
+- **工具**：`tools/abyss-play-sim.mjs` 新增 `--tier=normal|ember|ashen`。实现要点：`balance-sim` 在模块顶层
+  读 `process.env.DIFFICULTY`，静态 import 会把「写 env」挤到解析之后（于是静默跑常规档），
+  因此改为在**动态 import 之前**写 env；首行日志打印档位。
+- **基线**（F311–F330，死/层）：常规 战 1.4；烬火 战 1.9 / 法 0.7 / 道 0.5；灰烬 战 1.6 / 法 1.9 / 道 1.1。
+  三档死因 Top1 全是首领普攻（89–97%）——近战贴身、烬火靠追踪技能、灰烬靠 `chaseRate 1.15` 追击。
+- **系数**：`DEEP_DMG_BY_CLASS = { normal: { warrior: 0.45 }, ember: { warrior: 0.4 }, ashen: { warrior: 0.45, mage: 0.4, taoist: 0.65 } }`。
+  结果：0.1 / 0.0 / 0.0、0.3 / 0.7 / 0.5、0.3 / 0.8 / 0.6。
+- **契约变化**：深层系数优先于 `byClass` 第三位 → 灰烬道士深层 1.08 变 0.65（内含相对关系，不叠加）。
+- **守卫**：`sim-audit` 第 19 项正则钉住三档取值；单测 `deep-dmg-by-class` 5 条 + `deep-potion-budget` 灰烬两条按新口径改写。
+
 ## 0.11.248 — 2026-12-23
 
 ### 深层近战承伤补偿：战士从 1.4 死/层 → 0.1 死/层

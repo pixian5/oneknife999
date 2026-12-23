@@ -6,6 +6,7 @@
 // （同一套攻击/承伤/技能/药水/首领阶段状态机），把百图跑完的 41 级玩家接着往深里推。
 //
 // 用法：
+//   node tools/abyss-play-sim.mjs --from=311 --to=330 --tier=ashen --classes=warrior   ← 0.11.249 起
 //   DIFFICULTY=ashen TIER_CARRY=100 TIER_SKIP=50 node tools/abyss-play-sim.mjs --from=321 --to=330
 //   node tools/abyss-play-sim.mjs --from=321 --to=330 --classes=warrior
 //
@@ -13,7 +14,6 @@
 //   - 深层怪物 = buildAbyssMap 的档位表 × abyssMultipliers(层) × 难度档（模拟器内 TIER_MONSTER_*）；
 //   - 首领攻击乘完后过 capAbyssBossAttack（F231+ 上限 1,500），由 balance-sim 的 abyss 分支处理；
 //   - 每层清怪需求按线上深层规则取 5 只 + 击破回响。
-import { runClass, simulateMap, maxHp, setRngSeed } from "../tests/balance-sim.mjs";
 import { buildAbyssMap } from "../game/src/maps.js";
 import { abyssMultipliers } from "../game/src/endgame.js";
 import { addBlessing, drawBlessingChoices, summarizeBlessings } from "../game/src/abyss-blessings.js";
@@ -28,6 +28,13 @@ const argValue = (name, fallback) => {
   const hit = args.find((arg) => arg.startsWith(`--${name}=`));
   return hit ? hit.slice(name.length + 3) : fallback;
 };
+// 0.11.249：`--tier=` 必须在**导入 balance-sim 之前**写进 env —— 它按 process.env.DIFFICULTY
+// 在模块顶层就解析出 DIFFICULTY_ID / tier / TIER_*，静态 import 会把「写 env」挤到解析之后，
+// 于是 `--tier=ashen` 会静默跑成常规档。改成动态 import 才能真正量到烬火/灰烬深层。
+const TIER_ARG = argValue("tier", "");
+if (TIER_ARG) process.env.DIFFICULTY = TIER_ARG;
+const { runClass, simulateMap, maxHp, setRngSeed } = await import("../tests/balance-sim.mjs");
+
 const FROM = Math.max(1, Math.floor(Number(argValue("from", "321")) || 321));
 const TO = Math.max(FROM, Math.floor(Number(argValue("to", "330")) || 330));
 const CLASS_IDS = String(argValue("classes", "warrior,mage,taoist"))
@@ -74,7 +81,9 @@ const loud = () => {
 };
 const print = (line) => process.stdout.write(`${line}\n`);
 
-print(`[abyss-play-sim] F${FROM}–F${TO} · 职业 ${CLASS_IDS.join("/")} · 每层清怪 ${CLEAR_KILLS} 只 + 回响`);
+print(
+  `[abyss-play-sim] F${FROM}–F${TO} · 职业 ${CLASS_IDS.join("/")} · 难度档 ${process.env.DIFFICULTY || "normal"} · 每层清怪 ${CLEAR_KILLS} 只 + 回响`
+);
 quiet();
 const runners = CLASS_IDS.map((classId) => ({ classId, result: runClass(classId) }));
 loud();

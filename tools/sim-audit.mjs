@@ -295,8 +295,11 @@ check("深层单次受击封顶同源", "endgame.js capDeepHit / main.js 三处 
 
 check("深层近战承伤补偿同源", "endgame.js DEEP_DMG_BY_CLASS / potionRules / balance-sim 走 potionRules", [
   {
-    ok: /export const DEEP_DMG_BY_CLASS = \{ normal: \{ warrior: 0\.45 \} \}/.test(endgame),
-    hint: "endgame.js 的 DEEP_DMG_BY_CLASS 不是「仅常规档战士 0.45」"
+    ok:
+      /normal: \{ warrior: 0\.45 \}/.test(endgame) &&
+      /ember: \{ warrior: 0\.4 \}/.test(endgame) &&
+      /ashen: \{ warrior: 0\.45, mage: 0\.4, taoist: 0\.65 \}/.test(endgame),
+    hint: "endgame.js 的 DEEP_DMG_BY_CLASS 三档取值被改动（常规/烬火/灰烬 各职业）"
   },
   {
     ok: /dmg: DEEP_DMG_BY_CLASS\[tier\.id\]\?\.\[classId\]/.test(endgame),

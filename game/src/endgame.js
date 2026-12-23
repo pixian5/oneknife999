@@ -135,11 +135,18 @@ export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
 // 0.11.209：第 5 参 classId 支持按职业给不同上限（灰烬档法师 3 瓶 / 其他 1 瓶）；
 // 同时把「首领追击倍率」并进同一份档位规则（chase），让进图时算一次就够，updateBoss 直接读。
 // 传空 classId 时退回全局 potionMax，保证旧调用点行为逐字不变。
-// 0.11.248：深层近战承伤补偿。归因（战 F311–F330，1 种子）：死亡 89% 来自「首领普攻」、承伤桶 boss 74%
-// ——近战必须贴身吃首领的每一发，远程靠 220 射程天然躲掉大半，这是形态税而不是数值问题。
-// 战士 F311–F330 实测（死/层）：1.0 → 0.55 档 1.4、0.7 档 0.7、0.55 档 0.2、0.45 档 0.1（4 种子 0.1 / 最低血 4%）。
-// 取 0.45：死亡降 93%，最低血从 0% 抬到 4%，且只作用于常规档——烬火/灰烬深层没有采样口径，不盲改。
-export const DEEP_DMG_BY_CLASS = { normal: { warrior: 0.45 } };
+// 0.11.248/0.11.249：深层承伤系数（按档位 × 按职业）。归因口径见 tools/abyss-play-sim.mjs 的
+// 「死因占比 / 承伤桶占比」——三档深层的死因都是「首领普攻」占 70–97%，因为近战必须贴身，
+// 而烬火/灰烬的首领又会追击远程（chaseRate 1.15），把 220 射程的距离优势抹平。
+// 实测（F311–F330，1 种子，死/层）：常规 战 1.4→0.1（0.45）；烬火 战 1.9→0.3（0.4）；
+// 灰烬 战 1.6→0.3（0.45）、法 1.9→0.8（0.4）、道 1.1→0.6（0.65）。
+// 烬火远程**刻意不配**：这一档已经有「深层药水上限 法师 3 / 道士 2」的远程税（deepCapByClass），
+// 再叠承伤系数会把这档性格抹掉；灰烬没有药水上限、只有首领追击，所以反过来用系数。
+export const DEEP_DMG_BY_CLASS = {
+  normal: { warrior: 0.45 },
+  ember: { warrior: 0.4 },
+  ashen: { warrior: 0.45, mage: 0.4, taoist: 0.65 }
+};
 
 export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0, classId = "", abyssFloor = 0) {
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
