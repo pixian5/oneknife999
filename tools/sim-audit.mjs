@@ -246,6 +246,11 @@ check("档位掉落奖励同源", "endgame.js applyDropQuality / main.js spawnDr
     ok: /ABYSS_DROP_POWER_PER_FLOOR = 0\.0006/.test(endgame),
     hint: "深层战力系数被改（改这里要同步 docs 与单测）"
   },
+  // 0.11.243：深层（>F300）独立斜率 1.2%/层，解决「F325 后装备战力封顶」。
+  {
+    ok: /ABYSS_DROP_POWER_DEEP_PER_FLOOR = 0\.012/.test(endgame) && /ABYSS_DROP_POWER_DEEP_FROM = 300/.test(endgame),
+    hint: "深层掉落斜率被改（F311→F330 需要 ≥+20%，否则装备战力会再次封顶）"
+  },
   // 0.11.242：深层掉落的章节锯齿归一化——F311 不能再掉回第 1 章新手档（power 37–58）。
   {
     ok:

@@ -230,9 +230,19 @@ export function applyDropQuality(item, bonus = 0) {
 // 不碰词缀/强化/战斗公式——差异全部落在「战力」这一个数字上，便于模拟器与原值对照。
 export const ABYSS_DROP_POWER_PER_FLOOR = 0.0006;
 
+// 0.11.243：浅层那 0.06%/层 在深层完全不够用——F311→F330 只有 +1.1%，
+// 实测装备总战力到 F325 就彻底封顶（1515），玩家在深层看不到任何成长。
+// 深层（>F300）改成 1.2%/层（20 层 +27%），基座保留浅层的 F300=1.18 不跳变：
+// F311 ×1.34 / F320 ×1.46 / F330 ×1.61。仍然只放大装备基础 power，不碰词缀/强化/战斗公式。
+// 与怪物侧对照：怪物生命 +14%/层，所以玩家永远追不上——「越玩越强，但越深越难」。
+export const ABYSS_DROP_POWER_DEEP_FROM = 300;
+export const ABYSS_DROP_POWER_DEEP_PER_FLOOR = 0.012;
+
 export function abyssDropPowerMult(floor) {
   const n = Math.max(0, Math.floor(Number(floor) || 0));
-  return 1 + n * ABYSS_DROP_POWER_PER_FLOOR;
+  const shallow = 1 + Math.min(n, ABYSS_DROP_POWER_DEEP_FROM) * ABYSS_DROP_POWER_PER_FLOOR;
+  if (n <= ABYSS_DROP_POWER_DEEP_FROM) return shallow;
+  return shallow * (1 + (n - ABYSS_DROP_POWER_DEEP_FROM) * ABYSS_DROP_POWER_DEEP_PER_FLOOR);
 }
 
 // 把层数系数落到一件装备上（与 applyDropQuality 同样是原地改，调用方与模拟器共用）。
