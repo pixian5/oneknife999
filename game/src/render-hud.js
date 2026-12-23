@@ -692,7 +692,11 @@ function renderNormalAttack() {
   if (normalAttackSignature === signature) return;
   normalAttackSignature = signature;
   const resourceEffect =
-    state.classId === "warrior" ? "命中额外获得 6 怒气。" : state.classId === "mage" ? "发射火球并消耗 8 法力。" : "命中获得 4 符力。";
+    state.classId === "warrior"
+      ? "命中额外获得 6 怒气。"
+      : state.classId === "mage"
+        ? "发射火球（不耗法力，只有技能耗蓝）。"
+        : "命中获得 4 符力。";
   setHtml(
     $("normalAttackBtn"),
     `<span class="attack-key">${keyLabel("attack")}</span><strong>普攻</strong><small>100% 攻击</small><span class="skill-tooltip"><b>普通攻击</b><span>对当前锁定目标造成 100% 主属性伤害。${resourceEffect}</span><em>靠近目标后可连续使用 · 可在「设置」中修改按键</em></span>`

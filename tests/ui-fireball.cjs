@@ -71,13 +71,21 @@ async function read(page, id) {
     // 0.11.81：原先 click 返回后立刻读资源。全量串行跑时偶发「法力 240」——点击事件还没被处理，
     // 断言读到的是攻击前的状态。等法力真被扣（= 攻击已发起）再读，语义与原来一致：
     // 这一刻火球还在飞，目标不该掉血。
-    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.testApi?.state?.()?.player?.resource < 240, null, {
-      timeout: 3000
-    });
+    // 0.11.233：法师普攻不再扣法力，原来的「等法力 < 240」判据失效。
+    // 改为等「普攻真的发起了」——attackTimer 已在倒计时（冷却 0.76s），语义仍是「火球刚出手」。
+    await page.waitForFunction(
+      () => {
+        const st = window.__ONEKNIFE_E2E__?.testApi?.state?.();
+        return Boolean(st && st.player && st.player.attackTimer > 0);
+      },
+      null,
+      { timeout: 3000 }
+    );
 
     const pressed = await read(page, target.id);
     assert.equal(pressed.hp, target.hp, "火球按下瞬间不应立即扣血，必须先飞");
-    assert.ok(Math.abs(pressed.resource - 232) <= 1, `法师普攻应消耗 8 法力，实际 ${pressed.resource}`);
+    // 0.11.233：法师普攻改为不耗法力（法力只约束技能），这里断言「资源不变」。
+    assert.ok(Math.abs(pressed.resource - 240) <= 1, `法师普攻不应消耗法力，实际 ${pressed.resource}`);
 
     await sleep(700);
     const hit = await read(page, target.id);

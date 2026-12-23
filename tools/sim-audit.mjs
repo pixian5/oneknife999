@@ -116,6 +116,35 @@ check("每图统计清零", "tests/balance-sim.mjs simulateMap", [
   { ok: /player\.byKind = \{\};/.test(sim), hint: "byKind 未按图清零" }
 ]);
 
+// 9. 法师普攻法力口径：线上常数与模拟器默认值必须一致（0.11.233 把 8 改成 0，否则深层法师打不动）。
+check("法师普攻耗蓝口径一致", "main.js MAGE_BASIC_COST / balance-sim 默认值", [
+  {
+    ok: /const MAGE_BASIC_COST = (\d+);/.test(main),
+    hint: "线上 main.js 找不到 MAGE_BASIC_COST 常量"
+  },
+  {
+    ok: /normalAttackCost = state\.classId === "mage" \? MAGE_BASIC_COST : 0;/.test(main),
+    hint: "线上 normalAttack 未使用 MAGE_BASIC_COST"
+  },
+  {
+    ok: /return player\.resource >= MAGE_BASIC_COST;/.test(sim),
+    hint: "模拟器 manaReady 未按 MAGE_BASIC_COST 判门槛"
+  },
+  {
+    ok: /-MAGE_BASIC_COST/.test(sim),
+    hint: "模拟器普攻扣蓝未使用 MAGE_BASIC_COST"
+  }
+]);
+
+// 10. 火球灼烧：线上 3 秒 / 每跳 8% 实伤，模拟器必须建模（否则法师实伤被低估）。
+check("火球灼烧 3s / 8% 建模", "main.js updateFireballs 灼烧挂载", [
+  { ok: /entity\.burnDamage \|\| 1/.test(main), hint: "线上灼烧结算逻辑不见了" },
+  { ok: /MAGE_BURN_RATIO = 0\.08/.test(sim), hint: "模拟器缺少灼烧比例常量" },
+  { ok: /MAGE_BURN_SECONDS = 3/.test(sim), hint: "模拟器灼烧秒数不是 3" },
+  { ok: /target\.burnTimer = MAGE_BURN_SECONDS;/.test(sim), hint: "模拟器未在命中后挂灼烧" },
+  { ok: /const tickBurns = \(\) =>/.test(sim), hint: "模拟器缺少逐帧灼烧结算" }
+]);
+
 // 9. 首屏预算：任何 game/src 改动前都要知道余量。
 let budget = "（未读取）";
 try {

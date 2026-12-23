@@ -346,6 +346,13 @@ function applyAffixDefense(player, target, damage, entities) {
   return damage;
 }
 
+// 0.11.233：线上法师普攻要 8 点法力（不足则整次出手被拒绝）。MANA_GATE=0 可关掉做二分对照。
+function manaReady(player) {
+  if (!MANA_GATE) return true;
+  if (player.classId !== "mage") return true;
+  return player.resource >= MAGE_BASIC_COST;
+}
+
 function attackTarget(player, target, multiplier, kind, entities = []) {
   let { damage } = computeDamage({
     target,
@@ -436,6 +443,14 @@ function attackTarget(player, target, multiplier, kind, entities = []) {
         if (player.hp <= 0) player.lastKiller = `${target.name}·反伤`;
       }
     }
+  }
+  // 0.11.233：火球灼烧。线上 updateFireballs 在结算后立刻挂 3 秒灼烧（每跳 8% 实伤，刷新取较高值）。
+  // 只对「火球类」出手生效：法师普攻 kind="火球"、炎弹术 kind="炎弹"；战士/道士没有这个 debuff。
+  if (!NO_BURN && damage > 0 && target.hp > 0 && (kind === "火球" || kind === "炎弹")) {
+    const tick = Math.max(1, Math.round(damage * MAGE_BURN_RATIO));
+    target.burnDamage = target.burnTimer > 0 ? Math.max(target.burnDamage || 1, tick) : tick;
+    target.burnTimer = MAGE_BURN_SECONDS;
+    target.burnTick = 1;
   }
   if (target.hp <= 0) target.alive = false; // 血量归零即死亡，与主循环 defeat 一致
   return target.hp <= 0;
@@ -657,6 +672,24 @@ const MAGE_LASTSTAND_CD =
 const MAGE_LASTSTAND_CLEAN = process.env.MAGE_LASTSTAND_CLEAN !== "0";
 // POISON_CAP_RATIO=0.12 → 中毒单跳伤害不超过最大生命的 12%（0 = 关闭）。
 // 死因统计里中毒是法师第二死因（5/25），而战士生命 350 时毒 5 层单跳 20 只占 5.7%——封顶只压低生命职业。
+// 0.11.233 口径补全（法师专有两处，此前模拟器全缺）：
+// ① 法力门槛：线上 main.js normalAttack 里 normalAttackCost = classId === "mage" ? 8 : 0，
+//    法力不足直接 return——不放技能、不进冷却、不扣任何东西。模拟器旧版只把 resource 减到 0 仍然照打，
+//    等于让法师「无蓝也能连射」，法师的出手频率与 DPS 一直被高估。
+// ② 火球灼烧：线上 updateFireballs 命中后挂 3 秒灼烧（每跳 = round(实伤 × 0.08)，每秒一跳，刷新取较高值，
+//    main.js:2670-2674 / 2699-2709）。模拟器旧版完全没有灼烧，法师的实伤被低估。
+// 两者方向相反，必须一起补，否则任何一个方向的结论都是假的。MANA_GATE=0 / NO_BURN=1 只用于二分对照。
+// 0.11.233：线上 main.js 的 MAGE_BASIC_COST 已改为 0（法师普攻不耗蓝），模拟器默认跟随；
+// 环境变量仍可覆盖，用于复现「0.11.232 及以前」的旧口径或做二分对照。
+const MAGE_BASIC_COST = Number.isFinite(Number(process.env.MAGE_BASIC_COST)) ? Number(process.env.MAGE_BASIC_COST) : 0;
+const MANA_GATE = process.env.MANA_GATE !== "0";
+const MAGE_BURN_RATIO = 0.08;
+const MAGE_BURN_SECONDS = 3;
+const NO_BURN = process.env.NO_BURN === "1";
+// 诊断旋钮：MAGE_RESOURCE_MULT 放大法师法力上限（回复按上限比例，故同比例上升），
+// 用来回答「法力随成长要放大多少倍，法师首领战才回到战士量级」。默认 1 = 线上现状。
+const MAGE_RESOURCE_MULT = Math.max(0.1, Number(process.env.MAGE_RESOURCE_MULT) || 1);
+
 const POISON_CAP_RATIO = Math.max(0, Number(process.env.POISON_CAP_RATIO) || 0);
 // 当前正在模拟的关号（simulateMap 里写入），供破甲口径判断「第 51 关起」。
 let CURRENT_STAGE_NO = 0;
@@ -1392,6 +1425,37 @@ function simulateMap(player, map, rule, stats, logLine) {
   let kills = 0;
   let elapsed = 0;
   const DT = 1 / 30; // 30 帧步进，约 33ms
+
+  // 0.11.233：清怪击杀结算抽成局部函数——灼烧跳死也必须走同一条路（金币 / 掉落 / 清怪计数），
+  // 否则「灼烧多杀一只」会白杀。原来这段在两个循环里各写一份，行为一致。
+  const settleMobKill = (entity) => {
+    player.mobKills = (player.mobKills || 0) + 1;
+    if (!entity.aggro) player.passiveKills = (player.passiveKills || 0) + 1;
+    player.gold += entity.gold;
+    player.totalKills += 1;
+    handleDrops(player, entity, map, stats);
+    kills += 1;
+  };
+  // 0.11.233：灼烧逐帧结算（对齐 main.js:2699-2709：每 1 秒一跳，直接扣血，不走防御/反伤）。
+  // 首领不在这里结算掉落——首领循环自己会在 alive=false 后统一结算，避免双计。
+  const tickBurns = () => {
+    if (NO_BURN) return;
+    for (const entity of entities) {
+      if (!entity.alive || !(entity.burnTimer > 0)) continue;
+      entity.burnTimer -= DT;
+      entity.burnTick = (entity.burnTick || 1) - DT;
+      if (entity.burnTick > 0) continue;
+      entity.burnTick += 1;
+      const burn = entity.burnDamage || 1;
+      entity.hp = Math.max(0, entity.hp - burn);
+      player.burnDealt = (player.burnDealt || 0) + burn;
+      if (entity.boss) player.bossDamageDealt = (player.bossDamageDealt || 0) + burn;
+      if (entity.hp <= 0 && entity.alive) {
+        entity.alive = false;
+        if (!entity.boss) settleMobKill(entity);
+      }
+    }
+  };
   const MAX_TIME = 600; // 单关上限 10 分钟，防死循环
 
   // 目标选择（聚怪策略）：仅对范围技能收益大的远程职业（法师/道士，range>100）启用，
@@ -1467,10 +1531,10 @@ function simulateMap(player, map, rule, stats, logLine) {
         player.charge = 0;
         attackTarget(player, target, mult, "爆发", entities);
       } else if (!trySkills(player, target, entities)) {
-        if (player.attackTimer <= 0) {
+        if (player.attackTimer <= 0 && manaReady(player)) {
           player.attackTimer = hero.cooldown * (abyssBlessStats(player).cooldownMult || 1);
           player.resource = clamp(
-            player.resource + (player.classId === "warrior" ? 6 : player.classId === "taoist" ? 4 : -8),
+            player.resource + (player.classId === "warrior" ? 6 : player.classId === "taoist" ? 4 : -MAGE_BASIC_COST),
             0,
             hero.resource
           );
@@ -1480,17 +1544,10 @@ function simulateMap(player, map, rule, stats, logLine) {
           attackTarget(player, target, 1, basicKind, entities);
         }
       }
-      if (!target.alive) {
-        // 0.11.14：记录击杀瞬间的仇恨状态，统计「直到被打死都没还手」的比例。
-        player.mobKills = (player.mobKills || 0) + 1;
-        if (!target.aggro) player.passiveKills = (player.passiveKills || 0) + 1;
-        // 击杀结算：金币与进度。
-        player.gold += target.gold;
-        player.totalKills += 1;
-        handleDrops(player, target, map, stats);
-        kills += 1;
-      }
+      if (!target.alive) settleMobKill(target);
     }
+    // 0.11.233：灼烧在本帧行动之后结算（线上 updateEntities 先跑 AI/攻击，再推进 debuff）。
+    tickBurns();
     // 玩家承伤 / 毒 / 药水 / 死亡。
     player.elapsed = elapsed;
     // 0.11.23：死亡判定前置。反伤在 attackTarget 里就可能把玩家打到 0，
@@ -1673,17 +1730,18 @@ function simulateMap(player, map, rule, stats, logLine) {
       player.charge = 0;
       attackTarget(player, boss, mult, "爆发", entities);
     } else if (!trySkills(player, boss, entities)) {
-      if (player.attackTimer <= 0) {
+      if (player.attackTimer <= 0 && manaReady(player)) {
         player.bossAttacks = (player.bossAttacks || 0) + 1;
         player.attackTimer = hero.cooldown * (abyssBlessStats(player).cooldownMult || 1);
         player.resource = clamp(
-          player.resource + (player.classId === "warrior" ? 6 : player.classId === "taoist" ? 4 : -8),
+          player.resource + (player.classId === "warrior" ? 6 : player.classId === "taoist" ? 4 : -MAGE_BASIC_COST),
           0,
           hero.resource
         );
         attackTarget(player, boss, 1, player.classId === "mage" ? "火球" : player.classId === "taoist" ? TAOIST_KIND : "普通", entities);
       }
     }
+    tickBurns();
     if (!boss.alive) {
       player.gold += boss.gold;
       player.totalKills += 1;
@@ -1945,6 +2003,10 @@ function runClass(classId) {
   const seed = seedOverride ?? 20261022 + (classId === "warrior" ? 1 : classId === "mage" ? 2 : 3);
   RNG = mulberry32(seed);
   const player = createPlayer(classId);
+  if (classId === "mage" && MAGE_RESOURCE_MULT !== 1) {
+    player.hero.resource = Math.round(player.hero.resource * MAGE_RESOURCE_MULT);
+    player.resource = player.hero.resource;
+  }
   const stats = {
     deaths: 0,
     itemsPicked: 0,

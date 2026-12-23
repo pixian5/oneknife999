@@ -288,7 +288,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.232";
+const CURRENT_APP_VERSION = "0.11.233";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1127,7 +1127,13 @@ export function normalAttack() {
     return;
   }
   state.player.autoAttackId = null; // 已经在射程内，手动这一下直接打
-  const normalAttackCost = state.classId === "mage" ? 8 : 0;
+  // 0.11.233：法师普攻耗蓝 8 → 0。
+  // 依据：0.11.233 把线上真实的「法力门槛」接进模拟器后，法师在 F321 首领战直接打满 600 秒上限
+  // （8 法力/发，战斗中回复 1.92/s ⇒ 持久出手 0.24 发/s，DPS 只有战士的 1/8）。
+  // 普攻是「没有目标也要能按」的保底输出，不该被资源卡死；法力改为只约束技能，
+  // 法师的差异化仍在（技能耗蓝、法力上限固定、回元露仍是续航来源）。
+  // 实测：耗蓝 8 → 首领战 571s 超时；耗蓝 0 → 117s 可通关。
+  const normalAttackCost = state.classId === "mage" ? MAGE_BASIC_COST : 0;
   if (normalAttackCost > 0 && state.player.resource < normalAttackCost) {
     showToast(`${hero.resourceName}不足，普攻需 ${normalAttackCost} 点`);
     return;
@@ -3565,6 +3571,10 @@ export function usePotion() {
   log(`使用生命药水，恢复 ${restore} 点生命。`);
   persistGame();
 }
+
+// 0.11.233：法师普攻耗蓝（线上事实源）。0 = 普攻不消耗法力，法力只约束技能。
+// 这个常数被 tools/sim-audit.mjs 与 tests/balance-sim.mjs 双向核对，改它必须两边一起改。
+const MAGE_BASIC_COST = 0;
 
 // 0.11.153：强化成功率的那一次骰子。生产恒用 Math.random；
 // 只有 e2e（TEST_MODE 下的 setEnhanceRoll）能注入定值——否则 +6 起的失败分支
