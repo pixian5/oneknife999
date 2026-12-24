@@ -116,6 +116,13 @@ async function main() {
         assert.match(card.text, /最后设计的一层/, `尽头说明应讲清没有下一层：${card.text}`);
         assert.ok(!/深入第 331 层/.test(card.title + card.task), `尽头层不得再提示进 F331：${card.title} / ${card.task}`);
         assert.equal(card.state, "内容尽头", `步骤行应写「内容尽头」：${card.state}`);
+        // 0.11.271：整个 HUD 不得再出现「深入第 331」或「F331」——目标栏、任务链、区域导航曾各漏一处。
+        const hud = await page.evaluate(() => {
+          const root = document.querySelector("#hud") || document.body;
+          return root.innerText || "";
+        });
+        assert.ok(!/深入第\s*331/.test(hud), `HUD 仍有「深入第 331 层」：${hud.match(/.{0,20}深入第\s*331.{0,20}/)?.[0]}`);
+        assert.ok(!/F331/.test(hud), `HUD 仍有「F331」：${hud.match(/.{0,20}F331.{0,20}/)?.[0]}`);
         assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
       } finally {
         await context.close();

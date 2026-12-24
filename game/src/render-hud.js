@@ -229,7 +229,11 @@ export function renderTarget() {
   const targetName = target?.elite?.title ? `${target.elite.title}·${target.name}` : target?.name;
   setText($("targetText"), abyssCleared ? "本层已通关" : target ? targetName : "未锁定目标");
   if (abyssCleared) {
-    setText($("targetHint"), `深入第 ${nextFloor} 层（卡/按T）`);
+    // 0.11.271：尽头层清完只写「内容尽头」，不再写「深入第 331 层」。
+    setText(
+      $("targetHint"),
+      Number(map.abyssFloor) >= ABYSS_OPEN_MAX_FLOOR ? `F${ABYSS_OPEN_MAX_FLOOR} 内容尽头（无下一层）` : `深入第 ${nextFloor} 层（卡/按T）`
+    );
     setStyle($("targetHint"), "color", "var(--teal)");
   } else if (target) {
     const inRange = dist <= range;
@@ -657,7 +661,9 @@ function renderRegion() {
           <span class="region-progress ${progress.completed ? "done" : ""}">${progress.completed ? "本层已通关" : `进行中 ${progress.kills}/${progress.need}`}</span>
         </div>`,
         `<div class="region-node">
-          <span class="region-name">F${String(abyssFloor + 1).padStart(2, "0")} · 下一层</span>
+          <span class="region-name">${
+            abyssFloor >= ABYSS_OPEN_MAX_FLOOR ? "内容尽头" : `F${String(abyssFloor + 1).padStart(2, "0")} · 下一层`
+          }</span>
           <span class="region-level" title="深层倍率按基础值加法，不是每层复利">深层成长·${abyssGrowthText()}</span>
           <span class="region-progress">${nextLabel}</span>
         </div>`,
@@ -839,7 +845,9 @@ function renderQuestChain() {
       <div class="quest-chain-list">
         <span class="quest-chain-node ${progress.kills >= progress.need ? "done" : "current"}">${progress.kills >= progress.need ? "✓" : "◉"} 清剿普通怪</span>
         <span class="quest-chain-node ${progress.bossDefeated ? "done" : progress.kills >= progress.need ? "current" : ""}">${progress.bossDefeated ? "✓" : "○"} 击破回响</span>
-        <span class="quest-chain-node ${progress.completed ? "current" : ""}">${progress.completed ? "◉" : "○"} 深入第 ${abyssFloor + 1} 层</span>
+        <span class="quest-chain-node ${progress.completed ? "current" : ""}">${progress.completed ? "◉" : "○"} ${
+          abyssFloor >= ABYSS_OPEN_MAX_FLOOR ? "已到内容尽头" : `深入第 ${abyssFloor + 1} 层`
+        }</span>
       </div>`
     );
     return;
