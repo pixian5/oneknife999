@@ -29,6 +29,11 @@ function apexSave() {
   save.player.level = 78;
   // 0.11.267：本趟用时（暂停不计）从存档续算，卡面副标题要读出来。
   save.player.playSeconds = 5400;
+  // 0.11.276：本趟收官小结要读「本趟清层数 / 本趟耗时 / 本趟深层死亡 / 主要死因」。
+  save.player.abyssFloors = 12;
+  save.player.abyssSec = 3600;
+  save.player.abyssDeathsAt = 56;
+  save.player.deaths = 61;
   save.abyssRun = {
     seed: 424242,
     blessings: [
@@ -92,6 +97,19 @@ async function main() {
       const level = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.level);
       assert.match(text, new RegExp(`Lv\\.${level}`), `等级应读 state（Lv.${level}）：${text}`);
       assert.match(text, /最后设计/, `引导应说明 F330 是最后设计层：${text}`);
+      // 0.11.276：本趟收官小结（层数 · 层均 · 深层死亡 · 主要死因）
+      // 注意：卡片在懒包加载后一次性渲染，事后改 state 不会重绘，所以这里只断言能静态得到的字段。
+      // 「主要死因」段的拼装由 `tests/unit/death-cause-and-milestone.test.mjs` 的 runSummary 用例覆盖
+      // （diagnostics.deaths 本来就不落盘，没法从存档喂进来）。
+      const runLine = await page.evaluate(() => {
+        const node = document.querySelector("#abyssApexRun");
+        return { text: node ? node.textContent : null, display: node ? node.style.display : null };
+      });
+      assert.match(runLine.text || "", /本趟清层 12 层/, `收官小结应报本趟层数：${runLine.text}`);
+      assert.match(runLine.text || "", /层均 5\.0 分/, `收官小结应报层均：${runLine.text}`);
+      assert.match(runLine.text || "", /深层死亡 5 次/, `收官小结应报本趟深层死亡：${runLine.text}`);
+      assert.ok(!/主要死因/.test(runLine.text || ""), `没有诊断数据时不该编造死因：${runLine.text}`);
+      assert.equal(runLine.display, "", "有数据时小结行应可见");
 
       // ② 点「继续」关闭
       await page.click("#abyssApexClose");

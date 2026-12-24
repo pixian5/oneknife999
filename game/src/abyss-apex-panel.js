@@ -8,6 +8,8 @@
 // 不暂停游戏：F330 清层瞬间场上已清空（回响被击破才算通关），卡片覆盖在画面中央，
 // 12 秒自动收起，点「继续」或点背景即可关闭。
 
+import { topDeathCause } from "./death-cause.js";
+
 const DIFFICULTY_LABEL = { normal: "常规", ember: "烬火", ashen: "灰烬" };
 const CLASS_LABEL = { warrior: "战士", mage: "法师", taoist: "道士" };
 // F330 是目前最后设计层，和主包 endgame.js 的 ABYSS_OPEN_MAX_FLOOR 对齐（懒包不能 import，故镜像常量）。
@@ -60,6 +62,14 @@ function ensureOverlay() {
     "display:grid;grid-template-columns:repeat(3,1fr);gap:10px 14px;margin:0 0 16px;" +
     "padding:14px 16px;border-radius:12px;background:rgba(120,182,236,.08);";
 
+  // 0.11.276：本趟收官小结（层数 / 层均 / 深层死亡 / 主要死因）。统计仍走 death-cause.js，
+  // 本文件只负责拼一行字，懒包互 import 不进首屏。
+  const run = document.createElement("p");
+  run.setAttribute("id", "abyssApexRun");
+  run.style.cssText =
+    "margin:0 0 14px;padding:10px 12px;border-radius:10px;background:rgba(120,182,236,.06);" +
+    "color:#c2cfdb;font-size:13px;text-align:center;line-height:1.55;";
+
   const tip = document.createElement("p");
   tip.setAttribute("id", "abyssApexTip");
   tip.style.cssText = "margin:0 0 16px;color:#c2cfdb;font-size:13px;";
@@ -75,7 +85,7 @@ function ensureOverlay() {
     "border:1px solid rgba(120,182,236,.7);background:rgba(120,182,236,.16);color:#bfe0ff;font-size:14px;";
   close.addEventListener("click", () => hide());
 
-  card.append(title, sub, stats, tip, close);
+  card.append(title, sub, stats, run, tip, close);
   overlay.appendChild(card);
   overlay.addEventListener("click", (event) => {
     if (event.target === overlay) hide();
@@ -93,7 +103,29 @@ function hide() {
   overlay = null;
 }
 
-// 0.11.270：击杀/死亡比（与百图庆典卡同口径，懒包不许互相 import，各存一份）。
+// 0.11.276：本趟小结文案。抽成纯函数便于单测，DOM 侧只负责塞进 #abyssApexRun。
+// 口径：层均 <3 层不报（样本太短）；死因只在「本趟深层死亡 ≥2 次」且能取到原因时报。
+export function runSummary(state) {
+  const p = state?.player || {};
+  const floors = Math.max(0, Math.floor(Number(p.abyssFloors) || 0));
+  if (!floors) return "";
+  const parts = [`本趟清层 ${floors} 层`];
+  const sec = Math.max(0, Number(p.abyssSec) || 0);
+  if (floors >= 3 && sec) {
+    const avg = Math.round(sec / floors);
+    parts.push(avg < 90 ? `层均 ${avg} 秒` : `层均 ${(avg / 60).toFixed(1)} 分`);
+  }
+  const since = Math.max(0, Number(p.deaths) || 0) - Math.max(0, Number(p.abyssDeathsAt) || 0);
+  if (since > 0) parts.push(`深层死亡 ${since} 次`);
+  if (since >= 2) {
+    const best = topDeathCause((state?.diagnostics?.deaths || []).slice(-since));
+    if (best) parts.push(`主要死因 ${best.label} ×${best.count}`);
+  }
+  return parts.join(" · ");
+}
+
+// 0.11.270：击杀/死亡比（与百图庆典卡同口径）。注意：懒包之间**可以**互相 import，
+// 只是不许 import 主包模块；早期注释写成「不许互相 import」是错的。
 function kdCell(kills, deaths) {
   const k = Math.max(0, Math.round(Number(kills) || 0));
   const d = Math.max(0, Math.round(Number(deaths) || 0));
@@ -142,6 +174,12 @@ export function show(state) {
       statCell("等级", `Lv.${player.level || 1}`),
       kdCell(player.kills, player.deaths)
     ].join("");
+  }
+  const runLine = root.querySelector("#abyssApexRun");
+  if (runLine) {
+    const summary = runSummary(state);
+    runLine.textContent = summary;
+    runLine.style.display = summary ? "" : "none";
   }
   if (hideTimer) clearTimeout(hideTimer);
   hideTimer = setTimeout(() => hide(), 12000);

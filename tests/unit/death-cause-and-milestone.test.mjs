@@ -7,6 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { topDeathCause } from "../../game/src/death-cause.js";
 import { announceAbyssMilestone, notifyPaceRecord } from "../../game/src/abyss-pace.js";
+import { runSummary } from "../../game/src/abyss-apex-panel.js";
 
 test("topDeathCause：取出现次数最多的一条；并列时取先出现的（Map 插入序）", () => {
   assert.deepEqual(topDeathCause([{ killer: "中毒" }, { killer: "裂碑领主" }, { killer: "中毒" }]), { label: "中毒", count: 2 });
@@ -66,4 +67,31 @@ test("notifyPaceRecord：只在有 prev 时写日志，缺回调不报错", () =
   assert.match(logs[0].text, /层均新纪录<\/b>：层均 2\.7 分（本趟 5 层，上次 层均 3\.3 分）/);
   assert.doesNotThrow(() => notifyPaceRecord(null, () => {}));
   assert.doesNotThrow(() => notifyPaceRecord({ avg: 160, prev: 200, floors: 5 }, null));
+});
+
+test("runSummary：F330 收官小结按「层数 · 层均 · 深层死亡 · 主要死因」拼", () => {
+  const state = {
+    player: { abyssFloors: 12, abyssSec: 3600, deaths: 7, abyssDeathsAt: 3 },
+    diagnostics: { deaths: [{ killer: "中毒" }, { killer: "中毒" }, { killer: "反伤" }, { killer: "中毒" }] }
+  };
+  const text = runSummary(state);
+  assert.equal(text, "本趟清层 12 层 · 层均 5.0 分 · 深层死亡 4 次 · 主要死因 中毒 ×3");
+});
+
+test("runSummary：没进过深层（0 层）返回空；<3 层不报层均；只死 1 次不报死因", () => {
+  assert.equal(runSummary({ player: { abyssFloors: 0 } }), "");
+  assert.equal(runSummary(null), "");
+  assert.equal(runSummary({ player: { abyssFloors: 2, abyssSec: 100, deaths: 0 } }), "本趟清层 2 层");
+  assert.equal(
+    runSummary({ player: { abyssFloors: 5, abyssSec: 150, deaths: 1, abyssDeathsAt: 0 }, diagnostics: { deaths: [{ killer: "中毒" }] } }),
+    "本趟清层 5 层 · 层均 30 秒 · 深层死亡 1 次"
+  );
+  // 脏数据：killer 全空 → 只报死亡数，不报死因
+  assert.equal(
+    runSummary({
+      player: { abyssFloors: 5, abyssSec: 900, deaths: 3, abyssDeathsAt: 0 },
+      diagnostics: { deaths: [{}, { killer: "" }, null] }
+    }),
+    "本趟清层 5 层 · 层均 3.0 分 · 深层死亡 3 次"
+  );
 });
