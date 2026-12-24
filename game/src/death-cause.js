@@ -7,6 +7,8 @@
 // 约束：懒包之间可以互相 import（build-bundles 只禁止懒包 import 主包模块），
 // 所以 chapter-banner 与 render-hud-panels 共用本模块不会把任何字节带回首屏。
 
+import { enhanceQuote } from "./config.js";
+
 /**
  * 取出现次数最多的死因。
  * @param {Array<{killer?: string}>} rows 死亡上下文（按时间先后，越后越新）
@@ -123,6 +125,28 @@ export function mapDeathStreak(rows, min = REPEAT_CAUSE_MIN) {
 // 到这一步提示的重点从「你死了几次」转到「出去一趟再回来」。
 export const STUCK_STREAK_MIN = 5;
 
+// 0.11.287：同一张图倒下 8 次以上算「深坑」。5 次时给出口（回城买药），8 次时只给出口已经不够——
+// 玩家缺的往往不是药而是**装备强度**。但「强化装备」这句只有在**真能强化**时才允许出现：
+// 金币不够 / 装备已满 +15 / 没穿装备 / +8 起缺黑铁矿石 时，说了就是让玩家白跑一趟。
+// 判据来自 config 的 enhanceQuote（与装备面板两段式强化的报价同一个函数），不另写一份价格公式。
+export const STUCK_HARD_STREAK_MIN = 8;
+
+/**
+ * 当前是否有任意一件已穿戴装备**立刻可强化**（金币与材料都够）。
+ * @param {{equipment?: Record<string, object>, gold?: number}} player
+ * @param {Array<object>} [inventory]
+ * @returns {boolean}
+ */
+export function canEnhanceAny(player, inventory) {
+  const gold = Number(player?.gold) || 0;
+  const gear = player?.equipment || {};
+  for (const item of Object.values(gear)) {
+    if (!item) continue;
+    if (enhanceQuote(item, gold, Array.isArray(inventory) ? inventory : []).canEnhance) return true;
+  }
+  return false;
+}
+
 // 连续同因多少次要开口。3 次是「同一套操作反复失败」的最低样本，
 // 2 次还可能是运气（同一只怪连杀两次很正常）。
 export const REPEAT_CAUSE_MIN = 3;
@@ -132,19 +156,27 @@ export const REPEAT_CAUSE_MIN = 3;
  * @param {Array<{killer?: string}>} rows 死亡上下文（含刚 push 的那条）
  * @returns {string} 无可说内容时返回空串
  */
-export function reviveTip(rows) {
+export function reviveTip(rows, player, inventory) {
   const list = Array.isArray(rows) ? rows : [];
   const tip = shortCauseTip(list[list.length - 1]?.killer);
   const repeat = repeatCause(list);
   // 同因连死更具体，优先报它；同因没到门槛时才退到「本图连死」。
   const sameCause = repeat && repeat.count >= REPEAT_CAUSE_MIN ? `连死 ${repeat.count} 次` : "";
-  const mapStreak = sameCause ? 0 : mapDeathStreak(list);
+  // 0.11.287：mapStreak 无条件先算——同因连死（≥3）照样可能是同一张图连倒 8 次以上的深坑，
+  // 那时「回城买药 / 强化装备」必须跟着出来，不能因为死因相同就被同因那半句吃掉出口。
+  const mapStreak = mapDeathStreak(list);
   // 0.11.284：同一张图倒下 5 次以上，光报次数已经没用了——玩家需要的是**出口**，不是又一个数字。
   // 0.11.286 纠错：0.11.284 写的是「先回城补给」，理由是安全区回满血与资源——但**死亡复活本身
   // 就由 loadMap 满额重置血量 / 资源 / 毒层**，这条理由与复活重复，玩家看到时早已满状态。
   // 回城的真实增量价值是**城镇商店（按 F 开杂货商）买药 / 换装备**，所以文案指向「买药」这个动作。
   // 城镇判定 nearTown() 对深层补给点同样成立（深层每层都有自己的补给点），深层卡层时也适用。
   const parked = mapStreak >= STUCK_STREAK_MIN ? " · 回城买药" : "";
-  const extra = sameCause || (mapStreak ? `本图连死 ${mapStreak} 次${parked}` : "");
+  // 8 次以上的深坑，若确实有钱有料能强化，再补一个「变强」的动作；买不起就不说。
+  const gears = mapStreak >= STUCK_HARD_STREAK_MIN && canEnhanceAny(player, inventory) ? " · 强化装备" : "";
+  // 同因连死更具体，优先用「连死 N 次」而不报「本图连死 N 次」；但到了深坑门槛（8+），
+  // 出口与强化仍然要跟上（5–7 次的同因连死维持原样，不叠加，免得一句话里塞三个数字）。
+  let extra = "";
+  if (sameCause) extra = mapStreak >= STUCK_HARD_STREAK_MIN ? `${sameCause}${parked}${gears}` : sameCause;
+  else if (mapStreak) extra = `本图连死 ${mapStreak} 次${parked}${gears}`;
   return [tip, extra].filter(Boolean).join(" · ");
 }

@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.286";
+const CURRENT_APP_VERSION = "0.11.287";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2603,7 +2603,9 @@ export function die() {
   // 文案一长，被裁掉的正是末尾那句最该看的出口建议（0.11.286 起是「回城买药」）。完整死因仍原样进日志行。
   const brief = [recap.killer, recap.poison && `毒 ${recap.poison} 层`, recap.underfoot && "脚下危险区"].filter(Boolean).join(" · ");
   const revive = (tip) => showToast(tip ? `已复活：${brief} · ${tip}` : `已复活：${brief}`);
-  void import("./death-cause.js").then((module) => revive(module.reviveTip(state.diagnostics.deaths))).catch(() => revive(""));
+  void import("./death-cause.js")
+    .then((module) => revive(module.reviveTip(state.diagnostics.deaths, state.player, state.inventory)))
+    .catch(() => revive(""));
   loadMap(mapId, safeSpawn.x, safeSpawn.y, true, true);
   // loadMap 第 5 参 keepBossHp=true（合并自远程 0.4.2 分支）：同图复活保留首领已损失生命。
   // 场景重置完成后回填爆装掉落：装备不会被 autoPickupPass 自动拾取，玩家需跑尸按 F 捡回。

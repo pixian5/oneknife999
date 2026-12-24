@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.287 — 2026-12-24
+
+### 深坑 8 次以上才提「强化装备」，且必须真能强化
+
+- 同图连死 ≥8 次（`STUCK_HARD_STREAK_MIN`）且 `canEnhanceAny(player, inventory)` 为真时，复活提示追加 `· 强化装备`；金币不够 / 无装备 / 满级 / +8 缺材料不提。
+- 同因连死 ≥8 次时也带 `回城买药` 与 `强化装备`（5–7 次仍只报同因）；`mapStreak` 改为无条件计算。
+- `reviveTip(rows, player, inventory)` 增两参，`die()` 传入 `state.player`、`state.inventory`。
+- 用例：单测 +1（14 条专项）、`ui-death-recap` 新增 gear 段并改为轮询等待 toast、`ui-toast-revive-fit` 覆盖含「强化装备」最长文案。
+
 ## 0.11.284 — 待发布
 
 ## 0.11.283 — 待发布

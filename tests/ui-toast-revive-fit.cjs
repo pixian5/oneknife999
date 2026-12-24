@@ -38,6 +38,18 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
         poison: 3,
         underfoot: null
       }));
+      // 0.11.287：把「强化装备」也塞进这条最长文案（8 次以上深坑 + 买得起才出现）——
+      // 这一条才是当前所有分支里最长的复活提示，几何适配必须按它来量。
+      state.player.gold = 500;
+      state.player.equipment.weapon = {
+        id: "e2e-fit-sword",
+        slot: "weapon",
+        name: "试刃",
+        quality: "blue",
+        power: 120,
+        enhance: 0,
+        blessing: 0
+      };
       const map = runtime.activeMap();
       state.player.x = map.townRect.x + map.townRect.w + 260;
       state.player.y = map.townRect.y - 260;
@@ -59,6 +71,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.ok(result.text.includes("已复活"), `复活 toast 未出现：${JSON.stringify(result)}`);
     assert.match(result.text, /本图连死 \d+ 次/, `未出现本图连死计数：${result.text}`);
     assert.ok(result.text.includes("回城买药"), `关键出口提示被裁或丢失：${result.text}`);
+    assert.ok(result.text.includes("强化装备"), `深坑强化提示缺失或被他条挤掉：${result.text}`);
     assert.ok(
       result.scrollWidth <= result.clientWidth + 1,
       `横屏 toast 发生溢出（会被省略号裁掉尾部）：scrollWidth=${result.scrollWidth} clientWidth=${result.clientWidth} text="${result.text}"`

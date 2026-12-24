@@ -216,3 +216,78 @@ test("reviveTip：同图倒下 5 次以上要给「出口」而不是再报一�
   // 后缀长度仍是一行量级（移动端 360px 要放得下）
   assert.ok(reviveTip(five).length <= 26, `后缀过长：${reviveTip(five)}`);
 });
+
+test("canEnhanceAny / reviveTip：8 次深坑才提「强化装备」，且必须真能强化才说", async () => {
+  const { reviveTip, canEnhanceAny, STUCK_HARD_STREAK_MIN } = await import("../../game/src/death-cause.js");
+  const at = (mapId, killer) => ({ mapId, killer });
+  assert.equal(STUCK_HARD_STREAK_MIN, 8);
+
+  // 强化 +0 → +1 需要 70 * 1.5 = 105 金币；+8 起还要 1 件材料
+  const player = (patch = {}) => ({
+    gold: 200,
+    equipment: { weapon: { slot: "weapon", name: "铁剑", enhance: 0, power: 10 } },
+    ...patch
+  });
+  const deep = (n) => Array.from({ length: n }, (_, i) => at("abyss-F12", ["中毒", "沙蝎王", "毒蛛"][i % 3]));
+
+  // —— 能否强化 ——
+  assert.equal(canEnhanceAny(player(), []), true, "200 金 + 白板武器应可强化 +1");
+  assert.equal(canEnhanceAny(player({ gold: 50 }), []), false, "金币不够就不算能强化");
+  assert.equal(canEnhanceAny(player({ equipment: {} }), []), false, "没穿装备不能说他能强化");
+  assert.equal(
+    canEnhanceAny(player({ equipment: { weapon: { slot: "weapon", enhance: 15, power: 10 } } }), []),
+    false,
+    "+15 已满级，不能再强化"
+  );
+  assert.equal(
+    canEnhanceAny(player({ equipment: { weapon: { slot: "weapon", enhance: 8, power: 10 } } }), []),
+    false,
+    "+8 之后缺黑铁矿石也不能强化"
+  );
+  assert.equal(
+    // +8 → +9 要 70 * 1.5^9 ≈ 2691 金，所以这一条金币得给够
+    canEnhanceAny(player({ gold: 3000, equipment: { weapon: { slot: "weapon", enhance: 8, power: 10 } } }), [
+      { slot: "material", name: "黑铁矿石" }
+    ]),
+    true,
+    "带材料时 +8 可继续强化"
+  );
+
+  // —— 提示阶梯 ——
+  // 5–7 次：仍只有「回城买药」，哪怕能强化也不提前说（避免一步到位的噪音）
+  const seven = reviveTip(deep(7), player(), []);
+  assert.match(seven, /本图连死 7 次 · 回城买药$/);
+  assert.ok(!seven.includes("强化装备"), `7 次不该提强化：${seven}`);
+  // 8 次 + 能强化：追加「强化装备」
+  const eight = reviveTip(deep(8), player(), []);
+  assert.match(eight, /本图连死 8 次 · 回城买药 · 强化装备$/);
+  // 8 次但强化不起：只说「回城买药」，不许给做不到的建议
+  const poor = reviveTip(deep(8), player({ gold: 10 }), []);
+  assert.match(poor, /本图连死 8 次 · 回城买药$/);
+  assert.ok(!poor.includes("强化装备"), `买不起就不该提强化：${poor}`);
+  // 没传 player（旧调用方）：按「不能强化」处理，不抛
+  assert.match(reviveTip(deep(8)), /本图连死 8 次 · 回城买药$/);
+  // 同因连死 5–7 次：只报同因，不叠加出口（0.11.284 起的口径）
+  const sameSix = reviveTip(
+    Array.from({ length: 6 }, () => at("abyss-F12", "中毒")),
+    player(),
+    []
+  );
+  assert.equal(sameSix, "备解毒药 · 连死 6 次");
+  // 同因连死到 8 次＝同图深坑：同因那句仍最具体，但出口与强化必须跟上（0.11.287）
+  const same = reviveTip(
+    Array.from({ length: 8 }, () => at("abyss-F12", "中毒")),
+    player(),
+    []
+  );
+  assert.equal(same, "备解毒药 · 连死 8 次 · 回城买药 · 强化装备");
+  // 认不出的怪名同因 8 次：没有解法短语，别的照给
+  const sameUnknown = reviveTip(
+    Array.from({ length: 8 }, () => at("abyss-F12", "毒蛛")),
+    player(),
+    []
+  );
+  assert.equal(sameUnknown, "连死 8 次 · 回城买药 · 强化装备");
+  // 最长文案仍是一行量级（640×360 下 ~384px，toast-fit 用例兜底几何）
+  assert.ok(same.length <= 34, `后缀过长：${same}`);
+});
