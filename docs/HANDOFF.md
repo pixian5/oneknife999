@@ -2051,3 +2051,23 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
 - 线上：`smoke:online` **3/3**（desktop 1046×603 / mobile 372×405 / mobile-360 342×259，均零报错零坏请求）·
   三端 HEAD `2fd5f9b`、drift **0** · 线上 `chunks/render-hud-panels.js` 200（22,511B，含「深层里程碑」）。
 - 下一轮 P0：**F330 终点庆典卡**（懒包零字节，对齐 0.11.263 百图庆典）；以及「E2E 桥出首屏」腾 1,683B（分批跑 `--only=` 再动）。
+
+## 30. 0.11.265 发布记录（2026-12-24 09:40，F330 深渊尽头庆典卡）
+
+- 版本/提交：**0.11.265** · 代码 `342d842c`（文档收尾 commit 见本轮末尾）· tag `v0.11.265`
+- 改动：新懒包 `game/src/abyss-apex-panel.js`（不 import 主包模块）+ HUD 懒包 `checkAbyssApex()`
+  （层号 330 + 本层 `completed` + `abyssBest ≥ 330` + 一次性 `oneknife999-abyss-apex-seen`，回主线自愈清标记）；
+  新用例 `tests/ui-abyss-apex.cjs`（套件 114 → **115**）。主包零改动。
+- 卡面：难度/职业 + `无尽深层 330/330 层`；最深深层 / 里程碑 33/33 / 本轮祝福张数 / 累计死亡 / 金币 / 等级；
+  「F330 是目前最后设计的一层」+ 后续方向；继续/点背景关闭、12 秒自动收起。
+- 验证：单测 **659/659** · `check` 八项 + `sim-audit` 19/19 · `deep:band` 三档在带（0.30 → 0.47）·
+  **全量 UI 115/115（1,192s）** · 首屏 **76,758B / 77,000B（余 242B）** · 开局三包 56,153B br ·
+  视口：390×844 卡片 342×396、844×390 横屏 560×375。
+- 发布踩坑：`release:e2e` 首跑 **preflight FAIL: syntax/lint** —— 新文件没跑 prettier（`format:check` 会拦 game/src/**）。
+  处理：`npx prettier --write` → 重新 build → 单跑 `--only=abyss-apex` 复验 → `git commit --amend` + 重打 tag → E2E 通过。
+  **以后新增懒包文件先 `npx prettier --write <file>` 再提交。**
+- 部署：`DEPLOY PASS version=0.11.265 commit=342d842c bootBr=76758 bootReqs=6 files=77+ ok`（首跑即过）。
+- 线上：`smoke:online` **3/3**（零报错零坏请求）· 三端 HEAD `342d842`、drift **0** ·
+  `chunks/abyss-apex-panel-CGeq20Xl.js` 200（1,800B，含「深渊尽头」），HUD 懒包内引用同一文件名。
+- 下一轮 P0：**首屏腾字节**（余 242B，`release:e2e` 还要吃 40–60B）——E2E 桥出首屏可省 1,683B，
+  按 `node tools/ui-suite.mjs --only=abyss --only=boss ...` 分批验 98 条用例；之后再做「战役用时」进两张庆典卡。
