@@ -1,7 +1,7 @@
 // 0.10.49：HUD 面板懒加载 chunk（装备 / 背包 / 商店 / 图鉴 / 技能 / 指南 / 键位 / 旅行确认）。
 // 由 render-hud.js 在首帧后空闲时预取；本模块只做 DOM 渲染，不改玩法与数值。
 import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
-import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
+import { BOSS_MARKS_GAIN, MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 import { enhanceInheritQuote } from "./enhance-inherit.js";
 import { causeTip, deathProfile, goldShortfall, mapGoldPerKill, topDeathCause, topStuckStages } from "./death-cause.js";
 import { topStuckFloors, topStuckKiller } from "./abyss-pace.js";
@@ -441,10 +441,20 @@ export function renderShopPanel() {
   const ownedMarksSlots = [...Object.values(state.player.equipment || {}), ...(state.inventory || [])]
     .filter((item) => item && item.setId === MARKS_SET_ID)
     .map((item) => item.slot);
+  // 0.11.300：印记兑换行此前是「disabled + 零解释」——800 印记对玩家是个天文数字，
+  // 而他既不知道还差几枚，也不知道印记从哪来（首领每层一次 +35）。
+  // 这里把缺口翻成「约再打 N 个首领」：这是唯一能立刻转成行动的一步，和货架「还差 N 只」同一思路。
   const marksRows = MARKS_SET.map((def) => {
     const owned = ownedMarksSlots.includes(def.slot);
     const affordable = !owned && marks >= MARKS_SET_PRICE;
-    return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}</small></div><button class="link-button" data-buy-marks="${def.slot}" ${affordable ? "" : "disabled"}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
+    const need = Math.max(0, MARKS_SET_PRICE - marks);
+    const bossCount = Math.max(1, Math.ceil(need / BOSS_MARKS_GAIN));
+    const marksTitle = owned
+      ? "该部位已兑换：绑定装备不可重复购买"
+      : affordable
+        ? ""
+        : `还差 ${need} 枚印记 · 首领每次 +${BOSS_MARKS_GAIN}（约再打 ${bossCount} 个首领）`;
+    return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}</small></div><button class="link-button" data-buy-marks="${def.slot}" ${affordable ? "" : "disabled"}${marksTitle ? ` title="${marksTitle}"` : ""}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
   }).join("");
   if (
     !panelChanged(
@@ -680,10 +690,14 @@ export function renderSkillModal() {
           const nextMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * (level + 1)) * 100);
           const nowMultiplier = Math.round(skill.damage * (1 + SKILL_UPGRADE.multiplierPerLevel * level) * 100);
           const maxed = level >= SKILL_UPGRADE.maxLevel;
+          // 0.11.300：点数不够时按钮是 disabled 的「升级（1 点）」，等于告诉玩家「差 1 点」却不说点从哪来。
+          // 满级已有「已满级」文案，不再加 title；只有缺点数这一种「无解释的 disabled」要补。
+          const noPoints = !maxed && points < 1;
+          const upTitle = noPoints ? `技能点不足：每升 1 级 +${SKILL_UPGRADE.pointsPerLevel} 点` : "";
           return (
             `<div class="skill-row">` +
             `<div class="skill-row-info"><strong>${skill.name}</strong><small>Lv.${level} · 倍率 ${nowMultiplier}%${maxed ? "" : ` → ${nextMultiplier}%`}</small><span>${skill.desc}</span></div>` +
-            `<button class="link-button" data-upgrade-skill="${index}" ${maxed || points < 1 ? "disabled" : ""}>${maxed ? "已满级" : "升级（1 点）"}</button>` +
+            `<button class="link-button" data-upgrade-skill="${index}" ${maxed || points < 1 ? "disabled" : ""}${upTitle ? ` title="${upTitle}"` : ""}>${maxed ? "已满级" : "升级（1 点）"}</button>` +
             `</div>`
           );
         })

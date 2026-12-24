@@ -2,6 +2,10 @@
 // 0.11.245：从 config.js 移出 —— 只有懒包 shop.js / render-hud-panels.js 用它，
 // 留在 vendor 里等于把 8 件装备的名字和词缀白送给首屏。
 export const MARKS_SET_PRICE = 800;
+// 0.11.300：击破一个首领层发的印记数。与 `combat.js` 的 `computeKillReward` 同值，
+// 商店能据此把「还差 680 枚」翻成「约再打 20 个首领」——玩家真正算不出来的是这一步。
+// 不能把常量搬进 combat.js 让两边共享：combat.js 在主包，import 懒包模块会把整张套装表拉进首屏。
+export const BOSS_MARKS_GAIN = 35;
 export const MARKS_SET = [
   {
     slot: "weapon",

@@ -203,6 +203,70 @@ const expectShort = (price, gold, per) => {
     const noScroll = await page.evaluate(() => document.querySelector("#shopReforge [data-reforge]")?.getAttribute("title") || "");
     assert.ok(!/还差/.test(noScroll), `缺卷轴时不该报只数（打怪不出卷）：${noScroll}`);
 
+    // E. 印记兑换行（0.11.300）：800 印记对玩家是天文数字，此前 disabled 且零解释——
+    //    既不知道还差几枚，也不知道印记从哪来。现在 title 把缺口翻成「约再打 N 个首领」。
+    const readMarks = () =>
+      page.evaluate(() => {
+        const btn = document.querySelector("#shopGoods [data-buy-marks]");
+        return {
+          slot: btn?.dataset.buyMarks || "",
+          text: btn?.textContent || "",
+          disabled: Boolean(btn?.disabled),
+          title: btn?.getAttribute("title") || ""
+        };
+      });
+    await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__.testApi;
+      api.state().player.marks = 120;
+      api.renderAll();
+    });
+    await page.waitForFunction(
+      () => /约再打 20 个首领/.test(document.querySelector("#shopGoods [data-buy-marks]")?.getAttribute("title") || ""),
+      null,
+      {
+        timeout: 15000
+      }
+    );
+    const marksPoor = await readMarks();
+    assert.match(marksPoor.text, /800 印记/, `印记行应仍显示价格：${marksPoor.text}`);
+    assert.ok(marksPoor.disabled, `印记不足时按钮应 disabled：${JSON.stringify(marksPoor)}`);
+    // 680 / 35 = 19.43 → 20 个首领（向上取整：19 个只到 665）
+    assert.ok(marksPoor.title.includes("还差 680 枚印记"), `title 应报还差几枚：${marksPoor.title}`);
+    assert.ok(marksPoor.title.includes("首领每次 +35"), `title 应说明来源：${marksPoor.title}`);
+    assert.ok(marksPoor.title.includes("约再打 20 个首领"), `title 应把缺口翻成首领个数：${marksPoor.title}`);
+    // 印记给够 → title 清空、按钮可点（不能让玩家以为还差）
+    await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__.testApi;
+      api.state().player.marks = 900;
+      api.renderAll();
+    });
+    await page.waitForFunction(() => document.querySelector("#shopGoods [data-buy-marks]")?.disabled === false, null, { timeout: 15000 });
+    const marksRich = await readMarks();
+    assert.equal(marksRich.title, "", `印记够时不该留 title（空串也不能留）：${marksRich.title}`);
+    // 已兑换部位 → 说明不可重复买（否则玩家会以为是印记不够）
+    await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__.testApi;
+      const st = api.state();
+      st.player.equipment.weapon = {
+        id: "e2e-marks-set",
+        slot: "weapon",
+        name: "烬誓·过渡长锋",
+        quality: "orange",
+        power: 210,
+        setId: "marks-transition",
+        bound: true,
+        affixes: []
+      };
+      st.player.marks = 900;
+      api.renderAll();
+    });
+    await page.waitForFunction(() => /已兑换/.test(document.querySelector("#shopGoods [data-buy-marks]")?.textContent || ""), null, {
+      timeout: 15000
+    });
+    const marksOwned = await readMarks();
+    assert.ok(marksOwned.disabled, `已兑换应 disabled：${JSON.stringify(marksOwned)}`);
+    assert.ok(marksOwned.title.includes("不可重复"), `已兑换应说明原因：${marksOwned.title}`);
+
     assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
     await context.close();
     console.log("ui-shop-shortfall: PASS");

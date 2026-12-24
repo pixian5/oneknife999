@@ -12,7 +12,8 @@ import {
   marksSetItem,
   buyMarksSetItem
 } from "../../game/src/shop.js";
-import { MARKS_SET, MARKS_SET_PRICE } from "../../game/src/marks-set.js";
+import { BOSS_MARKS_GAIN, MARKS_SET, MARKS_SET_PRICE } from "../../game/src/marks-set.js";
+import { computeKillReward } from "../../game/src/combat.js";
 
 // 队列式假随机：按顺序返回随机值，用尽后回退 0，保证重铸结果可复现。
 const queueRandom = (values) => {
@@ -196,4 +197,18 @@ test("buyMarksSetItem：印记门槛、每部位限兑一次与物品契约", ()
   // 未知槽位与空物品契约
   assert.equal(marksSetItem("nope"), null);
   assert.equal(buyMarksSetItem("nope", { marks: 1e6 }).ok, false);
+});
+
+// 0.11.300：商店把「还差 N 枚印记」翻成「约再打 X 个首领」，靠的就是 BOSS_MARKS_GAIN。
+// 这个常量必须与 combat.js 的结算同值，否则玩家按商店提示去刷，刷完发现还是差一截。
+test("BOSS_MARKS_GAIN：与 combat.js 的首次首领击破结算严格同值", () => {
+  const quest = { kills: 5, need: 5, bossDefeated: false, bossMarksAwarded: false, echoEarlyDefeated: false };
+  const rule = { mapsPerLevel: 10, kills: 5 };
+  const first = computeKillReward({ target: { boss: true }, quest, rule });
+  assert.equal(first.marksGain, BOSS_MARKS_GAIN, "首次击破首领的印记数必须等于商店用的常量");
+  // 已发过 → 0（一图只发一次），普通怪 → 0：商店文案说的「每个首领」指首次击破
+  assert.equal(computeKillReward({ target: { boss: true }, quest: { ...quest, bossMarksAwarded: true }, rule }).marksGain, 0);
+  assert.equal(computeKillReward({ target: { boss: false }, quest, rule }).marksGain, 0);
+  // 800 印记从 0 起要 23 个首领（ceil(800/35)），商店文案与这里必须算得一致
+  assert.equal(Math.ceil(MARKS_SET_PRICE / BOSS_MARKS_GAIN), 23);
 });
