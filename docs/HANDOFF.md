@@ -2256,3 +2256,30 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
 - 发布：`DEPLOY PASS version=0.11.274 commit=436f62c884ed58d70f54eb1f9a046a26c6d719da bootBr=76743 bootReqs=6 files=85 ok=85`
   · `smoke:online` **3/3**（desktop / mobile / mobile-360，击杀 0→1、喝药 3→2、错误 0） · `THREE-END … drift 0`（三端同为 `436f62c8`）
   · tag `v0.11.274` 已推双远端（指向 `436f62c8`）。
+
+## 40. 0.11.275 发布记录（2026-12-24 18:35，深层里程碑行带「死于」）
+
+- 起因：0.11.274 的死因只在设置面板里（要自己点开）。深层长循环里玩家最常看的是常驻的「深层里程碑」行。
+- 改法：`render-hud-panels.js` 的 `renderAbyssMilestone()` 末尾追加 `milestoneCauseText()`——
+  本趟深层死亡 ≥3 次时加 `· 死于 中毒×3`（阈值比面板的 ≥2 高一次：2 次太偶然）。
+  宽度风险不存在：该函数开头 `if (!floor || narrowScreen())` 已经把 ≤760px 整行隐藏，只有桌面端渲染。
+- **死因归并收敛**：新增懒包 `game/src/death-cause.js`（`topDeathCause(rows)`），
+  `chapter-banner.js` 与 `render-hud-panels.js` 都改成 import 它——死因计数到本轮是第三处，按计划抽出。
+  懒包互 import 不占首屏：`chunks/chapter-banner` 由 1,749B 降到 1,582B，新增 `chunks/death-cause` 222B。
+- **字节先红后绿**：首测 `check-boot-budget` FAIL（余 180B < 200B），主包 36,648B → 36,725B（+77B）。
+  但 `dist/bundle-report-*.json` 里 `main.js` 模块渲染字节 **162,247B 两版完全一致**——涨的是 br：
+  新增 chunk 的 hash 变了，brotli 窗口错位。回收办法：把每 10 层里程碑的 log/toast 文案整体搬进
+  `abyss-pace.js`（主包只传 `player/floor/ps/best` 与 `log`/`toast` 回调），并把「层均新纪录」日志改成
+  `m.notifyPaceRecord(rec, log)`，主包删掉 `paceText`。
+- **顺带修掉一个旧 bug**：`ps - (Number(p.abyssT0) || ps)` 在 `abyssT0 === 0`（新档直接进深层）时
+  被 `||` 兜底成 `ps`，「本轮用时」恒显示 `<1 分`。改成只在 `undefined/null` 时回落。单测先红才发现的。
+- 成本（终版）：首屏 **76,677B / 77,000B（余 323B，6 请求）**，main 36,541B + vendor 17,211B + start 2,043B。
+  **比 0.11.274 还多 66B 余量**，是近期最好的一版。
+- 验证：单测 **669/669**（新增 `tests/unit/death-cause-and-milestone.test.mjs` 5 条） · `check` **19/19** ·
+  `format:check` 通过 · 定向 `ui-pace-summary` PASS 14.1s / `ui-abyss-milestone` PASS 13.9s（新增 ②c 死因后缀）·
+  **全量 UI 116/116（1239s）** · `release:e2e` **OK**（0.11.275 → 0.11.276，history/rollback/deploy-guard 全过）。
+- 发布：`DEPLOY PASS version=0.11.275 commit=3c575f5759113f9044006318dd7cbbe83954cef8 bootBr=76677 bootReqs=6 files=87 ok=87`
+  · `smoke:online` **3/3**（desktop / mobile / mobile-360，击杀 0→1、喝药 3→2、错误 0）·
+  `THREE-END … drift 0`（三端同为 `3c575f5`）· tag `v0.11.275` 双远端已同步。
+- 本轮又修两条异步红：`ui-abyss-hud-gate`（里程碑 toast 异步 → 等文案）、`ui-pace-summary`
+  （断言值仍读同步快照 `result.log` → 改读 waited 到的 `logText`）。
