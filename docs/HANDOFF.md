@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.289 出口改「按 F 买药」）                                                              |
 | Tag          | `v0.11.289`（本地 + GitCode + GitHub 镜像同名）                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                      |
-| 线上内容版本 | **0.11.288**（部署行见第 52 节）                                                                          |
+| 线上内容版本 | **0.11.289**（部署行见第 53 节）                                                                          |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                     |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                    |
 | 首屏预算     | **76,641B / 77,000B（余 359B）**（0.11.289 实测，6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B） |
@@ -2493,3 +2493,17 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - 发布：`DEPLOY PASS version=0.11.288 commit=11fbdcd5aee17693e90355bb54c3cfc07ee83dca bootBr=76610 bootReqs=6 files=89 ok=89`
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `11fbdcd`）· tag `v0.11.288` 双远端已同步。
 - 判据：**交给 CSS 裁切等于没有优先级**——CSS 只会从尾部砍；要裁就在数据层按优先级裁。
+
+## 53. 0.11.289 发布记录（2026-12-25 00:55，出口改「按 F 买药」）
+
+- 起因：0.11.286 修过「先回城补给」（补给已被 `loadMap` 自动完成），但「回城」同样已经完成——
+  `die()` 的 `safeSpawn` 取 `townRect` 中心，复活瞬间 `nearTown()` 就为真，按 F 直接开杂货商。
+- 改法：`· 回城买药` → `· 按 F 买药`。旧文案第一步是玩家不需要做的，新文案把动作落到**输入层**（手机端为「F 交互」按钮）。
+- 核对：`loadMap` 只重置血量 / 符力 / 毒层，**药水不重置**——买药确有增量（杂货商药水 90 金）。
+- 字节：首屏 **76,641B / 77,000B（余 359B，6 请求）**。
+- 验证：单测 **688/688**（专项 16/16）· `check` 19/19 · 定向 `ui-death-recap` PASS、`ui-toast-revive-fit` PASS（251px / 预算紧 282px，均 < 384px）
+  · 全量 UI **117/117（737s）** · `release:e2e` OK。
+- 发布：`DEPLOY PASS version=0.11.289 commit=4ce3c0726d7a2e1bfc0507897661d04429c4303e bootBr=76641 bootReqs=6 files=89 ok=89`
+  · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4ce3c07`）· tag `v0.11.289` 双远端已同步。
+- 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
+  因为 `loadMap` 这种统一收口一次会做几件事。
