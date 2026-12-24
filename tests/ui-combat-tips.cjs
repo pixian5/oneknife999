@@ -42,7 +42,8 @@ const readTips = (page) =>
 
     await openSettings(page);
     const first = await readTips(page);
-    assert.ok(first.tail.includes("战斗要点"), `键位列表末尾应有「战斗要点」标题，实际：${first.tail.join(" | ")}`);
+    // 0.11.262：键位列表尾部又加了「本局战绩」，标题不再落在最后 4 行里，改为全量文本里找。
+    assert.ok(first.texts.includes("战斗要点"), `键位列表应有「战斗要点」标题，实际尾部：${first.tail.join(" | ")}`);
     const body = first.texts.join("\n");
     assert.ok(body.includes("红环"), "要点应说明首领蓄力红环");
     assert.ok(body.includes("落空"), "要点应说明躲开后会飘「落空」");

@@ -15,7 +15,12 @@ import {
   clearedMapCount
 } from "./endgame.js";
 import { MAPS, MAP_ORDER, mapsLoaded } from "./maps-store.js";
-import { $, formatNumber } from "./util.js";
+import { $, distance, formatNumber } from "./util.js";
+// 0.11.262：蓄力预警的可及距离走独立轻量模块（只镜像形态倍率），避免把主包 monster-abilities
+// 拖成与懒包共用的新 chunk；该表与 combat-data 的一致性由单测锁死。
+import { monsterReach } from "./shape-range-mult.js";
+// 0.11.262：蓄力预警要与线上普攻判定同源算「可及距离」，直接复用生产形态配置，
+// 不在懒包里镜像一份 reach 公式（否则形态倍率一改就漂移）。
 import { SHOP_GOODS, reforgeQuote, MARKS_SET_ID } from "./shop.js";
 import { resolveBossUiPortrait } from "./assets.js";
 import { equipmentSlotCount } from "./drops.js";
@@ -61,6 +66,53 @@ function ensureGuardChip() {
   return chip;
 }
 
+// 0.11.262：蓄力期「你还在它范围里」预警。
+// 依据：sim 里让玩家会走位后，战士 13.8 → 0.8 死/run、法师 11.0 → 2.4、道士 7.8 → 1.2；
+// 也就是说「会不会躲」比数值更大，而战士射程 70 < 首领可及 110，只能贴着打，
+// 最容易出现「蓄力了但没意识到自己还在范围内」。红环会收拢，但贴脸时环就在脚下，
+// 状态条上再给一个字「退」+ 剩余秒数，等于把 sim 里那次走位搬到玩家眼前。
+// 只对首领/精英生效：普通杂兵几乎每帧都在抬手，全提示会变噪音。
+const DANGER_GLYPH_STYLE =
+  "display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:15px;color:#f0736b;font-weight:600;";
+function ensureDangerChip() {
+  const strip = document.querySelector("#playerStatusStrip");
+  if (!strip) return null;
+  let chip = document.querySelector("#statusDanger");
+  if (!chip) {
+    chip = document.createElement("span");
+    chip.setAttribute("id", "statusDanger");
+    chip.className = "status-chip";
+    chip.title = "首领/精英正在蓄力，你还在它的普攻范围内：向后撤出红环即可让它落空";
+    chip.setAttribute("aria-label", chip.title);
+    const glyph = document.createElement("b");
+    glyph.textContent = "退";
+    glyph.style.cssText = DANGER_GLYPH_STYLE;
+    const count = document.createElement("em");
+    count.setAttribute("id", "statusDangerCount");
+    chip.append(glyph, count);
+    strip.appendChild(chip);
+  }
+  return chip;
+}
+
+// 返回还在蓄力且玩家仍在其普攻范围内的最近一只首领/精英：{ left }（剩余蓄力秒）。
+// reach 口径与 updateMonsters 的 (radius + 70) * shape.rangeMult 完全一致（见 shape-range-mult.js）。
+function dangerWindup() {
+  const player = state?.player;
+  if (!player) return null;
+  let best = null;
+  state.entities?.forEach((foe) => {
+    if (!foe.alive || foe.friendly) return;
+    if (!foe.boss && !foe.elite) return;
+    const windup = Number(foe.windup) || 0;
+    if (windup <= 0) return;
+    const reach = monsterReach(foe.radius, foe.abilities?.attack);
+    if (distance(player, foe) > reach) return;
+    if (!best || windup < best.left) best = { left: windup };
+  });
+  return best;
+}
+
 export function renderStatusIcons() {
   if (!state?.player) return;
   const player = state.player;
@@ -72,7 +124,9 @@ export function renderStatusIcons() {
   // 冷却期间玩家完全无从判断。这里把「护体还剩几秒」放进玩家状态条；非法师没有该字段，永远不显示。
   // 徽标由本懒包按需创建，index.html 不新增任何 DOM（首屏 0 字节）。
   const guardCd = Math.max(0, Number(player.emberGuardCd) || 0);
-  const hasPlayerStatus = poison > 0 || slow > 0 || stun > 0 || blind > 0 || guardCd > 0;
+  // 0.11.262：蓄力预警也属玩家自身状态，参与状态条显隐。
+  const danger = dangerWindup();
+  const hasPlayerStatus = poison > 0 || slow > 0 || stun > 0 || blind > 0 || guardCd > 0 || Boolean(danger);
 
   const toggle = (id, active, count = "") => {
     const el = $(id);
@@ -90,6 +144,10 @@ export function renderStatusIcons() {
   const guard = ensureGuardChip();
   guard?.classList.toggle("hidden", guardCd <= 0);
   if (guardCd > 0) setText(document.querySelector("#statusGuardCount"), `${Math.ceil(guardCd)}s`);
+  // 蓄力预警：只剩 0.6 秒，用一位小数给「还来不来得及撤」的判断依据；脱离范围立即收起。
+  const dangerChip = ensureDangerChip();
+  dangerChip?.classList.toggle("hidden", !danger);
+  if (danger) setText(document.querySelector("#statusDangerCount"), `${danger.left.toFixed(1)}s`);
   $("playerStatusStrip")?.classList.toggle("hidden", !hasPlayerStatus);
 
   // 破甲挂在当前目标身上，不是玩家自身状态；目标切走后立即收起。
@@ -610,6 +668,20 @@ const COMBAT_TIPS = [
 const combatTipsHtml = () =>
   `<p class="skill-modal-tip"><strong>战斗要点</strong></p>` + COMBAT_TIPS.map((tip) => `<p class="skill-modal-tip">${tip}</p>`).join("");
 
+// 0.11.262：把「本局战绩」放进设置面板。此前击杀/死亡/通关数只在 HUD 的碎片区域里，
+// 玩家想判断「这轮值不值得继续」没有一个汇总处；设置面板已带暂停，直接复用，不新增弹层与暂停逻辑。
+// 全部字段都是 state 里已有的计数字段，不新增存档键（老档读进来就是 0）。
+const careerStatsHtml = () => {
+  const p = state?.player || {};
+  const cleared = clearedMapCount(state?.mapProgress);
+  const deaths = Math.max(0, Number(p.deaths) || 0);
+  const abyssBest = Math.max(0, Number(state?.abyssBest) || 0);
+  return (
+    `<p class="skill-modal-tip"><strong>本局战绩</strong></p>` +
+    `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层</p>`
+  );
+};
+
 export function renderKeybindPanel() {
   const capturing = keybindCapture.action;
   setHtml(
@@ -620,7 +692,9 @@ export function renderKeybindPanel() {
         `<div class="keybind-row"><div class="keybind-row-info"><strong>${action.label}</strong><span>${action.hint}</span></div>` +
         `<button class="keybind-key${isCapturing ? " capturing" : ""}" data-keybind-action="${action.id}">${isCapturing ? "按任意键…" : keyLabel(action.id)}</button></div>`
       );
-    }).join("") + combatTipsHtml()
+    }).join("") +
+      combatTipsHtml() +
+      careerStatsHtml()
   );
   setText($("settingsHint"), capturing ? "等待新的按键（Esc 取消）" : "点击右侧按键后再按新键");
 }
