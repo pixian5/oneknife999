@@ -165,6 +165,60 @@ export function renderStatusIcons() {
   toggle("statusParalysis", paralysis > 0, paralysis > 0 ? `${Math.ceil(paralysis)}s` : "");
   // 0.10.82：祝福条借 renderStatusIcons 的每帧调用刷新；签名相同不会重写 DOM。
   renderAbyssBlessings();
+  // 0.11.263：百图通关庆典（懒包 + 每帧一次的「刚通关」跃迁检测，主包零改动）。
+  checkCampaignClear();
+}
+
+// 百图通关庆典触发。
+// 判断依据不是「帧间计数跃迁」（依赖首帧基线，玩家在首帧前就打完最后一关会永远不弹），
+// 而是**最终关自己的完成标记** `completed + completionAnnounced`（由主包 checkMapCompletion 写），
+// 再用 localStorage 里的「已看过」标记保证各会话只弹一次；重开新档（后面的图未完成）会自愈清标记，
+// 所以第二轮通关仍会弹。标志只在切图时读一次，不每帧碰 localStorage。
+const CLEAR_FLAG = "oneknife999-campaign-clear-seen";
+const readClearFlag = () => {
+  try {
+    return localStorage.getItem(CLEAR_FLAG) === "1";
+  } catch {
+    // 隐私模式 / 禁用存储：当作已看过，宁可少弹也不要每帧重试。
+    return true;
+  }
+};
+const writeClearFlag = (seen) => {
+  try {
+    if (seen) localStorage.setItem(CLEAR_FLAG, "1");
+    else localStorage.removeItem(CLEAR_FLAG);
+  } catch {
+    /* 存储不可用时静默降级：只是少一次庆典 */
+  }
+};
+let clearWatch = null;
+let campaignPanelPending = false;
+function checkCampaignClear() {
+  const mapId = state?.currentMapId;
+  if (!mapId) return;
+  if (!clearWatch || clearWatch.mapId !== mapId) clearWatch = { mapId, seen: readClearFlag() };
+  const progress = state.mapProgress?.[mapId];
+  const done = Boolean(progress?.completed) && Boolean(progress?.completionAnnounced);
+  const finalMap = mapsLoaded() ? MAP_ORDER[MAP_ORDER.length - 1] : null;
+  if (mapId !== finalMap) {
+    // 自愈：新开档在早期关卡里，说明上一轮的「已看过」标记已过期，清掉以便本轮通关时还能弹。
+    if (!done && clearWatch.seen) {
+      writeClearFlag(false);
+      clearWatch.seen = false;
+    }
+    return;
+  }
+  if (!done || clearWatch.seen) return;
+  if ((Number(state?.abyssFloor) || 0) > 0 || campaignPanelPending) return;
+  clearWatch.seen = true;
+  writeClearFlag(true);
+  campaignPanelPending = true;
+  import("./campaign-clear-panel.js")
+    .then((module) => module.show(state))
+    .catch((error) => console.warn("[oneknife999] 通关庆典加载失败：", error))
+    .finally(() => {
+      campaignPanelPending = false;
+    });
 }
 
 // 0.8.42：装备图标统一入口。左右手镯共用 equip-bracelet.webp、左右戒指共用 equip-ring.webp；
