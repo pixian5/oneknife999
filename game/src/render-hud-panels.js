@@ -3,6 +3,7 @@
 import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
 import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 import { enhanceInheritQuote } from "./enhance-inherit.js";
+import { topDeathCause } from "./death-cause.js";
 import {
   ABYSS_OPEN_MAX_FLOOR,
   DIFFICULTY_TIERS,
@@ -796,18 +797,25 @@ const paceLabel = (sec) => {
 // 0.11.274：本趟深层主要死因——与章末字幕同口径（按 killer 计数取最多一条），
 // 但这里不能 import chapter-banner.js（懒包之间各自独立，且它带 DOM 副作用），所以各留一份小逻辑。
 // 数据来自 state.diagnostics.deaths 里「本趟起点之后」那几条；不足 2 次不显示（单次死亡没有统计意义）。
-const abyssCauseText = () => {
+// 0.11.275：计数逻辑抽到 death-cause.js（与 chapter-banner 共用一份，懒包互 import 不进首屏）。
+const abyssDeathsSince = () => {
   const p = state?.player || {};
-  const since = Math.max(0, Number(p.deaths) || 0) - Math.max(0, Number(p.abyssDeathsAt) || 0);
+  return Math.max(0, Number(p.deaths) || 0) - Math.max(0, Number(p.abyssDeathsAt) || 0);
+};
+const abyssCauseText = () => {
+  const since = abyssDeathsSince();
   if (since < 2) return "";
-  const tally = new Map();
-  for (const row of (state?.diagnostics?.deaths || []).slice(-since)) {
-    const label = String(row?.killer || "").trim();
-    if (label) tally.set(label, (tally.get(label) || 0) + 1);
-  }
-  let best = null;
-  for (const [label, count] of tally) if (!best || count > best.count) best = { label, count };
+  const best = topDeathCause((state?.diagnostics?.deaths || []).slice(-since));
   return best ? ` · 深层死因 ${best.label} ×${best.count}` : "";
+};
+// 0.11.275：里程碑行是常驻的（设置面板要自己点开才能看），所以在本趟深层死亡 ≥3 次时
+// 直接在那一行报「死于 中毒×3」。阈值比面板高一次：2 次还是偶然，3 次才算「这趟被它按住」。
+// 宽度安全：`narrowScreen()`（≤760px）本来就整行隐藏，只有桌面端 1024/1440 会显示这行。
+const milestoneCauseText = () => {
+  const since = abyssDeathsSince();
+  if (since < 3) return "";
+  const best = topDeathCause((state?.diagnostics?.deaths || []).slice(-since));
+  return best ? ` · 死于 ${best.label}×${best.count}` : "";
 };
 
 const careerStatsHtml = () => {
@@ -965,9 +973,10 @@ function renderAbyssMilestone(floor) {
   const pace = avg ? ` · 层均 ${paceLabel(avg)}` : "";
   // 0.11.272：历史最快（≥5 层才记录，见 recordAbyssPace）。本趟已超纪录时两者相等，仍显式写出来。
   const bestPace = Number(state?.player?.bestPaceSec) ? ` · 历史最快 ${paceLabel(state.player.bestPaceSec)}/层` : "";
+  const cause = milestoneCauseText();
   const text =
     reached >= total
-      ? `深层里程碑 ${total}/${total} · 已到 F${ABYSS_OPEN_MAX_FLOOR} 上限 · 最深 F${best}${pace}${bestPace}`
-      : `深层里程碑 ${reached}/${total} · 下一站 F${(reached + 1) * 10} · 最深 F${best}${pace}${bestPace}`;
+      ? `深层里程碑 ${total}/${total} · 已到 F${ABYSS_OPEN_MAX_FLOOR} 上限 · 最深 F${best}${pace}${bestPace}${cause}`
+      : `深层里程碑 ${reached}/${total} · 下一站 F${(reached + 1) * 10} · 最深 F${best}${pace}${bestPace}${cause}`;
   if (line.textContent !== text) line.textContent = text;
 }

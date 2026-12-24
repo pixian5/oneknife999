@@ -17,3 +17,43 @@ export function recordAbyssPace(player) {
   player.bestPaceFloors = floors;
   return { avg, prev, floors };
 }
+
+// 0.11.275：深层每 10 层的首通里程碑文案也搬进懒包——主包只传数据与两个回调（log / toast），
+// 这样 `spanText` / `paceText` 可以从主包彻底移出（首屏回收 ~200B 源码）。
+// 秒 → 人话：不足 1 分「<1 分」，不足 1 时「N 分」，否则「N 时 M 分」。
+function spanText(sec) {
+  const m = Math.max(0, Math.round((Number(sec) || 0) / 60));
+  return m < 1 ? "<1 分" : m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 时 ${m % 60} 分`;
+}
+
+// 层均：不足 90 秒报秒（前几层很快，报「0.1 分」没意义），否则一位小数分钟。
+function paceText(sec, floors) {
+  if (!floors) return "层均 —";
+  const avg = Math.round((Number(sec) || 0) / floors);
+  return avg < 90 ? `层均 ${avg} 秒` : `层均 ${(avg / 60).toFixed(1)} 分`;
+}
+
+/**
+ * 深层第 10/20/…/330 层首通：日志 + toast。文案全在懒包里拼。
+ * @param {{player: object, floor: number, ps: number, best: number, log: Function, toast: Function}} info
+ */
+export function announceAbyssMilestone(info) {
+  const player = info?.player || {};
+  const floor = Math.max(0, Math.floor(Number(info?.floor) || 0));
+  if (!floor) return;
+  const ps = Number(info?.ps) || 0;
+  // 注意 `abyssT0` 可能是 0（新档直接进深层时起点就是 0 秒），不能用 `||` 兜底——
+  // 否则 0 被当成「没设过」，本轮耗时永远显示「<1 分」。只在缺失时才回落到 ps。
+  const t0 = player.abyssT0;
+  const base = t0 === undefined || t0 === null ? ps : Math.max(0, Number(t0) || 0);
+  const pace = `${paceText(player.abyssSec, player.abyssFloors)} · 本轮 ${spanText(ps - base)}`;
+  if (typeof info?.log === "function")
+    info.log(`<b>深层里程碑</b>：第 ${floor} 层首通 · ${pace} · 最深纪录 ${Number(info?.best) || floor} 层。`, "loot");
+  if (typeof info?.toast === "function") info.toast(`深层里程碑：第 ${floor} 层首通 · ${paceText(player.abyssSec, player.abyssFloors)}`);
+}
+
+// 0.11.275：破纪录日志也在懒包里拼（主包只把 log 传进来）。
+export function notifyPaceRecord(rec, log) {
+  if (!rec || typeof log !== "function") return;
+  log(`<b>层均新纪录</b>：${paceText(rec.avg, 1)}（本趟 ${rec.floors} 层，上次 ${paceText(rec.prev, 1)}）。`, "warn");
+}

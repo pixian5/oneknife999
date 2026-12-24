@@ -1,0 +1,1 @@
+function t(t){const n=new Map;for(const o of Array.isArray(t)?t:[]){const t=String(o?.killer||"").trim();t&&n.set(t,(n.get(t)||0)+1)}let o=null;for(const[t,r]of n)(!o||r>o.count)&&(o={label:t,count:r});return o}export{t};

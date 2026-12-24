@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.275 — 2026-12-24
+
+### 深层里程碑行带「死于」+ 死因归并抽出 + 里程碑文案下沉懒包
+
+- 玩家卡常驻的「深层里程碑」行在本趟深层死亡 ≥3 次时追加 `· 死于 中毒×3`（桌面端；≤760px 整行隐藏）。
+  数据与设置面板同源（`player.abyssDeathsAt` 之后的 `state.diagnostics.deaths`），阈值高一次。
+- 死因计数抽成唯一实现 `game/src/death-cause.js`（`topDeathCause`），`chapter-banner.js` 与
+  `render-hud-panels.js` 共用；懒包之间互相 import 不占首屏。
+- 每 10 层里程碑的日志 / toast 文案下沉 `abyss-pace.js`（主包只传数据与 `log`/`toast` 回调），
+  主包删掉 `paceText`、并顺手修掉 `abyssT0 = 0` 被 `|| ps` 吃掉导致「本轮用时」恒为 `<1 分` 的旧 bug。
+- 字节：首屏 **76,677B / 77,000B（余 323B）**，main 36,541B。中途一度 76,820B（余 180B）判红——
+  本轮没改主包逻辑，是新增 chunk 的 hash 让 brotli 窗口错位（+77B），靠下沉文案回收。
+- 单测 669/669；定向 `ui-pace-summary` / `ui-abyss-milestone` 通过。
+
 ## 0.11.274 — 2026-12-24
 
 ### 本趟深层主要死因 + 新纪录措辞省字节
@@ -61,7 +75,6 @@
 - 成本：首屏 **76,615B / 77,000B（余 385B）**，开局三包 55,774B br。
 - 验证：单测 659/659 · sim-audit 19/19 · deep:band 三档在带 · 全量 UI 116/116 · format:check 通过。
 
-
 ## 0.11.270 — 2026-12-24
 
 ### F330「内容尽头」显式说明 + 庆典卡击杀/死亡比
@@ -77,7 +90,6 @@
   第一次实现是 +210B，把尽头长句收成模块常量 `ABYSS_END_TEXT` 供目标卡与任务面板共用后回收 67B。
 - **用例**：`ui-abyss-milestone` 新增 ②b（断言尽头层不出现「深入第 331 层」）、
   `ui-campaign-clear` / `ui-abyss-apex` 各加 2 条 K/D 断言。单测 659/659，sim-audit 19/19，deep:band 三档在带内。
-
 
 ## 0.11.269 — 2026-12-24
 

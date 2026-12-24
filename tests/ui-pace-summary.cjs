@@ -112,13 +112,25 @@ async function main() {
             counters: { sec: p.abyssSec, floors: p.abyssFloors }
           };
         });
+        // 0.11.275：里程碑文案改由懒包 abyss-pace.js 拼（主包只传数据与 log/toast），
+        // 日志要等动态 import 落定才出现，等文案而不是赌时序。
+        await page
+          .waitForFunction(
+            () => /深层里程碑/.test((window.__ONEKNIFE_E2E__?.testApi?.state?.().logs || []).map((row) => row.message).join("\n")),
+            null,
+            { timeout: 6000 }
+          )
+          .catch(() => {});
+        const logText = await page.evaluate(() =>
+          (window.__ONEKNIFE_E2E__.testApi.state().logs || []).map((row) => row.message).join("\n")
+        );
         assert.equal(result.done, true, "F40 应结算为已清层");
         assert.equal(result.progress.completed, true, "F40 未置 completed");
         assert.equal(result.counters.floors, 10, `清层计数应 +1：${result.counters.floors}`);
         assert.ok(result.counters.sec >= 2500, `本趟耗时应累计：${result.counters.sec}`);
-        assert.match(result.log, /深层里程碑[\s\S]*第 40 层首通/, `缺少里程碑日志：${result.log.slice(-400)}`);
-        assert.match(result.log, /层均 4\.2 分/, `里程碑应报层均用时：${result.log.slice(-400)}`);
-        assert.match(result.log, /本轮 1 时 5 分/, `里程碑应报本轮用时：${result.log.slice(-400)}`);
+        assert.match(logText, /深层里程碑[\s\S]*第 40 层首通/, `缺少里程碑日志：${logText.slice(-400)}`);
+        assert.match(logText, /层均 4\.2 分/, `里程碑应报层均用时：${logText.slice(-400)}`);
+        assert.match(logText, /本轮 1 时 5 分/, `里程碑应报本轮用时：${logText.slice(-400)}`);
         // 0.11.269：里程碑常驻行也要带层均（懒包渲染，需要一次 renderAll 才更新），不足 3 层不显示
         const hud = await page.evaluate(() => {
           const api = window.__ONEKNIFE_E2E__;

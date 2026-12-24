@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.274";
+const CURRENT_APP_VERSION = "0.11.275";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1812,21 +1812,20 @@ export function checkMapCompletion() {
       p.abyssFloors = (Number(p.abyssFloors) || 0) + 1;
       // 0.11.272：层均刷新历史最好（≥5 层才评比）。首次记录只写存档不打断节奏，
       // 破纪录才提示——否则每趟第一次进深层都弹「新纪录」，「新」就失去意义。
-      // 0.11.275：纪录逻辑下沉懒包，本趟 ≥5 层才拉一次。「上次」后直接接 paceText 的「层均 …」读得通。
+      // 0.11.275：纪录与文案全在懒包 abyss-pace.js，主包只传 player 与 log。
       if ((p.abyssFloors || 0) >= 5)
         void import("./abyss-pace.js")
           .then((m) => {
             const rec = m.recordAbyssPace(p);
-            if (rec?.prev)
-              log(`<b>层均新纪录</b>：${paceText(rec.avg, 1)}（本趟 ${rec.floors} 层，上次 ${paceText(rec.prev, 1)}）。`, "warn");
+            if (rec?.prev) m.notifyPaceRecord(rec, log);
           })
           .catch(console.error);
       // 0.8.60：每 10 层为首领层，清层时给一次首通里程碑反馈；不做额外经济奖励，避免深层通胀。
-      if (floor > 0 && floor % 10 === 0) {
-        const pace = `${paceText(p.abyssSec, p.abyssFloors)} · 本轮 ${spanText(ps - (Number(p.abyssT0) || ps))}`;
-        log(`<b>深层里程碑</b>：第 ${floor} 层首通 · ${pace} · 最深纪录 ${state.abyssBest || floor} 层。`, "loot");
-        showToast(`深层里程碑：第 ${floor} 层首通 · ${paceText(p.abyssSec, p.abyssFloors)}`);
-      }
+      // 0.11.275：文案拼装下沉懒包（顺带把 spanText/paceText 移出主包），主包只传数据与回调。
+      if (floor > 0 && floor % 10 === 0)
+        void import("./abyss-pace.js")
+          .then((m) => m.announceAbyssMilestone({ player: p, floor, ps, best: state.abyssBest || floor, log, toast: showToast }))
+          .catch(console.error);
       // 首领死亡时可能仍有召唤物 / 远处小怪 / 毒池；清层后统一收尾。
       clearAbyssResiduals();
       return true;
@@ -3284,13 +3283,6 @@ function updateHealZones(dt) {
 function spanText(sec) {
   const m = Math.max(0, Math.round((Number(sec) || 0) / 60));
   return m < 1 ? "<1 分" : m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 时 ${m % 60} 分`;
-}
-
-// 层均：不足 90 秒报秒（前几层很快，报「0.1 分」没意义），否则一位小数分钟。
-function paceText(sec, floors) {
-  if (!floors) return "层均 —";
-  const avg = Math.round((Number(sec) || 0) / floors);
-  return avg < 90 ? `层均 ${avg} 秒` : `层均 ${(avg / 60).toFixed(1)} 分`;
 }
 
 export function update(dt) {

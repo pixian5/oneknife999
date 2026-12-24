@@ -129,6 +129,47 @@ async function main() {
       }
     }
 
+    // ②c 0.11.275：里程碑行常驻报「死于 中毒×3」（本趟深层死 ≥3 次才加，2 次不加）
+    {
+      const { context, page, errors } = await bootCase(browser, abyssSave(37, 37));
+      try {
+        const read = (deaths, since) =>
+          page.evaluate(
+            ({ deaths, since }) => {
+              const api = window.__ONEKNIFE_E2E__;
+              const st = api.testApi.state();
+              st.player.abyssDeathsAt = since;
+              st.player.deaths = since + deaths;
+              st.diagnostics = st.diagnostics || {};
+              st.diagnostics.deaths = Array.from({ length: deaths }, (_, i) => ({ killer: i < deaths - 1 ? "中毒" : "裂碑领主" }));
+              api.testApi.renderAll();
+              const line = document.querySelector("#abyssMilestoneLine");
+              return line ? line.textContent || "" : "";
+            },
+            { deaths, since }
+          );
+        const three = await read(4, 4);
+        assert.match(three, /死于 中毒×3/, `死亡 4 次应报本趟主要死因：${three}`);
+        assert.match(three, /深层里程碑\s*3\/33/, `带死因后里程碑数字仍要在：${three}`);
+        const two = await read(2, 10);
+        assert.ok(!/死于/.test(two), `只死 2 次不该报死因：${two}`);
+        // 主线地图：整行隐藏时也不许残留死因文案
+        const idle = await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          api.testApi.state().abyssFloor = 0;
+          api.testApi.state().currentMapId = "ash_outskirts";
+          api.testApi.renderAll();
+          const line = document.querySelector("#abyssMilestoneLine");
+          return { hidden: line ? line.classList.contains("hidden") : null, text: line ? line.textContent || "" : "" };
+        });
+        assert.equal(idle.hidden, true, "主线必须隐藏里程碑行（即使刚报过死因）");
+        assert.ok(!/死于/.test(idle.text) || idle.hidden, `隐藏行里不该有可见死因：${idle.text}`);
+        assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
+      } finally {
+        await context.close();
+      }
+    }
+
     // ③ 主线地图不显示（隐藏而非残留旧数字）
     {
       const save = abyssSave(37, 37);
