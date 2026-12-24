@@ -2529,7 +2529,7 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   主线卡关（0.11.299）、印记兑换（0.11.300）、技能点（0.11.300）。
 - 数字：单测 **702/702**、`check` 19/19、`check:doc-links` PASS、`format:check` clean、
   `ui-shop-shortfall` PASS、新增 `ui-skill-points-title` PASS（UI 用例 **119 条**）、
-  **全量 UI 119/119**、`release:e2e` 见下。
+  **全量 UI 119/119（796s）**、`release:e2e` **OK**（0.11.300→0.11.301）。
 - 字节：首屏 **76,603B / 77,000B（余 397B）**（改动全在懒包）；开局三包 55,762B br（main 36,508）。
 - **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上仍是 **0.11.289**，积压 **11 个版本**（0.11.290–0.11.300）。
 - 提交：见 `git log`；tag `v0.11.300` 双远端已同步。
