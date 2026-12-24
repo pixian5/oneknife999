@@ -2514,6 +2514,37 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
   因为 `loadMap` 这种统一收口一次会做几件事。
 
+## 60. 0.11.296 发布记录（2026-12-25 04:35，本趟死法分布 + 卡层记录扁平化；**部署仍受阻**）
+
+- 改动一（玩家可见）：设置面板战绩区新增 `本趟深坑死法 中毒×3 · 脚下危险区×2`。
+  `death-cause.js` 新增 `deathProfile(rows, {limit=3, min=2})`，归一顺序：`underfoot` 存在 → 「脚下危险区」（**优先于 killer**，
+  因为脚下红圈致死时 killer 往往还是怪名）；`killer` 匹配 `/中毒|毒层/` → 「中毒」；其余保留原怪名。
+  **≥2 类才显示**（一类时上面战绩行已有「深层死因 X×N」，不重复），并列按先出现（不制造随机波动）。
+  位置：历来卡层 → 本趟死法 → 下一步解法（先看卡哪、再看这趟怎么死的、最后给动作）。
+- 改动二（省字节）：卡层记录从两张嵌套表 `abyssFloorDeaths`(层号→次数) + `abyssFloorKillers`(层号→{怪名:次数})
+  合并为 **`player.abyssDeathLog`**（`[层号, 怪名]` 扁平数组，≤400 条，超限 `shift` 保最新）。
+  `die()` 由两段累计缩成 `push` + 截断两行；`persist.js` 两段共 36 行净化缩成一个约 10 行数组净化
+  （`filter(Array.isArray && len≥2)` → `map([floor, name.trim().slice(0,24)])` → `filter(1≤floor≤9999 && name)` → `slice(-400)`，全空删键）；
+  `abyss-pace.js` 的 `topStuckFloors` / `topStuckKiller` **签名位置不变**，入参换数组内部归并。
+- 为什么先做减法：首屏余 285B − bump 73B ≈ **212B**，实测「只能再塞 ≤12B 的新代码」。本轮先做了归因排查，
+  确认 `playerDamage`(11.2KB) / `loadMap`(7.7KB) / `resolveSkillCast`(7.5KB) / `createEntities`(7.4KB) / `defeat`(6.8KB) /
+  `saveGame`(6KB) / `checkMapCompletion`(4.6KB) 全是**同步路径**，下沉会让流程不成立；`enterAbyss`(3KB) 依赖 15–20 个外部符号，
+  下沉只搬外壳；改 `BOOT_REQUEST_KEYS`（移 render / render-hud）属**改口径**，已否决。**结论：新功能一律走懒包，主包只做减法。**
+- 字节：首屏 **76,599B / 77,000B（余 401B）**——扁平化 76,727 → **76,564（省 163B）**，bump 之后 76,599（本轮 bump 只加 35B，
+  低于上轮实测的 73B）；开局三包 **55,758B br**（main 36,504 / vendor 17,211 / start 2,043）。
+- 踩坑（改测试）：用 Python 按测试标题切片替换旧用例时，`test("announceAbyssMilestone：` 在文件里**出现两次**（25 / 165 行），
+  `s.index()` 取到靠前那处 → `j < i` → `s[j:]` 把旧用例整段复制回来，新旧并存 `not ok 6/9/10`。
+  教训：切片前 `assert s.count(pat) == 1` 或改用 `rindex`，改完 `grep -c` 复核同名测试次数，再看 `# pass` 总数是否对得上。
+- 数字：单测 **696/696**（新增 `deathProfile` 全规则：归一/门槛/limit/min/脏值/并列；`topStuckFloors`、`topStuckKiller` 改数组入参并加
+  「旧对象结构不再被当数组遍历」断言）、`check` 19/19、`check:doc-links` PASS（1,561 文件 / 3,272 链接）、`format:check` clean、
+  `ui-pace-summary` PASS（新断言 `本趟深坑死法 中毒×3 · 裂碑领主·反伤×2`，只 1 次的「脚下危险区」不进分布、归一后不露原怪名）、
+  `ui-abyss-hud-gate` PASS（真死一次 → `abyssDeathLog` 里 F10 条数 +1、名字为 `lastKiller`）、
+  **全量 UI 117/117（772s）**、`release:e2e` **OK**（0.11.296 → 0.11.297，history OK+ROLLBACK、deploy-guard OK、cache `83e93bd`）。
+- **部署仍受阻**：Instabox 锁定至 **2026-12-26 01:18 CST**，线上 409、内容仍是 **0.11.289**，仓库已领先 **7 个版本**
+  （0.11.290–0.11.296）。未尝试绕锁。解锁后：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `npm run smoke:online`
+  → `node tools/check-three-end.mjs`，再把发布行补进第 54–60 节（届时一次性补 7 个版本的 drift）。
+- 提交：`83e93bd5`（主体）+ 收尾提交；tag `v0.11.296` 双远端已同步。
+
 ## 59. 0.11.295 发布记录（2026-12-25 03:50，缺钱时报「还差几只」；**部署仍受阻**）
 
 - 改动：复活提示（`reviveTip` 片段表）在「打怪攒药钱」后补 `· 还差 N 只`。`death-cause.js` 新增
