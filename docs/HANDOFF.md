@@ -2353,3 +2353,23 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `c004dd5`）· tag `v0.11.279` 双远端已同步。
 - 坑（已写进 `经验/01`）：复活后被挪到野外的玩家会**被余毒接着打死**，一个等待窗口里出现两条复活 toast、
   连死计数跳档。造死亡用例必须清掉会持续掉血的来源（毒/燃烧），并把等待压到 1.6 秒。
+
+## 45. 0.11.281 发布记录（2026-12-24 21:40，章末逻辑下沉懒包 + `diff:bundle` 工具）
+
+- 起因：首屏余量只剩 261–348B，任何主包改动都可能踩线。首屏里还剩一段**每 10 关才跑一次**的章末逻辑：
+  章节用时、击杀/死亡增量、章末日志、横幅调度，以及主包最后一个 `spanText`。
+- 改法：新建懒包 `game/src/chapter-end.js`，导出 `announceChapterEnd({player, done, title, log, causes})`，
+  接管「算增量 → 写日志 → 推进章初快照 → 按需弹横幅（`done < 100`）」。
+  `spanText` 从 `abyss-pace.js` 导出复用（懒包互 import 允许），`main.js` 删掉该函数与整段拼装。
+- 修出真 bug：原 `secs = ps - (chapterAt || 0)` 无下限，章初快照大于累计用时（换档/导入旧档）时为**负**；
+  `spanText` 内部夹 0 让显示看不出来，值本身是错的。现在懒包里直接夹到 0，并加单测。
+- 字节：首屏 **76,609B / 77,000B（余 391B，6 请求）**、`main` 源码 **36,487B（-129B）**。
+  **净收益只有 54B br**：`void import().then(5 个参数).catch()` 的调度外壳本身占字节——
+  「搬进懒包就有 200B」是错觉，判据已写进 `经验/04`。
+- 同版交付 `tools/diff-bundle-report.mjs`（`npm run diff:bundle`）：每 chunk 源码差（hash 归一、按 |Δ| 降序）
+  - 开局三包 br 差；br 只能到整包/首屏粒度这条限制会**打印出来**。单测 4 条。
+    自证：0.11.280 → 0.11.281 只动 `tools/` 与 `package.json`，**全部 chunk 源码合计 0B**，br 却 +11B。
+- 验证：单测 **682/682** · `check` **19/19** · 定向 `ui-pace-summary` PASS 13.8s（章末断言改 `waitForFunction`，
+  因为懒包副作用不再是同步的）· **全量 UI 116/116（782s）** · `release:e2e` **OK**（0.11.281 → 0.11.282）。
+- 发布：`DEPLOY PASS version=0.11.281 commit=4c445e03d760415398018da40f0b1092d2e05ff0 bootBr=76609 bootReqs=6 files=87 ok=87`
+  · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4c445e0`）· tag `v0.11.281` 双远端已同步。
