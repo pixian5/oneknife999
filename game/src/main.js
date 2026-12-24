@@ -291,7 +291,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.273";
+const CURRENT_APP_VERSION = "0.11.274";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -650,6 +650,8 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
     if (!state.abyssRun) {
       state.abyssRun = { seed: Date.now() >>> 0 || 1, blessings: [] };
       state.player.abyssT0 = state.player.abyssSec = state.player.abyssFloors = 0;
+      // 0.11.274：本趟起点死亡数快照——设置面板据此算「本趟深层主要死因」。
+      state.player.abyssDeathsAt = state.player.deaths || 0;
     }
     if (state.abyssRun.blessings?.length && !state.abyssRun.stats) void refreshAbyssRunStats();
     const ps = Number(state.player.playSeconds) || 0;
@@ -1812,12 +1814,9 @@ export function checkMapCompletion() {
       // 0.11.272：层均刷新历史最好（≥5 层才评比）。首次记录只写存档不打断节奏，
       // 破纪录才提示——否则每趟第一次进深层都弹「新纪录」，「新」就失去意义。
       const paceRec = recordAbyssPace(p);
+      // 「上次」后面直接接 paceText 的「层均 …」读得通（「上次层均 2.7 分」），不必再剥前缀。
       if (paceRec?.prev)
-        log(
-          // paceText 自带「层均」前缀，放在「原纪录」后面会读成「原纪录 层均 2.7 分」，这里剥掉。
-          `<b>深层节奏新纪录</b>：${paceText(paceRec.avg, 1)}（本趟 ${paceRec.floors} 层，原纪录 ${paceText(paceRec.prev, 1).replace("层均 ", "")}）。`,
-          "warn"
-        );
+        log(`<b>层均新纪录</b>：${paceText(paceRec.avg, 1)}（本趟 ${paceRec.floors} 层，上次 ${paceText(paceRec.prev, 1)}）。`, "warn");
       // 0.8.60：每 10 层为首领层，清层时给一次首通里程碑反馈；不做额外经济奖励，避免深层通胀。
       if (floor > 0 && floor % 10 === 0) {
         const pace = `${paceText(p.abyssSec, p.abyssFloors)} · 本轮 ${spanText(ps - (Number(p.abyssT0) || ps))}`;

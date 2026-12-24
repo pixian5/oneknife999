@@ -284,6 +284,12 @@ async function main() {
           p.playSeconds = 7200;
           p.abyssFloorAt = 7200; // 本层耗时 0，层均口径可精确到 160 秒
           p.abyssT0 = 0;
+          // 0.11.274：本趟深层死亡 3 次（中毒×2 + 地面危险区×1）——设置面板据此报「深层死因 中毒 ×2」
+          p.deaths = 12;
+          p.abyssDeathsAt = 9;
+          const st = api.testApi.state();
+          st.diagnostics ||= {};
+          st.diagnostics.deaths = [{ killer: "中毒" }, { killer: "中毒" }, { killer: "地面危险区" }];
           const done = api.modules.main.checkMapCompletion();
           api.testApi.renderAll();
           return {
@@ -331,8 +337,9 @@ async function main() {
         });
         assert.equal(second.done, true, "重置后的 F40 应再次结算为已清层");
         assert.equal(second.best, 50, `50 秒/层 应刷新纪录：${second.best}`);
-        assert.match(second.log, /深层节奏新纪录/, `破纪录应记一条：${second.log.slice(-400)}`);
-        assert.match(second.log, /原纪录 2\.7 分/, `应报原纪录：${second.log.slice(-400)}`);
+        assert.match(second.log, /层均新纪录/, `破纪录应记一条：${second.log.slice(-400)}`);
+        // 0.11.274 起措辞为「上次 层均 2.7 分」（不再剥 paceText 的「层均」前缀，省 22B）
+        assert.match(second.log, /上次\s*层均 2\.7 分/, `应报上次成绩：${second.log.slice(-400)}`);
         assert.match(second.line, /历史最快 50 秒\/层/, `里程碑行应刷新历史最快：${second.line}`);
 
         // 设置面板「本局战绩」同口径（懒包渲染，等面板真的挂上）
@@ -342,6 +349,8 @@ async function main() {
         assert.match(stats, /本局战绩/, `设置面板应有本局战绩：${stats.slice(-200)}`);
         assert.match(stats, /深层层均 /, `本局战绩应带本趟层均：${stats.slice(-200)}`);
         assert.match(stats, /历史最快 50 秒\/层/, `本局战绩应带历史最快：${stats.slice(-200)}`);
+        // 0.11.274：本趟深层主要死因（≥2 次才报，取最多的那条）
+        assert.match(stats, /深层死因 中毒 ×2/, `本局战绩应带本趟深层死因：${stats.slice(-200)}`);
         assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
       } finally {
         await context.close();

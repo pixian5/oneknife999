@@ -793,6 +793,23 @@ const paceLabel = (sec) => {
   return s < 90 ? `${Math.round(s)} 秒` : `${(s / 60).toFixed(1)} 分`;
 };
 
+// 0.11.274：本趟深层主要死因——与章末字幕同口径（按 killer 计数取最多一条），
+// 但这里不能 import chapter-banner.js（懒包之间各自独立，且它带 DOM 副作用），所以各留一份小逻辑。
+// 数据来自 state.diagnostics.deaths 里「本趟起点之后」那几条；不足 2 次不显示（单次死亡没有统计意义）。
+const abyssCauseText = () => {
+  const p = state?.player || {};
+  const since = Math.max(0, Number(p.deaths) || 0) - Math.max(0, Number(p.abyssDeathsAt) || 0);
+  if (since < 2) return "";
+  const tally = new Map();
+  for (const row of (state?.diagnostics?.deaths || []).slice(-since)) {
+    const label = String(row?.killer || "").trim();
+    if (label) tally.set(label, (tally.get(label) || 0) + 1);
+  }
+  let best = null;
+  for (const [label, count] of tally) if (!best || count > best.count) best = { label, count };
+  return best ? ` · 深层死因 ${best.label} ×${best.count}` : "";
+};
+
 const careerStatsHtml = () => {
   const p = state?.player || {};
   const cleared = clearedMapCount(state?.mapProgress);
@@ -803,9 +820,10 @@ const careerStatsHtml = () => {
   const floors = Math.max(0, Number(p.abyssFloors) || 0);
   const runPace = floors >= 3 && Number(p.abyssSec) ? ` · 深层层均 ${paceLabel(p.abyssSec / floors)}` : "";
   const bestPace = Number(p.bestPaceSec) ? ` · 历史最快 ${paceLabel(p.bestPaceSec)}/层` : "";
+  const cause = abyssCauseText();
   return (
     `<p class="skill-modal-tip"><strong>本局战绩</strong></p>` +
-    `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层${dur ? ` · ${dur}` : ""}${runPace}${bestPace}</p>`
+    `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层${dur ? ` · ${dur}` : ""}${runPace}${bestPace}${cause}</p>`
   );
 };
 
