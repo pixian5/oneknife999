@@ -2200,6 +2200,11 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
   慢不覆盖 `null`、脏数据 `null`）；`render-hud-panels.js` 新增 `paceLabel`，设置面板「本局战绩」与深层里程碑行
   显示 `历史最快 X/层`。坑：`paceText` 自带「层均」前缀，日志里「原纪录」后要剥前缀。
 - 成本：首屏 **76,771B / 77,000B（余 229B，6 请求）**；开局三包 55,967B br（main 36,647 + vendor 17,277 + start 2,043）。
+- 发布：双远端已推 + tag `v0.11.272` · `DEPLOY PASS version=0.11.272 commit=f5b594c8 bootBr=76771 bootReqs=6 files=83 ok=83`
+  · 线上 `smoke:online` **3/3** · `THREE-END ... drift 0` · 线上 `VERSION`=0.11.272、
+  `chunks/render-hud-panels.js` 里「历史最快」2 处、`main.js` 里「深层节奏新纪录」1 处。
+- 部署重试的实战结论：本轮首次部署**一次就过**（日志里没有 `[remote] 第 N/3 次失败`），
+  所以线上只证明了「无抖动时不破坏流程」；抖动路径由假 runner 正负两路验过（见轮次文档）。
   +1 版本（0.11.273）字节实测**完全一致**（临时树探测，见 `经验/04`）。
 - 验证：单测 **664/664** · `check` 八项 + `sim-audit` 19/19 · `deep:band` 三档在带（0.30 → 0.47）·
   **全量 UI 116/116（1230s）** · `format:check` 通过 · `release:e2e` 通过。
