@@ -18,7 +18,7 @@
 - **字节账**：第一版两条独立长文案把首屏推到 76,780B（余 220B，只够 bump 一次）；改成一条 `msg` 日志 + toast 共用、
   砍修饰词后回到 **76,680B（余 320B）**。中文串按字节算，主包只剩一句话的空间。
 - 数字：单测 **702/702**、`check` 19/19、`check:doc-links` PASS、`format:check` clean、
-  新增 `ui-drop-left-behind` PASS（UI 用例 **120 条**）、`check:soak` 深层 F40 换 6 层 PASS、
+  新增 `ui-drop-left-behind` PASS、全量 UI **120/120（834s）**、`check:soak` 深层 F40 换 6 层 PASS、
   首屏 **76,680B / 77,000B（余 320B）**、开局三包 55,839B br（main 36,585 / vendor 17,211 / start 2,043）。
 
 
