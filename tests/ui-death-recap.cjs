@@ -72,11 +72,38 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     const poisonToast = result.toasts.slice(result.firstToasts.length).find((text) => text.includes("已在安全区复活"));
     assert.ok(poisonToast, `中毒死亡未出现复活提示：${JSON.stringify(result.toasts)}`);
     assert.ok(poisonToast.includes("备解毒药"), `中毒死亡的复活提示未带解法：${poisonToast}`);
-    const tipPart = poisonToast.split("·").pop().trim();
+    const tipPart = poisonToast.split("·")[2].trim();
     assert.ok(tipPart.length <= 8, `解法短语过长（${tipPart}），一行放不下`);
+    // 0.11.279：连死 3 次才开口。再连死两次「中毒」→ 第 3 次后缀追加「连死 3 次」。
+    // 注意：每次造死亡前把毒层清零，否则复活后站在野外会被余毒接着打死，一次等待窗口里死两回，
+    // 计数就跳档了（第一版用例正是这么红的：窗口里出现了「无连死」和「连死 3 次」两条）。
+    const streak = await page.evaluate(async () => {
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
+      const map = runtime.activeMap();
+      const before = (window.__toasts || []).length;
+      const kill = async () => {
+        runtime.state.player.x = map.townRect.x + map.townRect.w + 260;
+        runtime.state.player.y = map.townRect.y - 260;
+        runtime.state.player.poison = 0;
+        runtime.state.player.lastKiller = "中毒";
+        runtime.state.player.hp = 0;
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+      };
+      await kill();
+      await kill();
+      const reviveToasts = (window.__toasts || []).slice(before).filter((text) => text.includes("已在安全区复活"));
+      return { reviveToasts, deaths: runtime.state.player.deaths };
+    });
+    assert.equal(streak.reviveToasts.length, 2, `两次同因死亡应各有一条提示：${JSON.stringify(streak.reviveToasts)}`);
+    assert.ok(!streak.reviveToasts[0].includes("连死"), `只死 2 次不该说连死：${streak.reviveToasts[0]}`);
+    assert.ok(streak.reviveToasts[1].includes("连死 3 次"), `第 3 次同因死亡未提示连死：${streak.reviveToasts[1]}`);
+    assert.ok(streak.reviveToasts[1].includes("备解毒药"), `连死提示把解法挤掉了：${streak.reviveToasts[1]}`);
+
     assert.ok(result.hp > 0, `复活后血量仍为 ${result.hp}`);
     assert.deepEqual(errors, [], "death recap 测试期间页面异常");
-    process.stdout.write(`UI death recap: PASS · log="${deathLog}" · toast="${deathToast}" · poison="${poisonToast}"\n`);
+    process.stdout.write(
+      `UI death recap: PASS · log="${deathLog}" · toast="${deathToast}" · poison="${poisonToast}" · streak="${streak.reviveToasts[1]}"\n`
+    );
   } finally {
     await context.close();
     await browser.close();

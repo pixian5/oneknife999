@@ -123,3 +123,28 @@ test("shortCauseTip：复活提示只给能照做的极短短语，认不出就�
     assert.ok(shortCauseTip(label).length <= 8, `${label} 的短语过长`);
   }
 });
+
+test("repeatCause / reviveTip：只认尾部连续同因，3 次才开口", async () => {
+  const { repeatCause, reviveTip, REPEAT_CAUSE_MIN } = await import("../../game/src/death-cause.js");
+  assert.equal(REPEAT_CAUSE_MIN, 3);
+  const rows = (...names) => names.map((killer) => ({ killer }));
+
+  // 单次 / 空数据：不说话
+  assert.equal(repeatCause(rows("中毒")), null);
+  assert.equal(repeatCause([]), null);
+  assert.equal(repeatCause(null), null);
+  // 中间换过死因就重新计数（尾部只有 2 次）
+  assert.deepEqual(repeatCause(rows("中毒", "中毒", "沙蝎王", "中毒", "中毒")), { label: "中毒", count: 2 });
+  // 尾部连续 3 次
+  assert.deepEqual(repeatCause(rows("沙蝎王", "中毒", "中毒", "中毒")), { label: "中毒", count: 3 });
+
+  // 复活提示后缀：先解法、后连死；不足 3 次只有解法
+  assert.equal(reviveTip(rows("沙蝎王", "中毒")), "备解毒药");
+  assert.equal(reviveTip(rows("沙蝎王", "中毒", "中毒", "中毒")), "备解毒药 · 连死 3 次");
+  // 认不出的怪名：只有连死提示，不许硬编解法
+  assert.equal(reviveTip(rows("沙蝎王", "沙蝎王", "沙蝎王")), "连死 3 次");
+  assert.equal(reviveTip(rows("沙蝎王", "沙蝎王")), "");
+  assert.equal(reviveTip([]), "");
+  // 太长会挤爆一行 toast：后缀整体控制在 16 字以内
+  assert.ok(reviveTip(rows("中毒", "中毒", "中毒", "中毒", "中毒")).length <= 16);
+});

@@ -70,3 +70,41 @@ export function shortCauseTip(label) {
   for (const [pattern, tip] of SHORT_CAUSE_TIPS) if (pattern.test(text)) return tip;
   return "";
 }
+
+// 0.11.279：同因连续死亡。玩家「又死在同一个东西手上」时，光给解法不够——
+// 他大概率没意识到这已经是第 3 次。只认**尾部连续**：中间换过死因就重新计数。
+/**
+ * 尾部连续同因死亡的次数。
+ * @param {Array<{killer?: string}>} rows 死亡上下文（按时间先后，越后越新）
+ * @param {string} [label] 要统计的死因；缺省用最后一条的
+ * @returns {{label: string, count: number} | null} 不足 2 次返回 null
+ */
+export function repeatCause(rows, label) {
+  const list = Array.isArray(rows) ? rows : [];
+  const last = list[list.length - 1];
+  const target = String(label ?? last?.killer ?? "").trim();
+  if (!target) return null;
+  let count = 0;
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (String(list[i]?.killer || "").trim() !== target) break;
+    count += 1;
+  }
+  return count >= 2 ? { label: target, count } : null;
+}
+
+// 连续同因多少次要开口。3 次是「同一套操作反复失败」的最低样本，
+// 2 次还可能是运气（同一只怪连杀两次很正常）。
+export const REPEAT_CAUSE_MIN = 3;
+
+/**
+ * 复活提示的完整后缀：先给解法，连续同因 ≥3 次再补一句「连死 N 次」。
+ * @param {Array<{killer?: string}>} rows 死亡上下文（含刚 push 的那条）
+ * @returns {string} 无可说内容时返回空串
+ */
+export function reviveTip(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const tip = shortCauseTip(list[list.length - 1]?.killer);
+  const repeat = repeatCause(list);
+  const streak = repeat && repeat.count >= REPEAT_CAUSE_MIN ? `连死 ${repeat.count} 次` : "";
+  return [tip, streak].filter(Boolean).join(" · ");
+}

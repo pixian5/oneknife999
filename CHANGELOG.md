@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.279 — 待发布
+
+## 0.11.279 — 2026-12-24
+
+### 连死同因提醒
+
+- `death-cause.js` 新增 `repeatCause(rows, label?)`：只数尾部连续相同死因，换因重置；`count >= 2` 才返回。
+- 新增 `reviveTip(rows)` 总装复活提示后缀：解法（`shortCauseTip`）+ 连续 ≥3 次时补 `连死 N 次`。
+  第 1–2 次仍只给解法；认不出的怪名连死 3 次时只报 `连死 3 次`，不硬编解法。
+- `main.js` 仅把 `shortCauseTip(recap.killer)` 换成 `reviveTip(state.diagnostics.deaths)`，零新增 UI 与分支。
+- 首屏 76,652B / 77,000B（余 348B）；单测 674/674；定向 `ui-death-recap` 死 4 回覆盖全部档位。
+
 ## 0.11.278 — 2026-12-24
 
 ### 复活提示带极短解法
