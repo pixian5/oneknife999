@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.267";
+const CURRENT_APP_VERSION = "0.11.268";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -644,8 +644,16 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   // 0.10.80：深层祝福行程随地图切换管理；非深层地图立即清空，深层首次进入生成并固定 seed。
   // 0.10.81：旧档只有 blessings 没有 stats 时异步补算，补完前先按无加成结算。
   if (mapId.startsWith(ABYSS_MAP_PREFIX)) {
-    state.abyssRun ||= { seed: Date.now() >>> 0 || 1, blessings: [] };
+    // 0.11.268：进层打点。新行程（进深层时上个行程被清空）连清层计时一起归零，
+    // 重进同一层或复活只更新时间戳——「本趟」指从首次进层到现在的整段深入。
+    if (!state.abyssRun) {
+      state.abyssRun = { seed: Date.now() >>> 0 || 1, blessings: [] };
+      state.player.abyssT0 = state.player.abyssSec = state.player.abyssFloors = 0;
+    }
     if (state.abyssRun.blessings?.length && !state.abyssRun.stats) void refreshAbyssRunStats();
+    const ps = Number(state.player.playSeconds) || 0;
+    if (!state.player.abyssT0) state.player.abyssT0 = ps;
+    state.player.abyssFloorAt = ps;
   } else state.abyssRun = null;
   state.player.x = spawnX;
   state.player.y = spawnY;
@@ -1794,10 +1802,17 @@ export function checkMapCompletion() {
       progress.completionAnnounced = true;
       const floor = Math.max(0, Number(state.abyssFloor) || 0);
       log(`<b>深层第 ${floor} 层清层</b>：本层已锁定，怪物不再重生；点目标卡或按 T 深入下一层。`, "loot");
+      // 0.11.268：清层计时——累计本趟已清层数与耗时，里程碑处报「本轮/层均」，让深入节奏可见。
+      const ps = Number(state.player.playSeconds) || 0;
+      const p = state.player;
+      p.abyssSec = (Number(p.abyssSec) || 0) + Math.max(0, ps - (Number(p.abyssFloorAt) || ps));
+      p.abyssFloorAt = ps;
+      p.abyssFloors = (Number(p.abyssFloors) || 0) + 1;
       // 0.8.60：每 10 层为首领层，清层时给一次首通里程碑反馈；不做额外经济奖励，避免深层通胀。
       if (floor > 0 && floor % 10 === 0) {
-        log(`<b>深层里程碑</b>：第 ${floor} 层首通，最深纪录 ${state.abyssBest || floor} 层。`, "loot");
-        showToast(`深层里程碑：第 ${floor} 层首通`);
+        const pace = `${paceText(p.abyssSec, p.abyssFloors)} · 本轮 ${spanText(ps - (Number(p.abyssT0) || ps))}`;
+        log(`<b>深层里程碑</b>：第 ${floor} 层首通 · ${pace} · 最深纪录 ${state.abyssBest || floor} 层。`, "loot");
+        showToast(`深层里程碑：第 ${floor} 层首通 · ${paceText(p.abyssSec, p.abyssFloors)}`);
       }
       // 首领死亡时可能仍有召唤物 / 远处小怪 / 毒池；清层后统一收尾。
       clearAbyssResiduals();
@@ -1828,6 +1843,17 @@ export function checkMapCompletion() {
     log(`<b>灰烬抽取</b>：金币 +${clearExtra.gold}，装备 ${clearExtra.drops} 件。`, "loot");
   }
   syncCampaignGrowth();
+  // 0.11.268：章末节奏——每 10 关记一次本章用时（真实难度反馈，比事后看死亡数直观）。
+  // 按「已通关图数」分章，与 clearMapCount 同源；chapterAt 随 player 落盘，中途刷新不断章。
+  const done = clearedMapCount(state.mapProgress);
+  if (done % 10 === 0) {
+    const ps = Number(state.player.playSeconds) || 0;
+    log(
+      `<b>${map.story.chapterTitle} 完成</b>：第 ${done - 9}–${done} 关用时 ${spanText(ps - (Number(state.player.chapterAt) || 0))}。`,
+      "warn"
+    );
+    state.player.chapterAt = ps;
+  }
   log(`<b>剧情揭示</b>：${map.story.reveal}`, "loot");
   if (rule.next) {
     const nextMap = MAPS[rule.next];
@@ -3220,6 +3246,19 @@ function updateHealZones(dt) {
     }
     return result.active;
   });
+}
+
+// 0.11.268：秒 → 人话。不足 1 分 →「<1 分」，不足 1 时 →「N 分」，否则「N 时 M 分」。
+function spanText(sec) {
+  const m = Math.max(0, Math.round((Number(sec) || 0) / 60));
+  return m < 1 ? "<1 分" : m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 时 ${m % 60} 分`;
+}
+
+// 层均：不足 90 秒报秒（前几层很快，报「0.1 分」没意义），否则一位小数分钟。
+function paceText(sec, floors) {
+  if (!floors) return "层均 —";
+  const avg = Math.round((Number(sec) || 0) / floors);
+  return avg < 90 ? `层均 ${avg} 秒` : `层均 ${(avg / 60).toFixed(1)} 分`;
 }
 
 export function update(dt) {
