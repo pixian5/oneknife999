@@ -5,7 +5,7 @@
 //   ② 里程碑文案从主包搬到懒包，`spanText`/`paceText` 也一起搬走了，格式化口径必须守住。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { topDeathCause } from "../../game/src/death-cause.js";
+import { causeTip, topDeathCause } from "../../game/src/death-cause.js";
 import { announceAbyssMilestone, notifyPaceRecord } from "../../game/src/abyss-pace.js";
 import { runSummary } from "../../game/src/abyss-apex-panel.js";
 
@@ -94,4 +94,16 @@ test("runSummary：没进过深层（0 层）返回空；<3 层不报层均；�
     }),
     "本趟清层 5 层 · 层均 3.0 分 · 深层死亡 3 次"
   );
+});
+
+test("causeTip：按死因给可执行建议，复合标签先命中反伤", () => {
+  assert.match(causeTip("中毒"), /解毒药/);
+  assert.match(causeTip("裂碑领主·反伤"), /反伤期间停手/, "复合标签必须先识别反伤");
+  assert.match(causeTip("地面危险区"), /红圈/);
+  assert.equal(causeTip(""), "");
+  assert.equal(causeTip(null), "");
+  // 认不出的怪名走通用建议，不能返回空（否则面板会少一行而看不出原因）
+  const fallback = causeTip("某个没见过的首领");
+  assert.ok(fallback.length > 4, `未识别死因也要给通用建议：${fallback}`);
+  assert.ok(!/解毒药|红圈|反伤/.test(fallback), `通用建议不该套用具体解法：${fallback}`);
 });

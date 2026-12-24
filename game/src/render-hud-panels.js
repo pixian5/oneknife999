@@ -3,7 +3,7 @@
 import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
 import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 import { enhanceInheritQuote } from "./enhance-inherit.js";
-import { topDeathCause } from "./death-cause.js";
+import { causeTip, topDeathCause } from "./death-cause.js";
 import {
   ABYSS_OPEN_MAX_FLOOR,
   DIFFICULTY_TIERS,
@@ -802,6 +802,15 @@ const abyssDeathsSince = () => {
   const p = state?.player || {};
   return Math.max(0, Number(p.deaths) || 0) - Math.max(0, Number(p.abyssDeathsAt) || 0);
 };
+// 0.11.277：死因的可执行建议（只有设置面板有空间放这句；行/字幕都不加）。
+const abyssCauseTip = () => {
+  const since = abyssDeathsSince();
+  if (since < 2) return "";
+  const best = topDeathCause((state?.diagnostics?.deaths || []).slice(-since));
+  const tip = best ? causeTip(best.label) : "";
+  return tip ? `<p class="skill-modal-tip">下一步：${tip}</p>` : "";
+};
+
 const abyssCauseText = () => {
   const since = abyssDeathsSince();
   if (since < 2) return "";
@@ -831,7 +840,8 @@ const careerStatsHtml = () => {
   const cause = abyssCauseText();
   return (
     `<p class="skill-modal-tip"><strong>本局战绩</strong></p>` +
-    `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层${dur ? ` · ${dur}` : ""}${runPace}${bestPace}${cause}</p>`
+    `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层${dur ? ` · ${dur}` : ""}${runPace}${bestPace}${cause}</p>` +
+    abyssCauseTip()
   );
 };
 

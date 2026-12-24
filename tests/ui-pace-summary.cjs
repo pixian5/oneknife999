@@ -392,6 +392,8 @@ async function main() {
         assert.match(stats, /历史最快 50 秒\/层/, `本局战绩应带历史最快：${stats.slice(-200)}`);
         // 0.11.274：本趟深层主要死因（≥2 次才报，取最多的那条）
         assert.match(stats, /深层死因 中毒 ×2/, `本局战绩应带本趟深层死因：${stats.slice(-200)}`);
+        // 0.11.277：死因要「可行动化」——设置面板追加一句解法（中毒 → 解毒药）
+        assert.match(stats, /下一步：解毒药能立刻清毒/, `设置面板应给死因配解法：${stats.slice(-200)}`);
         assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
       } finally {
         await context.close();

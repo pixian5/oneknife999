@@ -23,3 +23,28 @@ export function topDeathCause(rows) {
   for (const [label, count] of tally) if (!best || count > best.count) best = { label, count };
   return best;
 }
+
+// 0.11.277：死因「可行动化」——只说「你死于中毒」等于没说，玩家要的是「那下次怎么办」。
+// 只在设置面板（玩家主动打开、有空间）追加一句，里程碑行与章末字幕不加：
+// 里程碑行一行已经很长，章末字幕只有 3.6 秒且不可点击。
+// 匹配顺序有讲究：「裂碑领主·反伤」这类复合标签必须先命中反伤，再轮到别的。
+const CAUSE_TIPS = [
+  [/反伤/, "反伤期间停手，等红边消失再打——越打自己掉得越快"],
+  [/中毒/, "解毒药能立刻清毒；没药就别在绿雾里站桩"],
+  [/地面危险区/, "地上红圈先走开，站着挨打最亏"],
+  [/追击|锁定/, "被锁定时别直线跑，拐弯拉开再回身"],
+  [/回响/, "回响要比它先出手，卡在它抬手前打半套就走"]
+];
+const DEFAULT_CAUSE_TIP = "先拉开距离，看清它的出手节奏再进";
+
+/**
+ * 给死因配一句可执行建议。
+ * @param {string} label 死因标签（`topDeathCause().label`）
+ * @returns {string} 空标签返回空串；认不出的死因给通用建议
+ */
+export function causeTip(label) {
+  const text = String(label || "").trim();
+  if (!text) return "";
+  for (const [pattern, tip] of CAUSE_TIPS) if (pattern.test(text)) return tip;
+  return DEFAULT_CAUSE_TIP;
+}
