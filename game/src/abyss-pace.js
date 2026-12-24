@@ -13,6 +13,28 @@ export const ABYSS_PACE_MIN_FLOORS = 5;
 // 死 1 次是运气（首领残血翻车、脚下红圈），不值得写成结论。
 export const WORST_FLOOR_MIN_DEATHS = 2;
 
+// 0.11.293：跨行程卡层——`player.abyssFloorDeaths` 是「层号 → 累计死亡次数」，随档落盘（老档没有这个键，读进来当空表）。
+// 门槛 3 次：一次性翻车不算卡；要报就报「这层反复把你按住」。
+export const STUCK_FLOOR_MIN = 3;
+
+/**
+ * 历来最卡的几层（次数降序，同次数浅层优先）。
+ * @param {Record<string, number> | null | undefined} floorDeaths 层号 → 死亡次数
+ * @param {{limit?: number, min?: number}} [options]
+ * @returns {Array<{floor: number, count: number}>}
+ */
+export function topStuckFloors(floorDeaths, { limit = 3, min = STUCK_FLOOR_MIN } = {}) {
+  const rows = [];
+  for (const [key, value] of Object.entries(floorDeaths || {})) {
+    const floor = Math.floor(Number(key) || 0);
+    const count = Math.floor(Number(value) || 0);
+    if (floor <= 0 || count < Math.max(1, min)) continue;
+    rows.push({ floor, count });
+  }
+  rows.sort((a, b) => b.count - a.count || a.floor - b.floor);
+  return rows.slice(0, Math.max(0, Math.floor(limit) || 0));
+}
+
 /**
  * 本趟深层最「卡」的一层：同层死亡次数最多者（并列取更浅的那层，越浅越该先解决）。
  * @param {Array<{mapId?: string}>} deaths 死亡上下文（`state.diagnostics.deaths`）

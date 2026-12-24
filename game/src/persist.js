@@ -455,5 +455,18 @@ export function sanitizeSavedGame(saved) {
   clampField("reforgeScroll", 0, SAVE_LIMITS.reforgeScroll);
   clampField("skillPoints", 0, SAVE_LIMITS.skillPoints);
   if (Array.isArray(player.skillLevels)) player.skillLevels = player.skillLevels.slice(0, 6).map((level) => clampInt(level, 0, 99));
+  // 0.11.293：历来卡层（层号 → 死亡次数）也是导入面：键必须是 1–9999 的整数、次数 0–99999，
+  // 只保留前 400 层，防止篡改档塞进超大表把设置面板撑爆。
+  if (player.abyssFloorDeaths && typeof player.abyssFloorDeaths === "object") {
+    const tally = {};
+    for (const [key, value] of Object.entries(player.abyssFloorDeaths).slice(0, 400)) {
+      const floor = Math.floor(Number(key));
+      const count = clampInt(value, 0, 99999, 0);
+      // 越界的层号直接丢，不做「钳到 1」——那会把脏键伪装成合法卡层。
+      if (!(floor >= 1 && floor <= 9999) || !count) continue;
+      tally[floor] = count;
+    }
+    player.abyssFloorDeaths = tally;
+  } else delete player.abyssFloorDeaths;
   return cleaned;
 }

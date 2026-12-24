@@ -4,6 +4,7 @@ import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, SKILL_UPGRADE, effectiveItemPower
 import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 import { enhanceInheritQuote } from "./enhance-inherit.js";
 import { causeTip, topDeathCause } from "./death-cause.js";
+import { topStuckFloors } from "./abyss-pace.js";
 import {
   ABYSS_OPEN_MAX_FLOOR,
   DIFFICULTY_TIERS,
@@ -838,9 +839,15 @@ const careerStatsHtml = () => {
   const runPace = floors >= 3 && Number(p.abyssSec) ? ` · 深层层均 ${paceLabel(p.abyssSec / floors)}` : "";
   const bestPace = Number(p.bestPaceSec) ? ` · 历史最快 ${paceLabel(p.bestPaceSec)}/层` : "";
   const cause = abyssCauseText();
+  // 0.11.293：历来卡层（跨行程）——`player.abyssFloorDeaths` 由 die() 累计，门槛 3 次（见 abyss-pace 的 topStuckFloors）。
+  const stuck = topStuckFloors(p.abyssFloorDeaths);
+  const stuckLine = stuck.length
+    ? `<p class="skill-modal-tip">历来卡层 ${stuck.map((row) => `F${row.floor}×${row.count}`).join(" · ")}</p>`
+    : "";
   return (
     `<p class="skill-modal-tip"><strong>本局战绩</strong></p>` +
     `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层${dur ? ` · ${dur}` : ""}${runPace}${bestPace}${cause}</p>` +
+    stuckLine +
     abyssCauseTip()
   );
 };

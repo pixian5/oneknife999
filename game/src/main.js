@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.292";
+const CURRENT_APP_VERSION = "0.11.293";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2580,6 +2580,13 @@ export function die() {
   // 0.9.2：此前只保留最后 20 条死亡上下文，F195 报 +33 只录 20、F210 报 +54 只录 20，
   // 探针会误判“诊断丢失”。改为最多 500 条，足够单层长战；仍设上限避免极端挂机无限增长。
   if (state.diagnostics.deaths.length > 500) state.diagnostics.deaths.shift();
+  // 0.11.293：深层「卡层」要跨行程——diagnostics 换图就重置，只有 player 会落盘。
+  // 这里每死一次给「这层」+1（非深层 floor 为 0，不进表），设置面板据此报历来最卡那几层。
+  const diedFloor = abyssFloorFromId(mapId);
+  if (diedFloor) {
+    const tally = (state.player.abyssFloorDeaths ||= {});
+    tally[diedFloor] = (Math.floor(Number(tally[diedFloor]) || 0) || 0) + 1;
+  }
   // 0.8.7：死亡上下文同时写日志，dump 时不用再去翻 diagnostics 结构。
   logWarn("death", "player", state.diagnostics.deaths[state.diagnostics.deaths.length - 1]);
   sfx.death();

@@ -238,6 +238,25 @@ function abyssSave(completed = false) {
     );
     assert.ok(!String(stuckLog.hit).includes("F9"), `只死 1 次的层不该写成卡层：${stuckLog.hit}`);
 
+    // 0.11.293：卡层要跨行程——真死一次，`player.abyssFloorDeaths[10]` 必须 +1（diagnostics 换图就重置，只有 player 落盘）。
+    const tally = await page.evaluate(async () => {
+      const api = window.__ONEKNIFE_E2E__;
+      const runtime = api.modules.runtime;
+      const read = () => Number(runtime.state.player.abyssFloorDeaths?.[10] || 0);
+      const before = read();
+      runtime.state.player.lastKiller = "毒蛛";
+      runtime.state.player.poison = 0;
+      runtime.state.player.hp = 0;
+      const t0 = Date.now();
+      while (Date.now() - t0 < 9000) {
+        if (read() > before) return { before, after: read(), mapId: runtime.state.currentMapId };
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) => setTimeout(resolve, 80));
+      }
+      return { before, after: read(), mapId: runtime.state.currentMapId };
+    });
+    assert.equal(tally.after, tally.before + 1, `深层死亡应累计到 abyssFloorDeaths：${JSON.stringify(tally)}`);
+
     // 0.8.58 深层 HUD 在窄屏同样不能把页面撑出纵向滚动条。
     const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const mobilePage = await mobile.newPage();

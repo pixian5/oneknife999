@@ -102,6 +102,32 @@ test("worstAbyssFloor / announceAbyssMilestone：里程碑行报出最卡的一�
   assert.ok(!bare[0].includes("最卡"), `没有死亡上下文时不该报卡层：${bare[0]}`);
 });
 
+test("topStuckFloors：历来卡层取次数最多的前几层，门槛 3 次、脏键不参与", async () => {
+  const { topStuckFloors, STUCK_FLOOR_MIN } = await import("../../game/src/abyss-pace.js");
+  assert.equal(STUCK_FLOOR_MIN, 3);
+
+  assert.deepEqual(topStuckFloors({ 47: 5, 88: 3, 120: 2 }), [
+    { floor: 47, count: 5 },
+    { floor: 88, count: 3 }
+  ]);
+  // 同次数取更浅：F88 / F92 都 4 次 → 先报 88
+  assert.deepEqual(topStuckFloors({ 92: 4, 88: 4 }), [
+    { floor: 88, count: 4 },
+    { floor: 92, count: 4 }
+  ]);
+  // limit 生效
+  assert.deepEqual(topStuckFloors({ 1: 9, 2: 8, 3: 7, 4: 6 }, { limit: 2 }), [
+    { floor: 1, count: 9 },
+    { floor: 2, count: 8 }
+  ]);
+  // 脏数据 / 空表 / 老档没有这个键：返回空数组，不抛
+  assert.deepEqual(topStuckFloors({ x: 9, "-3": 4, 0: 5, 47: "abc" }), []);
+  assert.deepEqual(topStuckFloors(undefined), []);
+  assert.deepEqual(topStuckFloors(null), []);
+  // min 可覆盖：面板要给「死 2 次」也能报时（当前不用，但接口别写死）
+  assert.deepEqual(topStuckFloors({ 47: 2 }, { min: 2 }), [{ floor: 47, count: 2 }]);
+});
+
 test("announceAbyssMilestone：层均不足 90 秒报秒；floor 为 0 时整条不触发", () => {
   const logs = [];
   announceAbyssMilestone({

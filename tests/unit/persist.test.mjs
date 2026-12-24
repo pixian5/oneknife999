@@ -222,3 +222,21 @@ test("sanitizeSavedGame：物品数值超过上限时被钳制", () => {
   assert.equal(item.blessing, 100, "祝福值钳制到 100");
   assert.ok(item.affixes[0].value <= 999, "词缀数值钳制到 999");
 });
+
+test("sanitizeSavedGame：历来卡层只留 1–9999 的整数层与 0–99999 的次数，脏键整表清空", () => {
+  const cleaned = sanitizeSavedGame({
+    classId: "warrior",
+    player: { abyssFloorDeaths: { 47: 5, 88: "12.6", 0: 3, "-3": 4, x: 9, 10000: 2 } }
+  });
+  assert.deepEqual(cleaned.player.abyssFloorDeaths, { 47: 5, 88: 13 });
+  // 不是对象（老档 / 被改成字符串）：直接删掉，别让面板去 Object.entries 字符串
+  assert.equal(sanitizeSavedGame({ classId: "warrior", player: { abyssFloorDeaths: "47x5" } }).player.abyssFloorDeaths, undefined);
+  assert.equal(sanitizeSavedGame({ classId: "warrior", player: {} }).player.abyssFloorDeaths, undefined);
+  // 超大表只留前 400 项
+  const big = {};
+  for (let i = 1; i <= 600; i += 1) big[i] = 1;
+  assert.equal(
+    Object.keys(sanitizeSavedGame({ classId: "warrior", player: { abyssFloorDeaths: big } }).player.abyssFloorDeaths).length,
+    400
+  );
+});

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.293 — 2026-12-25
+
+### 历来卡层：跨行程落盘 + 设置面板展示
+
+- `die()`：深层死亡时 `player.abyssFloorDeaths[floor] += 1`（随档落盘；非深层不计）。
+- `abyss-pace.js` 新增 `STUCK_FLOOR_MIN`(3) 与 `topStuckFloors(floorDeaths, {limit, min})`：次数降序、同次数浅层优先。
+- 设置面板战绩区新增 `历来卡层 F47×12 · F88×7`（最多 3 层）。
+- `persist.js` 的 `sanitizeSavedGame` 加该字段净化：键 1–9999（越界丢弃，不钳制）、次数 0–99999、最多 400 项、非对象整表删。
+- 用例：单测 693/693（新增 `topStuckFloors`、卡层净化两条）、`ui-pace-summary`、`ui-abyss-hud-gate`（真死一次 +1）。
+- 首屏 76,724B / 77,000B（余 276B）。
+
 ## 0.11.292 — 2026-12-25
 
 ### 深层里程碑报「最卡的一层」

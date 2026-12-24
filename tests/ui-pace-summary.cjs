@@ -396,6 +396,12 @@ async function main() {
         assert.match(secondAfter.log, /上次\s*层均 2\.7 分/, `应报上次成绩：${secondAfter.log.slice(-400)}`);
         assert.match(secondAfter.line, /历史最快 50 秒\/层/, `里程碑行应刷新历史最快：${secondAfter.line}`);
 
+        // 0.11.293：历来卡层（跨行程）——`player.abyssFloorDeaths` 累计，门槛 3 次。
+        // 这里灌 {47:5, 88:2, 脏键} → 只该报 F47（88 只死 2 次不算卡，脏键不参与）。
+        await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          api.testApi.state().player.abyssFloorDeaths = { 47: 5, 88: 2, x: 9 };
+        });
         // 设置面板「本局战绩」同口径（懒包渲染，等面板真的挂上）
         await page.click("#settingsBtn");
         await page.waitForFunction(() => document.querySelectorAll("#keybindList .keybind-row").length > 0, null, { timeout: 15000 });
@@ -407,6 +413,8 @@ async function main() {
         assert.match(stats, /深层死因 中毒 ×2/, `本局战绩应带本趟深层死因：${stats.slice(-200)}`);
         // 0.11.277：死因要「可行动化」——设置面板追加一句解法（中毒 → 解毒药）
         assert.match(stats, /下一步：解毒药能立刻清毒/, `设置面板应给死因配解法：${stats.slice(-200)}`);
+        assert.match(stats, /历来卡层 F47×5/, `设置面板应报历来卡层：${stats.slice(-200)}`);
+        assert.ok(!stats.includes("F88"), `只死 2 次的层不该写成卡层：${stats.slice(-200)}`);
         assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
       } finally {
         await context.close();
