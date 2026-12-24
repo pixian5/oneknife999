@@ -18,6 +18,16 @@ let overlay = null;
 let hideTimer = 0;
 
 // 金币动辄几十万，不引 Intl（多一份 locale 数据），自己加千分位。
+// 0.11.267：本趟用时（player.playSeconds，暂停不计）。与 campaign-clear-panel 同口径，
+// 但本文件不许 import 主包模块，只能各存一份（两份都是懒包，不进首屏）。
+function durText(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  if (total < 60) return "";
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.round((total % 3600) / 60);
+  return hours ? `用时 ${hours} 小时 ${minutes} 分` : `用时 ${minutes} 分钟`;
+}
+
 const group = (value) => String(Math.max(0, Math.round(Number(value) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 function ensureOverlay() {
@@ -103,7 +113,8 @@ export function show(state) {
   const blessingStacks = blessings.reduce((sum, entry) => sum + Math.max(1, Number(entry?.stacks) || 1), 0);
   const sub = root.querySelector("#abyssApexSub");
   if (sub) {
-    sub.textContent = `${DIFFICULTY_LABEL[state.difficulty] || "常规"}难度 · ${CLASS_LABEL[state.classId] || "未知职业"} · 无尽深层 ${APEX_FLOOR}/${APEX_FLOOR} 层`;
+    const dur = durText(player.playSeconds);
+    sub.textContent = `${DIFFICULTY_LABEL[state.difficulty] || "常规"}难度 · ${CLASS_LABEL[state.classId] || "未知职业"} · 无尽深层 ${APEX_FLOOR}/${APEX_FLOOR} 层${dur ? ` · ${dur}` : ""}`;
   }
   const stats = root.querySelector("#abyssApexStats");
   if (stats) {

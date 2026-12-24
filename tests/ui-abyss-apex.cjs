@@ -27,6 +27,8 @@ function apexSave() {
   save.player.deaths = 61;
   save.player.gold = 284915;
   save.player.level = 78;
+  // 0.11.267：本趟用时（暂停不计）从存档续算，卡面副标题要读出来。
+  save.player.playSeconds = 5400;
   save.abyssRun = {
     seed: 424242,
     blessings: [
@@ -77,6 +79,7 @@ async function main() {
       assert.match(text, /灰烬难度/, `副标题应读难度：${text}`);
       assert.match(text, /道士/, `副标题应读职业：${text}`);
       assert.match(text, /330\/330\s*层/, `副标题应写 330/330 层：${text}`);
+      assert.match(text, /用时\s*1 小时 30 分/, `副标题应读本趟用时 1 小时 30 分：${text}`);
       assert.match(text, /最深深层\s*F330/, `统计应含最深深层 F330：${text}`);
       assert.match(text, /里程碑\s*33\/33/, `统计应含里程碑 33/33：${text}`);
       assert.match(text, /本轮祝福\s*5\s*张/, `祝福应为 2+3=5 张：${text}`);

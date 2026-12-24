@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.266";
+const CURRENT_APP_VERSION = "0.11.267";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3232,6 +3232,9 @@ export function update(dt) {
     return;
   }
   const hero = activeHero();
+  // 0.11.267：本趟用时（只统计「真在打」的时间——上面暂停分支已 return，挂机分页 rAF 暂停也不涨），
+  // 存档随 player 一起落盘；两张庆典卡用它回答「这趟到底花了多久」。
+  state.player.playSeconds = (state.player.playSeconds || 0) + dt;
   // 0.6.0 P1：每帧先清移动标记，movePlayer / updateMonsterAI 若发生位移再置 true，
   // 供动作帧（walk / idle）在随后的 renderAll 里正确选择。
   state.player.moving = false;

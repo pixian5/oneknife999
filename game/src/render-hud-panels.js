@@ -776,14 +776,25 @@ const combatTipsHtml = () =>
 // 0.11.262：把「本局战绩」放进设置面板。此前击杀/死亡/通关数只在 HUD 的碎片区域里，
 // 玩家想判断「这轮值不值得继续」没有一个汇总处；设置面板已带暂停，直接复用，不新增弹层与暂停逻辑。
 // 全部字段都是 state 里已有的计数字段，不新增存档键（老档读进来就是 0）。
+// 0.11.267：本趟用时（player.playSeconds，暂停不计）。<1 分钟不显示，避免刚开局就出现「用时 0 分钟」。
+// 与两张庆典卡同口径；懒包之间不许互相 import，只能各存一份（都是懒包，不进首屏）。
+const durText = (seconds) => {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  if (total < 60) return "";
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.round((total % 3600) / 60);
+  return hours ? `用时 ${hours} 小时 ${minutes} 分` : `用时 ${minutes} 分钟`;
+};
+
 const careerStatsHtml = () => {
   const p = state?.player || {};
   const cleared = clearedMapCount(state?.mapProgress);
   const deaths = Math.max(0, Number(p.deaths) || 0);
   const abyssBest = Math.max(0, Number(state?.abyssBest) || 0);
+  const dur = durText(p.playSeconds);
   return (
     `<p class="skill-modal-tip"><strong>本局战绩</strong></p>` +
-    `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层</p>`
+    `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层${dur ? ` · ${dur}` : ""}</p>`
   );
 };
 

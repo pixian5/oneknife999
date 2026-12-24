@@ -82,6 +82,15 @@ function hide() {
 // 金币动辄 24 万，不加千分位很难一眼读出量级（不引 Intl，避免多一份 locale 数据）。
 const group = (value) => String(Math.max(0, Math.round(Number(value) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
+// 0.11.267：本趟用时（player.playSeconds，暂停不计）。0 或缺失时不显示，避免新档误报「0 分钟」。
+function durText(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  if (total < 60) return "";
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.round((total % 3600) / 60);
+  return hours ? `用时 ${hours} 小时 ${minutes} 分` : `用时 ${minutes} 分钟`;
+}
+
 function statCell(label, value) {
   return (
     `<div style="min-width:0">` +
@@ -98,7 +107,8 @@ export function show(state) {
   const player = state.player;
   const sub = root.querySelector("#campaignClearSub");
   if (sub) {
-    sub.textContent = `${DIFFICULTY_LABEL[state.difficulty] || "常规"}难度 · ${CLASS_LABEL[state.classId] || "未知职业"} · 100 张地图 / 100 名区域首领`;
+    const dur = durText(player.playSeconds);
+    sub.textContent = `${DIFFICULTY_LABEL[state.difficulty] || "常规"}难度 · ${CLASS_LABEL[state.classId] || "未知职业"} · 100 张地图 / 100 名区域首领${dur ? ` · ${dur}` : ""}`;
   }
   const stats = root.querySelector("#campaignClearStats");
   if (stats) {

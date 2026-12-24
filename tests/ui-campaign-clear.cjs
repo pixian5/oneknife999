@@ -27,6 +27,8 @@ function stage100Save() {
   delete save.mapProgress.stage_100;
   save.player.x = 240;
   save.player.y = 705;
+  // 0.11.267：本趟用时（暂停不计）——百图战役最该有的一个数字，卡面副标题读它。
+  save.player.playSeconds = 5400;
   return save;
 }
 
@@ -78,6 +80,7 @@ const panelState = (page) =>
     assert.ok(panel.text.includes("百图征途完成"), `庆典卡标题应写「百图征途完成」，实际：${panel.text.slice(0, 120)}`);
     // B. 字段来自真实 state
     assert.ok(panel.text.includes("灰烬难度"), `副标题应带难度，实际：${panel.text.slice(0, 160)}`);
+    assert.ok(/用时\s*1 小时 30 分/.test(panel.text), `副标题应读本趟用时 1 小时 30 分，实际：${panel.text.slice(0, 200)}`);
     assert.ok(panel.text.includes("道士"), `副标题应带职业，实际：${panel.text.slice(0, 160)}`);
     assert.ok(/Lv\.\d+/.test(panel.text), `应展示最终等级，实际：${panel.text.slice(0, 200)}`);
     assert.ok(
