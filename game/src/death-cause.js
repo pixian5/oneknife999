@@ -119,6 +119,10 @@ export function mapDeathStreak(rows, min = REPEAT_CAUSE_MIN) {
   return count >= min ? count : 0;
 }
 
+// 0.11.284：同一张图倒下多少次算「卡住了」。5 次是「换了几次打法都过不去」的量级，
+// 到这一步提示的重点从「你死了几次」转到「先出去补满再回来」。
+export const STUCK_STREAK_MIN = 5;
+
 // 连续同因多少次要开口。3 次是「同一套操作反复失败」的最低样本，
 // 2 次还可能是运气（同一只怪连杀两次很正常）。
 export const REPEAT_CAUSE_MIN = 3;
@@ -135,6 +139,9 @@ export function reviveTip(rows) {
   // 同因连死更具体，优先报它；同因没到门槛时才退到「本图连死」。
   const sameCause = repeat && repeat.count >= REPEAT_CAUSE_MIN ? `连死 ${repeat.count} 次` : "";
   const mapStreak = sameCause ? 0 : mapDeathStreak(list);
-  const extra = sameCause || (mapStreak ? `本图连死 ${mapStreak} 次` : "");
+  // 0.11.284：同一张图倒下 5 次以上，光报次数已经没用了——玩家需要的是**出口**，不是又一个数字。
+  // 安全区（城镇/篝火/水井）本就会回满血与资源，这里只负责把这条路指出来，不改任何数值。
+  const parked = mapStreak >= STUCK_STREAK_MIN ? " · 先回城补给" : "";
+  const extra = sameCause || (mapStreak ? `本图连死 ${mapStreak} 次${parked}` : "");
   return [tip, extra].filter(Boolean).join(" · ");
 }

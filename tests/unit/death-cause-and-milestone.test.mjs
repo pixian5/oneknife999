@@ -195,3 +195,24 @@ test("mapDeathStreak / reviveTip：同图连死不同原因也要开口（同因
   // 后缀整体仍是「一行放得下」的量级
   assert.ok(reviveTip([at("c01-01", "中毒"), at("c01-01", "沙蝎王"), at("c01-01", "地面危险区")]).length <= 20);
 });
+
+test("reviveTip：同图倒下 5 次以上要给「出口」而不是再报一个数字", async () => {
+  const { reviveTip, mapDeathStreak, STUCK_STREAK_MIN } = await import("../../game/src/death-cause.js");
+  const at = (mapId, killer) => ({ mapId, killer });
+  assert.equal(STUCK_STREAK_MIN, 5);
+
+  // 4 次：只报次数，不催回城
+  const four = [at("c01-01", "中毒"), at("c01-01", "沙蝎王"), at("c01-01", "地面危险区"), at("c01-01", "毒蛛")];
+  assert.equal(mapDeathStreak(four), 4);
+  assert.match(reviveTip(four), /本图连死 4 次/);
+  assert.ok(!reviveTip(four).includes("先回城补给"), "4 次还不该催回城");
+
+  // 5 次：追加「先回城补给」
+  const five = [...four, at("c01-01", "中毒")];
+  assert.match(reviveTip(five), /本图连死 5 次 · 先回城补给/, `5 次应给出口：${reviveTip(five)}`);
+  // 同因连死仍然优先（那一句更具体），不叠加回城建议
+  const sameCauseFive = [at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒")];
+  assert.equal(reviveTip(sameCauseFive), "备解毒药 · 连死 5 次");
+  // 后缀长度仍是一行量级（移动端 360px 要放得下）
+  assert.ok(reviveTip(five).length <= 26, `后缀过长：${reviveTip(five)}`);
+});

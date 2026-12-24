@@ -120,10 +120,30 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.match(mapStreak[0], /本图连死 \d+ 次/, `同图连死不同原因时未提示本图连死：${mapStreak[0]}`);
     assert.ok(!/· 连死 3 次/.test(mapStreak[0]), `换死因后不该再报同因连死：${mapStreak[0]}`);
 
+    // 0.11.284：同图倒下到第 5 次以上，提示要从「又死了一次」转到「先出去补满」（给出口，不给数字）。
+    const stuck = await page.evaluate(async () => {
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
+      const map = runtime.activeMap();
+      const kill = async (killer) => {
+        runtime.state.player.x = map.townRect.x + map.townRect.w + 260;
+        runtime.state.player.y = map.townRect.y - 260;
+        runtime.state.player.poison = 0;
+        runtime.state.player.lastKiller = killer;
+        runtime.state.player.hp = 0;
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+      };
+      const before = (window.__toasts || []).length;
+      // 此时已在本图连死 5 次；再死一次（第 6 次）应带「先回城补给」
+      await kill("毒蛛");
+      return (window.__toasts || []).slice(before).filter((text) => text.includes("已在安全区复活"));
+    });
+    assert.equal(stuck.length, 1, `第 6 次死亡应有一条复活提示：${JSON.stringify(stuck)}`);
+    assert.match(stuck[0], /本图连死 \d+ 次 · 先回城补给/, `5 次以上未给出口：${stuck[0]}`);
+
     assert.ok(result.hp > 0, `复活后血量仍为 ${result.hp}`);
     assert.deepEqual(errors, [], "death recap 测试期间页面异常");
     process.stdout.write(
-      `UI death recap: PASS · log="${deathLog}" · toast="${deathToast}" · poison="${poisonToast}" · streak="${streak.reviveToasts[1]}" · mapStreak="${mapStreak[0]}"\n`
+      `UI death recap: PASS · log="${deathLog}" · toast="${deathToast}" · poison="${poisonToast}" · streak="${streak.reviveToasts[1]}" · mapStreak="${mapStreak[0]}" · stuck="${stuck[0]}"\n`
     );
   } finally {
     await context.close();
