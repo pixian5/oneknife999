@@ -407,6 +407,9 @@ export function renderShopPanel() {
   const gold = state.player.gold;
   const scrolls = state.player.reforgeScroll || 0;
   const marks = state.player.marks || 0;
+  // 0.11.297：买不起时告诉玩家「还差几只怪」，与本图单只金币同源（`mapGoldPerKill` 读 `map.monsterTypes`）。
+  // 与复活提示共用 `goldShortfall`，价格按各自商品算；拿不到金币口径（图未加载）时整句不出现。
+  const perKill = mapGoldPerKill(activeMap());
   setText($("shopTip"), `金币 ${formatNumber(gold)} · 词缀重铸卷 ×${scrolls} · 首领印记 ${formatNumber(marks)}（按 F 关闭）`);
   // 0.11.174：商店浮层里直接喝药（世界已暂停，喝药不会推进时间）。只在有药时可点，
   // 「生命值已满」由 usePotion 自己提示，这里不重复判血量，免得与 main 的 maxHp 口径打架。
@@ -415,7 +418,10 @@ export function renderShopPanel() {
     const potions = Math.max(0, Number(state.player.potion) || 0);
     setText(potionBtn, `喝药 ×${potions}`);
     potionBtn.disabled = potions <= 0;
-    potionBtn.title = potions > 0 ? "立即喝一瓶生命药水（Q）" : "没有生命药水了，先在下方购买";
+    // 没药时优先说「还差几只」——「先在下方购买」对买不起的玩家是句空话（按钮就在那儿，但他点不动）。
+    const potionShort = potions > 0 ? "" : goldShortfall({ gold }, perKill, 90);
+    potionBtn.title =
+      potions > 0 ? "立即喝一瓶生命药水（Q）" : potionShort ? `没有药了：${potionShort}（先打怪）` : "没有生命药水了，先在下方购买";
   }
   // 签名包含金币、卷轴与已穿戴装备的词缀状态：任一变化都重建商品 / 重铸列表。
   // 0.8.7：重铸后的 2 秒高亮不再进签名——此前它每帧都变，导致高亮期内整个重铸列表每帧重建，
@@ -440,9 +446,6 @@ export function renderShopPanel() {
     const affordable = !owned && marks >= MARKS_SET_PRICE;
     return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}</small></div><button class="link-button" data-buy-marks="${def.slot}" ${affordable ? "" : "disabled"}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
   }).join("");
-  // 0.11.297：买不起时告诉玩家「还差几只怪」，与本图单只金币同源（`mapGoldPerKill` 读 `map.monsterTypes`）。
-  // 与复活提示共用 `goldShortfall`，价格按商品各自算；拿不到金币口径（图未加载）时整句不出现。
-  const perKill = mapGoldPerKill(activeMap());
   if (
     !panelChanged(
       $("shopGoods"),

@@ -15,7 +15,7 @@ const { enterGame, waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
-async function enterTown(page, gold) {
+async function enterTown(page, gold, potion = 0) {
   await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
   await page.waitForFunction(() => window.__ONEKNIFE_E2E__.maps.ready, null, { timeout: 30000 });
   const entry = (await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog()))[0];
@@ -25,11 +25,16 @@ async function enterTown(page, gold) {
     y: entry.safePoint.y
   });
   await page.waitForTimeout(300);
-  await page.evaluate((value) => {
-    const api = window.__ONEKNIFE_E2E__.testApi;
-    api.state().player.gold = value;
-    api.renderAll();
-  }, gold);
+  await page.evaluate(
+    ({ gold: value, potion: count }) => {
+      const api = window.__ONEKNIFE_E2E__.testApi;
+      api.state().player.gold = value;
+      // 开局默认带 3 瓶药，这里清空才能验「没药且买不起」的 title 文案
+      api.state().player.potion = count;
+      api.renderAll();
+    },
+    { gold, potion }
+  );
 }
 
 // 读货架：每行的名字、描述、按钮 disabled 与 title
@@ -96,6 +101,22 @@ const expectShort = (price, gold, per) => {
     assert.match(scroll.desc, new RegExp(`· ${expectShort(200, 30, per).replace(/\+/g, "\\+")}$`), `重铸卷行应报还差几只：${scroll.desc}`);
     assert.ok(potion.disabled && ore.disabled && scroll.disabled, "买不起时按钮应 disabled（现状保留）");
     assert.ok(potion.title.startsWith("还差"), `买不起的商品按钮 title 应是只数：${potion.title}`);
+    // 没药且买不起时，「喝药」按钮的 title 也要说清还差几只——「先在下方购买」对买不起的人是空话
+    const potionBtn = await page.evaluate(() => {
+      const btn = document.querySelector("#shopPotionBtn");
+      return { text: btn?.textContent || "", disabled: Boolean(btn?.disabled), title: btn?.getAttribute("title") || "" };
+    });
+    assert.ok(potionBtn.disabled, `没药时喝药按钮应 disabled：${JSON.stringify(potionBtn)}`);
+    assert.match(potionBtn.title, /没有药了：还差 .+ 只（先打怪）/, `喝药按钮 title 应报还差几只：${potionBtn.title}`);
+    // 有药后 title 回到「立即喝一瓶」（不能残留只数文案）
+    await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__.testApi;
+      api.state().player.potion = 2;
+      api.renderAll();
+    });
+    await page.waitForFunction(() => /立即喝一瓶/.test(document.querySelector("#shopPotionBtn")?.getAttribute("title") || ""), null, {
+      timeout: 15000
+    });
 
     // B+C. 给够钱 → 只数消失、title 不留空串（空 title 会吞掉默认提示）
     await page.evaluate(() => {

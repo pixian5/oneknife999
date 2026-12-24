@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.297 — 2026-12-25
+
+### 城镇里也告诉你「还差几只」，章末字幕改报死法分布
+
+- `death-cause.js`：`potionShortfall` 泛化为 `goldShortfall(player, goldPerKill, price = 90)`（旧函数变包装、签名不变），
+  `mapGoldPerKill` 改为导出。边界：价格脏值（0/负/NaN）**退回药水价**而不是钳到 1（钳制会报出「还差 1 只」的假数）。
+- `render-hud-panels.js`：杂货商每件买不起的商品在描述末尾补 `· 还差 N 只`（按该商品自己的价格算：药水 90 / 矿石 60 / 重铸卷 200）；
+  按钮 `title` 仅在有只数时输出（空 `title=""` 会吞掉默认提示）；面板签名升 `v5`（+`state.currentMapId`、+`perKill`），
+  换图后只数会按新图单只金币重算。没药时「喝药」按钮 title 改报 `没有药了：还差 2 只（先打怪）`。
+- `chapter-banner.js`：死因行改调新纯函数 `causeLineText(rows, deaths, {limit=2})` —— 死亡 ≥2 次且 ≥2 类死法过门槛时
+  `主要死法：中毒×3 · 脚下危险区×2`（前 2 类）；只有一类时仍是 `主要死因：X ×N`；死亡 <2 / 无诊断 → 不显示。
+- 测试：新增第 118 条 UI 用例 `ui-shop-shortfall`（三件商品按各自价格报只数、有钱消失无空 title、金币回落复现、
+  喝药按钮 title 两种状态）；单测新增 `goldShortfall`（与 `potionShortfall` 36 组对拍）、`causeLineText`（两档措辞/limit/脏值）。
+- 数字：单测 **698/698**、`check` 19/19、全量 UI **118/118（792s）**、
+  首屏 **76,614B / 77,000B（余 386B）**（改动全在懒包）、开局三包 55,773B br（main 36,519）。
+
+
+
 ## 0.11.296 — 2026-12-25
 
 ### 本趟深坑死法分布 + 卡层记录扁平化（首屏反而省 163B）
