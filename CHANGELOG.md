@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.266 — 2026-12-24
+
+### 首屏腾字节 · e2e 探针桥出主包（省 771B）
+
+- **结构**：`window.__ONEKNIFE_E2E__` 整块（237 行 / 10.4KB 源码）从 `game/src/main.js` 迁到新懒包
+  `game/src/e2e-bridge.js`，导出 `installE2EBridge(deps)`；`main.js` 里只剩 `if (TEST_MODE) { const { installE2EBridge } = await import(...) }` + 一份 deps 清单。
+- **为什么不是「移出首屏后要改 98 条用例」**：桥在 `boot-ready` **之前**用顶层 await 装好，测试看到的桥与原先时序完全一致，用例零改动；
+  正式包 `TEST_MODE` 恒为 false，永不请求该 chunk（`sw.js` 的 SHELL 清单也不含它）。
+- **硬约束**：懒包不得 import 任何主包模块（否则 rollup 拆出共用 chunk，`build-bundles` 直接报错），
+  所有依赖由 `main.js` 注入；可变绑定（`state` / `pendingTravel` / `enhanceRollOverride` / `potionsUsed`）
+  用 getter / setter 传入，避免建桥时把 `null` 捕获进对象（0.10.26 记过的坑）。
+- **回填的坑**：第一版只注入了函数依赖，`snapshot()` 里的 `potionsUsed` 漏了 → 全量小批用例直接
+  `ReferenceError: potionsUsed is not defined`；已补 `potions: () => potionsUsed`。
+- **数字**：首屏 **76,758B → 75,987B / 77,000B（余量 242B → 1,013B）**，开局三包 56,153B → 55,383B br；
+  `chunks/e2e-bridge-*.js` 只在 `?e2e=1` 下请求。
+- **验证**：单测 **659/659** · `check` 八项 + `sim-audit` 19/19 · `deep:band` 三档在带（0.30 → 0.47）·
+  **全量 UI 115/115（1,191s）**（桥迁移最容易坏的就是这套，全量跑完才算数）。
+
 ## 0.11.265 — 2026-12-24
 
 ### F330「深渊尽头」庆典卡（懒包，首屏 0 字节）
@@ -9,7 +27,7 @@
   文案明确「F330 是目前最后设计的一层」并给出后续方向；「继续」/点背景关闭、12 秒自动收起。
 - **结构**：新懒包 `game/src/abyss-apex-panel.js`（不 import 主包模块，自备标签与千分位）；
   触发挂在 HUD 懒包 `renderStatusIcons()` 尾部的 `checkAbyssApex()`，判据 = 层号 330 + 本层 `completed` + `abyssBest ≥ 330`
-  + 一次性 localStorage `oneknife999-abyss-apex-seen`；回到主线时自愈清标记。主包零改动。
+  - 一次性 localStorage `oneknife999-abyss-apex-seen`；回到主线时自愈清标记。主包零改动。
 - **回归**：新用例 `test:ui:abyss-apex`（套件 114 → **115**）：F330 档 → 卡片字段全量断言 → 关闭 → 刷新不重弹；主线档预置标记 → 自愈清掉。
 - **坑**：① 存档里的 `player.level` 会被读档重算（写 78 变 42），断言必须读真实 state；
   ② `context.addInitScript` 每次导航都执行，用它「清标记」会在 `reload()` 时把刚写的标记抹掉 → 「刷新不再弹」必红，
