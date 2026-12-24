@@ -2563,13 +2563,14 @@ export function die() {
   // 0.8.6 死亡上下文诊断：只记录「死亡瞬间玩家看到的世界」，用于回答
   // 「为什么死」——是首领残血阶段的爆发、毒层叠满，还是脚下正好有红圈。
   state.diagnostics ||= createDiagnostics();
+  const lastKiller = state.player.lastKiller || "未知";
   const killerBoss = (state.entities || []).find((entity) => entity.boss && entity.alive);
   const liveHazards = (state.hazards || []).filter((hazard) => !hazard.snap);
   const underfootHazard = liveHazards.find((hazard) => distance(state.player, hazard) < hazard.r);
   state.diagnostics.deaths.push({
     // 0.11.282：「连死 N 次」必须同图统计，所以死亡上下文要带上是哪张图（老存档没这字段，退回旧口径）。
     mapId,
-    killer: state.player.lastKiller || "未知",
+    killer: lastKiller,
     maxHp: playerMaxHp(),
     bossHpPct: killerBoss ? Math.round((killerBoss.hp / Math.max(1, killerBoss.maxHp)) * 100) : null,
     bossPhase: killerBoss?.phase || null,
@@ -2586,17 +2587,14 @@ export function die() {
   // 这里每死一次给「这层」+1（非深层 floor 为 0，不进表），设置面板据此报历来最卡那几层。
   const diedFloor = abyssFloorFromId(mapId);
   if (diedFloor) {
-    const tally = (state.player.abyssFloorDeaths ||= {});
-    tally[diedFloor] = (Math.floor(Number(tally[diedFloor]) || 0) || 0) + 1;
+    const owner = (state.player.abyssFloorDeaths ||= {});
+    owner[diedFloor] = ~~owner[diedFloor] + 1; // ~~x 等价 Math.floor(Number(x)||0)：undefined/NaN → 0
     // 0.11.294：只报层号等于让玩家自己猜装备方向，这里同步记「这层死在谁手里」。
     // 每层最多 8 个名字（超出的新名字直接丢，保留先到的——先到的才是这一层的主要威胁），
     // 名字截 24 字防止第三方存档塞长串把面板撑开；净化见 persist.js 的 sanitizeSavedGame。
-    const byKiller = (state.player.abyssFloorKillers ||= {});
-    const table = (byKiller[diedFloor] ||= {});
-    const name = String(state.player.lastKiller || "未知").slice(0, 24);
-    if (name in table || Object.keys(table).length < 8) {
-      table[name] = Math.min(9999, (Math.floor(Number(table[name]) || 0) || 0) + 1);
-    }
+    const table = ((state.player.abyssFloorKillers ||= {})[diedFloor] ||= {});
+    const name = String(lastKiller).slice(0, 24);
+    if (name in table || Object.keys(table).length < 8) table[name] = Math.min(9999, ~~table[name] + 1);
   }
   // 0.8.7：死亡上下文同时写日志，dump 时不用再去翻 diagnostics 结构。
   logWarn("death", "player", state.diagnostics.deaths[state.diagnostics.deaths.length - 1]);
