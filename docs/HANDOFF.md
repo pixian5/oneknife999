@@ -2527,7 +2527,8 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - 字节账：76,741B → 下沉后 76,533B → bump 后 **76,481B（余 519B）**；三包 55,650B br（main 36,385）。
   新增懒包 `chunks/asset-packs-*.js`（594B）与 `chunks/overlay-metrics-*.js`（496B），均不在预算 6 请求内。
 - 数字：单测 **702/702**、`check` 19/19、`check:doc-links` PASS、`format:check` clean、
-  定向 `ui-toast-over-actionbar` PASS（`--actionbar-h` 链路没坏）、`ui-asset-failure` PASS、全量 UI / soak 见收尾补记。
+  定向 `ui-toast-over-actionbar` PASS（`--actionbar-h` 链路没坏）、`ui-asset-failure` PASS、
+  **全量 UI 121/121（799s）**、`check:soak` 深层 F40 6 分钟 PASS（换 6 层、堆 Δ1MB）、`release:e2e` OK（0.11.303→0.11.304）。
 - **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上仍是 **0.11.289**，积压 **14 个版本**（0.11.290–0.11.303）。
 
 ## 66. 0.11.302 发布记录（2026-12-25 06:30，红名掉落跨死亡保留 + 拾取日志去重；**部署仍受阻**）
