@@ -2033,3 +2033,21 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
 - 发布：`b8dea1c9` + tag `v0.11.263`；`E2E OK | 0.11.263 -> 0.11.264`；
   `DEPLOY PASS version=0.11.263 commit=b8dea1c9 bootBr=76750 files=77 ok=77`；smoke 3/3；三端 drift 0；线上懒包 200。
 - 下一轮 P0：「提示 → 死亡下降」斜率（`MELEE_KITE`/`RANGED_KITE`/`RANGED_KITE_ELITE` 扫 0.2/0.3/0.4），再定战士补偿。
+
+## 29. 0.11.264 发布记录（2026-12-24 09:15，深层里程碑阶梯）
+
+- 版本/提交：**0.11.264** · 代码 `2fd5f9b6`（文档收尾 commit 见本轮末尾）· tag `v0.11.264`
+- 改动：`game/src/render-hud-panels.js` 新增 `renderAbyssMilestone()` + `#abyssMilestoneLine`
+  （`深层里程碑 N/33 · 下一站 Fxx · 最深 Fxx`，打满 → `33/33 · 已到 F330 上限`；主线隐藏；≤760px 不显示）；
+  新用例 `tests/ui-abyss-milestone.cjs`（套件 113 → **114**）。主包 / vendor **0 字节**。
+- 平衡判定：`MELEE_KITE / RANGED_KITE / RANGED_KITE_ELITE` 扫 0 / 0.15 / 0.30：
+  战士 13.8 → 7.0 → 4.8、法师 11.0 → 8.7 → 5.6、道士 7.8 → 6.7 → 3.6（灰烬主线 5/3/5 种子）⇒
+  **躲 15% 首领普攻即腰斩，0.11.262 预警信号足够，战士不加数值保险**（封存项保持封存）。
+- 否决：99/100 关落差（3 种子 15 vs 1 死 → 每 run 1.0 vs 0.07）判为低基数噪声，不动地图数据、不付主包字节。
+- 验证：单测 **659/659** · `check` 八项 + `sim-audit` 19/19 · `deep:band` normal 0.1/0.0/0.0、ember 0.3/0.4/0.2、ashen 0.3/0.7/0.4（0.30 → 0.47 PASS）·
+  `main:band` 3 种子三职业在带内 · 首屏 **76,742B / 77,000B（余 258B）** · 开局三包 56,137B br ·
+  **全量 UI 114/114（1,165s）**。
+- 部署：`DEPLOY PASS version=0.11.264 commit=2fd5f9b6 bootBr=76742 bootReqs=6 files=77 ok=77`（前两次 `fetch failed` 断在中途，重试即过）。
+- 线上：`smoke:online` **3/3**（desktop 1046×603 / mobile 372×405 / mobile-360 342×259，均零报错零坏请求）·
+  三端 HEAD `2fd5f9b`、drift **0** · 线上 `chunks/render-hud-panels.js` 200（22,511B，含「深层里程碑」）。
+- 下一轮 P0：**F330 终点庆典卡**（懒包零字节，对齐 0.11.263 百图庆典）；以及「E2E 桥出首屏」腾 1,683B（分批跑 `--only=` 再动）。
