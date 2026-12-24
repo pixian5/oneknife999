@@ -76,9 +76,43 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       result.scrollWidth <= result.clientWidth + 1,
       `横屏 toast 发生溢出（会被省略号裁掉尾部）：scrollWidth=${result.scrollWidth} clientWidth=${result.clientWidth} text="${result.text}"`
     );
+
+    // 0.11.288：预算按整条 toast 算。怪名一长，前缀自己就吃掉一截——此时必须**主动丢次数**，
+    // 而不是等 CSS 用省略号把「回城买药」裁掉。这里用 13 字怪名 + 9 次同图死亡复现这条路径。
+    const tight = await page.evaluate(async () => {
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
+      const state = runtime.state;
+      const mapId = state.currentMapId;
+      const long = "裂碑领主·反伤·深渊守门人";
+      // 死因故意不同（只让最后一条是长名），否则会走「同因连死」那一档，验不到「本图连死」被丢
+      const killers = ["中毒", "沙蝎王", "地面危险区", "毒蛛"];
+      state.diagnostics.deaths = Array.from({ length: 8 }, (_, i) => ({ mapId, killer: killers[i % killers.length], poison: 0 }));
+      state.diagnostics.deaths.push({ mapId, killer: long, poison: 0 });
+      state.player.gold = 500; // 买得起强化，但预算装不下 → 强化与次数都该让位给出口
+      const map = runtime.activeMap();
+      state.player.x = map.townRect.x + map.townRect.w + 260;
+      state.player.y = map.townRect.y - 260;
+      state.player.poison = 0;
+      state.player.lastKiller = long;
+      state.player.hp = 0;
+      const el = document.getElementById("toast");
+      const t0 = Date.now();
+      while (Date.now() - t0 < 9000 && !(el.textContent || "").includes("深渊守门人")) {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+      }
+      return { text: (el.textContent || "").trim(), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+    });
+    assert.ok(tight.text.includes("反伤先停手"), `长怪名时解法不该丢：${tight.text}`);
+    assert.ok(tight.text.includes("回城买药"), `预算再紧，出口也必须留下：${tight.text}`);
+    assert.ok(!tight.text.includes("本图连死"), `赤字时该丢次数（信息量最低），不是丢出口：${tight.text}`);
+    assert.ok(
+      tight.scrollWidth <= tight.clientWidth + 1,
+      `长怪名 toast 溢出：scrollWidth=${tight.scrollWidth} clientWidth=${tight.clientWidth} text="${tight.text}"`
+    );
     assert.deepEqual(errors, [], "toast 适配用例期间页面异常");
     process.stdout.write(
-      `UI toast revive fit: PASS · 640×360 · scroll=${result.scrollWidth}/client=${result.clientWidth} · "${result.text}"\n`
+      `UI toast revive fit: PASS · 640×360 · scroll=${result.scrollWidth}/client=${result.clientWidth} · "${result.text}"\n` +
+        `UI toast revive fit（预算紧）：PASS · "${tight.text}"（${tight.scrollWidth}/${tight.clientWidth}）\n`
     );
   } finally {
     await context.close();

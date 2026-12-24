@@ -151,32 +151,91 @@ export function canEnhanceAny(player, inventory) {
 // 2 次还可能是运气（同一只怪连杀两次很正常）。
 export const REPEAT_CAUSE_MIN = 3;
 
+// 0.11.288：复活提示改成「片段表 + 保留优先级 + 字数预算」。
+// 起因：0.11.277–0.11.287 四轮往同一条文案上叠了五根轴（解法 / 同因 / 本图连死 / 出口 / 强化），
+// 手写 if 已经开始互相吃句子（谁的那半句顶掉谁的出口）；而横屏 toast 是 nowrap + 省略号，
+// 超长时被裁掉的永远是**尾部**——恰好是最该看的动作。
+// 现在改为按优先级**主动丢片段**：宁可少报一个数字，也不让「回城买药 / 强化装备」被裁掉。
+// 38 个中文字 ≈ 384px @10px @640×360，是横屏一行的可用宽度（0.11.285 实测口径）。
+export const REVIVE_TIP_MAX = 38;
+// 保留优先级：数字越大越先被保住。同一条提示里「能照做的动作」永远排在「又死了几次」前面。
+const KEEP_TIP = 6; // 死因解法（反伤先停手 / 备解毒药）
+const KEEP_PARKED = 5; // 出口（回城买药）
+const KEEP_GEARS = 3; // 变强（强化装备）
+const KEEP_COUNT = 2; // 次数（本图连死 N 次 / 连死 N 次）——信息量最低，最先丢
+const KEEP_BOSS = 1; // 首领残血（首领剩 12%）——鼓励性信息，最后才轮到它占位置
+
 /**
- * 复活提示的完整后缀：先给解法，连续同因 ≥3 次再补一句「连死 N 次」。
- * @param {Array<{killer?: string}>} rows 死亡上下文（含刚 push 的那条）
- * @returns {string} 无可说内容时返回空串
+ * 把当前死亡上下文翻成一组**按显示顺序排列**的片段，并给每片标上保留优先级。
+ * 显示顺序固定为「解法 → 次数 → 首领残血 → 出口 → 变强」；超出预算时由 {@link fitReviveSegments} 按优先级丢。
+ * @param {Array<{killer?: string, mapId?: string, bossHpPct?: number}>} rows 死亡上下文（含刚 push 的那条）
+ * @param {{equipment?: Record<string, object>, gold?: number}} [player]
+ * @param {Array<object>} [inventory]
+ * @returns {Array<{text: string, keep: number}>}
  */
-export function reviveTip(rows, player, inventory) {
+export function reviveSegments(rows, player, inventory) {
   const list = Array.isArray(rows) ? rows : [];
-  const tip = shortCauseTip(list[list.length - 1]?.killer);
-  const repeat = repeatCause(list);
+  const last = list[list.length - 1];
+  const out = [];
+  const tip = shortCauseTip(last?.killer);
+  if (tip) out.push({ text: tip, keep: KEEP_TIP });
   // 同因连死更具体，优先报它；同因没到门槛时才退到「本图连死」。
-  const sameCause = repeat && repeat.count >= REPEAT_CAUSE_MIN ? `连死 ${repeat.count} 次` : "";
+  const repeat = repeatCause(list);
+  const sameCause = repeat && repeat.count >= REPEAT_CAUSE_MIN;
   // 0.11.287：mapStreak 无条件先算——同因连死（≥3）照样可能是同一张图连倒 8 次以上的深坑，
   // 那时「回城买药 / 强化装备」必须跟着出来，不能因为死因相同就被同因那半句吃掉出口。
   const mapStreak = mapDeathStreak(list);
+  if (sameCause) out.push({ text: `连死 ${repeat.count} 次`, keep: KEEP_COUNT });
+  else if (mapStreak) out.push({ text: `本图连死 ${mapStreak} 次`, keep: KEEP_COUNT });
+  // 0.11.288：首领残血只在**没有连死**时才有意义（连死时玩家要的是出口，不是「你差点赢」）。
+  // 也只在真的快打死时（≤40%）才说：报到「首领 90%」等于提醒他打得很差。
+  const bossPct = Number(last?.bossHpPct);
+  if (!sameCause && !mapStreak && last?.bossHpPct != null && bossPct <= 40) {
+    out.push({ text: `首领剩 ${bossPct}%`, keep: KEEP_BOSS });
+  }
   // 0.11.284：同一张图倒下 5 次以上，光报次数已经没用了——玩家需要的是**出口**，不是又一个数字。
   // 0.11.286 纠错：0.11.284 写的是「先回城补给」，理由是安全区回满血与资源——但**死亡复活本身
   // 就由 loadMap 满额重置血量 / 资源 / 毒层**，这条理由与复活重复，玩家看到时早已满状态。
   // 回城的真实增量价值是**城镇商店（按 F 开杂货商）买药 / 换装备**，所以文案指向「买药」这个动作。
   // 城镇判定 nearTown() 对深层补给点同样成立（深层每层都有自己的补给点），深层卡层时也适用。
-  const parked = mapStreak >= STUCK_STREAK_MIN ? " · 回城买药" : "";
-  // 8 次以上的深坑，若确实有钱有料能强化，再补一个「变强」的动作；买不起就不说。
-  const gears = mapStreak >= STUCK_HARD_STREAK_MIN && canEnhanceAny(player, inventory) ? " · 强化装备" : "";
-  // 同因连死更具体，优先用「连死 N 次」而不报「本图连死 N 次」；但到了深坑门槛（8+），
-  // 出口与强化仍然要跟上（5–7 次的同因连死维持原样，不叠加，免得一句话里塞三个数字）。
-  let extra = "";
-  if (sameCause) extra = mapStreak >= STUCK_HARD_STREAK_MIN ? `${sameCause}${parked}${gears}` : sameCause;
-  else if (mapStreak) extra = `本图连死 ${mapStreak} 次${parked}${gears}`;
-  return [tip, extra].filter(Boolean).join(" · ");
+  // 0.11.287：5–7 次的同因连死维持原样（只报同因），到 8 次深坑才把出口与强化一起补上。
+  if (mapStreak >= STUCK_STREAK_MIN && (!sameCause || mapStreak >= STUCK_HARD_STREAK_MIN)) {
+    out.push({ text: "回城买药", keep: KEEP_PARKED });
+    // 深坑且确实有钱有料能强化，再补一个「变强」的动作；买不起 / 满级 / 缺料就不说。
+    if (mapStreak >= STUCK_HARD_STREAK_MIN && canEnhanceAny(player, inventory)) {
+      out.push({ text: "强化装备", keep: KEEP_GEARS });
+    }
+  }
+  return out;
+}
+
+/**
+ * 按保留优先级把片段丢到预算内（**不**截断文字，整片丢整片留）。
+ * @param {Array<{text: string, keep: number}>} segments 显示顺序
+ * @param {number} budget 可用字数（` · ` 分隔符也计入）
+ * @returns {string}
+ */
+export function fitReviveSegments(segments, budget) {
+  const kept = (Array.isArray(segments) ? segments : []).slice();
+  const width = (arr) => arr.reduce((sum, seg) => sum + [...seg.text].length + 3, -3);
+  while (kept.length && width(kept) > budget) {
+    // 丢「保留优先级最低」的那片；同优先级时丢靠后的（靠前的通常更概括）。
+    let victim = 0;
+    for (let i = 1; i < kept.length; i += 1) if (kept[i].keep <= kept[victim].keep) victim = i;
+    kept.splice(victim, 1);
+  }
+  return kept.map((seg) => seg.text).join(" · ");
+}
+
+/**
+ * 复活提示的完整后缀：先给解法，连续同因 ≥3 次再补一句「连死 N 次」，卡关到 5 / 8 次再给出口与变强。
+ * @param {Array<{killer?: string, mapId?: string, bossHpPct?: number}>} rows 死亡上下文（含刚 push 的那条）
+ * @param {{equipment?: Record<string, object>, gold?: number}} [player]
+ * @param {Array<object>} [inventory]
+ * @param {number} [budget] 这段后缀可用的字数（调用方按 toast 前缀已占多少来扣）
+ * @returns {string} 无可说内容时返回空串
+ */
+export function reviveTip(rows, player, inventory, budget = REVIVE_TIP_MAX) {
+  const limit = budget == null ? REVIVE_TIP_MAX : Math.max(0, Number(budget) || 0);
+  return fitReviveSegments(reviveSegments(rows, player, inventory), limit);
 }

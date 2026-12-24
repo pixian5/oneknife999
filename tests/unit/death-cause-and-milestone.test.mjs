@@ -291,3 +291,85 @@ test("canEnhanceAny / reviveTip：8 次深坑才提「强化装备」，且必�
   // 最长文案仍是一行量级（640×360 下 ~384px，toast-fit 用例兜底几何）
   assert.ok(same.length <= 34, `后缀过长：${same}`);
 });
+
+test("reviveSegments / fitReviveSegments：片段表按优先级丢，先丢次数、动作永远留住", async () => {
+  const { reviveSegments, fitReviveSegments, reviveTip, REVIVE_TIP_MAX } = await import("../../game/src/death-cause.js");
+  const at = (mapId, killer) => ({ mapId, killer });
+  assert.equal(REVIVE_TIP_MAX, 38);
+
+  // 深坑：片段必须按「解法 → 次数 → 出口 → 变强」的显示顺序给出
+  const deep = [at("abyss-F12", "中毒"), at("abyss-F12", "沙蝎王"), at("abyss-F12", "毒蛛")];
+  const eight = [...deep, ...deep, at("abyss-F12", "中毒"), at("abyss-F12", "沙蝎王")];
+  const player = { gold: 200, equipment: { weapon: { slot: "weapon", name: "铁剑", enhance: 0, power: 10 } } };
+  assert.deepEqual(
+    reviveSegments(eight, player, []).map((seg) => seg.text),
+    ["本图连死 8 次", "回城买药", "强化装备"]
+  );
+  // 保留优先级必须「动作 > 次数」：否则一超长就先丢动作，等于回到 0.11.285 的老毛病
+  const keeps = Object.fromEntries(reviveSegments(eight, player, []).map((seg) => [seg.text, seg.keep]));
+  assert.ok(keeps["回城买药"] > keeps["本图连死 8 次"], "出口必须比次数更值得留");
+  assert.ok(keeps["强化装备"] > keeps["本图连死 8 次"], "变强建议也必须比次数更值得留");
+  // 同优先级（两片都是次数）时丢靠后的那片
+  assert.equal(
+    fitReviveSegments(
+      [
+        { text: "甲", keep: 2 },
+        { text: "乙", keep: 2 }
+      ],
+      1
+    ),
+    "甲",
+    "同优先级要丢靠后的"
+  );
+  // 预算是整段字数，` · ` 分隔符也算：5+3+9=17 装不进 16
+  assert.equal(
+    fitReviveSegments(
+      [
+        { text: "反伤先停手", keep: 6 },
+        { text: "本图连死 9 次", keep: 2 }
+      ],
+      16
+    ),
+    "反伤先停手 · 本图连死 9 次"
+  );
+  assert.equal(
+    fitReviveSegments(
+      [
+        { text: "反伤先停手", keep: 6 },
+        { text: "本图连死 9 次", keep: 2 }
+      ],
+      15
+    ),
+    "反伤先停手"
+  );
+  // 极端预算：0 字什么都不说，空片段也不臆造
+  assert.equal(fitReviveSegments([{ text: "甲", keep: 6 }], 0), "");
+  assert.equal(fitReviveSegments([], 38), "");
+
+  // 真实场景：怪名很长时前缀吃掉大半预算 → 次数被丢，出口还在
+  const longRow = (n) => Array.from({ length: n }, (_, i) => at("c01-01", ["裂碑领主·反伤", "中毒", "毒蛛"][i % 3]));
+  const nine = [...longRow(8), at("c01-01", "裂碑领主·反伤")];
+  // 前缀 `已复活：裂碑领主·反伤 · 毒 2 层 · ` 共 23 字 → 后缀只剩 15
+  assert.equal(reviveTip(nine, player, [], 15), "反伤先停手 · 回城买药", "预算紧时要丢次数、留出口");
+  // 预算再紧到 8 字：只能留优先级最高的解法
+  assert.equal(reviveTip(nine, player, [], 8), "反伤先停手");
+  // 预算充裕时三片齐全
+  assert.equal(reviveTip(nine, player, [], 38), "反伤先停手 · 本图连死 9 次 · 回城买药 · 强化装备");
+});
+
+test("reviveTip：首领残血只在「没连死 + 真的快打死」时才报", async () => {
+  const { reviveTip } = await import("../../game/src/death-cause.js");
+  const at = (mapId, killer, bossHpPct) => ({ mapId, killer, bossHpPct });
+
+  // 单次倒在首领手里、只剩 12%：告诉玩家「就差一点」，值得再进
+  assert.equal(reviveTip([at("c01-10", "玄烬帝尊", 12)]), "首领剩 12%");
+  // 还剩 90%：不说。报出来只是提醒他打得很差，没有动作可做
+  assert.equal(reviveTip([at("c01-10", "玄烬帝尊", 90)]), "");
+  // 首领残血 + 死因能认出来：解法在前、残血在后
+  assert.equal(reviveTip([at("c01-10", "裂碑领主·反伤", 30)]), "反伤先停手 · 首领剩 30%");
+  // 已经连死了：玩家要的是出口，不是「你差点赢」——即使只剩 12% 也不报
+  assert.equal(reviveTip([at("c01-10", "玄烬帝尊", 12), at("c01-10", "玄烬帝尊", 12), at("c01-10", "玄烬帝尊", 12)]), "连死 3 次");
+  // 没有这个字段（老存档 / 非首领致死）→ 不报，不写成 NaN
+  assert.equal(reviveTip([at("c01-10", "沙蝎王")]), "");
+  assert.equal(reviveTip([at("c01-10", "沙蝎王", null)]), "");
+});

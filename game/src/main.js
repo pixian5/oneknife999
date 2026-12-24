@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.287";
+const CURRENT_APP_VERSION = "0.11.288";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2602,9 +2602,12 @@ export function die() {
   // 0.11.285：toast 前缀收短、并去掉「首领 xx%」——横屏手机的 toast 是 `white-space: nowrap` + 省略号，
   // 文案一长，被裁掉的正是末尾那句最该看的出口建议（0.11.286 起是「回城买药」）。完整死因仍原样进日志行。
   const brief = [recap.killer, recap.poison && `毒 ${recap.poison} 层`, recap.underfoot && "脚下危险区"].filter(Boolean).join(" · ");
-  const revive = (tip) => showToast(tip ? `已复活：${brief} · ${tip}` : `已复活：${brief}`);
+  const head = `已复活：${brief}`;
+  const revive = (tip) => showToast(tip ? `${head} · ${tip}` : head);
+  // 0.11.288：预算按**整条 toast**算——怪名长（「裂碑领主·反伤」）时前缀自己就吃掉一截，后缀要知道还剩多少字，
+  // 否则又回到「靠省略号裁掉动作」的老路；分隔符 ` · ` 的 3 字也计入。
   void import("./death-cause.js")
-    .then((module) => revive(module.reviveTip(state.diagnostics.deaths, state.player, state.inventory)))
+    .then((m) => revive(m.reviveTip(state.diagnostics.deaths, state.player, state.inventory, m.REVIVE_TIP_MAX - head.length - 3)))
     .catch(() => revive(""));
   loadMap(mapId, safeSpawn.x, safeSpawn.y, true, true);
   // loadMap 第 5 参 keepBossHp=true（合并自远程 0.4.2 分支）：同图复活保留首领已损失生命。
