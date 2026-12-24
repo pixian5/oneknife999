@@ -4,6 +4,7 @@ import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, SKILL_UPGRADE, effectiveItemPower
 import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 import { enhanceInheritQuote } from "./enhance-inherit.js";
 import {
+  ABYSS_OPEN_MAX_FLOOR,
   DIFFICULTY_TIERS,
   bestiaryChapterProgress,
   bestiaryStats,
@@ -831,4 +832,44 @@ function renderAbyssBlessings() {
     line.classList.toggle("hidden", !active.length);
     line.innerHTML = html;
   }
+  renderAbyssMilestone(floor);
+}
+
+// 0.11.264：深层「里程碑阶梯」。
+// 无尽深层是通关后的唯一去处，但目标只有「每 10 层一次 toast」：玩家看不到自己走到阶梯的哪一格，
+// 也看不出 F330 是终点（0.11.220 才刚开放 F321–F330）。这里在玩家卡里补一行常驻进度：
+// `深层里程碑 3/33 · 下一站 F40 · 最深 F37`。全部在懒包内自建 DOM（插在 #endgameLine 之后），
+// 首屏 0 字节；主线地图里整行隐藏，不干扰 1–100 关的信息密度。
+let milestoneLine = null;
+function ensureMilestoneLine() {
+  if (milestoneLine && document.body.contains(milestoneLine)) return milestoneLine;
+  const anchor = document.querySelector("#endgameLine");
+  if (!anchor || !anchor.parentElement) return null;
+  milestoneLine = document.createElement("div");
+  milestoneLine.setAttribute("id", "abyssMilestoneLine");
+  milestoneLine.className = "stat-row stats-line";
+  anchor.after(milestoneLine);
+  return milestoneLine;
+}
+
+// 移动端（≤760px）玩家卡只有 140px 高，本来就隐藏 #statsLine / #damageEstimate / 深层祝福条，
+// 这一行同理不显示，避免挤出卡片；桌面端常驻。
+const narrowScreen = () => window.matchMedia("(max-width: 760px)").matches;
+
+function renderAbyssMilestone(floor) {
+  const line = ensureMilestoneLine();
+  if (!line) return;
+  if (!floor || narrowScreen()) {
+    line.classList.add("hidden");
+    return;
+  }
+  line.classList.remove("hidden");
+  const total = Math.floor(ABYSS_OPEN_MAX_FLOOR / 10);
+  const best = Math.max(floor, Number(state?.abyssBest) || 0);
+  const reached = Math.min(total, Math.floor(best / 10));
+  const text =
+    reached >= total
+      ? `深层里程碑 ${total}/${total} · 已到 F${ABYSS_OPEN_MAX_FLOOR} 上限 · 最深 F${best}`
+      : `深层里程碑 ${reached}/${total} · 下一站 F${(reached + 1) * 10} · 最深 F${best}`;
+  if (line.textContent !== text) line.textContent = text;
 }

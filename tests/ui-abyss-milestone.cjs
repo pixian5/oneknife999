@@ -1,0 +1,119 @@
+// 0.11.264 深层里程碑阶梯：HUD 常驻「深层里程碑 N/33 · 下一站 Fxx · 最深 Fxx」。
+// 背景：无尽深层是通关后的唯一去处，目标只有「每 10 层一次 toast」，玩家看不到自己在阶梯上的位置。
+// 断言：① 深层层显示且数字正确（best 37 → 3/33、下一站 F40）
+//       ② 打满 F330 → 33/33 + 上限文案
+//       ③ 主线地图整行隐藏（不干扰 1–100 关信息密度）
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("./browser-options.cjs");
+const { gotoWithSave } = require("./seed-save.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+const SAVE_KEY = "oneknife999-prototype-save-v4";
+const SAVE_PATH = path.join(__dirname, "..", "saves", "taoist-100-complete.json");
+
+// 造一份「正卡在 F37」的深层档：本层未通、不弹三选一（offerFloor 对齐当前层）。
+function abyssSave(floor, best) {
+  const save = JSON.parse(fs.readFileSync(SAVE_PATH, "utf8"));
+  save.currentMapId = `abyss-F${floor}`;
+  save.abyssFloor = floor;
+  save.abyssBest = best;
+  save.player.x = 480;
+  save.player.y = 780;
+  save.abyssRun = { seed: 424242, blessings: [], offerFloor: floor };
+  save.mapProgress = save.mapProgress || {};
+  save.mapProgress[`abyss-F${floor}`] = {
+    kills: 0,
+    need: 5,
+    bossDefeated: false,
+    completed: false,
+    rewardClaimed: false,
+    completionAnnounced: false,
+    resourceClaimed: false,
+    siteClaimed: false,
+    killAnnounced: false,
+    echoEarlyDefeated: false,
+    bossMarksAwarded: false
+  };
+  return save;
+}
+
+async function bootCase(browser, save) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await gotoWithSave(page, BASE_URL, SAVE_KEY, save);
+  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId));
+  // 里程碑行由懒包 render-hud-panels 自建，加载有延迟：等节点出现，别用固定 sleep 赌。
+  await page.waitForFunction(() => Boolean(document.querySelector("#abyssMilestoneLine")), null, { timeout: 15000 });
+  return { context, page, errors };
+}
+
+async function milestoneText(page) {
+  return page.evaluate(() => {
+    const line = document.querySelector("#abyssMilestoneLine");
+    if (!line) return null;
+    return { text: line.textContent || "", hidden: line.classList.contains("hidden") };
+  });
+}
+
+async function main() {
+  const browser = await chromium.launch(browserLaunchOptions());
+  try {
+    // ① F37（best 37）→ 3/33，下一站 F40
+    {
+      const { context, page, errors } = await bootCase(browser, abyssSave(37, 37));
+      try {
+        const first = await milestoneText(page);
+        assert.ok(first, "深层应插入 #abyssMilestoneLine");
+        assert.equal(first.hidden, false, "深层不得隐藏里程碑行");
+        assert.match(first.text, /深层里程碑\s*3\/33/, `F37 应记 3 个里程碑：${first.text}`);
+        assert.match(first.text, /下一站\s*F40/, `下一站应为 F40：${first.text}`);
+        assert.match(first.text, /最深\s*F37/, `最深应回读 abyssBest：${first.text}`);
+
+        // ② 打满上限：best 330 → 33/33 + 上限文案
+        const capped = await page.evaluate(async () => {
+          const api = window.__ONEKNIFE_E2E__.testApi;
+          const state = api.state();
+          state.abyssBest = 330;
+          api.renderAll();
+          const line = document.querySelector("#abyssMilestoneLine");
+          return line ? line.textContent || "" : null;
+        });
+        assert.match(capped, /深层里程碑\s*33\/33/, `上限应为 33/33：${capped}`);
+        assert.match(capped, /F330\s*上限/, `上限文案应说明 F330 是终点：${capped}`);
+        assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
+      } finally {
+        await context.close();
+      }
+    }
+
+    // ③ 主线地图不显示（隐藏而非残留旧数字）
+    {
+      const save = abyssSave(37, 37);
+      save.currentMapId = "ash_outskirts";
+      save.abyssFloor = 0;
+      save.abyssBest = 0;
+      const { context, page, errors } = await bootCase(browser, save);
+      try {
+        const mainline = await milestoneText(page);
+        assert.ok(mainline, "主线也应插入节点（保持 DOM 稳定）");
+        assert.equal(mainline.hidden, true, "主线必须隐藏里程碑行");
+        assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
+      } finally {
+        await context.close();
+      }
+    }
+    console.log("ui-abyss-milestone: PASS");
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((error) => {
+  console.error("ui-abyss-milestone: FAIL", error);
+  process.exit(1);
+});
