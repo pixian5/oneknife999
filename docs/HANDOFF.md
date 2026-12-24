@@ -1,5 +1,11 @@
 # HANDOFF：一刀999 交接文档
 
+> **0.11.290 部署受阻（2026-12-25 01:35）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
+> **2026-12-26 01:18 CST**（`cooldownReason=abuse_network_flows`，`swept port 3000 across 7592 destinations`，数据保留），
+> 线上当前 **409**。最后成功部署的是 0.11.289。腾讯云备用通道已不存在（`/var/www/yidao` 与 nginx site 均已删除）。
+> 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
+> 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
+
 > 更新时间：2026-12-25（0.11.290 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
@@ -12,7 +18,7 @@
 | 代码提交     | 见 `git log`（0.11.290 强化提示指明部位）                                                                 |
 | Tag          | `v0.11.290`（本地 + GitCode + GitHub 镜像同名）                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                      |
-| 线上内容版本 | **0.11.289**（部署行见第 53 节）                                                                          |
+| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290 部署受阻见顶部通知                                             |     |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                     |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                    |
 | 首屏预算     | **76,608B / 77,000B（余 392B）**（0.11.290 实测，6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B） |
@@ -2507,3 +2513,18 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4ce3c07`）· tag `v0.11.289` 双远端已同步。
 - 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
   因为 `loadMap` 这种统一收口一次会做几件事。
+
+## 54. 0.11.290 发布记录（2026-12-25 01:35，强化提示指明部位；**部署受阻**）
+
+- 起因：0.11.287 起深坑提示只说「强化装备」，但强化入口是装备面板里**逐个点槽**（`handleEquipEnhance` 两段式），
+  12 个部位逐一点一遍才知道哪件买得起。
+- 改法：`canEnhanceAny` 拆出 `firstEnhanceable(player, inventory)` → `{slot, item}`；文案 `强化装备` → `强化装备（武器）`
+  （`EQUIPMENT_SLOTS[slot].label`）。`canEnhanceAny` 保留为 `Boolean(...)`，旧调用方不受影响。
+- 预算核对：四片齐全 38 字刚好装下（5+3+9+3+7+3+8）；3 字部位（左手镯）时按 keep 丢次数，动作不被裁。
+- 验证：单测 **689/689**（专项 17/17，新增 `firstEnhanceable`）· `check` 19/19 · 定向 `ui-death-recap` PASS、
+  `ui-toast-revive-fit` PASS（291px / 预算紧 282px）· 全量 UI **117/117（764s）** · `release:e2e` OK。
+- 代码：首屏 **76,608B / 77,000B（余 392B，6 请求）**；commit `287a5408`；tag `v0.11.290` 双远端已同步（drift 0 待线上恢复后重跑）。
+- **部署：BLOCKED**。`deploy-instabox.sh` 与站点均 409：机器被反滥用锁定至 2026-12-26 01:18 CST，
+  原因 `swept port 3000 across 7592 destinations`（数据保留）。未绕锁、未换机器；腾讯云备用通道已不存在。
+- 判据：**「再说具体一点」要落到玩家下一步点哪里**——不是「强化装备」而是「强化装备（武器）」，
+  不是「回城」而是「按 F」。句子能对应一个可点元素或可按键，才算说清楚了。
