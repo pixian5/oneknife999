@@ -148,3 +148,25 @@ test("repeatCause / reviveTip：只认尾部连续同因，3 次才开口", asyn
   // 太长会挤爆一行 toast：后缀整体控制在 16 字以内
   assert.ok(reviveTip(rows("中毒", "中毒", "中毒", "中毒", "中毒")).length <= 16);
 });
+
+test("repeatCause：连死必须同一张图，换图不合并（老存档无 mapId 退回旧口径）", async () => {
+  const { repeatCause, reviveTip } = await import("../../game/src/death-cause.js");
+  const at = (mapId, killer) => ({ mapId, killer });
+
+  // A 图死 2 次 + B 图死 1 次：不是「连死 3 次」。尾部只有 B 图的 1 次 → 不说话。
+  assert.equal(repeatCause([at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-02", "中毒")]), null, "跨图不能拼成连死");
+  // B 图自己连死 3 次 → 正常报
+  assert.deepEqual(repeatCause([at("c01-01", "中毒"), at("c01-02", "中毒"), at("c01-02", "中毒"), at("c01-02", "中毒")]), {
+    label: "中毒",
+    count: 3
+  });
+  // 同一张图里换了死因，也不是连死
+  assert.equal(repeatCause([at("c01-02", "中毒"), at("c01-02", "沙蝎王"), at("c01-02", "中毒")]), null);
+  // 老存档：没有 mapId 字段 → 退回旧口径（跨图也算），不能因为缺字段就永远不提示
+  assert.deepEqual(repeatCause([{ killer: "中毒" }, { killer: "中毒" }, { killer: "中毒" }]), {
+    label: "中毒",
+    count: 3
+  });
+  // 复活提示同步受影响：跨图不追加「连死」
+  assert.equal(reviveTip([at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-02", "中毒")]), "备解毒药");
+});

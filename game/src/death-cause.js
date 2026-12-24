@@ -84,9 +84,15 @@ export function repeatCause(rows, label) {
   const last = list[list.length - 1];
   const target = String(label ?? last?.killer ?? "").trim();
   if (!target) return null;
+  // 0.11.282：连死必须**同一张图**。diagnostics.deaths 是账号级、换图不清零，
+  // 否则「A 图死 2 次 + 去 B 图再死 1 次」会被拼成「连死 3 次」，玩家看到的是一句假话。
+  // 老存档没有 mapId 字段 → 退回旧口径（跨图也算），不做无依据的拆分。
+  const mapId = last?.mapId;
   let count = 0;
   for (let i = list.length - 1; i >= 0; i -= 1) {
-    if (String(list[i]?.killer || "").trim() !== target) break;
+    const row = list[i];
+    if (mapId != null && String(row?.mapId ?? "") !== String(mapId)) break;
+    if (String(row?.killer || "").trim() !== target) break;
     count += 1;
   }
   return count >= 2 ? { label: target, count } : null;

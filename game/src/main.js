@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.281";
+const CURRENT_APP_VERSION = "0.11.282";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2554,6 +2554,8 @@ export function die() {
   const liveHazards = (state.hazards || []).filter((hazard) => !hazard.snap);
   const underfootHazard = liveHazards.find((hazard) => distance(state.player, hazard) < hazard.r);
   state.diagnostics.deaths.push({
+    // 0.11.282：「连死 N 次」必须同图统计，所以死亡上下文要带上是哪张图（老存档没这字段，退回旧口径）。
+    mapId,
     killer: state.player.lastKiller || "未知",
     maxHp: playerMaxHp(),
     bossHpPct: killerBoss ? Math.round((killerBoss.hp / Math.max(1, killerBoss.maxHp)) * 100) : null,
