@@ -2529,7 +2529,7 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   `ui-toast-revive-fit` PASS（291/291、预算紧 282/282）。
 - 顺手修 flaky：`ui-ashen-elite-drop` 单趟 9 张图仍可能 0 件装备样本（本轮首跑 29 只精英全掉非装备），
   改成最多扫 3 趟、拿到 1 件装备样本即停，失败概率降一个数量级。
-- 全量 UI：见本节末尾的 `ui-suite` 结果行。
+- 全量 UI：**117/117（736s）**。首跑 116/117（`ui-ashen-elite-drop` 采样 flaky），修完采样后整轮重跑全绿。
 - **部署（BLOCKED）**：Instabox 机器锁定至 2026-12-26 01:18 CST，线上 409，未部署；线上内容仍是 0.11.289。
   解锁后按顶部通知执行，补 `DEPLOY PASS` / smoke / drift 三个数字。
 
