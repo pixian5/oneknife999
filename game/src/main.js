@@ -193,12 +193,10 @@ let ELITE_TUNING,
   seededRandom;
 let createThreatRuntime, advanceThreat, threatDamageMultiplier, threatPotionMultiplier, threatHealMultiplier;
 import { PASSIVE_FX, SKILL_FX, ULTIMATE_FX } from "./assets.js";
-import { prefetchNextChapter } from "./asset-packs.js";
 import { sfx } from "./audio.js";
 import { setupInput } from "./input.js";
 // 0.11.239：滚动提示只服务四个信息弹窗，首帧不需要，见下方 initScrollHints 的懒加载调用。
 // 0.11.202：极矮画布档把目标卡停靠到地图栏，画布区域不再被浮层压住。
-import { trackActionBarHeight } from "./overlay-metrics.js";
 import { keyLabel } from "./keybinds.js";
 import {
   logDebug,
@@ -291,7 +289,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.302";
+const CURRENT_APP_VERSION = "0.11.303";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -793,7 +791,9 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   // 0.10.29：首图绘制约 100ms（390×844、实体全量），不能塞在「点职业 → 首怪出现」的同步路径里。
   // 主循环每帧都会 renderAll，这里交给下一帧；loadGame 路径也会在底部统一启动 RAF。
   // 0.10.36：进图 3 秒后空闲预取下一章底图，首屏带宽不被挤占。
-  prefetchNextChapter(map.chapter);
+  // 0.11.303：这段「预取下一章」的实现（1.2KB 源码）本身也移出主包——它要做的正是等 3 秒后发请求，
+  // 现取现用完全不影响时机；失败静默（预取失败最多是下一章多等一次加载）。
+  void import("./asset-packs.js").then((module) => module.prefetchNextChapter(map.chapter)).catch(() => {});
 }
 
 // 0.10.29：新档首图只需要 4 张手工图种子；96 张生成图在首帧渲染后再懒加载，
@@ -4229,7 +4229,9 @@ const pendingClass = window.__oneknifePendingClass;
 if (!pendingClass || !CLASSES[pendingClass]) setupClasses();
 setupInput();
 // 0.11.168：能力条高度写入 --actionbar-h，toast 才能贴到能力条上方而不是压在按键上。
-trackActionBarHeight();
+// 0.11.303：量高度这件事只在「toast 要定位」时才有意义，而首帧不会有 toast——下沉成懒包
+// （源码 1.4KB）。量不到时 CSS 兜底值 88px 仍在，最坏是与能力条贴边，不影响可玩性。
+void import("./overlay-metrics.js").then((module) => module.trackActionBarHeight()).catch(() => {});
 // 0.11.180：四个信息弹窗挂滚动提示；只绑一次监听，面板开合 / 懒渲染 / 尺寸变化都会重算。
 // 0.11.239：改走懒包——提示只在弹窗里可见，首帧不需要这 2.6KB；失败时静默（提示缺失不影响可玩性）。
 void import("./scroll-hint.js").then((module) => module.initScrollHints()).catch(() => {});
