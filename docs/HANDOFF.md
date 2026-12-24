@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.285 复活提示横屏不裁切）                                                                                                                                                       |
 | Tag          | `v0.11.285`（本地 + GitCode + GitHub 镜像同名）                                                                                                                                             |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                                        |
-| 线上内容版本 | **0.11.271**（部署行见第 36 节）                                                                                                                                                            |
+| 线上内容版本 | **0.11.285**（部署行见第 49 节）                                                                                                                                                            |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                                       |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                                                                                                      |
 | 首屏预算     | **76,593B / 77,000B（余 407B）**（0.11.285 实测；开局三包 55,902B，main 36,648B）。口径 6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B。0.11.270 的尽头长句已收成一份常量，回收 67B |
@@ -2438,6 +2438,9 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
 - 字节：`main` **+245B**、`death-cause` 0B；首屏 **76,593B / 77,000B（余 407B，6 请求）**；
   开局三包 55,825 → 55,752B（−73B 抖动）。
 - 验证：单测 **685/685** · `check` **19/19** · 定向 `ui-toast-fit` PASS 3s、`ui-death-recap` PASS 13s ·
-  全量 UI **117/117** · `release:e2e` OK。
+  全量 UI **117/117（781s）** · `release:e2e` **OK**（0.11.285 → 0.11.286）。
+- 发布：`DEPLOY PASS version=0.11.285 commit=83defee297fc84bc313ca76f301508f5b63ea629 bootBr=76593 bootReqs=6 files=89 ok=89`
+  · `smoke:online` **3/3**（desktop / mobile / mobile-360 均含受击喝药与续玩）· `THREE-END … drift 0`（三端同为 `83defee`）·
+  tag `v0.11.285` 双远端已同步。
 - 判据：**文案长度也是预算**。首屏字节守住了不等于放得下；横屏 toast 是单行裁尾，
   往尾部追加信息前先问「放不下时被裁掉的是哪一句」，优先级排序要与裁切方向一致。
