@@ -170,3 +170,28 @@ test("repeatCause：连死必须同一张图，换图不合并（老存档无 ma
   // 复活提示同步受影响：跨图不追加「连死」
   assert.equal(reviveTip([at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-02", "中毒")]), "备解毒药");
 });
+
+test("mapDeathStreak / reviveTip：同图连死不同原因也要开口（同因优先）", async () => {
+  const { mapDeathStreak, reviveTip } = await import("../../game/src/death-cause.js");
+  const at = (mapId, killer) => ({ mapId, killer });
+
+  // 同图连着倒下 3 次，但死因各不相同 → 本图连死提示
+  assert.equal(mapDeathStreak([at("c01-01", "中毒"), at("c01-01", "沙蝎王"), at("c01-01", "地面危险区")]), 3);
+  assert.equal(reviveTip([at("c01-01", "中毒"), at("c01-01", "沙蝎王"), at("c01-01", "地面危险区")]), "别站红圈 · 本图连死 3 次");
+  // 不足 3 次不说话
+  assert.equal(mapDeathStreak([at("c01-01", "中毒"), at("c01-01", "沙蝎王")]), 0);
+  // 换图就断
+  assert.equal(mapDeathStreak([at("c01-01", "中毒"), at("c01-02", "沙蝎王"), at("c01-02", "中毒")]), 0);
+  // 老存档无 mapId：数不出来就返回 0（不臆测）
+  assert.equal(mapDeathStreak([{ killer: "中毒" }, { killer: "中毒" }, { killer: "中毒" }]), 0);
+  // 同因连死更具体 → 优先，不再叠加「本图连死」
+  const same = [at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒")];
+  assert.equal(reviveTip(same), "备解毒药 · 连死 3 次");
+  // 同因 + 本图混在一起：同因 3 次仍优先
+  assert.equal(
+    reviveTip([at("c01-01", "沙蝎王"), at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒")]),
+    "备解毒药 · 连死 3 次"
+  );
+  // 后缀整体仍是「一行放得下」的量级
+  assert.ok(reviveTip([at("c01-01", "中毒"), at("c01-01", "沙蝎王"), at("c01-01", "地面危险区")]).length <= 20);
+});

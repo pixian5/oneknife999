@@ -95,14 +95,35 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       return { reviveToasts, deaths: runtime.state.player.deaths };
     });
     assert.equal(streak.reviveToasts.length, 2, `两次同因死亡应各有一条提示：${JSON.stringify(streak.reviveToasts)}`);
-    assert.ok(!streak.reviveToasts[0].includes("连死"), `只死 2 次不该说连死：${streak.reviveToasts[0]}`);
-    assert.ok(streak.reviveToasts[1].includes("连死 3 次"), `第 3 次同因死亡未提示连死：${streak.reviveToasts[1]}`);
+    // 0.11.283 之后口径分两层：同因连死（`· 连死 N 次`）与同图连死（`本图连死 N 次`）。
+    // 第 2 次同因死亡时，本图其实已经倒下 3 次（沙蝎王 + 中毒 ×2），所以允许「本图连死」，但不许报同因连死。
+    assert.ok(!/· 连死 \d+ 次/.test(streak.reviveToasts[0]), `同因只死 2 次不该报同因连死：${streak.reviveToasts[0]}`);
+    assert.ok(/本图连死 \d+ 次/.test(streak.reviveToasts[0]), `同图已倒下 3 次，应提示本图连死：${streak.reviveToasts[0]}`);
+    assert.match(streak.reviveToasts[1], /· 连死 3 次/, `第 3 次同因死亡未提示同因连死：${streak.reviveToasts[1]}`);
     assert.ok(streak.reviveToasts[1].includes("备解毒药"), `连死提示把解法挤掉了：${streak.reviveToasts[1]}`);
+
+    // 0.11.283：同图连死但**死因不同**时，也要说一句「本图连死 N 次」——
+    // 这才是「这张图整体打不过」的信号（用例里已连死 4 次，这次换成地面危险区）。
+    const mapStreak = await page.evaluate(async () => {
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
+      const map = runtime.activeMap();
+      const before = (window.__toasts || []).length;
+      runtime.state.player.x = map.townRect.x + map.townRect.w + 260;
+      runtime.state.player.y = map.townRect.y - 260;
+      runtime.state.player.poison = 0;
+      runtime.state.player.lastKiller = "地面危险区";
+      runtime.state.player.hp = 0;
+      await new Promise((resolve) => setTimeout(resolve, 1600));
+      return (window.__toasts || []).slice(before).filter((text) => text.includes("已在安全区复活"));
+    });
+    assert.equal(mapStreak.length, 1, `第 5 次死亡应有一条复活提示：${JSON.stringify(mapStreak)}`);
+    assert.match(mapStreak[0], /本图连死 \d+ 次/, `同图连死不同原因时未提示本图连死：${mapStreak[0]}`);
+    assert.ok(!/· 连死 3 次/.test(mapStreak[0]), `换死因后不该再报同因连死：${mapStreak[0]}`);
 
     assert.ok(result.hp > 0, `复活后血量仍为 ${result.hp}`);
     assert.deepEqual(errors, [], "death recap 测试期间页面异常");
     process.stdout.write(
-      `UI death recap: PASS · log="${deathLog}" · toast="${deathToast}" · poison="${poisonToast}" · streak="${streak.reviveToasts[1]}"\n`
+      `UI death recap: PASS · log="${deathLog}" · toast="${deathToast}" · poison="${poisonToast}" · streak="${streak.reviveToasts[1]}" · mapStreak="${mapStreak[0]}"\n`
     );
   } finally {
     await context.close();

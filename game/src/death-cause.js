@@ -98,6 +98,27 @@ export function repeatCause(rows, label) {
   return count >= 2 ? { label: target, count } : null;
 }
 
+// 0.11.283：同一张图连着倒下的次数（不要求死因相同）。
+// 为什么需要它：连死 3 次**不同原因**（一次毒、一次踩圈、一次被围）才是「这张图整体打不过」的信号，
+// 而同因连死只覆盖「同一件事反复吃亏」。前者原本完全无感知，玩家只会觉得「今天手感差」。
+/**
+ * 尾部连续同一张图的死亡次数。
+ * @param {Array<{mapId?: string}>} rows 死亡上下文（按时间先后，越后越新）
+ * @param {number} [min] 达到多少次才算数（默认与同因门槛一致）
+ * @returns {number} 未达门槛或缺少 mapId 时返回 0
+ */
+export function mapDeathStreak(rows, min = REPEAT_CAUSE_MIN) {
+  const list = Array.isArray(rows) ? rows : [];
+  const mapId = list[list.length - 1]?.mapId;
+  if (mapId == null || !String(mapId)) return 0;
+  let count = 0;
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (String(list[i]?.mapId ?? "") !== String(mapId)) break;
+    count += 1;
+  }
+  return count >= min ? count : 0;
+}
+
 // 连续同因多少次要开口。3 次是「同一套操作反复失败」的最低样本，
 // 2 次还可能是运气（同一只怪连杀两次很正常）。
 export const REPEAT_CAUSE_MIN = 3;
@@ -111,6 +132,9 @@ export function reviveTip(rows) {
   const list = Array.isArray(rows) ? rows : [];
   const tip = shortCauseTip(list[list.length - 1]?.killer);
   const repeat = repeatCause(list);
-  const streak = repeat && repeat.count >= REPEAT_CAUSE_MIN ? `连死 ${repeat.count} 次` : "";
-  return [tip, streak].filter(Boolean).join(" · ");
+  // 同因连死更具体，优先报它；同因没到门槛时才退到「本图连死」。
+  const sameCause = repeat && repeat.count >= REPEAT_CAUSE_MIN ? `连死 ${repeat.count} 次` : "";
+  const mapStreak = sameCause ? 0 : mapDeathStreak(list);
+  const extra = sameCause || (mapStreak ? `本图连死 ${mapStreak} 次` : "");
+  return [tip, extra].filter(Boolean).join(" · ");
 }
