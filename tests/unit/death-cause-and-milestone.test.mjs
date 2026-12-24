@@ -385,10 +385,7 @@ test("firstEnhanceable：带回「哪个部位」，且与 canEnhanceAny 同源"
     { slot: "weapon", item: "铁剑" }
   );
   // 一路扫到第二件：武器没穿时轮到头盔（+0 可强化）
-  assert.equal(
-    firstEnhanceable({ gold: 200, equipment: { weapon: null, helmet: { ...helmet, enhance: 0 } } }, []).slot,
-    "helmet"
-  );
+  assert.equal(firstEnhanceable({ gold: 200, equipment: { weapon: null, helmet: { ...helmet, enhance: 0 } } }, []).slot, "helmet");
   // 一件都不行 / 脏数据：null，且 canEnhanceAny 同步为 false
   for (const player of [null, {}, { gold: 0, equipment: { weapon: sword } }, { gold: 99999, equipment: { weapon: helmet } }]) {
     assert.equal(firstEnhanceable(player, []), null, `不该认为可强化：${JSON.stringify(player)}`);
