@@ -2129,3 +2129,24 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
   `DEPLOY PASS version=0.11.268 commit=f4e6f851 bootBr=76284 bootReqs=6`（**首次尝试即过**，`fetch failed` 未复现）·
   线上 `smoke:online` **3/3**（mobile-360 首次 `ERR_TIMED_OUT`，重试即过）· 三端 drift **0**。
 - 下一轮 P0：把节奏从日志搬到 HUD——里程碑行补 `层均 4.2 分`（懒包 0 首屏字节）、章末小结卡（日志只留 8 条会被刷走）。
+
+## 34. 0.11.269 发布记录（2026-12-24 12:50，层均上 HUD + 章末非阻塞字幕）
+
+- 版本/提交：**0.11.269** · 代码 `77764453`（文档收尾 commit 见本轮末尾）· tag `v0.11.269`
+- 改动：① 深层里程碑常驻行补 `· 层均 4.2 分`（不足 3 层不显示；本就在懒包 `render-hud-panels`，**0 首屏字节**）；
+  ② 章末改弹屏幕中偏上字幕 `第4章 · 血色边境 完成` / `用时 42 分 · 击杀 186 · 死亡 3 次`，
+  3.6s 淡出、`pointer-events:none`、不暂停；第 100 关不叠（百图庆典卡已在讲）。
+- 数据：`player.chapterDeathsAt / chapterKillsAt` 章初快照，与 `chapterAt` 同批更新、随档落盘；击杀/死亡取增量，`零死亡` 显式写出。
+- **否决记录**：第一版是贴顶横幅，360×640 实测被挤成 `180×79` 的 4 行块并压住右上「设置/音效」——
+  根因是 `position:fixed` + `left:50%` 且不写 width 时 shrink-to-fit 只拿到一半宽度；补 `width:max-content` 后仍会盖住状态条，
+  最终改为中偏上居中字幕。
+- 成本：主包 **36,428 → 36,553B br（+125B）**；首屏 **76,411B / 77,000B（余 589B）**；开局三包 55,807B br；
+  新 chunk `chunks/chapter-banner-*.js`（约 1.6KB），首屏字节 0。
+- 用例：`test:ui:pace` 扩到四段——HUD 层均出现 / 2 层时消失；章末字幕四段文案 + `pointer-events:none` + 不越界 + 快照推进；
+  360×640 窄屏字幕两行内且不越界。
+- 验证：单测 **659/659** · `check` 八项 + `sim-audit` 19/19 · `deep:band` 三档在带（0.30 → 0.47）·
+  **全量 UI 116/116（1,193s）** · `format:check` 通过。
+- 发布：`release:e2e` 通过 · 双远端已推 + tag ·
+  `DEPLOY PASS version=0.11.269 commit=77764453 bootBr=76411 bootReqs=6 files=83 ok=83`（**首次即过**）·
+  线上 `smoke:online` **3/3**（桌面 / mobile / mobile-360 全绿，零报错零坏请求）· 三端 drift **0**。
+- 下一轮 P0：深层入口补「已到内容尽头」显式说明；两张庆典卡补「本趟击杀/死亡比」。
