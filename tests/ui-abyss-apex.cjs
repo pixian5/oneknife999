@@ -84,6 +84,9 @@ async function main() {
       assert.match(text, /里程碑\s*33\/33/, `统计应含里程碑 33/33：${text}`);
       assert.match(text, /本轮祝福\s*5\s*张/, `祝福应为 2+3=5 张：${text}`);
       assert.match(text, /累计死亡\s*61\s*次/, `死亡应读 state：${text}`);
+      // 0.11.270：击杀/死亡比通栏小结（与百图庆典卡同口径）
+      assert.match(text, /击杀\/死亡比/, `应展示击杀/死亡比：${text}`);
+      assert.match(text, /(\d+\.\d+ : 1|零死亡)/, `击杀/死亡比应有数值：${text}`);
       assert.match(text, /284,915/, `金币应带千分位：${text}`);
       // 等级由经验换算（存档里的 player.level 会被读档重算），所以对着真实 state 断言。
       const level = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.level);

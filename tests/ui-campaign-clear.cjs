@@ -89,6 +89,9 @@ const panelState = (page) =>
     );
     assert.ok(/累计死亡\s*\d+\s*次/.test(panel.text), `应展示累计死亡，实际：${panel.text.slice(0, 240)}`);
     assert.ok(panel.text.includes("无尽深层"), "卡片应给出深入无尽深层的引导");
+    // 0.11.270：击杀/死亡比通栏小结（零死亡写「零死亡」，不写 ∞）
+    assert.match(panel.text, /击杀\/死亡比/, `应展示击杀/死亡比，实际：${panel.text.slice(0, 320)}`);
+    assert.match(panel.text, /(\d+\.\d+ : 1|零死亡)/, `击杀/死亡比应有数值，实际：${panel.text.slice(0, 320)}`);
 
     // C. 点「继续」关掉
     await page.locator("#campaignClearClose").click();

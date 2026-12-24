@@ -91,6 +91,37 @@ async function main() {
       }
     }
 
+    // ②b 0.11.270：F330 清完是「内容尽头」，目标卡不得再写「深入第 331 层」（旧文案会让人反复按 T 撞封层）
+    {
+      const save = abyssSave(330, 330);
+      save.mapProgress["abyss-F330"] = {
+        ...save.mapProgress["abyss-F330"],
+        kills: 5,
+        need: 5,
+        bossDefeated: true,
+        completed: true,
+        killAnnounced: true,
+        completionAnnounced: true
+      };
+      const { context, page, errors } = await bootCase(browser, save);
+      try {
+        await page.waitForFunction(() => Boolean(document.querySelector("#mapObjectiveTitle")), null, { timeout: 15000 });
+        const card = await page.evaluate(() => ({
+          title: document.querySelector("#mapObjectiveTitle")?.textContent || "",
+          text: document.querySelector("#mapObjectiveText")?.textContent || "",
+          task: document.querySelector("#questDescription")?.textContent || "",
+          state: document.querySelector("#mapObjectiveState")?.textContent || ""
+        }));
+        assert.match(card.title, /已到 F330 内容尽头/, `F330 清完的目标卡标题：${card.title}`);
+        assert.match(card.text, /最后设计的一层/, `尽头说明应讲清没有下一层：${card.text}`);
+        assert.ok(!/深入第 331 层/.test(card.title + card.task), `尽头层不得再提示进 F331：${card.title} / ${card.task}`);
+        assert.equal(card.state, "内容尽头", `步骤行应写「内容尽头」：${card.state}`);
+        assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
+      } finally {
+        await context.close();
+      }
+    }
+
     // ③ 主线地图不显示（隐藏而非残留旧数字）
     {
       const save = abyssSave(37, 37);

@@ -91,6 +91,22 @@ function durText(seconds) {
   return hours ? `用时 ${hours} 小时 ${minutes} 分` : `用时 ${minutes} 分钟`;
 }
 
+// 0.11.270：击杀/死亡比——跨整行的一条汇总（6 格已占满 2 行，第 7 格通栏读起来像小结而不是补丁）。
+// 零死亡显示「零死亡」而不是 ∞：这是夸奖，不是数值。
+function kdCell(kills, deaths) {
+  const k = Math.max(0, Math.round(Number(kills) || 0));
+  const d = Math.max(0, Math.round(Number(deaths) || 0));
+  const value = d ? `${(k / d).toFixed(1)} : 1` : "零死亡";
+  return (
+    `<div style="grid-column:1/-1;display:flex;align-items:baseline;justify-content:center;gap:8px;` +
+    `padding-top:8px;border-top:1px solid rgba(231,179,107,.16)">` +
+    `<span style="color:#8d8272;font-size:12px">击杀/死亡比</span>` +
+    `<span style="color:#f0e6d4;font-size:15px;font-weight:600">${value}</span>` +
+    `<span style="color:#7d7364;font-size:12px">（${group(k)} ÷ ${d}）</span>` +
+    `</div>`
+  );
+}
+
 function statCell(label, value) {
   return (
     `<div style="min-width:0">` +
@@ -118,7 +134,8 @@ export function show(state) {
       statCell("累计死亡", `${Math.max(0, Number(player.deaths) || 0)} 次`),
       statCell("金币", group(player.gold)),
       statCell("首领印记", group(player.marks)),
-      statCell("最深深层", `${Math.max(0, Number(state.abyssBest) || 0)} 层`)
+      statCell("最深深层", `${Math.max(0, Number(state.abyssBest) || 0)} 层`),
+      kdCell(player.kills, player.deaths)
     ].join("");
   }
   // 自动收起：给「看完就走」的玩家兜底；重复调用重置计时，不叠卡片。

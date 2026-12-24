@@ -93,6 +93,21 @@ function hide() {
   overlay = null;
 }
 
+// 0.11.270：击杀/死亡比（与百图庆典卡同口径，懒包不许互相 import，各存一份）。
+function kdCell(kills, deaths) {
+  const k = Math.max(0, Math.round(Number(kills) || 0));
+  const d = Math.max(0, Math.round(Number(deaths) || 0));
+  const value = d ? `${(k / d).toFixed(1)} : 1` : "零死亡";
+  return (
+    `<div style="grid-column:1/-1;display:flex;align-items:baseline;justify-content:center;gap:8px;` +
+    `padding-top:8px;border-top:1px solid rgba(120,182,236,.16)">` +
+    `<span style="color:#7e8fa0;font-size:12px">击杀/死亡比</span>` +
+    `<span style="color:#e8f1f9;font-size:15px;font-weight:600">${value}</span>` +
+    `<span style="color:#6b7a88;font-size:12px">（${group(k)} ÷ ${d}）</span>` +
+    `</div>`
+  );
+}
+
 function statCell(label, value) {
   return (
     `<div style="min-width:0">` +
@@ -124,7 +139,8 @@ export function show(state) {
       statCell("本轮祝福", `${blessingStacks} 张`),
       statCell("累计死亡", `${Math.max(0, Number(player.deaths) || 0)} 次`),
       statCell("金币", group(player.gold)),
-      statCell("等级", `Lv.${player.level || 1}`)
+      statCell("等级", `Lv.${player.level || 1}`),
+      kdCell(player.kills, player.deaths)
     ].join("");
   }
   if (hideTimer) clearTimeout(hideTimer);

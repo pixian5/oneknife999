@@ -5,7 +5,15 @@
 import { effectiveItemPower, PK_RULES, QUEST_REWARD } from "./config.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, mapsLoaded } from "./maps-store.js";
 import { campaignGrowth } from "./maps-core.js";
-import { resolveDifficulty, bestiaryStats, setCounts, nextSetTier, abyssGrowthText, clearedMapCount } from "./endgame.js";
+import {
+  resolveDifficulty,
+  bestiaryStats,
+  setCounts,
+  nextSetTier,
+  abyssGrowthText,
+  clearedMapCount,
+  ABYSS_OPEN_MAX_FLOOR
+} from "./endgame.js";
 import { $, clamp, formatNumber, distance } from "./util.js";
 import { keyLabel } from "./keybinds.js";
 import { computeDamage } from "./combat.js";
@@ -21,6 +29,9 @@ import {
   questStatus,
   chapterStats
 } from "./runtime.js";
+
+// 0.11.270：深层尽头文案只留一份——目标卡与右侧任务面板共用，避免同一段长句在包里出现两次。
+const ABYSS_END_TEXT = `F${ABYSS_OPEN_MAX_FLOOR} 是目前最后设计的一层，没有下一层：换难度重打主线、刷深层祝福或练装备都能继续变强，后续扩层会直接从这里接上。`;
 
 // 0.10.42：HUD 侧独立缓存，避免与 render.js 的世界绘制共享可变状态。
 let skillSkeletonSignature = "";
@@ -387,6 +398,15 @@ export function objectiveView() {
   // 0.8.58：深层没有 next，不能复用主线“百图征途已通关”的终局文案。
   // 否则清完 F1 后目标卡不提示按 T，玩家会以为深层到此结束。
   const abyssFloor = Math.max(0, Number(state.abyssFloor) || Number(map.abyssFloor) || 0);
+  // 0.11.270：F330 清完是「内容尽头」，不是「深入第 331 层」。
+  // 旧文案会让玩家反复按 T 去撞 ABYSS_OPEN_MAX_FLOOR 的封层提示，以为是自己操作错了。
+  if (rule.abyss && abyssFloor >= ABYSS_OPEN_MAX_FLOOR && progress.completed)
+    return {
+      step: "内容尽头",
+      title: `已到 F${ABYSS_OPEN_MAX_FLOOR} 内容尽头`,
+      text: ABYSS_END_TEXT,
+      complete: true
+    };
   if (rule.abyss && abyssFloor && progress.completed)
     return {
       step: "步骤 3 / 3",
@@ -457,8 +477,12 @@ function renderMapObjective() {
   // 三条勾选项拆成数组拼接，避免单行模板字符串超过 400 字符；输出 HTML 与拆分前一致。
   const killDone = progress.kills >= progress.need;
   const bossClass = progress.bossDefeated ? "done" : killDone ? "current" : "";
-  const abyssNextLabel =
-    abyssFloor % 10 === 0 && !progress.bossDefeated ? `击败回响后深入第 ${abyssFloor + 1} 层` : `深入第 ${abyssFloor + 1} 层（卡/按T）`;
+  const atAbyssEnd = abyssFloor >= ABYSS_OPEN_MAX_FLOOR;
+  const abyssNextLabel = atAbyssEnd
+    ? `F${ABYSS_OPEN_MAX_FLOOR} · 内容尽头（无下一层）`
+    : abyssFloor % 10 === 0 && !progress.bossDefeated
+      ? `击败回响后深入第 ${abyssFloor + 1} 层`
+      : `深入第 ${abyssFloor + 1} 层（卡/按T）`;
   const exitCheck = rule.next
     ? { cls: progress.completed ? "current" : "", mark: progress.completed ? "→" : "○", label: rule.exit }
     : isAbyss
@@ -476,7 +500,11 @@ function renderMapObjective() {
   setText(
     $("questDescription"),
     isAbyss
-      ? `${map.story.objective}；清剿 ${progress.need} 只普通怪并击破回响后，点目标卡或按 T 深入第 ${abyssFloor + 1} 层。`
+      ? `${map.story.objective}；${
+          atAbyssEnd
+            ? `清剿 ${progress.need} 只普通怪并击破回响即本层完成。${ABYSS_END_TEXT}`
+            : `清剿 ${progress.need} 只普通怪并击破回响后，点目标卡或按 T 深入第 ${abyssFloor + 1} 层。`
+        }`
       : rule.next
         ? `${map.story.objective}；完成清怪与首领目标后进入${MAPS[rule.next].name}。`
         : `${map.story.objective}；击败玄烬帝尊，结束第千次轮回。`
@@ -545,9 +573,11 @@ function renderMapHeader() {
   const rule = MAP_CLEAR_RULES[map.id];
   if (abyssFloor)
     dynamics.push(
-      `<span class="world-event ${progress.completed ? "ready" : "locked"}"><i class="gold"></i> ${
-        progress.completed ? "卡/按T 深入" : "本层进行中 · 完成目标后卡/按T 深入"
-      }第 ${abyssFloor + 1} 层</span>`
+      abyssFloor >= ABYSS_OPEN_MAX_FLOOR
+        ? `<span class="world-event locked"><i class="gold"></i> F${ABYSS_OPEN_MAX_FLOOR} · 内容尽头（目前最后一层）</span>`
+        : `<span class="world-event ${progress.completed ? "ready" : "locked"}"><i class="gold"></i> ${
+            progress.completed ? "卡/按T 深入" : "本层进行中 · 完成目标后卡/按T 深入"
+          }第 ${abyssFloor + 1} 层</span>`
     );
   else if (!rule.next && progress.completed)
     dynamics.push(`<span class="world-event ready"><i class="gold"></i> 100/100 通关 · 百图征途完成</span>`);
@@ -610,7 +640,13 @@ function renderRegion() {
     if (!panelChanged($("regionList"), signature)) return;
     setText(document.querySelector(".region-tip"), `第 ${abyssFloor} 层 / 最深 ${best} 层`);
     const nextLabel =
-      abyssFloor % 10 === 0 && !progress.bossDefeated ? "击败本层回响后解锁" : progress.completed ? "卡/按T 深入" : "完成目标后卡/按T";
+      abyssFloor >= ABYSS_OPEN_MAX_FLOOR
+        ? "已到内容尽头"
+        : abyssFloor % 10 === 0 && !progress.bossDefeated
+          ? "击败本层回响后解锁"
+          : progress.completed
+            ? "卡/按T 深入"
+            : "完成目标后卡/按T";
     setHtml(
       $("regionList"),
       [
@@ -793,7 +829,11 @@ function renderQuestChain() {
       $("questChainList"),
       `<div class="quest-current">
         <div class="qc-reward">普通怪 ${progress.kills}/${progress.need} · 回响${progress.bossDefeated ? "已击破" : "未击破"} · ${
-          progress.completed ? `卡/按T 深入第 ${abyssFloor + 1} 层` : "完成本层目标后开启下一层"
+          abyssFloor >= ABYSS_OPEN_MAX_FLOOR
+            ? "已到 F330 内容尽头"
+            : progress.completed
+              ? `卡/按T 深入第 ${abyssFloor + 1} 层`
+              : "完成本层目标后开启下一层"
         }</div>
       </div>
       <div class="quest-chain-list">
