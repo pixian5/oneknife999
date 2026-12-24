@@ -192,13 +192,18 @@ function abyssSave(completed = false) {
     assert.ok(milestone.text.includes("里程碑已达成"), `里程碑目标描述错误：${milestone.text}`);
     assert.ok(!milestone.reward.includes("60 金币"), `里程碑仍在显示主线奖励：${milestone.reward}`);
 
-    const milestoneToast = await page.evaluate(async () => {
+    // 0.11.275：里程碑 toast 改由懒包 abyss-pace.js 拼（主包只传 log/toast 回调），
+    // 动态 import 落定前 toast 还是上一条，必须等文案而不是同步读。
+    await page.evaluate(async () => {
       const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
       const main = window.__ONEKNIFE_E2E__.modules.main;
       runtime.mapProgress().completionAnnounced = false;
       main.checkMapCompletion();
-      return document.querySelector("#toast")?.textContent || "";
     });
+    await page
+      .waitForFunction(() => /深层里程碑/.test(document.querySelector("#toast")?.textContent || ""), null, { timeout: 6000 })
+      .catch(() => {});
+    const milestoneToast = await page.evaluate(() => document.querySelector("#toast")?.textContent || "");
     assert.ok(milestoneToast.includes("深层里程碑"), `第 10 层里程碑没有播报：${milestoneToast}`);
 
     // 0.8.58 深层 HUD 在窄屏同样不能把页面撑出纵向滚动条。
