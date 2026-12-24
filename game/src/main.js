@@ -127,7 +127,8 @@ import {
   equipmentSlotCount,
   normalizeInventory,
   isEquipmentDrop,
-  pickRedNameDrop
+  pickRedNameDrop,
+  RED_NAME_SOURCE
 } from "./drops.js";
 import {
   resolveDifficulty,
@@ -290,7 +291,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.301";
+const CURRENT_APP_VERSION = "0.11.302";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2096,25 +2097,26 @@ export function collectDrops() {
     if (drop.slot !== "material") equipmentCount += 1;
     sfx.pickup();
     const pickup = computePickup(drop, { player: state.player, hero: activeHero() });
+    // 0.11.302：五条拾取日志共用同一个「拾取 <名字>，」前缀。原来每条各写一遍模板串，
+    // 首屏只剩几百字节时这就是纯浪费——提到外面只留一份。
+    const head = `拾取 <b style="color:${drop.color}">${drop.name}</b>，`;
     if (pickup.toInventory) {
       if (drop.slot === "material") {
         // 材料堆叠：同名材料合并 count，基础材料不占满 12 格背包。
         state.inventory = stackMaterial(state.inventory, drop);
         const merged = state.inventory.find((entry) => entry.name === drop.name && entry.slot === "material");
-        log(`拾取 <b style="color:${drop.color}">${drop.name}</b> ×${merged?.count || 1}（已堆叠）。`, "loot");
+        log(`${head}×${merged?.count || 1}（已堆叠）。`, "loot");
       } else {
         state.inventory.push(drop);
-        log(`拾取 <b style="color:${drop.color}">${drop.name}</b>，点击背包查看属性。`, "loot");
+        log(`${head}点击背包查看属性。`, "loot");
       }
       return;
     }
     Object.assign(state.player, pickup.patch);
-    if (pickup.log.type === "health_potion") log(`拾取 <b style="color:${drop.color}">${drop.name}</b>，生命药水数量 +1。`, "loot");
-    else if (pickup.log.type === "resource_potion")
-      log(`拾取 <b style="color:${drop.color}">${drop.name}</b>，恢复 ${pickup.log.amount} ${activeHero().resourceName}。`, "loot");
-    else if (pickup.log.type === "gold")
-      log(`拾取 <b style="color:${drop.color}">${drop.name}</b>，获得 ${pickup.log.amount} 金币。`, "loot");
-    else log(`拾取 <b style="color:${drop.color}">${drop.name}</b>，首领印记 +3。`, "loot");
+    if (pickup.log.type === "health_potion") log(`${head}生命药水数量 +1。`, "loot");
+    else if (pickup.log.type === "resource_potion") log(`${head}恢复 ${pickup.log.amount} ${activeHero().resourceName}。`, "loot");
+    else if (pickup.log.type === "gold") log(`${head}获得 ${pickup.log.amount} 金币。`, "loot");
+    else log(`${head}首领印记 +3。`, "loot");
   });
   // 0.11.301：同上——只报症状（满了、留在地上）不给动作，玩家会以为拾取坏了。
   if (!collected) showToast("背包已满：拆解或穿戴后再拾取");
@@ -2602,6 +2604,10 @@ export function die() {
   // 红名死亡爆装（docs/05：掉落是地面实体，保护期后可拾取；单机原型即跑尸拾回）。
   // 0.4.4 修复 P2：此前 push 进 drops 后被下方 loadMap 的场景重置（state.drops = []）清空，
   // 装备凭空销毁且日志谎称「掉落在倒下位置」。现在先抽件，loadMap 完成后回填到新场景。
+  // 0.11.302：同图再死会重新 loadMap，把**上一轮**倒在同图地上的红名装备一起清空——
+  // 玩家跑尸途中再死一次，那件装备就静默消失（旧代码只回填本轮新掉的这一件）。
+  // 红名掉落本来就该留在倒下位置，这里先把地上的红名掉落抽出来，复活后与本轮新掉的一起回填。
+  const redLeftovers = (state.drops || []).filter((drop) => drop.source === RED_NAME_SOURCE);
   const redDrop = isRedName() ? pickRedNameDrop(state.player.equipment, { x: state.player.x, y: state.player.y }) : null;
   if (redDrop) {
     state.player.equipment[redDrop.slotKey] = null;
@@ -2642,7 +2648,8 @@ export function die() {
   loadMap(mapId, safeSpawn.x, safeSpawn.y, true, true);
   // loadMap 第 5 参 keepBossHp=true（合并自远程 0.4.2 分支）：同图复活保留首领已损失生命。
   // 场景重置完成后回填爆装掉落：装备不会被 autoPickupPass 自动拾取，玩家需跑尸按 F 捡回。
-  if (redDrop) state.drops.push(redDrop.drop);
+  if (redDrop) redLeftovers.push(redDrop.drop);
+  state.drops.push(...redLeftovers);
   // 0.8.52：死亡本身也要落盘。此前只在击杀/升级等事件 persistGame，
   // 死完直接关浏览器会丢死亡数、金币与复活位置，下次读档像没死过。
   persistGame();
@@ -2737,7 +2744,9 @@ function warnLeftoverDrops(toast = true) {
   const left = (state.drops || []).length;
   if (!left) return;
   // 一条文案两处用（日志 + toast）：首屏余量只剩几百字节，中文串是按字节算的。
-  const msg = `换图清空：还有 ${left} 件掉落没捡`;
+  // 0.11.302：地上有红名倒下的装备时要点明——那件是身上扒下来的，比普通掉落值钱得多。
+  const red = (state.drops || []).some((drop) => drop.source === RED_NAME_SOURCE);
+  const msg = `换图清空：还有 ${left} 件掉落没捡${red ? "（含倒下的装备）" : ""}`;
   log(msg, "warn");
   // 深层下楼紧跟着要报「深层第 N 层」，同一条 toast 槽位会被它立刻覆盖，那就不抢了（只留日志）。
   if (toast) showToast(msg);

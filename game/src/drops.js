@@ -115,13 +115,16 @@ export function rollDropCountFor({ source, difficultyId, random = Math.random, g
 // 红名死亡爆装抽件（docs/05：穿戴掉落每次最多一件，从未绑定穿戴物等概率抽取）：
 // 从已穿戴槽位等概率抽 1 件，返回 { slotKey, drop }（drop 为带倒下位置坐标的地面实体）或 null（无穿戴）。
 // 0.4.4 从 main.js 的 die() 抽出为纯函数：坐标抖动 ±30/±24 与原实现一致，随机可注入便于单测。
+// 0.11.302：红名掉落打这个标记。换图提示、死亡回填都要认它，写死字符串三处必然漂移。
+export const RED_NAME_SOURCE = "红名死亡";
+
 export function pickRedNameDrop(equipment, { random = Math.random, x = 0, y = 0 } = {}) {
   const filled = Object.entries(equipment || {}).filter(([, item]) => item);
   if (!filled.length) return null;
   const [slotKey, item] = filled[Math.floor(random() * filled.length)];
   return {
     slotKey,
-    drop: { ...item, x: x + (random() * 2 - 1) * 30, y: y + (random() * 2 - 1) * 24, source: "红名死亡" }
+    drop: { ...item, x: x + (random() * 2 - 1) * 30, y: y + (random() * 2 - 1) * 24, source: RED_NAME_SOURCE }
   };
 }
 
