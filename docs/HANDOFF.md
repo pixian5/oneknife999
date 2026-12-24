@@ -1,12 +1,12 @@
 # HANDOFF：一刀999 交接文档
 
-> **0.11.290–0.11.293 部署受阻（2026-12-25 03:10）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
+> **0.11.290–0.11.294 部署受阻（2026-12-25 03:45）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
 > **2026-12-26 01:18 CST**（`cooldownReason=abuse_network_flows`，`swept port 3000 across 7592 destinations`，数据保留），
 > 线上当前 **409**。最后成功部署的是 0.11.289。腾讯云备用通道已不存在（`/var/www/yidao` 与 nginx site 均已删除）。
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-25（0.11.293 轮）
+> 更新时间：2026-12-25（0.11.294 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -14,15 +14,15 @@
 
 | 项           | 值                                                                                                        |
 | ------------ | --------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.293**                                                                                              |
-| 代码提交     | 见 `git log`（0.11.293 历来卡层落盘 + 设置面板展示）                                                      |
-| Tag          | `v0.11.293`（本地 + GitCode + GitHub 镜像同名）                                                           |
+| 当前版本     | **0.11.294**                                                                                              |
+| 代码提交     | 见 `git log`（0.11.294 卡层报死因 + 通关文案下沉懒包）                                                     |
+| Tag          | `v0.11.294`（本地 + GitCode + GitHub 镜像同名）                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                      |
-| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290 / 0.11.291 部署受阻见顶部通知                                  |
+| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.294 部署受阻见顶部通知                                  |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                     |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                    |
-| 首屏预算     | **76,724B / 77,000B（余 276B）**（0.11.293 实测，6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B） |
-| 开局三包     | **55,775B br**（6 请求合计）                                                                              |
+| 首屏预算     | **76,734B / 77,000B（余 266B）**（0.11.294 实测，6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B） |
+| 开局三包     | **55,893B br**（6 请求合计，main 36,639B）                                                                |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
 
@@ -2513,6 +2513,27 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4ce3c07`）· tag `v0.11.289` 双远端已同步。
 - 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
   因为 `loadMap` 这种统一收口一次会做几件事。
+
+## 58. 0.11.294 发布记录（2026-12-25 03:45，卡层报死因 + 通关文案下沉；**部署仍受阻**）
+
+- 改动一（玩家可见）：`die()` 深层死亡时同时累计 `player.abyssFloorKillers[floor][怪名] += 1`
+  （每层 ≤8 个名字、名字截 24 字、次数 ≤9999）；`abyss-pace.js` 新增 `STUCK_KILLER_MIN`(2) 与
+  `topStuckKiller(floorKillers, floor, {min})`；设置面板「历来卡层」行只在**最卡那层**后补
+  `（F47 多死于 裂碑领主·反伤×9）`。`persist.js` 的 `sanitizeSavedGame` 同步净化该字段（全空删键）。
+- 为什么：0.11.293 只报层号，玩家还得自己判断该备解毒药还是换打法。三种死因对应三种对策，层号本身没有行动含义。
+- 改动二（首屏腾挪第一刀）：`checkMapCompletion()` 结尾四条通关文案（剧情揭示 / 通关指引 / 百图征途完成 / 深层解锁）
+  下沉懒包 `clear-announce.js`；**状态变更一步不挪**（奖励、灰烬抽取、章末横幅、`syncCampaignGrowth` 仍同步执行）——
+  文案可以失败，结算不能失败。下线 99B、新功能 79B，净余量 276B → **266B**。
+- 字节：首屏 **76,734B / 77,000B（余 266B）**、开局三包 **55,893B br**（main 36,639 / vendor 17,211 / start 2,043）、面板懒包 8,287B。
+- 数字：单测 **695/695**（`topStuckKiller` 门槛/脏值/min + `abyssFloorKillers` 净化 5 组）、`check` 19/19、
+  `ui-pace-summary`（面板 `F47 多死于 裂碑领主·反伤×9`，1 次的怪与第二层都不写）、
+  `ui-abyss-hud-gate`（真死一次 → `abyssFloorKillers[10]["毒蛛"] ≥ 1`）、`ui-campaign-clear`（通关文案异步后庆典卡照常）PASS、
+  全量 UI **117/117（750s）**、`release:e2e` 见下。
+- 全量 UI：**117/117（750s）**。
+- **部署仍受阻**：Instabox 锁定至 2026-12-26 01:18 CST（线上 409，`retryAfterSeconds` 仍数万秒），
+  线上内容仍是 **0.11.289**，仓库已领先 **5 个版本**（0.11.290–0.11.294）。解锁后第一件事不变：
+  `ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `npm run smoke:online` → `node tools/check-three-end.mjs`，
+  再把发布行补进第 54–58 节。
 
 ## 57. 0.11.293 发布记录（2026-12-25 03:10，历来卡层落盘 + 设置面板展示；**部署仍受阻**）
 
