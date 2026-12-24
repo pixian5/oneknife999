@@ -48,7 +48,10 @@ const SAVE = path.join(__dirname, "..", "saves", "warrior-100-complete.json");
               st.player.hp = st.player.maxHp;
               st.player.x = boss.x + 10;
               st.player.y = boss.y;
-              if (boss.ashPhase || st.player.hp < startHp) break;
+              // 0.11.274：原来「被打中一次」就 break，全套件并发时出现过挨打已发生、
+              // 但灰烬形态要下一帧才点亮的偶发红。改成只等 ashPhase（玩家血量每轮都回满，
+              // 不会被打死），最多等 10 秒；真不点亮仍由下面的断言报红。
+              if (boss.ashPhase) break;
               // eslint-disable-next-line no-await-in-loop
               await new Promise((resolve) => setTimeout(resolve, 50));
             }
