@@ -2107,3 +2107,25 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
   `DEPLOY PASS version=0.11.267 commit=b4836d77 bootBr=76029 bootReqs=6`（第 2 次尝试才过，`fetch failed` 重试即过）·
   线上 `smoke:online` **3/3** · 三端 drift **0**。
 - 下一轮 P0：让用时产生玩法意义——深层每 10 层里程碑 toast 带「层均用时」，主线章末在日志记分段用时。
+
+## 33. 0.11.268 发布记录（2026-12-24 12:12，用时产生玩法意义）
+
+- 版本/提交：**0.11.268** · 代码 `f4e6f851`（文档收尾 commit 见本轮末尾）· tag `v0.11.268`
+- 改动：深层每 10 层里程碑日志/提示带 `层均 4.2 分 · 本轮 1 时 5 分`；主线每 10 关记一条
+  `第4章 · 血色边境 完成：第 31–40 关用时 42 分`（`warn` 黄色）。
+- 数据：`state.player` 新增 `abyssT0 / abyssFloorAt / abyssSec / abyssFloors / chapterAt`，随 `player` 整车落盘、无 schema 变更。
+  **不放 `abyssRun`**（白名单序列化只留 seed/blessings/offerFloor，新字段会被静默丢弃）；
+  进层打点收口在 `loadMap()` 的深层分支（按 T / 走出口 / 读档直达 / 死亡复活都走它）；
+  死亡复活重置本层起点 → 死后重打的时间不计入层均；离开深层 `abyssRun` 置空 → 下次进层算新的一趟。
+- 成本：主包 **36,171B → 36,426B br（+255B）**；首屏 **76,284B / 77,000B（余 716B）**；开局三包 55,680B br；
+  懒包与新请求 **0**（`spanText` / `paceText` 两个 12 行函数直接进主包，toast 同步调用不要异步 import）。
+- 用例：新增 `test:ui:pace`（套件 **116** 条）——深层 F40 预置 `abyssSec 2500 / abyssFloors 9 / abyssT0 3300 / playSeconds 7200`
+  → `层均 4.2 分`、`本轮 1 时 5 分`、层数 +1、重复结算不重复记；主线 9 张已通关 + 第 10 张达标 → 「第 1–10 关用时 20 分」+ `chapterAt` 重置。
+- **坑**：`log()` 是 `render-lazy` 代理，渲染包 ready 前消息进 `pending.logs`，用例读 `state.logs` 会是空串
+  （看起来像「里程碑没打日志」）；boot 多等 `#eventLog` 才读。`api.logsText()` 是诊断日志，不是玩家事件日志。
+- 验证：单测 **659/659** · `check` 八项 + `sim-audit` 19/19 · `deep:band` 三档在带（0.30 → 0.47）·
+  **全量 UI 116/116（1,181s）** · `format:check` 通过 · 首屏 76,284B（余 716B）。
+- 发布：`release:e2e` 通过 · 双远端已推 + tag ·
+  `DEPLOY PASS version=0.11.268 commit=f4e6f851 bootBr=76284 bootReqs=6`（**首次尝试即过**，`fetch failed` 未复现）·
+  线上 `smoke:online` **3/3**（mobile-360 首次 `ERR_TIMED_OUT`，重试即过）· 三端 drift **0**。
+- 下一轮 P0：把节奏从日志搬到 HUD——里程碑行补 `层均 4.2 分`（懒包 0 首屏字节）、章末小结卡（日志只留 8 条会被刷走）。
