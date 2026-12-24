@@ -14,6 +14,7 @@ export function installE2EBridge(deps) {
     spriteCacheStats,
     clearTraceEvents,
     loadMap,
+    doTravel,
     setPaused,
     pauseState,
     castSkill,
@@ -66,6 +67,9 @@ export function installE2EBridge(deps) {
     // 0.11.178：难度面板用例要断言「面板打开时世界确实暂停」，补一个只读 getter。
     testApi: {
       loadMap,
+      // 0.11.301：换图丢宝提示挂在「走出口」这条真实入口（doTravel）上，直接 loadMap 测不到，
+      // 这里透出生产函数本身（不是再造一个替身），断言才落在线上同一条路径。
+      travel: doTravel,
       setPaused,
       paused: () => pauseState.paused,
       castSkill,

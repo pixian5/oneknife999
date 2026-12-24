@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.300";
+const CURRENT_APP_VERSION = "0.11.301";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2086,7 +2086,9 @@ export function collectDrops() {
   let equipmentCount = equipmentSlotCount(state.inventory);
   nearby.forEach((drop) => {
     if (!drop.kind && drop.slot !== "material" && equipmentCount >= 12) {
-      log(`<b>${drop.name}</b> 未拾取：装备栏已满，请先穿戴或整理。`, "warn");
+      // 0.11.301：原来只写「请先穿戴或整理」——「整理」在手机上根本不是个动作（格内「拆」
+      // 在触屏被隐藏，拆解要走长按详情条），玩家站在原地反复按 F 也腾不出格子。改成两个真动作。
+      log(`<b>${drop.name}</b> 未拾取：装备栏已满，先拆解或穿戴一件腾格。`, "warn");
       return;
     }
     state.drops = state.drops.filter((entry) => entry.id !== drop.id);
@@ -2114,7 +2116,8 @@ export function collectDrops() {
       log(`拾取 <b style="color:${drop.color}">${drop.name}</b>，获得 ${pickup.log.amount} 金币。`, "loot");
     else log(`拾取 <b style="color:${drop.color}">${drop.name}</b>，首领印记 +3。`, "loot");
   });
-  if (!collected) showToast("背包已满，装备仍保留在地面");
+  // 0.11.301：同上——只报症状（满了、留在地上）不给动作，玩家会以为拾取坏了。
+  if (!collected) showToast("背包已满：拆解或穿戴后再拾取");
   if (collected) {
     logInfo("drop", "collect", {
       count: collected,
@@ -2726,8 +2729,23 @@ export function tryTravel(exit) {
   doTravel(exit, target);
 }
 
+// 0.11.301：换图会清空地面掉落（loadMap 里的 `state.drops = []`），此前玩家只有走到新图、
+// 想回头捡时才「发现」刚才那件装备没了——掉落是本作最主要的变强来源，静默销毁是最伤的一类损失。
+// 只挂在两个「玩家主动换图」的入口（走出口 doTravel / 深层下楼 enterAbyss）：复活（keepBossHp）
+// 与读档不是玩家主动放弃，提示只会变成噪音。材料 / 金币袋也计入「件」，它们同样会一起消失。
+function warnLeftoverDrops(toast = true) {
+  const left = (state.drops || []).length;
+  if (!left) return;
+  // 一条文案两处用（日志 + toast）：首屏余量只剩几百字节，中文串是按字节算的。
+  const msg = `换图清空：还有 ${left} 件掉落没捡`;
+  log(msg, "warn");
+  // 深层下楼紧跟着要报「深层第 N 层」，同一条 toast 槽位会被它立刻覆盖，那就不抢了（只留日志）。
+  if (toast) showToast(msg);
+}
+
 function doTravel(exit, target) {
   pendingTravel = null;
+  warnLeftoverDrops();
   sfx.travel();
   logInfo("travel", "enter", {
     from: state.currentMapId,
@@ -3843,6 +3861,7 @@ export function enterAbyss() {
     level: state.player.level,
     cleared
   });
+  warnLeftoverDrops(false);
   loadMap(mapId, spawn.x, spawn.y, true);
   const bossFloor = isAbyssBossFloor(floor);
   // 0.11.241：进层时把「越深越肥」写明（品质档数 + 战力系数），否则玩家看不到深层的回报。
@@ -4172,6 +4191,7 @@ if (TEST_MODE) {
     getViewScale,
     worldView,
     persistGame,
+    doTravel,
     updateEntities,
     checkMapCompletion,
     defeat,
