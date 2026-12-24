@@ -1,7 +1,7 @@
 // 0.11.285 回归：复活 toast 在**横屏手机**下不许把关键信息裁掉。
 // 背景：横屏媒体查询里 toast 是 `white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw`
-// （640×360 时约 384px）。0.11.283/0.11.284 之后文案长到「已复活：… · 备解毒药 · 本图连死 12 次 · 先回城补给」，
-// 一旦溢出，被省略号吃掉的正是最后那句最该看的「先回城补给」。
+// （640×360 时约 384px）。0.11.283/0.11.284 之后文案长到「已复活：… · 备解毒药 · 本图连死 12 次 · 回城买药」，
+// 一旦溢出，被省略号吃掉的正是最后那句最该看的「回城买药」。
 // 本用例不真死 12 次（太慢），而是直接给 diagnostics.deaths 铺 12 条同图记录，再死 1 次触发最长文案。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
@@ -58,7 +58,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 
     assert.ok(result.text.includes("已复活"), `复活 toast 未出现：${JSON.stringify(result)}`);
     assert.match(result.text, /本图连死 \d+ 次/, `未出现本图连死计数：${result.text}`);
-    assert.ok(result.text.includes("先回城补给"), `关键出口提示被裁或丢失：${result.text}`);
+    assert.ok(result.text.includes("回城买药"), `关键出口提示被裁或丢失：${result.text}`);
     assert.ok(
       result.scrollWidth <= result.clientWidth + 1,
       `横屏 toast 发生溢出（会被省略号裁掉尾部）：scrollWidth=${result.scrollWidth} clientWidth=${result.clientWidth} text="${result.text}"`

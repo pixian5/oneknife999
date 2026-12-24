@@ -133,12 +133,12 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
         await new Promise((resolve) => setTimeout(resolve, 1600));
       };
       const before = (window.__toasts || []).length;
-      // 此时已在本图连死 5 次；再死一次（第 6 次）应带「先回城补给」
+      // 此时已在本图连死 5 次；再死一次（第 6 次）应带「回城买药」
       await kill("毒蛛");
       return (window.__toasts || []).slice(before).filter((text) => text.includes("已复活"));
     });
     assert.equal(stuck.length, 1, `第 6 次死亡应有一条复活提示：${JSON.stringify(stuck)}`);
-    assert.match(stuck[0], /本图连死 \d+ 次 · 先回城补给/, `5 次以上未给出口：${stuck[0]}`);
+    assert.match(stuck[0], /本图连死 \d+ 次 · 回城买药/, `5 次以上未给出口：${stuck[0]}`);
 
     assert.ok(result.hp > 0, `复活后血量仍为 ${result.hp}`);
     assert.deepEqual(errors, [], "death recap 测试期间页面异常");

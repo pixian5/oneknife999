@@ -205,11 +205,11 @@ test("reviveTip：同图倒下 5 次以上要给「出口」而不是再报一�
   const four = [at("c01-01", "中毒"), at("c01-01", "沙蝎王"), at("c01-01", "地面危险区"), at("c01-01", "毒蛛")];
   assert.equal(mapDeathStreak(four), 4);
   assert.match(reviveTip(four), /本图连死 4 次/);
-  assert.ok(!reviveTip(four).includes("先回城补给"), "4 次还不该催回城");
+  assert.ok(!reviveTip(four).includes("回城买药"), "4 次还不该催回城");
 
-  // 5 次：追加「先回城补给」
+  // 5 次：追加「回城买药」（0.11.286：出口指向买药，不是已自动完成的「补给」）
   const five = [...four, at("c01-01", "中毒")];
-  assert.match(reviveTip(five), /本图连死 5 次 · 先回城补给/, `5 次应给出口：${reviveTip(five)}`);
+  assert.match(reviveTip(five), /本图连死 5 次 · 回城买药/, `5 次应给出口：${reviveTip(five)}`);
   // 同因连死仍然优先（那一句更具体），不叠加回城建议
   const sameCauseFive = [at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒")];
   assert.equal(reviveTip(sameCauseFive), "备解毒药 · 连死 5 次");

@@ -120,7 +120,7 @@ export function mapDeathStreak(rows, min = REPEAT_CAUSE_MIN) {
 }
 
 // 0.11.284：同一张图倒下多少次算「卡住了」。5 次是「换了几次打法都过不去」的量级，
-// 到这一步提示的重点从「你死了几次」转到「先出去补满再回来」。
+// 到这一步提示的重点从「你死了几次」转到「出去一趟再回来」。
 export const STUCK_STREAK_MIN = 5;
 
 // 连续同因多少次要开口。3 次是「同一套操作反复失败」的最低样本，
@@ -140,8 +140,11 @@ export function reviveTip(rows) {
   const sameCause = repeat && repeat.count >= REPEAT_CAUSE_MIN ? `连死 ${repeat.count} 次` : "";
   const mapStreak = sameCause ? 0 : mapDeathStreak(list);
   // 0.11.284：同一张图倒下 5 次以上，光报次数已经没用了——玩家需要的是**出口**，不是又一个数字。
-  // 安全区（城镇/篝火/水井）本就会回满血与资源，这里只负责把这条路指出来，不改任何数值。
-  const parked = mapStreak >= STUCK_STREAK_MIN ? " · 先回城补给" : "";
+  // 0.11.286 纠错：0.11.284 写的是「先回城补给」，理由是安全区回满血与资源——但**死亡复活本身
+  // 就由 loadMap 满额重置血量 / 资源 / 毒层**，这条理由与复活重复，玩家看到时早已满状态。
+  // 回城的真实增量价值是**城镇商店（按 F 开杂货商）买药 / 换装备**，所以文案指向「买药」这个动作。
+  // 城镇判定 nearTown() 对深层补给点同样成立（深层每层都有自己的补给点），深层卡层时也适用。
+  const parked = mapStreak >= STUCK_STREAK_MIN ? " · 回城买药" : "";
   const extra = sameCause || (mapStreak ? `本图连死 ${mapStreak} 次${parked}` : "");
   return [tip, extra].filter(Boolean).join(" · ");
 }
