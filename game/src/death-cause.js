@@ -286,6 +286,39 @@ export function causeLineText(rows, deaths, { limit = 2 } = {}) {
   return `主要死因：${best.label} ×${best.count}`;
 }
 
+// 主线图 id → 关序号（`stage_047` → 47）。深层层（`abyss-F12`）与起始手工图（`ash_outskirts`）返回 0：
+// 前者的跨行程卡关看 `player.abyssDeathLog`（面板「历来卡层」），后者不计入百图进度，
+// 混进来会让「第 N 图」和关卡数对不上。
+function stageNoOf(mapId) {
+  const match = /^stage_(\d{3})$/.exec(String(mapId || ""));
+  const stage = match ? Number(match[1]) : 0;
+  return stage >= 1 && stage <= 100 ? stage : 0;
+}
+
+/**
+ * 本局主线卡关（0.11.299）：`state.diagnostics.deaths` 每条都带 `mapId`（0.11.282 加的），
+ * 按主线图聚一下就回答了「这一局到底卡在哪张图」——深层有跨行程的「历来卡层」，主线一直没有。
+ * diagnostics 不进存档，所以这里**只能是本局**：文案必须写「本局」，不许冒充历史记录。
+ * @param {Array<{mapId?: string}>} rows 死亡上下文（本局累计，main.js 上限 500 条）
+ * @param {{min?: number, limit?: number}} [opts] min 上榜门槛（默认 3 次，与深层卡层同口径）
+ * @returns {Array<{stage: number, count: number}>} 按次数降序，同数按关序号升序
+ */
+export function topStuckStages(rows, { min = 3, limit = 2 } = {}) {
+  const need = Math.max(1, Math.floor(Number(min) || 3));
+  const keep = Math.max(1, Math.floor(Number(limit) || 2));
+  const counts = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const stage = stageNoOf(row?.mapId);
+    if (!stage) continue;
+    counts.set(stage, (counts.get(stage) || 0) + 1);
+  }
+  return [...counts]
+    .filter(([, count]) => count >= need)
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+    .slice(0, keep)
+    .map(([stage, count]) => ({ stage, count }));
+}
+
 const KEEP_COUNT = 2; // 次数（本图连死 N 次 / 连死 N 次）——信息量最低，最先丢
 const KEEP_BOSS = 1; // 首领残血（首领剩 12%）——鼓励性信息，最后才轮到它占位置
 // 还差 N 只（0.11.295）：故意的 keep 高于次数——「去打 2 只」是能立刻照做的动作，

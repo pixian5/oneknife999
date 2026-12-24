@@ -3,7 +3,7 @@
 import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
 import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 import { enhanceInheritQuote } from "./enhance-inherit.js";
-import { causeTip, deathProfile, goldShortfall, mapGoldPerKill, topDeathCause } from "./death-cause.js";
+import { causeTip, deathProfile, goldShortfall, mapGoldPerKill, topDeathCause, topStuckStages } from "./death-cause.js";
 import { topStuckFloors, topStuckKiller } from "./abyss-pace.js";
 import {
   ABYSS_OPEN_MAX_FLOOR,
@@ -472,6 +472,10 @@ export function renderShopPanel() {
     const lockIndex = state.reforgeLocks?.[slotKey];
     const lockActive = Number.isInteger(lockIndex) && lockIndex >= 0 && lockIndex < (item.affixes?.length || 0);
     const quote = reforgeQuote(item, { gold, scrolls, lockIndex: lockActive ? lockIndex : null });
+    // 0.11.299：重铸是三个花金点里最贵的（基础价 + 强化步 + 词缀数，锁定再 ×1.8），
+    // 但 0.11.297 只给商品行补了「还差 N 只」，这里点不动时仍只说「金币不足」。
+    // 只在**缺钱**时补（缺卷轴时先解决卷轴，报只数会把玩家引去打怪）；有钱但缺卷轴 → 空串。
+    const reforgeShort = !quote.canReforge && quote.cost > gold ? goldShortfall({ gold }, perKill, quote.cost) : "";
     // 0.4.2 词缀锁定（P1-4）：≥2 条词缀时可点击芯片锁定 1 条，锁定后重铸不重掷它、报价 ×1.8。
     const affixChips = (item.affixes || []).map((affix, affixIndex) => {
       const locked = lockActive && lockIndex === affixIndex;
@@ -484,7 +488,7 @@ export function renderShopPanel() {
     const owned = equipmentItemStats(item);
     // 重铸行同时给出「本件贡献」，让玩家知道这条词缀值多少，再决定是否花卷重掷。
     // 融合：装备图标用美术线贴图（equip-{slot}.webp），词缀锁定芯片保留 0.4.2 逻辑（≥2 条可锁 1 条、报价 ×1.8）。
-    return `<div class="shop-reforge-row${pulse === slotKey ? " pulse" : ""}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(slotKey)}.webp" alt=""><div class="shop-good-info"><strong>${EQUIPMENT_SLOTS[slotKey].label}：${item.name}${item.enhance ? ` +${item.enhance}` : ""}</strong><small>词缀 ${item.affixes?.length || 0} 条 · ${affixChips.join(" ") || "无词缀"}<br>本件贡献：攻击 +${owned.attack} · 生命 +${owned.hp} · 防御 +${owned.defense}</small></div><button class="link-button" data-reforge="${slotKey}" ${quote.canReforge ? "" : "disabled"} title="${quote.reason || `消耗 ${quote.cost} 金币 + ${quote.scrollNeeded} 张词缀重铸卷${lockActive ? "（已锁定 ×1.8）" : ""}`}">重铸 ${quote.cost} 金${lockActive ? " 🔒" : ""}</button></div>`;
+    return `<div class="shop-reforge-row${pulse === slotKey ? " pulse" : ""}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(slotKey)}.webp" alt=""><div class="shop-good-info"><strong>${EQUIPMENT_SLOTS[slotKey].label}：${item.name}${item.enhance ? ` +${item.enhance}` : ""}</strong><small>词缀 ${item.affixes?.length || 0} 条 · ${affixChips.join(" ") || "无词缀"}<br>本件贡献：攻击 +${owned.attack} · 生命 +${owned.hp} · 防御 +${owned.defense}</small></div><button class="link-button" data-reforge="${slotKey}" ${quote.canReforge ? "" : "disabled"} title="${quote.canReforge ? `消耗 ${quote.cost} 金币 + ${quote.scrollNeeded} 张词缀重铸卷${lockActive ? "（已锁定 ×1.8）" : ""}` : `${quote.reason}${reforgeShort ? ` · ${reforgeShort}` : ""}`}">重铸 ${quote.cost} 金${lockActive ? " 🔒" : ""}</button></div>`;
   }).join("");
   setHtml($("shopReforge"), rows || `<p class="shop-empty">没有穿戴装备可重铸：先拾取并穿戴一件装备。</p>`);
 }
@@ -864,10 +868,17 @@ const careerStatsHtml = () => {
   const stuckLine = stuck.length
     ? `<p class="skill-modal-tip">历来卡层 ${stuck.map((row) => `F${row.floor}×${row.count}`).join(" · ")}${stuckKiller ? `（F${stuck[0].floor} 多死于 ${stuckKiller.name}×${stuckKiller.count}）` : ""}</p>`
     : "";
+  // 0.11.299：本局主线卡关——历来卡层只覆盖深层（`abyssDeathLog` 跨行程），主线的死亡上下文不进存档，
+  // 所以只能报「本局」。门槛同为 3 次：死 1–2 次还不算卡住，多了反而变成噪音。
+  const stages = topStuckStages(state?.diagnostics?.deaths || []);
+  const stageLine = stages.length
+    ? `<p class="skill-modal-tip">本局主线卡关 ${stages.map((row) => `第 ${row.stage} 图×${row.count}`).join(" · ")}</p>`
+    : "";
   return (
     `<p class="skill-modal-tip"><strong>本局战绩</strong></p>` +
     `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层${dur ? ` · ${dur}` : ""}${runPace}${bestPace}${cause}</p>` +
     stuckLine +
+    stageLine +
     profileLine +
     abyssCauseTip()
   );

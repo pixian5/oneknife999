@@ -5,7 +5,7 @@
 //   ② 里程碑文案从主包搬到懒包，`spanText`/`paceText` 也一起搬走了，格式化口径必须守住。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { causeTip, topDeathCause } from "../../game/src/death-cause.js";
+import { causeTip, topDeathCause, topStuckStages } from "../../game/src/death-cause.js";
 import { announceAbyssMilestone, notifyPaceRecord } from "../../game/src/abyss-pace.js";
 import { runSummary } from "../../game/src/abyss-apex-panel.js";
 
@@ -708,4 +708,54 @@ test("runSummary：≥2 类死法时报「死法 前两类」，单一死法仍�
     }
   };
   assert.equal(runSummary(three), "本趟清层 4 层 · 深层死亡 6 次 · 死法 中毒×2 · 脚下危险区×2");
+});
+
+// 0.11.299：本局主线卡关——历来卡层只覆盖深层，主线这条只能从本局死亡上下文（含 mapId）派生。
+test("topStuckStages：按关序号计数，门槛 3 次，次数降序、同数按关序号升序", () => {
+  const rows = [];
+  for (let i = 0; i < 3; i += 1) rows.push({ mapId: "stage_047" });
+  for (let i = 0; i < 5; i += 1) rows.push({ mapId: "stage_088" });
+  for (let i = 0; i < 4; i += 1) rows.push({ mapId: "stage_012" });
+  for (let i = 0; i < 2; i += 1) rows.push({ mapId: "stage_099" }); // 不到门槛，不上榜
+  // limit 默认 2：88（5 次）> 12（4 次），47（3 次）被截掉
+  assert.deepEqual(topStuckStages(rows), [
+    { stage: 88, count: 5 },
+    { stage: 12, count: 4 }
+  ]);
+  // 同数按关序号升序，limit 可放宽
+  assert.deepEqual(
+    topStuckStages([...Array(3)].map(() => ({ mapId: "stage_060" })).concat([...Array(3)].map(() => ({ mapId: "stage_010" }))), {
+      limit: 3
+    }),
+    [
+      { stage: 10, count: 3 },
+      { stage: 60, count: 3 }
+    ]
+  );
+});
+
+test("topStuckStages：深层层 / 起始手工图 / 脏 mapId 一律不计，空输入返回空数组", () => {
+  const rows = [
+    { mapId: "abyss-F47" }, // 深层的卡关看 abyssDeathLog，不在这里重复统计
+    { mapId: "abyss-F47" },
+    { mapId: "abyss-F47" },
+    { mapId: "ash_outskirts" },
+    { mapId: "ash_outskirts" },
+    { mapId: "ash_outskirts" },
+    { mapId: "stage_000" }, // 关序号越界
+    { mapId: "stage_000" },
+    { mapId: "stage_000" },
+    { mapId: "stage_101" },
+    { mapId: "stage_101" },
+    { mapId: "stage_101" },
+    { mapId: null },
+    { mapId: undefined },
+    { mapId: 47 },
+    {}
+  ];
+  assert.deepEqual(topStuckStages(rows), []);
+  assert.deepEqual(topStuckStages([]), []);
+  assert.deepEqual(topStuckStages(null), []);
+  // 门槛脏值退回默认 3，不允许 0/负数把「死 0 次」的图拉上榜
+  assert.deepEqual(topStuckStages([{ mapId: "stage_007" }], { min: 0, limit: -1 }), []);
 });

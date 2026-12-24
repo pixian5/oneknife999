@@ -464,6 +464,32 @@ async function main() {
         assert.match(stats3, /本趟深坑死法 中毒×3 · 裂碑领主·反伤×2/, `本趟死法应报前两类、只出现 1 次的不报：${stats3.slice(-300)}`);
         assert.ok(!stats3.includes("脚下危险区"), `只出现 1 次的「脚下危险区」不该进分布：${stats3.slice(-300)}`);
         assert.ok(!stats3.includes("熔岩"), `归一到「脚下危险区」后不该再露原怪名：${stats3.slice(-300)}`);
+        // 0.11.299：本局主线卡关——历来卡层只覆盖深层（abyssDeathLog 跨行程），
+        // 主线的死亡上下文不进存档，只能从本局 diagnostics.deaths 的 mapId 派生；门槛同为 3 次。
+        await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          const st = api.testApi.state();
+          st.diagnostics.deaths = [
+            { mapId: "stage_047", killer: "石甲守卫" },
+            { mapId: "stage_047", killer: "石甲守卫" },
+            { mapId: "stage_047", killer: "石甲守卫" },
+            { mapId: "stage_088", killer: "毒雾" },
+            { mapId: "stage_088", killer: "毒雾" },
+            { mapId: "abyss-F40", killer: "中毒" },
+            { mapId: "ash_outskirts", killer: "狼" },
+            { mapId: "ash_outskirts", killer: "狼" },
+            { mapId: "ash_outskirts", killer: "狼" }
+          ];
+        });
+        await page.click("[data-close-settings]");
+        await page.click("#settingsBtn");
+        await page.waitForFunction(() => /本局主线卡关/.test(document.querySelector("#keybindList")?.textContent || ""), null, {
+          timeout: 15000
+        });
+        const stats4 = await page.evaluate(() => document.querySelector("#keybindList")?.textContent || "");
+        assert.match(stats4, /本局主线卡关 第 47 图×3/, `设置面板应报本局主线卡关：${stats4.slice(-300)}`);
+        assert.ok(!/第 88 图/.test(stats4), `只死 2 次的主线图不算卡关：${stats4.slice(-300)}`);
+        assert.ok(!/第 (0|1|101) 图/.test(stats4), `越界关序号不该上榜：${stats4.slice(-300)}`);
         // 面板写法必须是一行、不超宽（skill-modal-tip 允许换行，这里锁内容长度以防堆成三行）
         assert.ok(stats3.length < 1200, `战绩面板文案过长：${stats3.length} 字`);
         assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);

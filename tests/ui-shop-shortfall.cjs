@@ -148,6 +148,61 @@ const expectShort = (price, gold, per) => {
     const again = await readShelf(page);
     assert.match(again.find((row) => row.buy === "potion").desc, /· 还差 /, "金币回落后只数应重新出现");
 
+    // D. 重铸行（0.11.299）：三个花金点里最贵的一项，之前点不动时只说「金币不足」。
+    //    穿一件带词缀的武器、金币 30、卷轴给够（缺钱 ≠ 缺卷），按钮 title 应补「· 还差 N 只」。
+    await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__.testApi;
+      const st = api.state();
+      st.player.equipment.weapon = {
+        id: "e2e-short-sword",
+        slot: "weapon",
+        name: "报数剑",
+        quality: "purple",
+        color: "#a88bd6",
+        power: 120,
+        enhance: 0,
+        affixes: [{ group: "灰烬", key: "killHeal", label: "收割", value: 8 }]
+      };
+      st.player.reforgeScroll = 9;
+      st.player.gold = 30;
+      api.renderAll();
+    });
+    await page.waitForFunction(
+      () =>
+        Boolean(document.querySelector("#shopReforge [data-reforge]")) &&
+        /还差/.test(document.querySelector("#shopReforge")?.querySelector("[data-reforge]")?.getAttribute("title") || ""),
+      null,
+      { timeout: 15000 }
+    );
+    const reforge = await page.evaluate(() => {
+      const btn = document.querySelector("#shopReforge [data-reforge]");
+      return { text: btn?.textContent || "", disabled: Boolean(btn?.disabled), title: btn?.getAttribute("title") || "" };
+    });
+    const cost = Number((/重铸\s*(\d+)\s*金/.exec(reforge.text) || [])[1]);
+    assert.ok(cost > 0, `重铸按钮应带报价：${reforge.text}`);
+    assert.ok(reforge.disabled, `钱不够时重铸按钮应 disabled：${JSON.stringify(reforge)}`);
+    assert.match(reforge.title, /金币不足/, `title 应说明缺什么：${reforge.title}`);
+    assert.ok(
+      reforge.title.includes(expectShort(cost, 30, per)),
+      `重铸 title 应报还差几只（价 ${cost} / 金 30 / 单只 ${per}）：${reforge.title}`
+    );
+    // 有钱但缺卷轴：只报卷轴，绝不把玩家引去打怪（打怪不出卷轴）
+    await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__.testApi;
+      api.state().player.gold = 800;
+      api.state().player.reforgeScroll = 0;
+      api.renderAll();
+    });
+    await page.waitForFunction(
+      () => /缺少词缀重铸卷/.test(document.querySelector("#shopReforge [data-reforge]")?.getAttribute("title") || ""),
+      null,
+      {
+        timeout: 15000
+      }
+    );
+    const noScroll = await page.evaluate(() => document.querySelector("#shopReforge [data-reforge]")?.getAttribute("title") || "");
+    assert.ok(!/还差/.test(noScroll), `缺卷轴时不该报只数（打怪不出卷）：${noScroll}`);
+
     assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
     await context.close();
     console.log("ui-shop-shortfall: PASS");
