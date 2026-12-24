@@ -2071,3 +2071,21 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
   `chunks/abyss-apex-panel-CGeq20Xl.js` 200（1,800B，含「深渊尽头」），HUD 懒包内引用同一文件名。
 - 下一轮 P0：**首屏腾字节**（余 242B，`release:e2e` 还要吃 40–60B）——E2E 桥出首屏可省 1,683B，
   按 `node tools/ui-suite.mjs --only=abyss --only=boss ...` 分批验 98 条用例；之后再做「战役用时」进两张庆典卡。
+
+## 31. 0.11.266 发布记录（2026-12-24 10:58，首屏腾字节 · e2e 桥出主包）
+
+- 版本/提交：**0.11.266** · 代码 `3bc9e687`（文档收尾 commit 见本轮末尾）· tag `v0.11.266`
+- 改动：新懒包 `game/src/e2e-bridge.js`（`installE2EBridge(deps)`，不 import 任何模块）；
+  `main.js` 只剩 `if (TEST_MODE) { const { installE2EBridge } = await import("./e2e-bridge.js"); installE2EBridge({...}) }`。
+  桥在 `loadGame()` 之前顶层 await 装好 → 早于 `boot-ready`，**98 条用例零改动**；正式包永不请求该 chunk。
+- deps 注入：44 项；可变绑定 `state / pendingTravel / enhanceRollOverride / potionsUsed` 全走 getter/setter。
+  **坑**：第一版漏 `potionsUsed` → 小批用例 `ReferenceError`；补 `potions: () => potionsUsed`。
+- 数字：首屏 **76,758B → 75,987B / 77,000B（余量 242B → 1,013B）**；开局三包 56,153B → 55,383B br（main 36,129B）；
+  理论收益 1,296B，deps 清单吃掉约 500B，实得 771B。
+- 验证：单测 **659/659** · `check` 八项 + `sim-audit` 19/19 · `deep:band` 三档在带（0.30 → 0.47）·
+  **全量 UI 115/115（1,191s）** · `format:check` 通过。
+- 发布：`release:e2e` 通过（0.11.266 → 0.11.267 → 回滚 0.11.266）· 双远端已推 + tag ·
+  `DEPLOY PASS version=0.11.266 commit=3bc9e687 bootBr=75987 bootReqs=6 files=81 ok=81`（第 3 次尝试才过，`fetch failed` 重试即过）·
+  线上 `smoke:online` **3/3**（桌面 / mobile / mobile-360，零报错零坏请求）· 三端 drift **0**。
+- 下一轮 P0：用 1,013B 余量给两张庆典卡补「战役用时」，主线进度条补「下一关名称」；
+  工程侧可给 `e2e-bridge.js` 的 deps 漏项加一条静态检查。
