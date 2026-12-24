@@ -928,9 +928,15 @@ function renderAbyssMilestone(floor) {
   const total = Math.floor(ABYSS_OPEN_MAX_FLOOR / 10);
   const best = Math.max(floor, Number(state?.abyssBest) || 0);
   const reached = Math.min(total, Math.floor(best / 10));
+  // 0.11.269：把 0.11.268 只在里程碑 toast 里出现一次的「层均」搬到常驻行。
+  // 不足 3 层不显示（前两层一快一慢，层均没有参考价值）。
+  const floors = Number(state?.player?.abyssFloors) || 0;
+  const spent = Number(state?.player?.abyssSec) || 0;
+  const avg = floors >= 3 && spent ? Math.round(spent / floors) : 0;
+  const pace = avg ? ` · 层均 ${avg < 90 ? `${avg} 秒` : `${(avg / 60).toFixed(1)} 分`}` : "";
   const text =
     reached >= total
-      ? `深层里程碑 ${total}/${total} · 已到 F${ABYSS_OPEN_MAX_FLOOR} 上限 · 最深 F${best}`
-      : `深层里程碑 ${reached}/${total} · 下一站 F${(reached + 1) * 10} · 最深 F${best}`;
+      ? `深层里程碑 ${total}/${total} · 已到 F${ABYSS_OPEN_MAX_FLOOR} 上限 · 最深 F${best}${pace}`
+      : `深层里程碑 ${reached}/${total} · 下一站 F${(reached + 1) * 10} · 最深 F${best}${pace}`;
   if (line.textContent !== text) line.textContent = text;
 }

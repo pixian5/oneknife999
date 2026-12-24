@@ -93,6 +93,8 @@ async function main() {
     {
       const { context, page, errors } = await boot(browser, abyssMilestoneSave(), "abyss-F40");
       try {
+        // 里程碑行由懒包 render-hud-panels 自建：等节点出现再断言（别赌时序）
+        await page.waitForFunction(() => Boolean(document.querySelector("#abyssMilestoneLine")), null, { timeout: 15000 });
         const result = await page.evaluate(() => {
           const api = window.__ONEKNIFE_E2E__;
           const p = api.testApi.state().player;
@@ -117,6 +119,27 @@ async function main() {
         assert.match(result.log, /深层里程碑[\s\S]*第 40 层首通/, `缺少里程碑日志：${result.log.slice(-400)}`);
         assert.match(result.log, /层均 4\.2 分/, `里程碑应报层均用时：${result.log.slice(-400)}`);
         assert.match(result.log, /本轮 1 时 5 分/, `里程碑应报本轮用时：${result.log.slice(-400)}`);
+        // 0.11.269：里程碑常驻行也要带层均（懒包渲染，需要一次 renderAll 才更新），不足 3 层不显示
+        const hud = await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          api.testApi.renderAll();
+          const line = document.querySelector("#abyssMilestoneLine");
+          const text = line ? line.textContent || "" : "";
+          // 层数不足 3 时不应出现层均
+          const p = api.testApi.state().player;
+          const keep = { sec: p.abyssSec, floors: p.abyssFloors };
+          p.abyssSec = 60;
+          p.abyssFloors = 2;
+          api.testApi.renderAll();
+          const early = document.querySelector("#abyssMilestoneLine")?.textContent || "";
+          p.abyssSec = keep.sec;
+          p.abyssFloors = keep.floors;
+          api.testApi.renderAll();
+          return { text, early };
+        });
+        assert.match(hud.text, /层均 4\.2 分/, `里程碑行应带层均：${hud.text}`);
+        assert.ok(!/层均/.test(hud.early), `不足 3 层不应显示层均：${hud.early}`);
+
         // 同一层重复结算：不再刷里程碑，也不重复累计层数
         const next = await page.evaluate(() => {
           const api = window.__ONEKNIFE_E2E__;
@@ -145,6 +168,11 @@ async function main() {
           const p = api.testApi.state().player;
           p.playSeconds = 5000;
           p.chapterAt = 3800;
+          // 本章增量：击杀 12 / 死亡 3（chapterDeathsAt / chapterKillsAt 为章初快照）
+          p.kills = 40;
+          p.chapterKillsAt = 28;
+          p.deaths = 5;
+          p.chapterDeathsAt = 2;
           const done = api.modules.main.checkMapCompletion();
           api.testApi.renderAll();
           return {
@@ -157,6 +185,23 @@ async function main() {
         assert.equal(first.done, true, "第 10 关应结算为通关");
         assert.match(first.log, /完成[\s\S]*第 1–10 关用时 20 分/, `缺少章末计时日志：${first.log.slice(-500)}`);
         assert.ok(first.chapterAt >= 5000, `chapterAt 应重置到当前用时：${first.chapterAt}`);
+        // 0.11.269：章末非阻塞横幅（懒包，异步 import）——带本章用时、击杀与死亡增量
+        await page.waitForFunction(() => Boolean(document.querySelector("#chapterBanner")), null, { timeout: 10000 });
+        const banner = await page.evaluate(() => {
+          const node = document.querySelector("#chapterBanner");
+          return { text: node?.textContent || "", opacity: node ? getComputedStyle(node).opacity : "0" };
+        });
+        assert.match(banner.text, /完成/, `横幅应写明章节完成：${banner.text}`);
+        assert.match(banner.text, /用时 20 分/, `横幅应带本章用时：${banner.text}`);
+        assert.match(banner.text, /击杀 12/, `横幅应带本章击杀增量：${banner.text}`);
+        assert.match(banner.text, /死亡 3 次/, `横幅应带本章死亡增量：${banner.text}`);
+        assert.notEqual(banner.opacity, "0", `横幅应可见：opacity=${banner.opacity}`);
+        const snap = await page.evaluate(() => {
+          const p = window.__ONEKNIFE_E2E__.testApi.state().player;
+          return { deaths: p.chapterDeathsAt, kills: p.chapterKillsAt };
+        });
+        assert.equal(snap.deaths, 5, `章初死亡快照应推进：${snap.deaths}`);
+        assert.equal(snap.kills, 40, `章初击杀快照应推进：${snap.kills}`);
         const again = await page.evaluate(() => {
           const api = window.__ONEKNIFE_E2E__;
           const before = (api.testApi.state().logs || []).map((row) => row.message).join("\n");

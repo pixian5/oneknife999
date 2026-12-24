@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.268";
+const CURRENT_APP_VERSION = "0.11.269";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1846,13 +1846,22 @@ export function checkMapCompletion() {
   // 0.11.268：章末节奏——每 10 关记一次本章用时（真实难度反馈，比事后看死亡数直观）。
   // 按「已通关图数」分章，与 clearMapCount 同源；chapterAt 随 player 落盘，中途刷新不断章。
   const done = clearedMapCount(state.mapProgress);
+  // 0.11.269：同时弹一条非阻塞横幅（日志只留 8 条，记不住章末），带本章击杀/死亡增量。
   if (done % 10 === 0) {
-    const ps = Number(state.player.playSeconds) || 0;
-    log(
-      `<b>${map.story.chapterTitle} 完成</b>：第 ${done - 9}–${done} 关用时 ${spanText(ps - (Number(state.player.chapterAt) || 0))}。`,
-      "warn"
-    );
-    state.player.chapterAt = ps;
+    const p = state.player;
+    const ps = Number(p.playSeconds) || 0;
+    const secs = ps - (Number(p.chapterAt) || 0);
+    const deaths = Math.max(0, (Number(p.deaths) || 0) - (Number(p.chapterDeathsAt) || 0));
+    const kills = Math.max(0, (Number(p.kills) || 0) - (Number(p.chapterKillsAt) || 0));
+    log(`<b>${map.story.chapterTitle} 完成</b>：第 ${done - 9}–${done} 关用时 ${spanText(secs)}。`, "warn");
+    p.chapterAt = ps;
+    p.chapterDeathsAt = Number(p.deaths) || 0;
+    p.chapterKillsAt = Number(p.kills) || 0;
+    // 第 100 关有自己的庆典卡，不再叠横幅。
+    if (done < 100)
+      void import("./chapter-banner.js")
+        .then((module) => module.show({ title: map.story.chapterTitle, seconds: secs, deaths, kills }))
+        .catch(console.error);
   }
   log(`<b>剧情揭示</b>：${map.story.reveal}`, "loot");
   if (rule.next) {
