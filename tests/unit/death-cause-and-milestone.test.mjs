@@ -205,11 +205,11 @@ test("reviveTip：同图倒下 5 次以上要给「出口」而不是再报一�
   const four = [at("c01-01", "中毒"), at("c01-01", "沙蝎王"), at("c01-01", "地面危险区"), at("c01-01", "毒蛛")];
   assert.equal(mapDeathStreak(four), 4);
   assert.match(reviveTip(four), /本图连死 4 次/);
-  assert.ok(!reviveTip(four).includes("回城买药"), "4 次还不该催回城");
+  assert.ok(!reviveTip(four).includes("按 F 买药"), "4 次还不该催回城");
 
-  // 5 次：追加「回城买药」（0.11.286：出口指向买药，不是已自动完成的「补给」）
+  // 5 次：追加「按 F 买药」（0.11.286：出口指向买药，不是已自动完成的「补给」）
   const five = [...four, at("c01-01", "中毒")];
-  assert.match(reviveTip(five), /本图连死 5 次 · 回城买药/, `5 次应给出口：${reviveTip(five)}`);
+  assert.match(reviveTip(five), /本图连死 5 次 · 按 F 买药/, `5 次应给出口：${reviveTip(five)}`);
   // 同因连死仍然优先（那一句更具体），不叠加回城建议
   const sameCauseFive = [at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒")];
   assert.equal(reviveTip(sameCauseFive), "备解毒药 · 连死 5 次");
@@ -254,19 +254,19 @@ test("canEnhanceAny / reviveTip：8 次深坑才提「强化装备」，且必�
   );
 
   // —— 提示阶梯 ——
-  // 5–7 次：仍只有「回城买药」，哪怕能强化也不提前说（避免一步到位的噪音）
+  // 5–7 次：仍只有「按 F 买药」，哪怕能强化也不提前说（避免一步到位的噪音）
   const seven = reviveTip(deep(7), player(), []);
-  assert.match(seven, /本图连死 7 次 · 回城买药$/);
+  assert.match(seven, /本图连死 7 次 · 按 F 买药$/);
   assert.ok(!seven.includes("强化装备"), `7 次不该提强化：${seven}`);
   // 8 次 + 能强化：追加「强化装备」
   const eight = reviveTip(deep(8), player(), []);
-  assert.match(eight, /本图连死 8 次 · 回城买药 · 强化装备$/);
-  // 8 次但强化不起：只说「回城买药」，不许给做不到的建议
+  assert.match(eight, /本图连死 8 次 · 按 F 买药 · 强化装备$/);
+  // 8 次但强化不起：只说「按 F 买药」，不许给做不到的建议
   const poor = reviveTip(deep(8), player({ gold: 10 }), []);
-  assert.match(poor, /本图连死 8 次 · 回城买药$/);
+  assert.match(poor, /本图连死 8 次 · 按 F 买药$/);
   assert.ok(!poor.includes("强化装备"), `买不起就不该提强化：${poor}`);
   // 没传 player（旧调用方）：按「不能强化」处理，不抛
-  assert.match(reviveTip(deep(8)), /本图连死 8 次 · 回城买药$/);
+  assert.match(reviveTip(deep(8)), /本图连死 8 次 · 按 F 买药$/);
   // 同因连死 5–7 次：只报同因，不叠加出口（0.11.284 起的口径）
   const sameSix = reviveTip(
     Array.from({ length: 6 }, () => at("abyss-F12", "中毒")),
@@ -280,14 +280,14 @@ test("canEnhanceAny / reviveTip：8 次深坑才提「强化装备」，且必�
     player(),
     []
   );
-  assert.equal(same, "备解毒药 · 连死 8 次 · 回城买药 · 强化装备");
+  assert.equal(same, "备解毒药 · 连死 8 次 · 按 F 买药 · 强化装备");
   // 认不出的怪名同因 8 次：没有解法短语，别的照给
   const sameUnknown = reviveTip(
     Array.from({ length: 8 }, () => at("abyss-F12", "毒蛛")),
     player(),
     []
   );
-  assert.equal(sameUnknown, "连死 8 次 · 回城买药 · 强化装备");
+  assert.equal(sameUnknown, "连死 8 次 · 按 F 买药 · 强化装备");
   // 最长文案仍是一行量级（640×360 下 ~384px，toast-fit 用例兜底几何）
   assert.ok(same.length <= 34, `后缀过长：${same}`);
 });
@@ -303,11 +303,11 @@ test("reviveSegments / fitReviveSegments：片段表按优先级丢，先丢次�
   const player = { gold: 200, equipment: { weapon: { slot: "weapon", name: "铁剑", enhance: 0, power: 10 } } };
   assert.deepEqual(
     reviveSegments(eight, player, []).map((seg) => seg.text),
-    ["本图连死 8 次", "回城买药", "强化装备"]
+    ["本图连死 8 次", "按 F 买药", "强化装备"]
   );
   // 保留优先级必须「动作 > 次数」：否则一超长就先丢动作，等于回到 0.11.285 的老毛病
   const keeps = Object.fromEntries(reviveSegments(eight, player, []).map((seg) => [seg.text, seg.keep]));
-  assert.ok(keeps["回城买药"] > keeps["本图连死 8 次"], "出口必须比次数更值得留");
+  assert.ok(keeps["按 F 买药"] > keeps["本图连死 8 次"], "出口必须比次数更值得留");
   assert.ok(keeps["强化装备"] > keeps["本图连死 8 次"], "变强建议也必须比次数更值得留");
   // 同优先级（两片都是次数）时丢靠后的那片
   assert.equal(
@@ -350,11 +350,11 @@ test("reviveSegments / fitReviveSegments：片段表按优先级丢，先丢次�
   const longRow = (n) => Array.from({ length: n }, (_, i) => at("c01-01", ["裂碑领主·反伤", "中毒", "毒蛛"][i % 3]));
   const nine = [...longRow(8), at("c01-01", "裂碑领主·反伤")];
   // 前缀 `已复活：裂碑领主·反伤 · 毒 2 层 · ` 共 23 字 → 后缀只剩 15
-  assert.equal(reviveTip(nine, player, [], 15), "反伤先停手 · 回城买药", "预算紧时要丢次数、留出口");
+  assert.equal(reviveTip(nine, player, [], 15), "反伤先停手 · 按 F 买药", "预算紧时要丢次数、留出口");
   // 预算再紧到 8 字：只能留优先级最高的解法
   assert.equal(reviveTip(nine, player, [], 8), "反伤先停手");
   // 预算充裕时三片齐全
-  assert.equal(reviveTip(nine, player, [], 38), "反伤先停手 · 本图连死 9 次 · 回城买药 · 强化装备");
+  assert.equal(reviveTip(nine, player, [], 38), "反伤先停手 · 本图连死 9 次 · 按 F 买药 · 强化装备");
 });
 
 test("reviveTip：首领残血只在「没连死 + 真的快打死」时才报", async () => {

@@ -930,7 +930,7 @@ function maybeUsePotion(player) {
 // - storm：每 8 秒在玩家脚下落预警圈（7% 最大生命，走 computeIncomingDamage 防御减免），可致死；
 // - tide：只减速不改结算数值，模拟器不建模（会拉长走位时间，属手感层，已在文档标注）；
 // - dust / rot 不是事件，分别在 attackTarget（输出 ×0.92）与 maybeUsePotion（回复 ×0.72）里生效。
-// safe 恒为 false：清怪/首领段玩家都在野外，回城买药在关间、不占用关内计时。
+// safe 恒为 false：清怪/首领段玩家都在野外，按 F 买药在关间、不占用关内计时。
 function tickThreat(player, threatRuntime, dt, hero) {
   if (!threatRuntime) return false;
   const events = advanceThreat(threatRuntime, dt, {

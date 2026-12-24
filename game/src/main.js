@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.288";
+const CURRENT_APP_VERSION = "0.11.289";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2600,7 +2600,7 @@ export function die() {
   // 文案在懒包 death-cause.js（标题期已随 HUD 面板预取，死亡时几乎不额外等待）；
   // 拉不到就退化成原来的提示，绝不拖慢死亡反馈——日志行已经同步写出。
   // 0.11.285：toast 前缀收短、并去掉「首领 xx%」——横屏手机的 toast 是 `white-space: nowrap` + 省略号，
-  // 文案一长，被裁掉的正是末尾那句最该看的出口建议（0.11.286 起是「回城买药」）。完整死因仍原样进日志行。
+  // 文案一长，被裁掉的正是末尾那句最该看的出口建议（0.11.289 起是「按 F 买药」）。完整死因仍原样进日志行。
   const brief = [recap.killer, recap.poison && `毒 ${recap.poison} 层`, recap.underfoot && "脚下危险区"].filter(Boolean).join(" · ");
   const head = `已复活：${brief}`;
   const revive = (tip) => showToast(tip ? `${head} · ${tip}` : head);

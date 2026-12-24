@@ -138,7 +138,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       const map = runtime.activeMap();
       const waitRevive = eval(waitSrc);
       const before = (window.__toasts || []).length;
-      // 此时已在本图连死 5 次；再死一次（第 6 次）应带「回城买药」
+      // 此时已在本图连死 5 次；再死一次（第 6 次）应带「按 F 买药」
       runtime.state.player.x = map.townRect.x + map.townRect.w + 260;
       runtime.state.player.y = map.townRect.y - 260;
       runtime.state.player.poison = 0;
@@ -147,7 +147,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       return waitRevive(before);
     }, waitRevive);
     assert.equal(stuck.length, 1, `第 6 次死亡应有一条复活提示：${JSON.stringify(stuck)}`);
-    assert.match(stuck[0], /本图连死 \d+ 次 · 回城买药/, `5 次以上未给出口：${stuck[0]}`);
+    assert.match(stuck[0], /本图连死 \d+ 次 · 按 F 买药/, `5 次以上未给出口：${stuck[0]}`);
 
     // 0.11.287：8 次以上深坑才追加「强化装备」，而且必须**真能强化**（金币够 + 装备没满级）。
     // 7 → 8 → 9 三次死亡，逐步验证「不到 8 次不说 / 到了且买得起才说 / 买不起撤回」。
@@ -180,7 +180,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       const seventh = await kill("沙蝎王");
       // 第 8 次：达到深坑门槛且买得起 → 追加「强化装备」
       const eighth = await kill("毒蛛");
-      // 第 9 次：把金币清零 → 强化不起，必须撤回「强化装备」，只留「回城买药」
+      // 第 9 次：把金币清零 → 强化不起，必须撤回「强化装备」，只留「按 F 买药」
       runtime.state.player.gold = 0;
       const ninth = await kill("中毒");
       return { seventh, eighth, ninth, deaths: runtime.state.player.deaths };
@@ -188,10 +188,10 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.equal(gear.seventh.length, 1, `第 7 次死亡应有一条复活提示：${JSON.stringify(gear.seventh)}`);
     assert.ok(!gear.seventh[0].includes("强化装备"), `不到 8 次不该提强化：${gear.seventh[0]}`);
     assert.equal(gear.eighth.length, 1, `第 8 次死亡应有一条复活提示：${JSON.stringify(gear.eighth)}`);
-    assert.match(gear.eighth[0], /本图连死 \d+ 次 · 回城买药 · 强化装备$/, `8 次且能强化时应追加「强化装备」：${gear.eighth[0]}`);
+    assert.match(gear.eighth[0], /本图连死 \d+ 次 · 按 F 买药 · 强化装备$/, `8 次且能强化时应追加「强化装备」：${gear.eighth[0]}`);
     assert.equal(gear.ninth.length, 1, `第 9 次死亡应有一条复活提示：${JSON.stringify(gear.ninth)}`);
     assert.ok(!gear.ninth[0].includes("强化装备"), `金币不够就不该提强化：${gear.ninth[0]}`);
-    assert.match(gear.ninth[0], /本图连死 \d+ 次 · 回城买药$/, `撤回强化后仍应保留出口：${gear.ninth[0]}`);
+    assert.match(gear.ninth[0], /本图连死 \d+ 次 · 按 F 买药$/, `撤回强化后仍应保留出口：${gear.ninth[0]}`);
 
     assert.ok(result.hp > 0, `复活后血量仍为 ${result.hp}`);
     assert.deepEqual(errors, [], "death recap 测试期间页面异常");

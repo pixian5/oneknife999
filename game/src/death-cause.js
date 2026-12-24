@@ -125,7 +125,7 @@ export function mapDeathStreak(rows, min = REPEAT_CAUSE_MIN) {
 // 到这一步提示的重点从「你死了几次」转到「出去一趟再回来」。
 export const STUCK_STREAK_MIN = 5;
 
-// 0.11.287：同一张图倒下 8 次以上算「深坑」。5 次时给出口（回城买药），8 次时只给出口已经不够——
+// 0.11.287：同一张图倒下 8 次以上算「深坑」。5 次时给出口（按 F 买药），8 次时只给出口已经不够——
 // 玩家缺的往往不是药而是**装备强度**。但「强化装备」这句只有在**真能强化**时才允许出现：
 // 金币不够 / 装备已满 +15 / 没穿装备 / +8 起缺黑铁矿石 时，说了就是让玩家白跑一趟。
 // 判据来自 config 的 enhanceQuote（与装备面板两段式强化的报价同一个函数），不另写一份价格公式。
@@ -155,12 +155,12 @@ export const REPEAT_CAUSE_MIN = 3;
 // 起因：0.11.277–0.11.287 四轮往同一条文案上叠了五根轴（解法 / 同因 / 本图连死 / 出口 / 强化），
 // 手写 if 已经开始互相吃句子（谁的那半句顶掉谁的出口）；而横屏 toast 是 nowrap + 省略号，
 // 超长时被裁掉的永远是**尾部**——恰好是最该看的动作。
-// 现在改为按优先级**主动丢片段**：宁可少报一个数字，也不让「回城买药 / 强化装备」被裁掉。
+// 现在改为按优先级**主动丢片段**：宁可少报一个数字，也不让「按 F 买药 / 强化装备」被裁掉。
 // 38 个中文字 ≈ 384px @10px @640×360，是横屏一行的可用宽度（0.11.285 实测口径）。
 export const REVIVE_TIP_MAX = 38;
 // 保留优先级：数字越大越先被保住。同一条提示里「能照做的动作」永远排在「又死了几次」前面。
 const KEEP_TIP = 6; // 死因解法（反伤先停手 / 备解毒药）
-const KEEP_PARKED = 5; // 出口（回城买药）
+const KEEP_PARKED = 5; // 出口（按 F 买药）
 const KEEP_GEARS = 3; // 变强（强化装备）
 const KEEP_COUNT = 2; // 次数（本图连死 N 次 / 连死 N 次）——信息量最低，最先丢
 const KEEP_BOSS = 1; // 首领残血（首领剩 12%）——鼓励性信息，最后才轮到它占位置
@@ -183,7 +183,7 @@ export function reviveSegments(rows, player, inventory) {
   const repeat = repeatCause(list);
   const sameCause = repeat && repeat.count >= REPEAT_CAUSE_MIN;
   // 0.11.287：mapStreak 无条件先算——同因连死（≥3）照样可能是同一张图连倒 8 次以上的深坑，
-  // 那时「回城买药 / 强化装备」必须跟着出来，不能因为死因相同就被同因那半句吃掉出口。
+  // 那时「按 F 买药 / 强化装备」必须跟着出来，不能因为死因相同就被同因那半句吃掉出口。
   const mapStreak = mapDeathStreak(list);
   if (sameCause) out.push({ text: `连死 ${repeat.count} 次`, keep: KEEP_COUNT });
   else if (mapStreak) out.push({ text: `本图连死 ${mapStreak} 次`, keep: KEEP_COUNT });
@@ -200,7 +200,12 @@ export function reviveSegments(rows, player, inventory) {
   // 城镇判定 nearTown() 对深层补给点同样成立（深层每层都有自己的补给点），深层卡层时也适用。
   // 0.11.287：5–7 次的同因连死维持原样（只报同因），到 8 次深坑才把出口与强化一起补上。
   if (mapStreak >= STUCK_STREAK_MIN && (!sameCause || mapStreak >= STUCK_HARD_STREAK_MIN)) {
-    out.push({ text: "回城买药", keep: KEEP_PARKED });
+    // 0.11.289：出口从「回城买药」改成「按 F 买药」。0.11.286 已经修过一次同类错误（「补给」是刚自动完成的动作），
+    // 这里还漏了一层：**复活点就是城镇中心**（`die()` 的 safeSpawn 取 townRect 中心，loadMap 后 nearTown() 立刻成立），
+    // 所以「回城」同样是一件刚完成的事；真正没做、也不知道怎么做的是「按 F 开杂货商」。
+    // 药水是唯一不会被复活重置的资源（loadMap 只重置血量 / 符力 / 毒层），买药确实有增量。
+    // 顺带把 3 个字还给预算（5+3=7 字）。
+    out.push({ text: "按 F 买药", keep: KEEP_PARKED });
     // 深坑且确实有钱有料能强化，再补一个「变强」的动作；买不起 / 满级 / 缺料就不说。
     if (mapStreak >= STUCK_HARD_STREAK_MIN && canEnhanceAny(player, inventory)) {
       out.push({ text: "强化装备", keep: KEEP_GEARS });
