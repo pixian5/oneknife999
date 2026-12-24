@@ -12,7 +12,7 @@
 | 代码提交     | 见 `git log`（0.11.288 复活提示改片段表 + 字数预算）                                                      |
 | Tag          | `v0.11.288`（本地 + GitCode + GitHub 镜像同名）                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                      |
-| 线上内容版本 | **0.11.287**（部署行见第 51 节）                                                                          |
+| 线上内容版本 | **0.11.288**（部署行见第 52 节）                                                                          |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                     |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                    |
 | 首屏预算     | **76,610B / 77,000B（余 390B）**（0.11.288 实测，6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B） |
@@ -2477,3 +2477,19 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - 踩坑：`ui-death-recap` 用固定 `sleep(1600)` 取 toast 连续三次出现「第 N 次取到第 N-1 次的文案 / 空数组」——
   `#toast` 是**队列**，上一条在展示时新 toast 排队。改为轮询 `window.__toasts` 直到出现新的「已复活」条目（≤9s）。
 - 判据：建议类文案的每个动作都要「此刻照做立刻做得到」；等待异步 UI 一律轮询条件，不睡固定值。
+
+## 52. 0.11.288 发布记录（2026-12-25 00:35，复活提示改片段表 + 字数预算）
+
+- 起因：0.11.277–0.11.287 五轮往同一条复活 toast 上叠轴（解法 / 同因 / 本图连死 / 出口 / 强化），
+  手写 if 已两次出现「谁的半句吃掉谁的出口」；且超长时由 CSS 从**尾部**裁——裁掉的正是动作建议（0.11.285 之痛）。
+- 改法：`death-cause.js` 导出 `REVIVE_TIP_MAX`(38) / `reviveSegments`（片段 + `keep` 保留优先级）/
+  `fitReviveSegments`（超预算**整片丢**，不截字）；`reviveTip` 改调这两支。
+- 优先级：解法 6 > 出口 5 > 强化 3 > 次数 2 > 首领残血 1——**宁可少报一个数字，也不让动作被裁掉**。
+- 预算按**整条 toast** 算：`die()` 传 `REVIVE_TIP_MAX - head.length - 3`（怪名长则后缀让位）。
+- 新片段：无连死且首领 ≤40% 血时 `首领剩 12%`（0.11.285 移出的信息按条件放回）。
+- 字节：`death-cause` +2476B、`main` +155B；首屏 **76,610B / 77,000B（余 390B，6 请求）**。
+- 验证：单测 **688/688**（专项 16/16）· `check` 19/19 · 定向 `ui-death-recap` PASS、`ui-toast-revive-fit` PASS
+  （新增长怪名场景：丢次数留出口，280px/384px）· 全量 UI **117/117（739s）** · `release:e2e` OK。
+- 发布：`DEPLOY PASS version=0.11.288 commit=11fbdcd5aee17693e90355bb54c3cfc07ee83dca bootBr=76610 bootReqs=6 files=89 ok=89`
+  · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `11fbdcd`）· tag `v0.11.288` 双远端已同步。
+- 判据：**交给 CSS 裁切等于没有优先级**——CSS 只会从尾部砍；要裁就在数据层按优先级裁。
