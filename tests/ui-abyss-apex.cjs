@@ -1,0 +1,132 @@
+// 0.11.265 F330「深渊尽头」庆典卡：走到无尽深层最后设计层并清层后弹一次。
+// 断言：① 卡片出现、标题/副标题/六格统计取自真实 state、含「最后设计」引导
+//       ② 点「继续」关闭；③ 刷新后不再重弹（localStorage 一次性标记）
+//       ④ 回到主线（abyssFloor=0）时标记自愈清掉，便于新档再次触发
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("./browser-options.cjs");
+const { gotoWithSave } = require("./seed-save.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+const SAVE_KEY = "oneknife999-prototype-save-v4";
+const SAVE_PATH = path.join(__dirname, "..", "saves", "taoist-100-complete.json");
+const APEX_FLAG = "oneknife999-abyss-apex-seen";
+
+// 造「正站在 F330 且本层已清」的档：祝福 2 张卡（stacks 2 + 3 ⇒ 5 张）。
+function apexSave() {
+  const save = JSON.parse(fs.readFileSync(SAVE_PATH, "utf8"));
+  save.currentMapId = "abyss-F330";
+  save.abyssFloor = 330;
+  save.abyssBest = 330;
+  save.difficulty = "ashen";
+  save.classId = "taoist";
+  save.player.x = 480;
+  save.player.y = 780;
+  save.player.deaths = 61;
+  save.player.gold = 284915;
+  save.player.level = 78;
+  save.abyssRun = {
+    seed: 424242,
+    blessings: [
+      { id: "edge", stacks: 2 },
+      { id: "greed", stacks: 3 }
+    ],
+    offerFloor: 330
+  };
+  save.mapProgress = save.mapProgress || {};
+  save.mapProgress["abyss-F330"] = {
+    kills: 5,
+    need: 5,
+    bossDefeated: true,
+    completed: true,
+    completionAnnounced: true,
+    rewardClaimed: true,
+    resourceClaimed: true,
+    siteClaimed: true,
+    killAnnounced: true,
+    echoEarlyDefeated: false,
+    bossMarksAwarded: true
+  };
+  return save;
+}
+
+// 新建 context 的 localStorage 天然是空的（= 首次到达）；需要「标记已存在」的用例
+// 用 addInitScript 在页面脚本之前写入，脚本每次导航都会跑，正好覆盖刷新语义。
+async function bootCase(browser, save, { seedFlag = false } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  if (seedFlag) {
+    await context.addInitScript((key) => localStorage.setItem(key, "1"), APEX_FLAG);
+  }
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await gotoWithSave(page, BASE_URL, SAVE_KEY, save);
+  return { context, page, errors };
+}
+
+async function main() {
+  const browser = await chromium.launch(browserLaunchOptions());
+  try {
+    const { context, page, errors } = await bootCase(browser, apexSave());
+    try {
+      await page.waitForSelector("#abyssApex", { timeout: 20000 });
+      const text = await page.evaluate(() => document.querySelector("#abyssApex").textContent.replace(/\s+/g, " "));
+      assert.match(text, /深渊尽头/, `标题应为深渊尽头：${text}`);
+      assert.match(text, /灰烬难度/, `副标题应读难度：${text}`);
+      assert.match(text, /道士/, `副标题应读职业：${text}`);
+      assert.match(text, /330\/330\s*层/, `副标题应写 330/330 层：${text}`);
+      assert.match(text, /最深深层\s*F330/, `统计应含最深深层 F330：${text}`);
+      assert.match(text, /里程碑\s*33\/33/, `统计应含里程碑 33/33：${text}`);
+      assert.match(text, /本轮祝福\s*5\s*张/, `祝福应为 2+3=5 张：${text}`);
+      assert.match(text, /累计死亡\s*61\s*次/, `死亡应读 state：${text}`);
+      assert.match(text, /284,915/, `金币应带千分位：${text}`);
+      // 等级由经验换算（存档里的 player.level 会被读档重算），所以对着真实 state 断言。
+      const level = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.level);
+      assert.match(text, new RegExp(`Lv\\.${level}`), `等级应读 state（Lv.${level}）：${text}`);
+      assert.match(text, /最后设计/, `引导应说明 F330 是最后设计层：${text}`);
+
+      // ② 点「继续」关闭
+      await page.click("#abyssApexClose");
+      await page.waitForFunction(() => !document.querySelector("#abyssApex"), null, { timeout: 5000 });
+
+      // ③ 刷新后不再重弹（标记已写）
+      await page.reload();
+      await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId), null, { timeout: 20000 });
+      await page.waitForTimeout(2500);
+      const shownAgain = await page.evaluate(() => Boolean(document.querySelector("#abyssApex")));
+      assert.equal(shownAgain, false, "同一档刷新后不应再弹深渊尽头");
+      assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
+    } finally {
+      await context.close();
+    }
+
+    // ④ 自愈：主线档（floor=0）时把标记清掉
+    {
+      const save = apexSave();
+      save.currentMapId = "ash_outskirts";
+      save.abyssFloor = 0;
+      save.abyssBest = 330;
+      save.abyssRun = { seed: 424242, blessings: [], offerFloor: 0 };
+      const { context, page, errors } = await bootCase(browser, save, { seedFlag: true });
+      try {
+        await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId), null, { timeout: 20000 });
+        await page.waitForTimeout(2500);
+        const flag = await page.evaluate((key) => localStorage.getItem(key), APEX_FLAG);
+        assert.equal(flag, null, "回到主线后应自愈清掉一次性标记");
+        assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
+      } finally {
+        await context.close();
+      }
+    }
+    console.log("ui-abyss-apex: PASS");
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((error) => {
+  console.error("ui-abyss-apex: FAIL", error);
+  process.exit(1);
+});

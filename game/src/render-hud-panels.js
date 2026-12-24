@@ -168,6 +168,8 @@ export function renderStatusIcons() {
   renderAbyssBlessings();
   // 0.11.263：百图通关庆典（懒包 + 每帧一次的「刚通关」跃迁检测，主包零改动）。
   checkCampaignClear();
+  // 0.11.265：F330 深渊尽头庆典（同上，仍是懒包 + 一次性 localStorage 标记）。
+  checkAbyssApex();
 }
 
 // 百图通关庆典触发。
@@ -219,6 +221,54 @@ function checkCampaignClear() {
     .catch((error) => console.warn("[oneknife999] 通关庆典加载失败：", error))
     .finally(() => {
       campaignPanelPending = false;
+    });
+}
+
+// 0.11.265：F330「深渊尽头」庆典触发。
+// 判据 = 当前层号 330 + 本层 completed（回响被击破才算通关，由主包 checkMapCompletion 写）
+// + abyssBest 已记到 330，再用 localStorage 一次性标记保证各会话只弹一次。
+// 自愈：回到主线（floor=0）时若标记还在，说明玩家开了新档，清掉以便再次走到 F330 时还能弹。
+const APEX_FLAG = "oneknife999-abyss-apex-seen";
+const readFlag = (key) => {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return true; // 隐私模式/禁用存储：当已看过，宁可少弹也不要每帧重试。
+  }
+};
+const writeFlag = (key, seen) => {
+  try {
+    if (seen) localStorage.setItem(key, "1");
+    else localStorage.removeItem(key);
+  } catch {
+    /* 存储不可用时静默降级 */
+  }
+};
+let apexWatch = null;
+let apexPanelPending = false;
+function checkAbyssApex() {
+  const mapId = state?.currentMapId;
+  if (!mapId) return;
+  const floor = Math.max(0, Number(state?.abyssFloor) || 0);
+  if (!apexWatch || apexWatch.mapId !== mapId) apexWatch = { mapId, seen: readFlag(APEX_FLAG) };
+  const done = floor === ABYSS_OPEN_MAX_FLOOR && Boolean(state.mapProgress?.[mapId]?.completed);
+  if (!done) {
+    if (!floor && apexWatch.seen) {
+      writeFlag(APEX_FLAG, false);
+      apexWatch.seen = false;
+    }
+    return;
+  }
+  if (apexWatch.seen || apexPanelPending) return;
+  if ((Number(state?.abyssBest) || 0) < ABYSS_OPEN_MAX_FLOOR) return;
+  apexWatch.seen = true;
+  writeFlag(APEX_FLAG, true);
+  apexPanelPending = true;
+  import("./abyss-apex-panel.js")
+    .then((module) => module.show(state))
+    .catch((error) => console.warn("[oneknife999] 深渊尽头庆典加载失败：", error))
+    .finally(() => {
+      apexPanelPending = false;
     });
 }
 
