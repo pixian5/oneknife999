@@ -4,7 +4,34 @@
 // 只能回答「本趟多快」，答不了「我是不是比上次快」。这里把最好的一次层均钉在 player 上（随档落盘）。
 // 口径：本趟已清 ≥5 层才参与评比——3 层样本太短，首层 30 秒就能把层均压到好看，是假纪录。
 // 返回 null 表示不记录（层数不够 / 没变成更快）；返回对象时 main.js 用它报「新纪录」。
+import { abyssFloorFromId } from "./maps-core.js";
+
 export const ABYSS_PACE_MIN_FLOORS = 5;
+
+// 0.11.292：深层里程碑只报「多快」，报不了「卡在哪」——层均再漂亮，玩家真正想知道的是哪一层反复把他打倒。
+// 死亡上下文里已经有 mapId（`abyss-F123`），逐层计数就能回答；只在同一层死 ≥2 次才算「卡」，
+// 死 1 次是运气（首领残血翻车、脚下红圈），不值得写成结论。
+export const WORST_FLOOR_MIN_DEATHS = 2;
+
+/**
+ * 本趟深层最「卡」的一层：同层死亡次数最多者（并列取更浅的那层，越浅越该先解决）。
+ * @param {Array<{mapId?: string}>} deaths 死亡上下文（`state.diagnostics.deaths`）
+ * @returns {{floor: number, count: number} | null} 没到门槛 / 没有深层死亡时返回 null
+ */
+export function worstAbyssFloor(deaths) {
+  const tally = new Map();
+  for (const row of Array.isArray(deaths) ? deaths : []) {
+    const floor = abyssFloorFromId(row?.mapId);
+    if (!floor) continue;
+    tally.set(floor, (tally.get(floor) || 0) + 1);
+  }
+  let best = null;
+  for (const [floor, count] of tally) {
+    if (count < WORST_FLOOR_MIN_DEATHS) continue;
+    if (!best || count > best.count || (count === best.count && floor < best.floor)) best = { floor, count };
+  }
+  return best;
+}
 
 export function recordAbyssPace(player) {
   const floors = Math.max(0, Math.floor(Number(player?.abyssFloors) || 0));
@@ -47,8 +74,11 @@ export function announceAbyssMilestone(info) {
   const t0 = player.abyssT0;
   const base = t0 === undefined || t0 === null ? ps : Math.max(0, Number(t0) || 0);
   const pace = `${paceText(player.abyssSec, player.abyssFloors)} · 本轮 ${spanText(ps - base)}`;
+  // 0.11.292：卡层只进日志行（里程碑 toast 已经在报层均，再塞一层会超宽）。
+  const worst = worstAbyssFloor(info?.deaths);
+  const stuck = worst ? ` · 最卡 F${worst.floor}（死 ${worst.count} 次）` : "";
   if (typeof info?.log === "function")
-    info.log(`<b>深层里程碑</b>：第 ${floor} 层首通 · ${pace} · 最深纪录 ${Number(info?.best) || floor} 层。`, "loot");
+    info.log(`<b>深层里程碑</b>：第 ${floor} 层首通 · ${pace}${stuck} · 最深纪录 ${Number(info?.best) || floor} 层。`, "loot");
   if (typeof info?.toast === "function") info.toast(`深层里程碑：第 ${floor} 层首通 · ${paceText(player.abyssSec, player.abyssFloors)}`);
 }
 

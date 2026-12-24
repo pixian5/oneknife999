@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.291";
+const CURRENT_APP_VERSION = "0.11.292";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1824,7 +1824,18 @@ export function checkMapCompletion() {
       // 0.11.275：文案拼装下沉懒包（顺带把 spanText/paceText 移出主包），主包只传数据与回调。
       if (floor > 0 && floor % 10 === 0)
         void import("./abyss-pace.js")
-          .then((m) => m.announceAbyssMilestone({ player: p, floor, ps, best: state.abyssBest || floor, log, toast: showToast }))
+          .then((m) =>
+            m.announceAbyssMilestone({
+              player: p,
+              floor,
+              ps,
+              best: state.abyssBest || floor,
+              // 0.11.292：卡层统计要死亡上下文（`mapId` 已是 abyss-Fn）；没有诊断数据时退化成不报卡层。
+              deaths: state.diagnostics?.deaths,
+              log,
+              toast: showToast
+            })
+          )
           .catch(console.error);
       // 首领死亡时可能仍有召唤物 / 远处小怪 / 毒池；清层后统一收尾。
       clearAbyssResiduals();

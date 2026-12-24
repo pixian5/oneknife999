@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.292 — 2026-12-25
+
+### 深层里程碑报「最卡的一层」
+
+- `abyss-pace.js` 新增 `WORST_FLOOR_MIN_DEATHS`(2) 与 `worstAbyssFloor(deaths)`；`announceAbyssMilestone` 收 `deaths`。
+- 里程碑日志追加 ` · 最卡 F47（死 3 次）`：同层死 ≥2 次才算卡，并列取更浅那层，只进日志不进 toast。
+- `main.js` 里程碑分支多传 `deaths: state.diagnostics?.deaths`（主包只多一个参数，文案全在懒包）。
+- 退化：无诊断 / 非深层 mapId / 只死 1 次 → 日志与旧版逐字一致。
+- 用例：单测 691/691（新增 `worstAbyssFloor` 一条）、`ui-abyss-hud-gate` 加真实里程碑重播断言（F7×3 报、F9×1 不报）。
+- 首屏 76,618B / 77,000B（余 382B）。
+
 ## 0.11.291 — 2026-12-25
 
 ### 买不起药就别指商店：出口分档「按 F 买药 / 打怪攒药钱」

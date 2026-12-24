@@ -43,6 +43,65 @@ test("announceAbyssMilestone：日志写清层数、层均与最深纪录；toas
   assert.match(toasts[0], /^深层里程碑：第 40 层首通 · 层均 6\.0 分$/);
 });
 
+test("worstAbyssFloor / announceAbyssMilestone：里程碑行报出最卡的一层（同层死 ≥2 次）", async () => {
+  const { worstAbyssFloor, WORST_FLOOR_MIN_DEATHS } = await import("../../game/src/abyss-pace.js");
+  assert.equal(WORST_FLOOR_MIN_DEATHS, 2);
+  const rows = (...ids) => ids.map((mapId) => ({ mapId, killer: "毒蛛" }));
+
+  // 只死 1 次的层不算卡：运气也长这样
+  assert.equal(worstAbyssFloor(rows("abyss-F41")), null);
+  // 非深层地图（主线 c01-01 / 缺 mapId）不参与
+  assert.equal(worstAbyssFloor(rows("c01-01", "c01-01", "c01-01", undefined)), null);
+  // 同层 3 次最多 → 就是它
+  assert.deepEqual(worstAbyssFloor(rows("abyss-F41", "abyss-F42", "abyss-F42", "abyss-F42", "abyss-F43")), {
+    floor: 42,
+    count: 3
+  });
+  // 并列取更浅那一层（越浅越该先解决）
+  assert.deepEqual(worstAbyssFloor(rows("abyss-F52", "abyss-F51", "abyss-F52", "abyss-F51")), { floor: 51, count: 2 });
+  // 脏数据不抛
+  assert.equal(worstAbyssFloor(null), null);
+  assert.equal(worstAbyssFloor([null, {}, { mapId: "abyss-Fx" }]), null);
+
+  // 日志行：有卡层才追加，toast 保持不塞（里程碑 toast 已经在报层均）
+  const logs = [];
+  const toasts = [];
+  announceAbyssMilestone({
+    player: { abyssSec: 1800, abyssFloors: 5, abyssT0: 0 },
+    floor: 50,
+    ps: 2000,
+    best: 50,
+    deaths: rows("abyss-F47", "abyss-F47", "abyss-F47", "abyss-F48"),
+    log: (text) => logs.push(text),
+    toast: (text) => toasts.push(text)
+  });
+  assert.match(logs[0], /最卡 F47（死 3 次）/);
+  assert.match(logs[0], /最深纪录 50 层/, "卡层插在中间，最深纪录仍要在");
+  assert.equal(toasts.length, 1);
+  assert.ok(!toasts[0].includes("最卡"), `toast 不该塞卡层：${toasts[0]}`);
+
+  // 没到门槛 / 没传 deaths：退回原样，不多一个字
+  const quiet = [];
+  announceAbyssMilestone({
+    player: { abyssSec: 1800, abyssFloors: 5, abyssT0: 0 },
+    floor: 50,
+    ps: 2000,
+    best: 50,
+    deaths: rows("abyss-F47"),
+    log: (text) => quiet.push(text)
+  });
+  assert.ok(!quiet[0].includes("最卡"), `死 1 次不该报卡层：${quiet[0]}`);
+  const bare = [];
+  announceAbyssMilestone({
+    player: { abyssSec: 1800, abyssFloors: 5, abyssT0: 0 },
+    floor: 50,
+    ps: 2000,
+    best: 50,
+    log: (text) => bare.push(text)
+  });
+  assert.ok(!bare[0].includes("最卡"), `没有死亡上下文时不该报卡层：${bare[0]}`);
+});
+
 test("announceAbyssMilestone：层均不足 90 秒报秒；floor 为 0 时整条不触发", () => {
   const logs = [];
   announceAbyssMilestone({

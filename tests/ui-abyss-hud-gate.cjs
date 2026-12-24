@@ -206,6 +206,38 @@ function abyssSave(completed = false) {
     const milestoneToast = await page.evaluate(() => document.querySelector("#toast")?.textContent || "");
     assert.ok(milestoneToast.includes("深层里程碑"), `第 10 层里程碑没有播报：${milestoneToast}`);
 
+    // 0.11.292：里程碑日志要报出「最卡的一层」——同层死 ≥2 次才算卡。
+    // 这里在 F10 里程碑重播前灌一批死亡上下文（F7 死 3 次、F9 死 1 次），只该报 F7。
+    const stuckLog = await page.evaluate(async () => {
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
+      const main = window.__ONEKNIFE_E2E__.modules.main;
+      runtime.state.diagnostics ||= { deaths: [] };
+      runtime.state.diagnostics.deaths.push(
+        { mapId: "abyss-F7", killer: "毒蛛", poison: 0 },
+        { mapId: "abyss-F7", killer: "毒蛛", poison: 0 },
+        { mapId: "abyss-F7", killer: "毒蛛", poison: 0 },
+        { mapId: "abyss-F9", killer: "毒蛛", poison: 0 }
+      );
+      runtime.mapProgress().completionAnnounced = false;
+      main.checkMapCompletion();
+      const t0 = Date.now();
+      while (Date.now() - t0 < 6000) {
+        const logs = window.__ONEKNIFE_E2E__.snapshot().logs || [];
+        // 只认**带卡层**的那条：上一轮里程碑日志也在列表里（没有卡层），不能被它命中
+        const hit = logs.find((message) => String(message).includes("深层里程碑") && String(message).includes("最卡"));
+        if (hit) return { hit, logs };
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      }
+      return { hit: "", logs: window.__ONEKNIFE_E2E__.snapshot().logs || [] };
+    });
+    assert.match(
+      String(stuckLog.hit || ""),
+      /最卡 F7（死 3 次）/,
+      `里程碑日志没报出最卡的一层（F7 死 3 次、F9 死 1 次）：${JSON.stringify(stuckLog.logs)}`
+    );
+    assert.ok(!String(stuckLog.hit).includes("F9"), `只死 1 次的层不该写成卡层：${stuckLog.hit}`);
+
     // 0.8.58 深层 HUD 在窄屏同样不能把页面撑出纵向滚动条。
     const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const mobilePage = await mobile.newPage();
