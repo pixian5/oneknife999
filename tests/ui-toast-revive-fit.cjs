@@ -1,0 +1,74 @@
+// 0.11.285 回归：复活 toast 在**横屏手机**下不许把关键信息裁掉。
+// 背景：横屏媒体查询里 toast 是 `white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw`
+// （640×360 时约 384px）。0.11.283/0.11.284 之后文案长到「已复活：… · 备解毒药 · 本图连死 12 次 · 先回城补给」，
+// 一旦溢出，被省略号吃掉的正是最后那句最该看的「先回城补给」。
+// 本用例不真死 12 次（太慢），而是直接给 diagnostics.deaths 铺 12 条同图记录，再死 1 次触发最长文案。
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("./browser-options.cjs");
+const { waitForDeferredCss } = require("./game-entry.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+
+(async () => {
+  const browser = await chromium.launch(browserLaunchOptions());
+  // 640×360：本项目实际支持的最小横屏（也是 toast 用 nowrap + ellipsis 的那档）
+  const context = await browser.newContext({ viewport: { width: 640, height: 360 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await page.locator('[data-class="warrior"]').click();
+    await page.waitForTimeout(200);
+    // 横屏 toast 的样式（nowrap + 60vw）在 deferred CSS 里，先显式等到位再量几何，
+    // 否则 deferred 一变，用例就会以「布局坏了」的假红形式失败。
+    await waitForDeferredCss(page);
+
+    const result = await page.evaluate(async () => {
+      const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
+      const state = runtime.state;
+      const mapId = state.currentMapId;
+      // 铺 12 次同图死亡（死因各异，确保走「本图连死」而不是「同因连死」）
+      const killers = ["中毒", "沙蝎王", "地面危险区", "毒蛛", "毒蛛", "中毒"];
+      state.diagnostics ||= {};
+      state.diagnostics.deaths = Array.from({ length: 12 }, (_, i) => ({
+        mapId,
+        killer: killers[i % killers.length],
+        poison: 3,
+        underfoot: null
+      }));
+      const map = runtime.activeMap();
+      state.player.x = map.townRect.x + map.townRect.w + 260;
+      state.player.y = map.townRect.y - 260;
+      state.player.poison = 0;
+      state.player.lastKiller = "毒蛛";
+      state.player.hp = 0;
+      await new Promise((resolve) => setTimeout(resolve, 1400));
+      const el = document.getElementById("toast");
+      return {
+        text: (el.textContent || "").trim(),
+        shown: el.classList.contains("show"),
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        // 记录真实布局宽度（含 padding），便于失败时判断是「刚好」还是「差一点」
+        rectWidth: Math.round(el.getBoundingClientRect().width)
+      };
+    });
+
+    assert.ok(result.text.includes("已复活"), `复活 toast 未出现：${JSON.stringify(result)}`);
+    assert.match(result.text, /本图连死 \d+ 次/, `未出现本图连死计数：${result.text}`);
+    assert.ok(result.text.includes("先回城补给"), `关键出口提示被裁或丢失：${result.text}`);
+    assert.ok(
+      result.scrollWidth <= result.clientWidth + 1,
+      `横屏 toast 发生溢出（会被省略号裁掉尾部）：scrollWidth=${result.scrollWidth} clientWidth=${result.clientWidth} text="${result.text}"`
+    );
+    assert.deepEqual(errors, [], "toast 适配用例期间页面异常");
+    process.stdout.write(
+      `UI toast revive fit: PASS · 640×360 · scroll=${result.scrollWidth}/client=${result.clientWidth} · "${result.text}"\n`
+    );
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+})();

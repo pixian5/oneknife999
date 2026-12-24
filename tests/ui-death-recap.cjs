@@ -61,7 +61,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.ok(deathLog.includes("沙蝎王"), `死亡日志未回述击杀者：${deathLog}`);
     assert.ok(deathLog.includes("毒 3 层"), `死亡日志未回述毒层：${deathLog}`);
 
-    const deathToast = result.firstToasts.find((text) => text.includes("已在安全区复活"));
+    const deathToast = result.firstToasts.find((text) => text.includes("已复活"));
     assert.ok(deathToast, `toast 未出现复活提示：${JSON.stringify(result.toasts)}`);
     assert.ok(deathToast.includes("沙蝎王"), `复活 toast 未带死因：${deathToast}`);
     assert.ok(deathToast.includes("毒 3 层"), `复活 toast 未带毒层：${deathToast}`);
@@ -69,7 +69,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.ok(!deathToast.includes("备解毒药"), `普通怪名不该硬编解法：${deathToast}`);
 
     // 第二次死于「中毒」：复活提示末尾必须带极短解法，且短语够短（一行放得下）。
-    const poisonToast = result.toasts.slice(result.firstToasts.length).find((text) => text.includes("已在安全区复活"));
+    const poisonToast = result.toasts.slice(result.firstToasts.length).find((text) => text.includes("已复活"));
     assert.ok(poisonToast, `中毒死亡未出现复活提示：${JSON.stringify(result.toasts)}`);
     assert.ok(poisonToast.includes("备解毒药"), `中毒死亡的复活提示未带解法：${poisonToast}`);
     const tipPart = poisonToast.split("·")[2].trim();
@@ -91,7 +91,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       };
       await kill();
       await kill();
-      const reviveToasts = (window.__toasts || []).slice(before).filter((text) => text.includes("已在安全区复活"));
+      const reviveToasts = (window.__toasts || []).slice(before).filter((text) => text.includes("已复活"));
       return { reviveToasts, deaths: runtime.state.player.deaths };
     });
     assert.equal(streak.reviveToasts.length, 2, `两次同因死亡应各有一条提示：${JSON.stringify(streak.reviveToasts)}`);
@@ -114,7 +114,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       runtime.state.player.lastKiller = "地面危险区";
       runtime.state.player.hp = 0;
       await new Promise((resolve) => setTimeout(resolve, 1600));
-      return (window.__toasts || []).slice(before).filter((text) => text.includes("已在安全区复活"));
+      return (window.__toasts || []).slice(before).filter((text) => text.includes("已复活"));
     });
     assert.equal(mapStreak.length, 1, `第 5 次死亡应有一条复活提示：${JSON.stringify(mapStreak)}`);
     assert.match(mapStreak[0], /本图连死 \d+ 次/, `同图连死不同原因时未提示本图连死：${mapStreak[0]}`);
@@ -135,7 +135,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       const before = (window.__toasts || []).length;
       // 此时已在本图连死 5 次；再死一次（第 6 次）应带「先回城补给」
       await kill("毒蛛");
-      return (window.__toasts || []).slice(before).filter((text) => text.includes("已在安全区复活"));
+      return (window.__toasts || []).slice(before).filter((text) => text.includes("已复活"));
     });
     assert.equal(stuck.length, 1, `第 6 次死亡应有一条复活提示：${JSON.stringify(stuck)}`);
     assert.match(stuck[0], /本图连死 \d+ 次 · 先回城补给/, `5 次以上未给出口：${stuck[0]}`);

@@ -12,6 +12,16 @@
 
 ## 0.11.279 — 待发布
 
+## 0.11.285 — 2026-12-24
+
+### 横屏复活提示不再被省略号裁掉
+
+- 横屏媒体查询里 toast 是 `white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw`，
+  长文案被裁掉的正是末尾「先回城补给」：前缀收成 `已复活：`，「首领 xx%」移出 toast（日志行仍完整）。
+- 新增 `test:ui:toast-fit`（`tests/ui-toast-revive-fit.cjs`）：640×360 视口 + 12 条同图历史死亡，
+  断言 `scrollWidth <= clientWidth + 1` 且必含出口建议；全量 UI 116 → 117 条。
+- `main` +245B；首屏 76,593B / 77,000B（余 407B）；单测 685/685。
+
 ## 0.11.284 — 2026-12-24
 
 ### 卡住的时候给出口
