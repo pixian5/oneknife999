@@ -8,7 +8,7 @@
 // 不暂停游戏：F330 清层瞬间场上已清空（回响被击破才算通关），卡片覆盖在画面中央，
 // 12 秒自动收起，点「继续」或点背景即可关闭。
 
-import { topDeathCause } from "./death-cause.js";
+import { deathProfile, topDeathCause } from "./death-cause.js";
 
 const DIFFICULTY_LABEL = { normal: "常规", ember: "烬火", ashen: "灰烬" };
 const CLASS_LABEL = { warrior: "战士", mage: "法师", taoist: "道士" };
@@ -118,8 +118,15 @@ export function runSummary(state) {
   const since = Math.max(0, Number(p.deaths) || 0) - Math.max(0, Number(p.abyssDeathsAt) || 0);
   if (since > 0) parts.push(`深层死亡 ${since} 次`);
   if (since >= 2) {
-    const best = topDeathCause((state?.diagnostics?.deaths || []).slice(-since));
-    if (best) parts.push(`主要死因 ${best.label} ×${best.count}`);
+    const rows = (state?.diagnostics?.deaths || []).slice(-since);
+    // 0.11.298：与设置面板「本趟深坑死法」、章末字幕同口径——≥2 类死法过门槛时报前两类，
+    // 只有一类时保留「主要死因 X ×N」（收官小结是窄条，两类就要占两段文字，单类不必换词）。
+    const profile = deathProfile(rows, { limit: 2, min: 2 });
+    if (profile.length >= 2) parts.push(`死法 ${profile.map((row) => `${row.label}×${row.count}`).join(" · ")}`);
+    else {
+      const best = topDeathCause(rows);
+      if (best) parts.push(`主要死因 ${best.label} ×${best.count}`);
+    }
   }
   return parts.join(" · ");
 }

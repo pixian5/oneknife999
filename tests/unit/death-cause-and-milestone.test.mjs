@@ -677,3 +677,35 @@ test("causeLineText：≥2 类死法报前两类「主要死法」，只有一�
   assert.equal(causeLineText(undefined, 5), "");
   assert.equal(causeLineText([{}, null, "脏行"], 3), "");
 });
+
+test("runSummary：≥2 类死法时报「死法 前两类」，单一死法仍用「主要死因」", () => {
+  // 两类：中毒 3 + 脚下危险区 2（underfoot 优先于 killer）
+  const two = {
+    player: { abyssFloors: 12, abyssSec: 3600, deaths: 5, abyssDeathsAt: 0 },
+    diagnostics: {
+      deaths: [
+        { killer: "中毒" },
+        { killer: "中毒" },
+        { killer: "中毒" },
+        { killer: "熔岩", underfoot: "lava" },
+        { killer: "岩浆", underfoot: "lava" }
+      ]
+    }
+  };
+  assert.equal(runSummary(two), "本趟清层 12 层 · 层均 5.0 分 · 深层死亡 5 次 · 死法 中毒×3 · 脚下危险区×2");
+  // 三类时只取前两类（小结是窄条）
+  const three = {
+    player: { abyssFloors: 4, deaths: 6, abyssDeathsAt: 0 },
+    diagnostics: {
+      deaths: [
+        { killer: "中毒" },
+        { killer: "中毒" },
+        { killer: "熔岩", underfoot: "lava" },
+        { killer: "熔岩", underfoot: "lava" },
+        { killer: "沙蝎王" },
+        { killer: "沙蝎王" }
+      ]
+    }
+  };
+  assert.equal(runSummary(three), "本趟清层 4 层 · 深层死亡 6 次 · 死法 中毒×2 · 脚下危险区×2");
+});
