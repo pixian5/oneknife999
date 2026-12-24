@@ -108,6 +108,9 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       const runtime = window.__ONEKNIFE_E2E__.modules.runtime;
       const map = runtime.activeMap();
       const before = (window.__toasts || []).length;
+      // 0.11.295：买得起药（出口走「按 F 买药」）→ 不报「还差几只」，本段只验「本图连死」这一片；
+      // 缺钱时「还差 N 只」优先级高于次数，会把次数顶掉（另一条用例专门验那个取舍）。
+      runtime.state.player.gold = 200;
       runtime.state.player.x = map.townRect.x + map.townRect.w + 260;
       runtime.state.player.y = map.townRect.y - 260;
       runtime.state.player.poison = 0;
@@ -194,7 +197,10 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.match(gear.eighth[0], /本图连死 \d+ 次 · 按 F 买药 · 强化装备（武器）$/, `8 次且能强化时应追加部位：${gear.eighth[0]}`);
     assert.equal(gear.ninth.length, 1, `第 9 次死亡应有一条复活提示：${JSON.stringify(gear.ninth)}`);
     assert.ok(!gear.ninth[0].includes("强化装备"), `金币不够就不该提强化：${gear.ninth[0]}`);
-    assert.match(gear.ninth[0], /本图连死 \d+ 次 · 打怪攒药钱$/, `撤回强化后仍应保留出口：${gear.ninth[0]}`);
+    // 0.11.295：买不起药水时补「还差几只」——单只金币取自本图怪表（深层 F1–10 ≈ 37 金/只，药水 90 金），
+    // 只数必须 ≥1 且封顶 9+。宽度账：head「已复活：中毒」6 字 → 预算 29；解法 4 + 出口 5 + 只数 6 + 分隔 6 = 21 装得下，
+    // 「本图连死 9 次」8 字装不下 —— 缺钱时动作优先于统计，次数让位（keep 2 < 4）。
+    assert.match(gear.ninth[0], /备解毒药 · 打怪攒药钱 · 还差 [1-9]\+? 只$/, `金币打空后应报还差几只：${gear.ninth[0]}`);
 
     assert.ok(result.hp > 0, `复活后血量仍为 ${result.hp}`);
     assert.deepEqual(errors, [], "death recap 测试期间页面异常");

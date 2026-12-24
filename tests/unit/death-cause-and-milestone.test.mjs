@@ -525,3 +525,40 @@ test("firstEnhanceable：带回「哪个部位」，且与 canEnhanceAny 同源"
     /按 F 买药 · 强化装备（头盔）$/
   );
 });
+
+test("potionShortfall：买不起时按本图单只金币报「还差几只」，只数有界", async () => {
+  const { potionShortfall, reviveExitText, REVIVE_POTION_PRICE } = await import("../../game/src/death-cause.js");
+  const map = (golds) => ({ monsterTypes: golds.map((gold) => ({ gold })) });
+
+  // 出口本身维持 0.11.291 的两档（不受只数影响）
+  assert.equal(reviveExitText({ gold: 0 }), "打怪攒药钱");
+  assert.equal(reviveExitText({ gold: REVIVE_POTION_PRICE }), "按 F 买药");
+  // 有钱 / 拿不到口径 / 脏值：不报只数（不能出现「还差 0 只」或除零）
+  assert.equal(potionShortfall({ gold: 500 }, 45), "");
+  assert.equal(potionShortfall({ gold: 0 }, 0), "");
+  assert.equal(potionShortfall({ gold: 0 }, -5), "");
+  assert.equal(potionShortfall({ gold: 0 }), "");
+  // 90 金药水、单只 45 金、身上 0 金 → 还差 2 只
+  assert.equal(potionShortfall({ gold: 0 }, 45), "还差 2 只");
+  // 身上已有 60 金、单只 45 → 还差 1 只（向上取整，不能报 0）
+  assert.equal(potionShortfall({ gold: 60 }, 45), "还差 1 只");
+  // 单只比药水贵：还是一只
+  assert.equal(potionShortfall({ gold: 0 }, REVIVE_POTION_PRICE * 3), "还差 1 只");
+  // 差十几只：封顶「9+」，控宽
+  assert.equal(potionShortfall({ gold: 0 }, 5), "还差 9+ 只");
+  assert.equal(potionShortfall({ gold: 0 }, 1), "还差 9+ 只");
+
+  // 组合口径：出口与只数是两片，只数是**最低优先级**（宽裕出现、紧张先丢）
+  const { reviveTip } = await import("../../game/src/death-cause.js");
+  // 出口/只数只在「本图连死 ≥8 次（同因 ≥3 时要 8 次）」才出现，构造同图 8 条、死因交替的上下文。
+  const rows = Array.from({ length: 8 }, (_, i) => ({ killer: i % 2 ? "中毒" : "沙蝎王", mapId: "c01-01" }));
+  // 单只 45 金 → 还差 2 只（预算 38：四片 32 字，装得下）
+  assert.equal(reviveTip(rows, { gold: 0 }, [], 38, map([40, 50])), "备解毒药 · 本图连死 8 次 · 打怪攒药钱 · 还差 2 只");
+  // 没有地图：只数不报，其余与 0.11.294 逐字一致
+  assert.equal(reviveTip(rows, { gold: 0 }, [], 38), "备解毒药 · 本图连死 8 次 · 打怪攒药钱");
+  // 宽度只够 @24：keep 4 的「还差 2 只」留下，keep 2 的「本图连死 8 次」让位（动作 > 统计）
+  assert.equal(reviveTip(rows, { gold: 0 }, [], 24, map([40, 50])), "备解毒药 · 打怪攒药钱 · 还差 2 只");
+  // 买得起药时不报只数，次数回来
+  assert.equal(reviveTip(rows, { gold: 200 }, [], 24, map([40, 50])), "备解毒药 · 本图连死 8 次 · 按 F 买药");
+  assert.equal(reviveTip(rows, { gold: 0 }, [], 6, map([40, 50])), "备解毒药");
+});

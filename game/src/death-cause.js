@@ -193,12 +193,43 @@ export function canAffordPotion(player) {
  * @param {{gold?: number}} [player]
  * @returns {string}
  */
+function mapGoldPerKill(map) {
+  // 地图的怪表叫 `monsterTypes`（createEntities 也从这里取 baseType）；`monsters` 是实体列表，不在图定义上。
+  const list = Array.isArray(map?.monsterTypes) ? map.monsterTypes : [];
+  if (!list.length) return 0;
+  const total = list.reduce((sum, monster) => sum + Math.max(0, Number(monster?.gold) || 0), 0);
+  // 取均值：同图各怪金币差不大（typeIndex 每档只差 1.125），均值最贴近「杀一只大概多少」。
+  // 没吃到「猎金」祝福时这是下限，报出来的只数偏保守——宁可比实际多算一只，不让玩家空手跑一趟。
+  return Math.max(1, Math.round(total / list.length));
+}
+
 export function reviveExitText(player) {
   return canAffordPotion(player) ? "按 F 买药" : "打怪攒药钱";
 }
 
+/**
+ * 买不起药时「还差几只怪」的独立片段（0.11.295）。
+ * 单独成片而不是塞进出口的括号里：toast 一行 38 字，塞进去会把「本图连死 N 次」挤掉
+ * （出口的保留优先级高于次数）；拆开后它是最低优先级，宽裕才出现、紧张就整片丢，行为自动退化回 0.11.294。
+ * @param {{gold?: number}} [player]
+ * @param {number} goldPerKill 本图单只怪的平均金币（{@link mapGoldPerKill}）
+ * @returns {string} 空串表示不报（有钱买 / 拿不到金币口径）
+ */
+export function potionShortfall(player, goldPerKill) {
+  if (canAffordPotion(player)) return "";
+  const per = Math.max(0, Math.floor(Number(goldPerKill) || 0));
+  if (!per) return "";
+  const gold = Math.max(0, Math.floor(Number(player?.gold) || 0));
+  const need = Math.ceil((REVIVE_POTION_PRICE - gold) / per);
+  // 上限 9+ 只为控宽：真差十几只时，多写一个数字也改变不了「先刷一会儿」这个结论。
+  return `还差 ${need > 9 ? "9+" : need} 只`;
+}
+
 const KEEP_COUNT = 2; // 次数（本图连死 N 次 / 连死 N 次）——信息量最低，最先丢
 const KEEP_BOSS = 1; // 首领残血（首领剩 12%）——鼓励性信息，最后才轮到它占位置
+// 还差 N 只（0.11.295）：故意的 keep 高于次数——「去打 2 只」是能立刻照做的动作，
+// 「本图连死 9 次」只是历史统计（且出口片段出现本身就等于"你被困住了"）。宽度只够一片时留前者。
+const KEEP_SHORTFALL = 4;
 
 /**
  * 把当前死亡上下文翻成一组**按显示顺序排列**的片段，并给每片标上保留优先级。
@@ -208,7 +239,7 @@ const KEEP_BOSS = 1; // 首领残血（首领剩 12%）——鼓励性信息，�
  * @param {Array<object>} [inventory]
  * @returns {Array<{text: string, keep: number}>}
  */
-export function reviveSegments(rows, player, inventory) {
+export function reviveSegments(rows, player, inventory, map) {
   const list = Array.isArray(rows) ? rows : [];
   const last = list[list.length - 1];
   const out = [];
@@ -242,6 +273,10 @@ export function reviveSegments(rows, player, inventory) {
     // 顺带把 3 个字还给预算（5+3=7 字）。
     // 0.11.291：买不起就别指商店（见 reviveExitText）。金币打空时指向「出去杀怪换钱」这一个真动作。
     out.push({ text: reviveExitText(player), keep: KEEP_PARKED });
+    // 0.11.295：买不起时补一句「还差几只」——否则玩家只知道自己穷，不知道还要刷多久。
+    // keep 4（高于次数 2）：缺钱时「还差几只」比「又死了几次」更可行动，宽度让位时先丢次数。
+    const shortfall = potionShortfall(player, mapGoldPerKill(map));
+    if (shortfall) out.push({ text: shortfall, keep: KEEP_SHORTFALL });
     // 深坑且确实有钱有料能强化，再补一个「变强」的动作；买不起 / 满级 / 缺料就不说。
     // 0.11.290：带上**哪个部位**——装备面板是点槽强化的，只说「强化装备」玩家还要逐个试一遍。
     const pick = mapStreak >= STUCK_HARD_STREAK_MIN ? firstEnhanceable(player, inventory) : null;
@@ -276,7 +311,7 @@ export function fitReviveSegments(segments, budget) {
  * @param {number} [budget] 这段后缀可用的字数（调用方按 toast 前缀已占多少来扣）
  * @returns {string} 无可说内容时返回空串
  */
-export function reviveTip(rows, player, inventory, budget = REVIVE_TIP_MAX) {
+export function reviveTip(rows, player, inventory, budget = REVIVE_TIP_MAX, map = null) {
   const limit = budget == null ? REVIVE_TIP_MAX : Math.max(0, Number(budget) || 0);
-  return fitReviveSegments(reviveSegments(rows, player, inventory), limit);
+  return fitReviveSegments(reviveSegments(rows, player, inventory, map), limit);
 }
