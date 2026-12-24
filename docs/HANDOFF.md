@@ -2524,7 +2524,9 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - **字节账**：不做减法时 76,752B（余 248B，离下限 200B 只剩 48B）；把五条拾取日志共用前缀
   （`拾取 <名字>，` 只写一份）回收 80B 后 76,672B；`bump 0.11.302` 后 **76,741B（余 259B）**。
 - 数字：单测 **702/702**、`check` 19/19、`check:doc-links` PASS、`format:check` clean、
-  新增 `ui-red-drop-persist`（UI 用例 **121 条**）PASS、`check:soak` / 全量 UI 见收尾补记。
+  新增 `ui-red-drop-persist`（UI 用例 **121 条**）PASS、**全量 UI 121/121（805s）**、
+  `check:soak` 主城 6 分钟 PASS（堆 Δ3MB、0 报错）与深层 F40 6 分钟 PASS（换 7 层、堆 Δ2MB）、
+  `release:e2e` OK（0.11.302→0.11.303）。
 - 用例反证：把回填改回旧写法后重建，B 段立刻红（`再死一次把旧的红名掉落静默清掉了：[]`）。
 - 用例三坑：`catalog()` 是 Promise 且只含已载入地图（先 `maps.load()` + 等 `maps.ready`，否则
   `travel` 报「未知地图：undefined」）；城镇回血在死亡判定前（站城里 `hp=0` 死不了）；toast 排队。

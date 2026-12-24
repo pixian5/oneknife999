@@ -11,7 +11,7 @@
 - **提示点名**：地上有红名掉落时换图文案追加「（含倒下的装备）」。
 - **字节**：不做减法时 76,752B（余 248B）；五条拾取日志共用前缀后 **76,741B（余 259B）**。
 - 数字：单测 **702/702**、`check` 19/19、`check:doc-links` PASS、`format:check` clean、
-  新增 `ui-red-drop-persist` PASS（UI 用例 **121 条**）、`check:soak` PASS、全量 UI 见 HANDOFF §66。
+  新增 `ui-red-drop-persist` PASS、全量 UI **121/121（805s）**、`check:soak` 主城与深层 F40 双模式 PASS。
 
 
 ## 0.11.301 — 2026-12-25
