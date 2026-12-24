@@ -291,7 +291,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.272";
+const CURRENT_APP_VERSION = "0.11.273";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1869,8 +1869,18 @@ export function checkMapCompletion() {
     p.chapterKillsAt = Number(p.kills) || 0;
     // 第 100 关有自己的庆典卡，不再叠横幅。
     if (done < 100)
+      // 0.11.273：把本章那几条死亡上下文一并交给字幕，由字幕自己算「主要死因」——
+      // 统计逻辑放在懒包里，主包只多传一个切片，首屏字节几乎不动。
       void import("./chapter-banner.js")
-        .then((module) => module.show({ title: map.story.chapterTitle, seconds: secs, deaths, kills }))
+        .then((module) =>
+          module.show({
+            title: map.story.chapterTitle,
+            seconds: secs,
+            deaths,
+            kills,
+            causes: deaths ? (state.diagnostics?.deaths || []).slice(-deaths) : []
+          })
+        )
         .catch(console.error);
   }
   log(`<b>剧情揭示</b>：${map.story.reveal}`, "loot");

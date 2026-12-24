@@ -173,6 +173,10 @@ async function main() {
           p.chapterKillsAt = 28;
           p.deaths = 5;
           p.chapterDeathsAt = 2;
+          // 0.11.273：本章 3 次死亡的上下文（字幕据此算「主要死因」）——2 次中毒 + 1 次地面危险区
+          const st = api.testApi.state();
+          st.diagnostics ||= {};
+          st.diagnostics.deaths = [{ killer: "中毒" }, { killer: "地面危险区" }, { killer: "中毒" }];
           const done = api.modules.main.checkMapCompletion();
           api.testApi.renderAll();
           return {
@@ -203,6 +207,8 @@ async function main() {
         assert.match(banner.text, /用时 20 分/, `横幅应带本章用时：${banner.text}`);
         assert.match(banner.text, /击杀 12/, `横幅应带本章击杀增量：${banner.text}`);
         assert.match(banner.text, /死亡 3 次/, `横幅应带本章死亡增量：${banner.text}`);
+        // 0.11.273：主要死因（本章 3 次死亡里「中毒」2 次最多）——只在死亡 ≥2 时出现
+        assert.match(banner.text, /主要死因：中毒 ×2/, `横幅应带本章主要死因：${banner.text}`);
         assert.notEqual(banner.opacity, "0", `横幅应可见：opacity=${banner.opacity}`);
         // 非阻塞是硬要求：绝不接收点击，且在视口内（390 宽下曾被挤成 4 行、压住顶部按钮，已否决）
         assert.equal(banner.pointer, "none", `横幅不得接收点击：pointer-events=${banner.pointer}`);
@@ -256,7 +262,7 @@ async function main() {
           return { x: box.x, y: box.y, w: box.width, h: box.height, vw: innerWidth, vh: innerHeight };
         });
         assert.ok(narrow.x >= 0 && narrow.x + narrow.w <= narrow.vw + 1, `窄屏字幕越界：${JSON.stringify(narrow)}`);
-        assert.ok(narrow.h <= 120, `窄屏字幕应两行内（被挤成多行＝宽度算错）：${JSON.stringify(narrow)}`);
+        assert.ok(narrow.h <= 120, `窄屏字幕应三行内（标题 + 增量 + 死因；被挤成更多行＝宽度算错）：${JSON.stringify(narrow)}`);
         assert.ok(narrow.y + narrow.h <= narrow.vh, `窄屏字幕超出底部：${JSON.stringify(narrow)}`);
         assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
       } finally {

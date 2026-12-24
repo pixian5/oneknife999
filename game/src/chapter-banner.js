@@ -42,10 +42,27 @@ function hide() {
   banner.style.transform = "translate(-50%,-50%) scale(.985)";
 }
 
+// 0.11.273：本章「主要死因」。数据来自 main.js 传进来的本章死亡上下文切片
+// （`player.lastKiller` 已经是人话：怪名 / 怪名·反伤 / 地面危险区 / 中毒）。
+// 只报次数最多的一条，并列时取先出现的——「为什么这章死了 3 次」是玩家最想知道的一句话，
+// 不需要一份统计报表。0 次死亡或数据缺失时不显示这一行。
+function topCause(causes) {
+  const tally = new Map();
+  for (const entry of Array.isArray(causes) ? causes : []) {
+    const label = String(entry?.killer || "").trim();
+    if (!label) continue;
+    tally.set(label, (tally.get(label) || 0) + 1);
+  }
+  let best = null;
+  for (const [label, count] of tally) if (!best || count > best.count) best = { label, count };
+  return best;
+}
+
 /**
  * 显示章末字幕。
- * @param {{ title: string, seconds: number, deaths: number, kills: number }} info
- *   title 章节名（如「第4章 · 血色边境」），seconds / deaths / kills 为本章增量。
+ * @param {{ title: string, seconds: number, deaths: number, kills: number, causes?: Array<object> }} info
+ *   title 章节名（如「第4章 · 血色边境」），seconds / deaths / kills 为本章增量，
+ *   causes 为本章死亡上下文切片（用于算主要死因，可缺省）。
  */
 export function show(info) {
   const node = ensureBanner();
@@ -54,9 +71,14 @@ export function show(info) {
   const parts = [`用时 ${spanText(info?.seconds)}`, `击杀 ${kills}`];
   // 零死亡是值得说的事（说明这章没卡人），明确写出来，比省略更有信息量。
   parts.push(deaths ? `死亡 ${deaths} 次` : "零死亡");
+  // 死因单独一行（不塞进上面那行）：390px 下那行已经接近满宽，再拼一段会被挤断成两行。
+  // 多这一行总高仍远小于用例的 120px 上限，且字幕依旧 `pointer-events:none`，不挡任何点击。
+  const cause = deaths > 1 ? topCause(info?.causes) : null;
+  const causeLine = cause ? `<span style="display:block;color:#c9a07a;font-size:13px">主要死因：${cause.label} ×${cause.count}</span>` : "";
   node.innerHTML =
     `<b style="display:block;font-size:17px;letter-spacing:.5px;color:#f3d9a8">${String(info?.title || "本章")} 完成</b>` +
-    `<span style="color:#b3a48f;font-size:13px">${parts.join(" · ")}</span>`;
+    `<span style="color:#b3a48f;font-size:13px">${parts.join(" · ")}</span>` +
+    causeLine;
   node.style.opacity = "1";
   node.style.transform = "translate(-50%,-50%) scale(1)";
   clearTimeout(timer);
