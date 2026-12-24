@@ -4,6 +4,16 @@
 
 ## 0.11.279 — 待发布
 
+## 0.11.280 — 2026-12-24
+
+### 章末逻辑下沉懒包
+
+- 新建 `game/src/chapter-end.js`：`announceChapterEnd({player, done, title, log, causes})` 接管章末用时/击杀/死亡增量、
+  章末日志、章初快照推进与横幅调度；`done < 100` 才弹横幅。
+- `spanText` 从 `abyss-pace.js` 导出复用，`main.js` 删除该函数与整段章末拼装。
+- 修 bug：章初快照大于累计用时（换档/导入旧档）时 `seconds` 为负，现在夹到 0。
+- 首屏 76,598B / 77,000B（余 402B）、main 源码 36,487B（-129B）；单测 678/678；定向 ui-pace-summary 改 waitForFunction 后 PASS。
+
 ## 0.11.279 — 2026-12-24
 
 ### 连死同因提醒
