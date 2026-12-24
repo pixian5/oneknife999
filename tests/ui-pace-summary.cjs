@@ -73,8 +73,8 @@ function chapterSave() {
   return save;
 }
 
-async function boot(browser, save, mapId) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+async function boot(browser, save, mapId, viewport = { width: 1440, height: 900 }) {
+  const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -189,13 +189,25 @@ async function main() {
         await page.waitForFunction(() => Boolean(document.querySelector("#chapterBanner")), null, { timeout: 10000 });
         const banner = await page.evaluate(() => {
           const node = document.querySelector("#chapterBanner");
-          return { text: node?.textContent || "", opacity: node ? getComputedStyle(node).opacity : "0" };
+          if (!node) return { text: "", opacity: "0", pointer: "", rect: null };
+          const style = getComputedStyle(node);
+          const box = node.getBoundingClientRect();
+          return {
+            text: node.textContent || "",
+            opacity: style.opacity,
+            pointer: style.pointerEvents,
+            rect: { x: box.x, y: box.y, w: box.width, h: box.height, vw: innerWidth, vh: innerHeight }
+          };
         });
         assert.match(banner.text, /完成/, `横幅应写明章节完成：${banner.text}`);
         assert.match(banner.text, /用时 20 分/, `横幅应带本章用时：${banner.text}`);
         assert.match(banner.text, /击杀 12/, `横幅应带本章击杀增量：${banner.text}`);
         assert.match(banner.text, /死亡 3 次/, `横幅应带本章死亡增量：${banner.text}`);
         assert.notEqual(banner.opacity, "0", `横幅应可见：opacity=${banner.opacity}`);
+        // 非阻塞是硬要求：绝不接收点击，且在视口内（390 宽下曾被挤成 4 行、压住顶部按钮，已否决）
+        assert.equal(banner.pointer, "none", `横幅不得接收点击：pointer-events=${banner.pointer}`);
+        assert.ok(banner.rect.w <= banner.rect.vw, `横幅超宽：${banner.rect.w} > ${banner.rect.vw}`);
+        assert.ok(banner.rect.x >= 0 && banner.rect.x + banner.rect.w <= banner.rect.vw + 1, `横幅越界：${JSON.stringify(banner.rect)}`);
         const snap = await page.evaluate(() => {
           const p = window.__ONEKNIFE_E2E__.testApi.state().player;
           return { deaths: p.chapterDeathsAt, kills: p.chapterKillsAt };
@@ -210,6 +222,42 @@ async function main() {
           return { repeated: (after.match(/关用时/g) || []).length, before: (before.match(/关用时/g) || []).length };
         });
         assert.equal(again.repeated, again.before, "重复结算不应重复记章末用时");
+        assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
+      } finally {
+        await context.close();
+      }
+    }
+    // ③ 360px 窄屏：章末字幕必须留在视口内、两行内（贴顶版本曾压住设置/音效按钮，已否决）
+    {
+      const save = chapterSave();
+      const mapId = save.currentMapId;
+      const { context, page, errors } = await boot(browser, save, mapId, { width: 360, height: 640 });
+      try {
+        await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          const p = api.testApi.state().player;
+          p.playSeconds = 5000;
+          p.chapterAt = 3800;
+          p.kills = 40;
+          p.chapterKillsAt = 28;
+          api.modules.main.checkMapCompletion();
+        });
+        await page.waitForFunction(
+          () => {
+            const node = document.querySelector("#chapterBanner");
+            return node && getComputedStyle(node).opacity === "1";
+          },
+          null,
+          { timeout: 10000 }
+        );
+        const narrow = await page.evaluate(() => {
+          const node = document.querySelector("#chapterBanner");
+          const box = node.getBoundingClientRect();
+          return { x: box.x, y: box.y, w: box.width, h: box.height, vw: innerWidth, vh: innerHeight };
+        });
+        assert.ok(narrow.x >= 0 && narrow.x + narrow.w <= narrow.vw + 1, `窄屏字幕越界：${JSON.stringify(narrow)}`);
+        assert.ok(narrow.h <= 120, `窄屏字幕应两行内（被挤成多行＝宽度算错）：${JSON.stringify(narrow)}`);
+        assert.ok(narrow.y + narrow.h <= narrow.vh, `窄屏字幕超出底部：${JSON.stringify(narrow)}`);
         assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
       } finally {
         await context.close();
