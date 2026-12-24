@@ -2532,7 +2532,7 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   数据不进存档 → 文案必须写「本局」，不许冒充「历来」。
 - 口径表（五处出口）已写进 docs 0505/0520 两份文档与经验 05。
 - 数字：单测 **701/701**（新增 topStuckStages 两条）、`check` 19/19、`check:doc-links` PASS、`format:check` clean、
-  定向 `ui-shop-shortfall` / `ui-pace-summary` PASS、**全量 UI 118/118**、`release:e2e` 见下。
+  定向 `ui-shop-shortfall` / `ui-pace-summary` PASS、**全量 UI 118/118（782s）**、`release:e2e` **OK**（0.11.299→0.11.300）。
 - 字节：首屏 **76,615B / 77,000B（余 385B）**（两处改动全在懒包，主包 0 改动）；开局三包 55,774B br（main 36,520）。
 - **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上内容仍是 **0.11.289**，积压 **10 个版本**（0.11.290–0.11.299）。
 - 提交：见 `git log`；tag `v0.11.299` 双远端已同步。
