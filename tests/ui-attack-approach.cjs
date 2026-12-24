@@ -34,7 +34,13 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     await page.waitForTimeout(100);
 
     await page.locator("#normalAttackBtn").click();
-    await page.waitForTimeout(120);
+    // 0.11.274：目标栏的「自动接近中」是下一帧渲染时才写进去的，固定 sleep 120ms 在全套件并发时不够，
+    // 实测出现过 hint 只读到「84/84 · 距 163 · 超射程 70」的红。改成等文案出现，超时也让断言报真实文案。
+    await page
+      .waitForFunction(() => /自动接近中/.test(document.querySelector("#targetHint")?.textContent || ""), null, {
+        timeout: 3000
+      })
+      .catch(() => {});
     const started = await page.evaluate(() => {
       const snap = window.__ONEKNIFE_E2E__.snapshot();
       return {

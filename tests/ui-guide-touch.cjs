@@ -29,6 +29,19 @@ async function audit(browser, viewport) {
   await enterGame(page, BASE_URL);
   // 引导条由 HUD 懒包渲染；等到有真实文案再取样，避免读占位。
   await page.waitForFunction(() => (document.querySelector("#guideBanner")?.textContent || "").trim().length > 0, null, { timeout: 20000 });
+  // 0.11.274：文案落 DOM 与去 hidden 不一定是同一帧（懒包先写内容后显形）。
+  // 全套件并发时出现过「有文案但 hidden 还没摘」的偶发红，这里直接等「可见」，
+  // 真不显形则超时后由下面的断言报出真实状态。
+  await page
+    .waitForFunction(
+      () => {
+        const banner = document.querySelector("#guideBanner");
+        return Boolean(banner) && !banner.classList.contains("hidden") && (banner.textContent || "").trim().length > 0;
+      },
+      null,
+      { timeout: 5000 }
+    )
+    .catch(() => {});
   const guide = await page.evaluate(() => {
     const banner = document.querySelector("#guideBanner");
     return {

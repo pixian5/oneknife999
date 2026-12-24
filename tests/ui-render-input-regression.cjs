@@ -241,19 +241,39 @@ async function verifyBossRespawnCountdown(page) {
   });
   let bossDead = false;
   // 0.6.8：慢机器上 dt 被钳制，冷却推进慢，30 秒可能打不死首领，放宽到 60 秒。
+  // 0.11.274：原来是 some(boss && !alive)，只要有一只带 boss 标记的实体倒下就算过；
+  // 实测全套件并发（机器 load ~4）时出现过「裂碑领主还活着 · 10% 生命 · 阶段 2/2」却判定已击杀，
+  // 随后读不到刷新读秒直接红。改成要求所有 boss 实体都不 alive，且至少存在一只。
   for (let i = 0; i < 240 && !bossDead; i += 1) {
     await sleep(250);
-    bossDead = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.entities.some((entity) => entity.boss && !entity.alive));
+    bossDead = await page.evaluate(() => {
+      const list = (window.__ONEKNIFE_E2E__.snapshot()?.entities || []).filter((entity) => entity.boss);
+      return list.length > 0 && list.every((entity) => !entity.alive);
+    });
   }
   await page.evaluate(() => clearInterval(window.__autoAttack));
   assert.ok(bossDead, "首领未在 60 秒内被击杀");
 
+  // 区域动态是签名缓存渲染的，击杀后要等下一帧落文案；等文案而不是等固定时长。
   const readRespawn = () =>
     page.evaluate(() => {
       const text = document.querySelector("#mapDynamics").textContent.replace(/\s+/g, " ").trim();
       const match = text.match(/首领已击破 · (\d+)s 后刷新/);
-      return { respawn: match ? Number(match[1]) : null, alert: document.querySelector("#bossAlertText").textContent };
+      const bosses = (window.__ONEKNIFE_E2E__.snapshot()?.entities || [])
+        .filter((entity) => entity.boss)
+        .map((entity) => ({ alive: entity.alive, hp: entity.hp, phase: entity.phase, respawn: entity.respawn }));
+      return {
+        respawn: match ? Number(match[1]) : null,
+        dynamics: text,
+        bosses,
+        alert: document.querySelector("#bossAlertText").textContent
+      };
     });
+  await page
+    .waitForFunction(() => /首领已击破 · \d+s 后刷新/.test(document.querySelector("#mapDynamics")?.textContent || ""), null, {
+      timeout: 6000
+    })
+    .catch(() => {});
   const first = await readRespawn();
   await sleep(3200);
   const second = await readRespawn();
