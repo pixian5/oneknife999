@@ -188,7 +188,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.equal(gear.seventh.length, 1, `第 7 次死亡应有一条复活提示：${JSON.stringify(gear.seventh)}`);
     assert.ok(!gear.seventh[0].includes("强化装备"), `不到 8 次不该提强化：${gear.seventh[0]}`);
     assert.equal(gear.eighth.length, 1, `第 8 次死亡应有一条复活提示：${JSON.stringify(gear.eighth)}`);
-    assert.match(gear.eighth[0], /本图连死 \d+ 次 · 按 F 买药 · 强化装备$/, `8 次且能强化时应追加「强化装备」：${gear.eighth[0]}`);
+    assert.match(gear.eighth[0], /本图连死 \d+ 次 · 按 F 买药 · 强化装备（武器）$/, `8 次且能强化时应追加部位：${gear.eighth[0]}`);
     assert.equal(gear.ninth.length, 1, `第 9 次死亡应有一条复活提示：${JSON.stringify(gear.ninth)}`);
     assert.ok(!gear.ninth[0].includes("强化装备"), `金币不够就不该提强化：${gear.ninth[0]}`);
     assert.match(gear.ninth[0], /本图连死 \d+ 次 · 按 F 买药$/, `撤回强化后仍应保留出口：${gear.ninth[0]}`);

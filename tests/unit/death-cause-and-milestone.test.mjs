@@ -260,7 +260,7 @@ test("canEnhanceAny / reviveTip：8 次深坑才提「强化装备」，且必�
   assert.ok(!seven.includes("强化装备"), `7 次不该提强化：${seven}`);
   // 8 次 + 能强化：追加「强化装备」
   const eight = reviveTip(deep(8), player(), []);
-  assert.match(eight, /本图连死 8 次 · 按 F 买药 · 强化装备$/);
+  assert.match(eight, /本图连死 8 次 · 按 F 买药 · 强化装备（武器）$/, `深坑要指明部位：${eight}`);
   // 8 次但强化不起：只说「按 F 买药」，不许给做不到的建议
   const poor = reviveTip(deep(8), player({ gold: 10 }), []);
   assert.match(poor, /本图连死 8 次 · 按 F 买药$/);
@@ -280,14 +280,14 @@ test("canEnhanceAny / reviveTip：8 次深坑才提「强化装备」，且必�
     player(),
     []
   );
-  assert.equal(same, "备解毒药 · 连死 8 次 · 按 F 买药 · 强化装备");
+  assert.equal(same, "备解毒药 · 连死 8 次 · 按 F 买药 · 强化装备（武器）");
   // 认不出的怪名同因 8 次：没有解法短语，别的照给
   const sameUnknown = reviveTip(
     Array.from({ length: 8 }, () => at("abyss-F12", "毒蛛")),
     player(),
     []
   );
-  assert.equal(sameUnknown, "连死 8 次 · 按 F 买药 · 强化装备");
+  assert.equal(sameUnknown, "连死 8 次 · 按 F 买药 · 强化装备（武器）");
   // 最长文案仍是一行量级（640×360 下 ~384px，toast-fit 用例兜底几何）
   assert.ok(same.length <= 34, `后缀过长：${same}`);
 });
@@ -303,12 +303,12 @@ test("reviveSegments / fitReviveSegments：片段表按优先级丢，先丢次�
   const player = { gold: 200, equipment: { weapon: { slot: "weapon", name: "铁剑", enhance: 0, power: 10 } } };
   assert.deepEqual(
     reviveSegments(eight, player, []).map((seg) => seg.text),
-    ["本图连死 8 次", "按 F 买药", "强化装备"]
+    ["本图连死 8 次", "按 F 买药", "强化装备（武器）"]
   );
   // 保留优先级必须「动作 > 次数」：否则一超长就先丢动作，等于回到 0.11.285 的老毛病
   const keeps = Object.fromEntries(reviveSegments(eight, player, []).map((seg) => [seg.text, seg.keep]));
   assert.ok(keeps["按 F 买药"] > keeps["本图连死 8 次"], "出口必须比次数更值得留");
-  assert.ok(keeps["强化装备"] > keeps["本图连死 8 次"], "变强建议也必须比次数更值得留");
+  assert.ok(keeps["强化装备（武器）"] > keeps["本图连死 8 次"], "变强建议也必须比次数更值得留");
   // 同优先级（两片都是次数）时丢靠后的那片
   assert.equal(
     fitReviveSegments(
@@ -354,7 +354,8 @@ test("reviveSegments / fitReviveSegments：片段表按优先级丢，先丢次�
   // 预算再紧到 8 字：只能留优先级最高的解法
   assert.equal(reviveTip(nine, player, [], 8), "反伤先停手");
   // 预算充裕时三片齐全
-  assert.equal(reviveTip(nine, player, [], 38), "反伤先停手 · 本图连死 9 次 · 按 F 买药 · 强化装备");
+  // 38 字刚好装下四片（5+3+9+3+7+3+8 = 38）：说明「部位」没把预算撑爆
+  assert.equal(reviveTip(nine, player, [], 38), "反伤先停手 · 本图连死 9 次 · 按 F 买药 · 强化装备（武器）");
 });
 
 test("reviveTip：首领残血只在「没连死 + 真的快打死」时才报", async () => {
@@ -372,4 +373,32 @@ test("reviveTip：首领残血只在「没连死 + 真的快打死」时才报",
   // 没有这个字段（老存档 / 非首领致死）→ 不报，不写成 NaN
   assert.equal(reviveTip([at("c01-10", "沙蝎王")]), "");
   assert.equal(reviveTip([at("c01-10", "沙蝎王", null)]), "");
+});
+
+test("firstEnhanceable：带回「哪个部位」，且与 canEnhanceAny 同源", async () => {
+  const { firstEnhanceable, canEnhanceAny, reviveTip } = await import("../../game/src/death-cause.js");
+  const sword = { slot: "weapon", name: "铁剑", enhance: 0, power: 10 };
+  const helmet = { slot: "helmet", name: "铁盔", enhance: 15, power: 5 };
+  // 武器可强化、头盔已满级 → 只点名武器
+  assert.deepEqual(
+    (({ slot, item }) => ({ slot, item: item.name }))(firstEnhanceable({ gold: 200, equipment: { weapon: sword, helmet } }, [])),
+    { slot: "weapon", item: "铁剑" }
+  );
+  // 一路扫到第二件：武器没穿时轮到头盔（+0 可强化）
+  assert.equal(
+    firstEnhanceable({ gold: 200, equipment: { weapon: null, helmet: { ...helmet, enhance: 0 } } }, []).slot,
+    "helmet"
+  );
+  // 一件都不行 / 脏数据：null，且 canEnhanceAny 同步为 false
+  for (const player of [null, {}, { gold: 0, equipment: { weapon: sword } }, { gold: 99999, equipment: { weapon: helmet } }]) {
+    assert.equal(firstEnhanceable(player, []), null, `不该认为可强化：${JSON.stringify(player)}`);
+    assert.equal(canEnhanceAny(player, []), false);
+  }
+  // 部位标签进文案：头盔档（不是武器）
+  const at = (killer) => ({ mapId: "abyss-F9", killer });
+  const deep = Array.from({ length: 8 }, (_, i) => at(["中毒", "沙蝎王", "毒蛛"][i % 3]));
+  assert.match(
+    reviveTip(deep, { gold: 200, equipment: { helmet: { slot: "helmet", name: "铁盔", enhance: 0 } } }, []),
+    /按 F 买药 · 强化装备（头盔）$/
+  );
 });

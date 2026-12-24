@@ -7,7 +7,7 @@
 // 约束：懒包之间可以互相 import（build-bundles 只禁止懒包 import 主包模块），
 // 所以 chapter-banner 与 render-hud-panels 共用本模块不会把任何字节带回首屏。
 
-import { enhanceQuote } from "./config.js";
+import { EQUIPMENT_SLOTS, enhanceQuote } from "./config.js";
 
 /**
  * 取出现次数最多的死因。
@@ -132,19 +132,29 @@ export const STUCK_STREAK_MIN = 5;
 export const STUCK_HARD_STREAK_MIN = 8;
 
 /**
+ * 找出第一件**立刻可强化**（金币与材料都够）的已穿戴装备。
+ * 0.11.290：原来只回答「能不能强化」，玩家还得自己开装备面板逐个槽点一遍——现在顺手带回**哪个部位**。
+ * @param {{equipment?: Record<string, object>, gold?: number}} player
+ * @param {Array<object>} [inventory]
+ * @returns {{slot: string, item: object} | null} 一件都强化不起时返回 null
+ */
+export function firstEnhanceable(player, inventory) {
+  const gold = Number(player?.gold) || 0;
+  const list = Array.isArray(inventory) ? inventory : [];
+  for (const [slot, item] of Object.entries(player?.equipment || {})) {
+    if (item && enhanceQuote(item, gold, list).canEnhance) return { slot, item };
+  }
+  return null;
+}
+
+/**
  * 当前是否有任意一件已穿戴装备**立刻可强化**（金币与材料都够）。
  * @param {{equipment?: Record<string, object>, gold?: number}} player
  * @param {Array<object>} [inventory]
  * @returns {boolean}
  */
 export function canEnhanceAny(player, inventory) {
-  const gold = Number(player?.gold) || 0;
-  const gear = player?.equipment || {};
-  for (const item of Object.values(gear)) {
-    if (!item) continue;
-    if (enhanceQuote(item, gold, Array.isArray(inventory) ? inventory : []).canEnhance) return true;
-  }
-  return false;
+  return Boolean(firstEnhanceable(player, inventory));
 }
 
 // 连续同因多少次要开口。3 次是「同一套操作反复失败」的最低样本，
@@ -207,9 +217,9 @@ export function reviveSegments(rows, player, inventory) {
     // 顺带把 3 个字还给预算（5+3=7 字）。
     out.push({ text: "按 F 买药", keep: KEEP_PARKED });
     // 深坑且确实有钱有料能强化，再补一个「变强」的动作；买不起 / 满级 / 缺料就不说。
-    if (mapStreak >= STUCK_HARD_STREAK_MIN && canEnhanceAny(player, inventory)) {
-      out.push({ text: "强化装备", keep: KEEP_GEARS });
-    }
+    // 0.11.290：带上**哪个部位**——装备面板是点槽强化的，只说「强化装备」玩家还要逐个试一遍。
+    const pick = mapStreak >= STUCK_HARD_STREAK_MIN ? firstEnhanceable(player, inventory) : null;
+    if (pick) out.push({ text: `强化装备（${EQUIPMENT_SLOTS[pick.slot]?.label || pick.item.name || pick.slot}）`, keep: KEEP_GEARS });
   }
   return out;
 }

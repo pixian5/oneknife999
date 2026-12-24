@@ -1,8 +1,19 @@
 # Changelog
 
+## 0.11.290 — 待发布
+
 ## 0.11.289 — 待发布
 
 ## 0.11.288 — 待发布
+
+## 0.11.290 — 2026-12-25
+
+### 「强化装备」指明哪个部位
+
+- `death-cause.js` 新增 `firstEnhanceable(player, inventory)` → `{slot, item}`；`canEnhanceAny` 改为 `Boolean(...)` 保持兼容。
+- 深坑文案：`强化装备` → `强化装备（武器）`（`EQUIPMENT_SLOTS[slot].label`），对应装备面板里要点的那一格。
+- 长度经片段表预算核对：正常档 291px / 384px；部位较长时按 keep 丢次数，动作不被裁。
+- 用例：单测专项 17 条（新增 `firstEnhanceable`）、`ui-death-recap`、`ui-toast-revive-fit` 同步。
 
 ## 0.11.289 — 2026-12-25
 

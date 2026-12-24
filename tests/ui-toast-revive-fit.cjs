@@ -71,7 +71,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.ok(result.text.includes("已复活"), `复活 toast 未出现：${JSON.stringify(result)}`);
     assert.match(result.text, /本图连死 \d+ 次/, `未出现本图连死计数：${result.text}`);
     assert.ok(result.text.includes("按 F 买药"), `关键出口提示被裁或丢失：${result.text}`);
-    assert.ok(result.text.includes("强化装备"), `深坑强化提示缺失或被他条挤掉：${result.text}`);
+    assert.ok(result.text.includes("强化装备（武器）"), `深坑强化提示缺失或没指明部位：${result.text}`);
     assert.ok(
       result.scrollWidth <= result.clientWidth + 1,
       `横屏 toast 发生溢出（会被省略号裁掉尾部）：scrollWidth=${result.scrollWidth} clientWidth=${result.clientWidth} text="${result.text}"`
