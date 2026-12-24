@@ -2017,3 +2017,19 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
 - 发布：`1f776e32` + tag `v0.11.262`；`E2E OK | 0.11.262 -> 0.11.263`；
   `DEPLOY PASS version=0.11.262 commit=1f776e32 bootBr=76752 files=75 ok=75`；smoke 3/3；三端 drift 0。
 - 下一轮 P0：「提示 → 死亡下降」的斜率建模（`ALERT_KITE`），再决定战士是否仍要补偿；99/100 关落差优先用地图数据侧字段（零字节）。
+
+## 2026-12-24 08:52 · 0.11.263 已发布（百图通关庆典卡）
+
+- 产品：第 100 关清完弹「一刀999 · 百图征途完成」卡（难度/职业、最终等级、累计击杀、累计死亡、金币、首领印记、最深深层 + 深层引导）；
+  点「继续」/点背景关闭，12 秒自动收起；不引入暂停状态机（通关帧场上已清空，最快 28–45 秒后重生）。
+- 结构：新懒包 `game/src/campaign-clear-panel.js`，**不 import 任何模块**（懒包引主包模块会拆共用 chunk 让 build 红），
+  中文标签/千分位自备；触发放在 HUD 懒包每帧 `renderStatusIcons()` → 主包零改动。
+- 触发判据（两版被推翻）：最终关 `completed + completionAnnounced` + `localStorage["oneknife999-campaign-clear-seen"]`；
+  非最终关未完成时清标记（重开新档仍会再弹）。被推翻的是「cleared 99→100 帧间跃迁」（首帧前通关永不弹）与「completed 位翻转」（刷新语义不清）。
+- 回归：新用例 `test:ui:campaign-clear`（套件 **113**）：99 通 + 第 100 关未完的存档 → `strike` 最后一只小怪 →
+  卡片出现 / 六字段取真实 state（`abyssBest=12`）/ 可关闭 / 刷新不重弹。
+- 验证：单测 **659** · `check` 八项 + `sim-audit` 19/19 · 首屏 **76,750B / 77,000B（余 250B）** · 全量 UI **112/113**
+  （唯一红是 `test:ui:confirm-factory` 的已知偶发假红，单跑即过）· 视口 1280×900 卡片 560×375、390×844 卡片 342×396。
+- 发布：`b8dea1c9` + tag `v0.11.263`；`E2E OK | 0.11.263 -> 0.11.264`；
+  `DEPLOY PASS version=0.11.263 commit=b8dea1c9 bootBr=76750 files=77 ok=77`；smoke 3/3；三端 drift 0；线上懒包 200。
+- 下一轮 P0：「提示 → 死亡下降」斜率（`MELEE_KITE`/`RANGED_KITE`/`RANGED_KITE_ELITE` 扫 0.2/0.3/0.4），再定战士补偿。
