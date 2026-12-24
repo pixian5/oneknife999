@@ -2535,10 +2535,13 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   （0.11.295 → 0.11.296 实测 76,715 → 76,818）。所以本地余量要 ≥275B 才稳过 preflight 的 200B 下限。
 - 数字：单测 **696/696**（`potionShortfall` 8 组边界 + `reviveTip` 三档宽度账 38/24/6）、`check` 19/19、
   `ui-death-recap` PASS（缺钱档 `备解毒药 · 打怪攒药钱 · 还差 N 只`；有钱档 `本图连死 5 次 · 按 F 买药`）、
-  全量 UI **117/117（746s）**。`release:e2e` 结果见下方补记。
+  全量 UI **117/117（746s）**、`release:e2e` **OK**（0.11.295 → 0.11.296，history OK+ROLLBACK、deploy-guard OK、
+  cache c1de84d）。
 - **部署仍受阻**：Instabox 锁定至 2026-12-26 01:18 CST，线上 409、内容仍是 **0.11.289**，仓库已领先 **6 个版本**
-  （0.11.290–0.11.295）。解锁后：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `npm run smoke:online`
+  （0.11.290–0.11.295）。本轮再探 `/VERSION` 仍 **409** `machine_cooldown`（`retryAfterSeconds=76760`，即 2026-12-26 01:18 CST），
+  未尝试绕锁。解锁后：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `npm run smoke:online`
   → `node tools/check-three-end.mjs`，再把发布行补进第 54–59 节。
+- 提交：`fe42171a`（主体）+ `c1de84d6`（计数压缩 / 19B 回收）+ 收尾提交；tag `v0.11.295` 双远端已同步。
 
 ## 58. 0.11.294 发布记录（2026-12-25 03:45，卡层报死因 + 通关文案下沉；**部署仍受阻**）
 
