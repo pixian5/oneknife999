@@ -256,6 +256,13 @@ function abyssSave(completed = false) {
       return { before, after: read(), mapId: runtime.state.currentMapId };
     });
     assert.equal(tally.after, tally.before + 1, `深层死亡应累计到 abyssFloorDeaths：${JSON.stringify(tally)}`);
+    // 0.11.294：同一次死亡还要记「这层死在谁手里」——lastKiller 是「毒蛛」，该层计数必须 +1
+    const killerTally = await page.evaluate(() => {
+      const p = window.__ONEKNIFE_E2E__.modules.runtime.state.player;
+      return { table: p.abyssFloorKillers?.[10] || null };
+    });
+    assert.ok(killerTally.table, `深层死亡应记卡层死因：${JSON.stringify(killerTally)}`);
+    assert.ok(Number(killerTally.table["毒蛛"] || 0) >= 1, `该层应记下 lastKiller「毒蛛」：${JSON.stringify(killerTally.table)}`);
 
     // 0.8.58 深层 HUD 在窄屏同样不能把页面撑出纵向滚动条。
     const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });

@@ -128,6 +128,23 @@ test("topStuckFloors：历来卡层取次数最多的前几层，门槛 3 次、
   assert.deepEqual(topStuckFloors({ 47: 2 }, { min: 2 }), [{ floor: 47, count: 2 }]);
 });
 
+test("topStuckKiller：某层头号死因取次数最多者，门槛 2 次、脏数据不参与", async () => {
+  const { topStuckKiller, STUCK_KILLER_MIN } = await import("../../game/src/abyss-pace.js");
+  assert.equal(STUCK_KILLER_MIN, 2);
+
+  const table = { 47: { "裂碑领主·反伤": 9, 剧毒喷吐: 3 }, 88: { 石甲守卫: 1 } };
+  assert.deepEqual(topStuckKiller(table, 47), { name: "裂碑领主·反伤", count: 9 });
+  // 门槛：只死 1 次的怪不配叫死因
+  assert.equal(topStuckKiller(table, 88), null);
+  // 没有该层 / 空表 / 老档没这键：返回 null，不抛
+  assert.equal(topStuckKiller(table, 120), null);
+  assert.equal(topStuckKiller(undefined, 47), null);
+  assert.equal(topStuckKiller({ 47: null }, 47), null);
+  // 脏值（非数字/0）忽略；min 可覆盖
+  assert.deepEqual(topStuckKiller({ 47: { 未知: "abc", 毒: 2 } }, 47), { name: "毒", count: 2 });
+  assert.deepEqual(topStuckKiller({ 47: { 甲: 1 } }, 47, { min: 1 }), { name: "甲", count: 1 });
+});
+
 test("announceAbyssMilestone：层均不足 90 秒报秒；floor 为 0 时整条不触发", () => {
   const logs = [];
   announceAbyssMilestone({

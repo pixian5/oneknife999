@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.293";
+const CURRENT_APP_VERSION = "0.11.294";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1883,20 +1883,22 @@ export function checkMapCompletion() {
         })
       )
       .catch(console.error);
-  log(`<b>剧情揭示</b>：${map.story.reveal}`, "loot");
-  if (rule.next) {
-    const nextMap = MAPS[rule.next];
-    log(
-      `<b>${map.name}通关</b>：${QUEST_REWARD.gold} 金币、${QUEST_REWARD.marks} 印记已发。走${rule.exit}进<b>${nextMap.name}</b>。`,
-      "loot"
-    );
-    showToast(`${map.name}已通关：前往${rule.exit}进入${nextMap.name}`);
-  } else {
-    log("<b>百图征途完成</b>：100 张地图与 100 名区域首领全部通关。", "loot");
-    showToast("恭喜通关：一刀999 百图征途完成");
-    // 0.6.0 P2 无尽深层解锁提示（真正的进入由 enterAbyss 负责，按 T 或点击出口）。
-    log("无尽深层已解锁：在最终关按 <b>T</b>（或进入东侧出口）可深入下一层，层数越高怪物越强、掉落越好。", "loot");
-  }
+  // 0.11.294：剧情揭示 / 通关指引 / 百图征途完成 / 深层解锁四条文案每张图只跑一次，
+  // 下沉懒包 clear-announce.js 回收首屏字节。奖励与横幅已在此前同步发完，懒包只负责文案。
+  void import("./clear-announce.js")
+    .then((module) =>
+      module.announceMapClear({
+        mapName: map.name,
+        reveal: map.story.reveal,
+        exitText: rule.exit,
+        nextName: rule.next ? MAPS[rule.next].name : "",
+        gold: QUEST_REWARD.gold,
+        marks: QUEST_REWARD.marks,
+        log,
+        showToast
+      })
+    )
+    .catch(console.error);
   return true;
 }
 
@@ -2586,6 +2588,15 @@ export function die() {
   if (diedFloor) {
     const tally = (state.player.abyssFloorDeaths ||= {});
     tally[diedFloor] = (Math.floor(Number(tally[diedFloor]) || 0) || 0) + 1;
+    // 0.11.294：只报层号等于让玩家自己猜装备方向，这里同步记「这层死在谁手里」。
+    // 每层最多 8 个名字（超出的新名字直接丢，保留先到的——先到的才是这一层的主要威胁），
+    // 名字截 24 字防止第三方存档塞长串把面板撑开；净化见 persist.js 的 sanitizeSavedGame。
+    const byKiller = (state.player.abyssFloorKillers ||= {});
+    const table = (byKiller[diedFloor] ||= {});
+    const name = String(state.player.lastKiller || "未知").slice(0, 24);
+    if (name in table || Object.keys(table).length < 8) {
+      table[name] = Math.min(9999, (Math.floor(Number(table[name]) || 0) || 0) + 1);
+    }
   }
   // 0.8.7：死亡上下文同时写日志，dump 时不用再去翻 diagnostics 结构。
   logWarn("death", "player", state.diagnostics.deaths[state.diagnostics.deaths.length - 1]);

@@ -415,6 +415,23 @@ async function main() {
         assert.match(stats, /下一步：解毒药能立刻清毒/, `设置面板应给死因配解法：${stats.slice(-200)}`);
         assert.match(stats, /历来卡层 F47×5/, `设置面板应报历来卡层：${stats.slice(-200)}`);
         assert.ok(!stats.includes("F88"), `只死 2 次的层不该写成卡层：${stats.slice(-200)}`);
+        // 0.11.294：卡层死因——最卡那层再补「死在谁手里」（该层同怪死 ≥2 次才算，第二层不报）
+        await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          api.testApi.state().player.abyssFloorKillers = { 47: { "裂碑领主·反伤": 9, 剧毒喷吐: 1 }, 88: { 石甲守卫: 6 } };
+        });
+        // 面板已开着时再点 #settingsBtn 会被遮罩挡住，先走面板自己的关闭按钮
+        await page.click("[data-close-settings]");
+        await page.click("#settingsBtn");
+        await page.waitForFunction(() => /历来卡层/.test(document.querySelector("#keybindList")?.textContent || ""), null, {
+          timeout: 15000
+        });
+        const stats2 = await page.evaluate(() => document.querySelector("#keybindList")?.textContent || "");
+        assert.match(stats2, /F47 多死于 裂碑领主·反伤×9/, `最卡层应报头号死因：${stats2.slice(-260)}`);
+        assert.ok(!stats2.includes("剧毒喷吐"), `该层只死 1 次的怪不算死因：${stats2.slice(-260)}`);
+        assert.ok(!stats2.includes("石甲守卫"), `第二层不重复报死因（面板只补最卡那层）：${stats2.slice(-260)}`);
+        // 面板写法必须是一行、不超宽（skill-modal-tip 允许换行，这里锁内容长度以防堆成三行）
+        assert.ok(stats2.length < 1200, `战绩面板文案过长：${stats2.length} 字`);
         assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
       } finally {
         await context.close();

@@ -55,6 +55,30 @@ export function worstAbyssFloor(deaths) {
   return best;
 }
 
+// 0.11.294：只报层号等于让玩家自己猜装备方向——「F47 卡 12 次」还要知道是死在谁手里（毒？反伤？首领）。
+// 这里从 `player.abyssFloorKillers`（层号 → { 怪名: 次数 }，由 die() 累计）取该层最多者。
+// 门槛 2 次：同一层死 1 次在谁手上都可能是偶然。
+export const STUCK_KILLER_MIN = 2;
+
+/**
+ * 某一层的头号死因（次数最多的那个怪；并列取先出现的，不制造随机波动）。
+ * @param {Record<string, Record<string, number>> | null | undefined} floorKillers 层号 → { 怪名: 次数 }
+ * @param {number} floor 层号
+ * @param {{min?: number}} [options]
+ * @returns {{name: string, count: number} | null} 没到门槛 / 该层没记录时返回 null
+ */
+export function topStuckKiller(floorKillers, floor, { min = STUCK_KILLER_MIN } = {}) {
+  const table = floorKillers?.[Math.floor(Number(floor) || 0)];
+  if (!table || typeof table !== "object") return null;
+  let best = null;
+  for (const [name, value] of Object.entries(table)) {
+    const count = Math.floor(Number(value) || 0);
+    if (count < Math.max(1, min) || !name) continue;
+    if (!best || count > best.count) best = { name, count };
+  }
+  return best;
+}
+
 export function recordAbyssPace(player) {
   const floors = Math.max(0, Math.floor(Number(player?.abyssFloors) || 0));
   const sec = Math.max(0, Number(player?.abyssSec) || 0);

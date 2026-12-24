@@ -468,5 +468,30 @@ export function sanitizeSavedGame(saved) {
     }
     player.abyssFloorDeaths = tally;
   } else delete player.abyssFloorDeaths;
+  // 0.11.294：卡层死因（层号 → { 怪名: 次数 }）同样是导入面：层号 1–9999、每层最多 8 个名字、
+  // 名字 1–24 字、次数 1–9999；越界整条丢，不钳制（钳制会把脏数据伪装成合法记录）。
+  if (player.abyssFloorKillers && typeof player.abyssFloorKillers === "object") {
+    const killers = {};
+    for (const [key, value] of Object.entries(player.abyssFloorKillers).slice(0, 400)) {
+      const floor = Math.floor(Number(key));
+      if (!(floor >= 1 && floor <= 9999) || !value || typeof value !== "object") continue;
+      const table = {};
+      let kept = 0;
+      for (const [rawName, rawCount] of Object.entries(value)) {
+        const name = String(rawName || "")
+          .trim()
+          .slice(0, 24);
+        const count = clampInt(rawCount, 0, 9999, 0);
+        if (!name || !count) continue;
+        table[name] = count;
+        kept += 1;
+        if (kept >= 8) break;
+      }
+      if (kept) killers[floor] = table;
+    }
+    // 全被过滤掉时删键，不留空对象（存档越小越好，面板也不用判空壳）。
+    if (Object.keys(killers).length) player.abyssFloorKillers = killers;
+    else delete player.abyssFloorKillers;
+  } else delete player.abyssFloorKillers;
   return cleaned;
 }
