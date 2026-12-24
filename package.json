@@ -146,6 +146,7 @@
     "test:ui:toast-over-actionbar": "node tests/ui-toast-over-actionbar.cjs",
     "test:ui:shop-sheet-mobile": "node tests/ui-shop-sheet-mobile.cjs",
     "test:ui:shop-pause": "node tests/ui-shop-pause.cjs",
+    "test:ui:shop-shortfall": "node tests/ui-shop-shortfall.cjs",
     "test:ui:pause-esc": "node tests/ui-pause-esc.cjs",
     "test:ui:item-sheet-banner": "node tests/ui-item-sheet-banner.cjs",
     "test:ui:item-sheet": "node tests/ui-item-sheet.cjs",

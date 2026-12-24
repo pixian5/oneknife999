@@ -3,7 +3,7 @@
 import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
 import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 import { enhanceInheritQuote } from "./enhance-inherit.js";
-import { causeTip, deathProfile, topDeathCause } from "./death-cause.js";
+import { causeTip, deathProfile, goldShortfall, mapGoldPerKill, topDeathCause } from "./death-cause.js";
 import { topStuckFloors, topStuckKiller } from "./abyss-pace.js";
 import {
   ABYSS_OPEN_MAX_FLOOR,
@@ -440,7 +440,15 @@ export function renderShopPanel() {
     const affordable = !owned && marks >= MARKS_SET_PRICE;
     return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}</small></div><button class="link-button" data-buy-marks="${def.slot}" ${affordable ? "" : "disabled"}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
   }).join("");
-  if (!panelChanged($("shopGoods"), `v4|${gold}|${scrolls}|${marks}|${ownedMarksSlots.join(",")}|${lockSignature}|${equipmentSignature}`))
+  // 0.11.297：买不起时告诉玩家「还差几只怪」，与本图单只金币同源（`mapGoldPerKill` 读 `map.monsterTypes`）。
+  // 与复活提示共用 `goldShortfall`，价格按商品各自算；拿不到金币口径（图未加载）时整句不出现。
+  const perKill = mapGoldPerKill(activeMap());
+  if (
+    !panelChanged(
+      $("shopGoods"),
+      `v5|${gold}|${scrolls}|${marks}|${ownedMarksSlots.join(",")}|${lockSignature}|${equipmentSignature}|${state.currentMapId}|${perKill}`
+    )
+  )
     return;
   setHtml(
     $("shopGoods"),
@@ -449,7 +457,8 @@ export function renderShopPanel() {
         const affordable = gold >= good.price;
         // 0.4.8 商品用美术图标（material 商品对应黑铁矿石图）
         const icon = good.id === "material" ? "ore" : good.id;
-        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}</small></div><button class="link-button" data-buy="${good.id}" ${affordable ? "" : "disabled"}>${good.price} 金币</button></div>`;
+        const short = affordable ? "" : goldShortfall({ gold }, perKill, good.price);
+        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${good.price} 金币</button></div>`;
       }),
       marksRows
     ].join("")

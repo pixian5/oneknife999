@@ -1,0 +1,136 @@
+// 0.11.297 回归：杂货商买不起时，货架行要告诉玩家「还差几只怪」。
+//
+// 背景：0.11.295 只在**复活 toast**（本图连死 ≥5 的卡层出口）里补「还差 N 只」。
+// 可玩家最常遇到「买不起药」的地方是城镇杂货商：药水按钮是 disabled 的，点不动、也没有任何提示，
+// 面板只写「90 金币」和「金币 30」——玩家得自己做减法再猜单只金币。
+//
+// 本用例验三件事：
+//   A. 买不起的商品（按各自价格）在 `<small>` 描述末尾出现「· 还差 N 只」，N 与 `ceil((price-gold)/单只均值)` 一致；
+//   B. 买得起的商品不出现「还差」，也不带空 title；
+//   C. 金币变化后重新渲染会更新只数（面板签名必须带上金币与单只均值）。
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("./browser-options.cjs");
+const { enterGame, waitForDeferredCss } = require("./game-entry.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+
+async function enterTown(page, gold) {
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__.maps.ready, null, { timeout: 30000 });
+  const entry = (await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog()))[0];
+  await page.evaluate((payload) => window.__ONEKNIFE_E2E__.testApi.loadMap(payload.id, payload.x, payload.y, true), {
+    id: entry.id,
+    x: entry.safePoint.x,
+    y: entry.safePoint.y
+  });
+  await page.waitForTimeout(300);
+  await page.evaluate((value) => {
+    const api = window.__ONEKNIFE_E2E__.testApi;
+    api.state().player.gold = value;
+    api.renderAll();
+  }, gold);
+}
+
+// 读货架：每行的名字、描述、按钮 disabled 与 title
+const readShelf = (page) =>
+  page.evaluate(() => {
+    const rows = [...document.querySelectorAll("#shopGoods .shop-good")];
+    return rows.map((row) => ({
+      name: row.querySelector("strong")?.textContent || "",
+      desc: row.querySelector("small")?.textContent || "",
+      buy: row.querySelector("button")?.dataset.buy || "",
+      disabled: Boolean(row.querySelector("button")?.disabled),
+      title: row.querySelector("button")?.getAttribute("title") || ""
+    }));
+  });
+
+// 期望只数：与 game/src/death-cause.js 的 goldShortfall 同口径（ceil，封顶 9+）
+const expectShort = (price, gold, per) => {
+  if (gold >= price) return "";
+  const need = Math.ceil((price - gold) / per);
+  return `还差 ${need > 9 ? "9+" : need} 只`;
+};
+
+(async () => {
+  const browser = await chromium.launch(browserLaunchOptions());
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await enterGame(page, BASE_URL);
+    await waitForDeferredCss(page);
+
+    // 进城镇 → 开店（F），钱只留 30（药水 90 买不起、矿石 60 也买不起、重铸卷 200 更买不起）
+    await enterTown(page, 30);
+    await page.keyboard.press("f");
+    await page.waitForFunction(
+      () => {
+        const card = document.querySelector("#shopCard");
+        return Boolean(card) && !card.classList.contains("hidden") && document.querySelectorAll("#shopGoods .shop-good").length >= 3;
+      },
+      null,
+      { timeout: 15000 }
+    );
+
+    // 本图单只均值从页面里取：不写死数字，换图也不会误报
+    const per = await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__;
+      const map = api.modules.runtime.activeMap();
+      const list = Array.isArray(map?.monsterTypes) ? map.monsterTypes : [];
+      const total = list.reduce((sum, monster) => sum + Math.max(0, Number(monster?.gold) || 0), 0);
+      return list.length ? Math.max(1, Math.round(total / list.length)) : 0;
+    });
+    assert.ok(per > 0, `本图应能取到单只金币均值：${per}`);
+
+    const poor = await readShelf(page);
+    const potion = poor.find((row) => row.buy === "potion");
+    const ore = poor.find((row) => row.buy === "material");
+    const scroll = poor.find((row) => row.buy === "scroll");
+    assert.ok(potion && ore && scroll, `货架应有三件商品：${JSON.stringify(poor)}`);
+
+    // A. 买不起的三件都报只数，且按各自价格算
+    assert.match(potion.desc, new RegExp(`· ${expectShort(90, 30, per).replace(/\+/g, "\\+")}$`), `药水行应报还差几只：${potion.desc}`);
+    assert.match(ore.desc, new RegExp(`· ${expectShort(60, 30, per).replace(/\+/g, "\\+")}$`), `矿石行应报还差几只：${ore.desc}`);
+    assert.match(scroll.desc, new RegExp(`· ${expectShort(200, 30, per).replace(/\+/g, "\\+")}$`), `重铸卷行应报还差几只：${scroll.desc}`);
+    assert.ok(potion.disabled && ore.disabled && scroll.disabled, "买不起时按钮应 disabled（现状保留）");
+    assert.ok(potion.title.startsWith("还差"), `买不起的商品按钮 title 应是只数：${potion.title}`);
+
+    // B+C. 给够钱 → 只数消失、title 不留空串（空 title 会吞掉默认提示）
+    await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__.testApi;
+      api.state().player.gold = 500;
+      api.renderAll();
+    });
+    await page.waitForFunction(() => !/还差/.test(document.querySelector("#shopGoods")?.textContent || ""), null, { timeout: 15000 });
+    const rich = await readShelf(page);
+    assert.ok(
+      rich.every((row) => !/还差/.test(row.desc)),
+      `有钱时不应报只数：${JSON.stringify(rich.map((row) => row.desc))}`
+    );
+    // 只盯有 data-buy 的货架行（印记兑换行是另一套结构，本来就 disabled 且没有 title）
+    const richGoods = rich.filter((row) => row.buy);
+    assert.ok(
+      richGoods.every((row) => row.title === ""),
+      `买得起的商品不该带空 title：${JSON.stringify(richGoods.map((row) => [row.buy, row.title]))}`
+    );
+    assert.ok(!richGoods.some((row) => row.disabled), "500 金应买得起全部金币商品");
+
+    // 回到 30 金：只数必须回来（金币进签名，面板要重建）
+    await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__.testApi;
+      api.state().player.gold = 30;
+      api.renderAll();
+    });
+    await page.waitForFunction(() => /还差/.test(document.querySelector("#shopGoods")?.textContent || ""), null, { timeout: 15000 });
+    const again = await readShelf(page);
+    assert.match(again.find((row) => row.buy === "potion").desc, /· 还差 /, "金币回落后只数应重新出现");
+
+    assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
+    await context.close();
+    console.log("ui-shop-shortfall: PASS");
+  } finally {
+    await browser.close();
+  }
+})();

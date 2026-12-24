@@ -621,3 +621,59 @@ test("deathProfile：本趟死法分布按归一类别计数，≥2 次才报、
     { label: "乙", count: 2 }
   ]);
 });
+
+test("goldShortfall：按任意商品价格报「还差几只」，价格缺省与药水同源", async () => {
+  const { goldShortfall, potionShortfall, mapGoldPerKill, REVIVE_POTION_PRICE } = await import("../../game/src/death-cause.js");
+  // 缺省价格 = 药水价：与 potionShortfall 逐字一致（同一份口径，不许漂移）
+  for (const gold of [0, 30, 60, 89, 90, 500]) {
+    for (const per of [0, 1, 5, 37, 45, 200]) {
+      assert.equal(goldShortfall({ gold }, per), potionShortfall({ gold }, per), `gold=${gold} per=${per}`);
+    }
+  }
+  // 任意价格：黑铁矿石 60 金、身上 30 金、单只 37 → 还差 1 只（ceil(30/37)=1）
+  assert.equal(goldShortfall({ gold: 30 }, 37, 60), "还差 1 只");
+  // 词缀重铸卷 200 金、身上 0 金、单只 37 → 还差 6 只（ceil(200/37)=6）
+  assert.equal(goldShortfall({ gold: 0 }, 37, 200), "还差 6 只");
+  // 买得起 → 空串；脏价格退回药水价（不抛、不出现「还差 0 只」）
+  assert.equal(goldShortfall({ gold: 90 }, 37, 60), "");
+  assert.equal(goldShortfall({ gold: 0 }, 37, 0), "还差 3 只");
+  assert.equal(goldShortfall({ gold: 0 }, 37, NaN), "还差 3 只");
+  assert.equal(goldShortfall({ gold: 0 }, 37, -50), "还差 3 只");
+  assert.equal(goldShortfall({ gold: 0 }, 37, REVIVE_POTION_PRICE), "还差 3 只");
+  // 拿不到金币口径（图未加载）：任何价格都不报
+  assert.equal(goldShortfall({ gold: 0 }, 0, 60), "");
+
+  // mapGoldPerKill 现在对外可用：均值、下限 1、空表 0
+  assert.equal(mapGoldPerKill({ monsterTypes: [{ gold: 36 }, { gold: 37 }, { gold: 38 }] }), 37);
+  assert.equal(mapGoldPerKill({ monsterTypes: [{ gold: 0 }] }), 1);
+  assert.equal(mapGoldPerKill({ monsterTypes: [] }), 0);
+  assert.equal(mapGoldPerKill(undefined), 0);
+});
+
+test("causeLineText：≥2 类死法报前两类「主要死法」，只有一类沿用「主要死因」", async () => {
+  const { causeLineText } = await import("../../game/src/death-cause.js");
+  const d = (killer, underfoot = null) => ({ killer, underfoot });
+
+  // 单一死法：保持 0.11.273 的措辞逐字不变（横幅老用例与玩家习惯都靠它）
+  assert.equal(causeLineText([d("中毒"), d("中毒"), d("地面危险区")], 3), "主要死因：中毒 ×2");
+  // 两类齐过门槛：换成分布，取前两类，脚下次于中毒
+  assert.equal(
+    causeLineText([d("中毒"), d("中毒"), d("中毒"), d("熔岩", "lava"), d("岩浆", "lava")], 5),
+    "主要死法：中毒×3 · 脚下危险区×2"
+  );
+  // 三类都有 ≥2：limit 默认只报前两类（390px 一行放得下）
+  assert.equal(
+    causeLineText([d("中毒"), d("中毒"), d("熔岩", "lava"), d("熔岩", "lava"), d("沙蝎王"), d("沙蝎王")], 6),
+    "主要死法：中毒×2 · 脚下危险区×2"
+  );
+  // limit 可放宽到 3 类（字幕将来变宽时用）
+  assert.match(
+    causeLineText([d("中毒"), d("中毒"), d("熔岩", "lava"), d("熔岩", "lava"), d("沙蝎王"), d("沙蝎王")], 6, { limit: 3 }),
+    /沙蝎王×2$/
+  );
+  // 边界：死亡 <2 次 / 无数据 / 脏值一律空串（不编造）
+  assert.equal(causeLineText([d("中毒")], 1), "");
+  assert.equal(causeLineText([], 0), "");
+  assert.equal(causeLineText(undefined, 5), "");
+  assert.equal(causeLineText([{}, null, "脏行"], 3), "");
+});

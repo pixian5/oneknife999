@@ -216,7 +216,7 @@ export function canAffordPotion(player) {
  * @param {{gold?: number}} [player]
  * @returns {string}
  */
-function mapGoldPerKill(map) {
+export function mapGoldPerKill(map) {
   // 地图的怪表叫 `monsterTypes`（createEntities 也从这里取 baseType）；`monsters` 是实体列表，不在图定义上。
   const list = Array.isArray(map?.monsterTypes) ? map.monsterTypes : [];
   if (!list.length) return 0;
@@ -239,13 +239,51 @@ export function reviveExitText(player) {
  * @returns {string} 空串表示不报（有钱买 / 拿不到金币口径）
  */
 export function potionShortfall(player, goldPerKill) {
-  if (canAffordPotion(player)) return "";
+  return goldShortfall(player, goldPerKill);
+}
+
+/**
+ * 买不起**任意价格**的商品时「还差几只怪」（0.11.297，从 {@link potionShortfall} 泛化）。
+ * 杂货商面板用它给每件买不起的商品补一句，玩家在城镇就知道要刷多久，不必等卡层。
+ * @param {{gold?: number}} [player]
+ * @param {number} goldPerKill 本图单只怪的平均金币（{@link mapGoldPerKill}）
+ * @param {number} [price] 商品价格，缺省为药水价（保持 0.11.295 的复活提示口径）
+ * @returns {string} 空串表示不报（买得起 / 拿不到金币口径 / 脏价格）
+ */
+export function goldShortfall(player, goldPerKill, price = REVIVE_POTION_PRICE) {
   const per = Math.max(0, Math.floor(Number(goldPerKill) || 0));
   if (!per) return "";
+  const raw = Math.floor(Number(price) || 0);
+  // 价格脏（0 / 负数 / NaN）时退回药水价：宁可报「还差 3 只」，也不报「还差 1 只」这种假数。
+  const cost = raw > 0 ? raw : REVIVE_POTION_PRICE;
   const gold = Math.max(0, Math.floor(Number(player?.gold) || 0));
-  const need = Math.ceil((REVIVE_POTION_PRICE - gold) / per);
+  if (gold >= cost) return "";
+  const need = Math.ceil((cost - gold) / per);
   // 上限 9+ 只为控宽：真差十几只时，多写一个数字也改变不了「先刷一会儿」这个结论。
   return `还差 ${need > 9 ? "9+" : need} 只`;
+}
+
+/**
+ * 章末字幕的死因行文案（0.11.297）：≥2 类死法 → 「主要死法：中毒×3 · 脚下危险区×2」（前 2 类），
+ * 只有一类 → 0.11.273 的「主要死因：X ×N」（一条数据不值得换个小标题），死亡 <2 次或无数据 → 空串。
+ * 抽成纯函数放这里：chapter-banner.js 只做 DOM，宽度与口径由单测盯住。
+ * @param {Array<object>} rows 本章死亡上下文切片
+ * @param {number} deaths 本章死亡次数
+ * @param {{limit?: number}} [opts] limit 为最多报几类（默认 2）
+ * @returns {string}
+ */
+export function causeLineText(rows, deaths, { limit = 2 } = {}) {
+  if (Math.max(0, Number(deaths) || 0) < 2) return "";
+  const best = topDeathCause(rows);
+  if (!best) return "";
+  const profile = deathProfile(rows, { limit: 3, min: 2 });
+  const keep = Math.max(2, Math.floor(Number(limit) || 0) || 2);
+  if (profile.length >= 2)
+    return `主要死法：${profile
+      .slice(0, keep)
+      .map((row) => `${row.label}×${row.count}`)
+      .join(" · ")}`;
+  return `主要死因：${best.label} ×${best.count}`;
 }
 
 const KEEP_COUNT = 2; // 次数（本图连死 N 次 / 连死 N 次）——信息量最低，最先丢

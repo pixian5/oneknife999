@@ -5,7 +5,7 @@
 // 为什么不是庆典卡：主线有 10 个章末，10 次全屏弹窗会打断刷图节奏；章末只需要「被记住」，不需要「被庆祝」。
 // 为什么不贴顶部：顶部是玩家状态条 / 区域名 / 设置按钮，360px 宽下贴顶会压住按钮（实测过一版并否决）。
 //
-import { topDeathCause } from "./death-cause.js";
+import { causeLineText } from "./death-cause.js";
 
 // 约束：懒包不得 import 主包模块（会被 rollup 拆共用 chunk 触发 build-bundles 硬约束），
 // 数据全部由调用方传入；样式内联，不占首屏 CSS 字节。
@@ -65,8 +65,11 @@ export function show(info) {
   parts.push(deaths ? `死亡 ${deaths} 次` : "零死亡");
   // 死因单独一行（不塞进上面那行）：390px 下那行已经接近满宽，再拼一段会被挤断成两行。
   // 多这一行总高仍远小于用例的 120px 上限，且字幕依旧 `pointer-events:none`，不挡任何点击。
-  const cause = deaths > 1 ? topDeathCause(info?.causes) : null;
-  const causeLine = cause ? `<span style="display:block;color:#c9a07a;font-size:13px">主要死因：${cause.label} ×${cause.count}</span>` : "";
+  // 0.11.297：≥2 类死法时改成「主要死法：中毒×3 · 脚下危险区×2」（与设置面板的「本趟深坑死法」同口径）。
+  // 只有一类时保持 0.11.273 的「主要死因：X ×N」措辞——一条数据不值得加个小标题。
+  // 0.11.297：文案与判据在 death-cause.js 的 causeLineText（纯函数、有单测），这里只负责挂到字幕上。
+  const causeText = causeLineText(info?.causes, deaths);
+  const causeLine = causeText ? `<span style="display:block;color:#c9a07a;font-size:13px">${causeText}</span>` : "";
   node.innerHTML =
     `<b style="display:block;font-size:17px;letter-spacing:.5px;color:#f3d9a8">${String(info?.title || "本章")} 完成</b>` +
     `<span style="color:#b3a48f;font-size:13px">${parts.join(" · ")}</span>` +
