@@ -34,8 +34,26 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       runtime.state.player.poison = 3;
       runtime.state.player.hp = 0;
       await new Promise((resolve) => setTimeout(resolve, 2600));
+      const firstToastCount = (window.__toasts || []).length;
+      // 0.11.278：再死一次，这次死因是「中毒」本身——复活提示应追加极短解法。
+      // 注意：复活点在城镇，城镇回血在死亡判定之前跑（hp<=0 会被拉到 1 血），
+      // 所以必须先把玩家挪出城镇，否则第二次死亡根本不会发生（第一版用例正是这么假红的）。
+      const map = runtime.activeMap();
+      runtime.state.player.x = map.townRect.x + map.townRect.w + 260;
+      runtime.state.player.y = map.townRect.y - 260;
+      runtime.state.player.lastKiller = "中毒";
+      runtime.state.player.poison = 4;
+      runtime.state.player.hp = 0;
+      await new Promise((resolve) => setTimeout(resolve, 2600));
       const logs = runtime.state.logs.map((entry) => String(entry.message).replace(/<[^>]+>/g, ""));
-      return { logs, toasts: window.__toasts || [], deaths: runtime.state.player.deaths, hp: runtime.state.player.hp };
+      const toasts = window.__toasts || [];
+      return {
+        logs,
+        toasts,
+        firstToasts: toasts.slice(0, firstToastCount),
+        deaths: runtime.state.player.deaths,
+        hp: runtime.state.player.hp
+      };
     });
 
     const deathLog = result.logs.find((line) => line.includes("你在野外倒下"));
@@ -43,13 +61,22 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.ok(deathLog.includes("沙蝎王"), `死亡日志未回述击杀者：${deathLog}`);
     assert.ok(deathLog.includes("毒 3 层"), `死亡日志未回述毒层：${deathLog}`);
 
-    const deathToast = result.toasts.find((text) => text.includes("已在安全区复活"));
+    const deathToast = result.firstToasts.find((text) => text.includes("已在安全区复活"));
     assert.ok(deathToast, `toast 未出现复活提示：${JSON.stringify(result.toasts)}`);
     assert.ok(deathToast.includes("沙蝎王"), `复活 toast 未带死因：${deathToast}`);
     assert.ok(deathToast.includes("毒 3 层"), `复活 toast 未带毒层：${deathToast}`);
+    // 0.11.278：认不出的怪名（沙蝎王）不带解法后缀——宁可不说，也不要给一句没用的建议。
+    assert.ok(!deathToast.includes("备解毒药"), `普通怪名不该硬编解法：${deathToast}`);
+
+    // 第二次死于「中毒」：复活提示末尾必须带极短解法，且短语够短（一行放得下）。
+    const poisonToast = result.toasts.slice(result.firstToasts.length).find((text) => text.includes("已在安全区复活"));
+    assert.ok(poisonToast, `中毒死亡未出现复活提示：${JSON.stringify(result.toasts)}`);
+    assert.ok(poisonToast.includes("备解毒药"), `中毒死亡的复活提示未带解法：${poisonToast}`);
+    const tipPart = poisonToast.split("·").pop().trim();
+    assert.ok(tipPart.length <= 8, `解法短语过长（${tipPart}），一行放不下`);
     assert.ok(result.hp > 0, `复活后血量仍为 ${result.hp}`);
     assert.deepEqual(errors, [], "death recap 测试期间页面异常");
-    process.stdout.write(`UI death recap: PASS · log="${deathLog}" · toast="${deathToast}"\n`);
+    process.stdout.write(`UI death recap: PASS · log="${deathLog}" · toast="${deathToast}" · poison="${poisonToast}"\n`);
   } finally {
     await context.close();
     await browser.close();

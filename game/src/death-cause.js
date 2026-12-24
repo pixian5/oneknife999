@@ -48,3 +48,25 @@ export function causeTip(label) {
   for (const [pattern, tip] of CAUSE_TIPS) if (pattern.test(text)) return tip;
   return DEFAULT_CAUSE_TIP;
 }
+
+// 0.11.278：死亡瞬间的**极短**解法（复活 toast 只有一行，字数必须压到 4–6 字）。
+// 与 causeTip 分开的理由：这里的目标是「一眼能照做」，不是解释；认不出就不加（宁缺勿滥）。
+const SHORT_CAUSE_TIPS = [
+  [/反伤/, "反伤先停手"],
+  [/中毒/, "备解毒药"],
+  [/地面危险区/, "别站红圈"],
+  [/追击|锁定/, "拐弯拉开"],
+  [/回响/, "抢半套就走"]
+];
+
+/**
+ * 极短的解法短语（用于复活提示这类一行文案）。
+ * @param {string} label 死因标签
+ * @returns {string} 认不出或不适用时返回空串（调用方据此决定不加后缀）
+ */
+export function shortCauseTip(label) {
+  const text = String(label || "").trim();
+  if (!text) return "";
+  for (const [pattern, tip] of SHORT_CAUSE_TIPS) if (pattern.test(text)) return tip;
+  return "";
+}

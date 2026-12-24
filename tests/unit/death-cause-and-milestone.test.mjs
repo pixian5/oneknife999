@@ -107,3 +107,19 @@ test("causeTip：按死因给可执行建议，复合标签先命中反伤", () 
   assert.ok(fallback.length > 4, `未识别死因也要给通用建议：${fallback}`);
   assert.ok(!/解毒药|红圈|反伤/.test(fallback), `通用建议不该套用具体解法：${fallback}`);
 });
+
+test("shortCauseTip：复活提示只给能照做的极短短语，认不出就不加", async () => {
+  const { shortCauseTip } = await import("../../game/src/death-cause.js");
+  assert.equal(shortCauseTip("沙蝎王"), "", "认不出的怪名不该硬编建议");
+  assert.equal(shortCauseTip(""), "");
+  assert.equal(shortCauseTip(null), "");
+  assert.equal(shortCauseTip("中毒"), "备解毒药");
+  assert.equal(shortCauseTip("裂碑领主·反伤"), "反伤先停手", "复合标签先命中反伤");
+  assert.equal(shortCauseTip("地面危险区"), "别站红圈");
+  assert.equal(shortCauseTip("沙蝎王（锁定）"), "拐弯拉开");
+  assert.equal(shortCauseTip("回响"), "抢半套就走");
+  // 极短是硬约束：复活 toast 一行放得下，超过 8 字就失去「一眼照做」的意义
+  for (const label of ["中毒", "裂碑领主·反伤", "地面危险区", "回响"]) {
+    assert.ok(shortCauseTip(label).length <= 8, `${label} 的短语过长`);
+  }
+});
