@@ -2001,3 +2001,19 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
 - 发布：commit `28add19` + tag `v0.11.261`；`E2E OK | 0.11.261 -> 0.11.262`；`DEPLOY PASS version=0.11.261 commit=28add19 bootBr=76794 files=74 ok=74`；smoke 3/3；drift 0。
 - **新坑**：`el.id = "x"` 不被 `ui-html-hooks` 守卫识别（懒创建 DOM 必须 `setAttribute("id", …)`）；手工回滚 `VERSION` 会让 `package-lock.json` 领先 → `release:bump` 直接 `BUMP FAIL`。
 - **下一轮 P0**：战士贴脸补偿（蓄力期移速 +15% / 受首领普攻后短暂减伤 / 章末图一次性回血，三者都需 5 种子）；99 关 4 精英 vs 100 关 1 精英（布局层）。
+
+## 2026-12-24 08:20 · 0.11.262 已发布（蓄力预警徽标 + 本局战绩）
+
+- 产品（全在懒包，首屏只差版本字符串）：玩家状态条 `#statusDanger`——首领/精英蓄力且玩家仍在
+  `(radius + 70) * rangeMult` 内时显示「退 + 剩余秒」（如 `0.5s`），脱离范围立即收起；普通杂兵不参与。
+  设置面板追加「本局战绩」：`Lv.N · 击杀 X · 死亡 Y 次 · 通关 N/100 图 · 最深深层 M 层`（只读既有字段，不加存档键）。
+- 结构：新增 `game/src/shape-range-mult.js`（`SHAPE_RANGE_MULT` 8 项 + `monsterReach`）。
+  **懒包不能 import `monster-abilities`**——rollup 会拆出 main 与懒包共用 chunk，`build-bundles` 直接报
+  「main.js 静态依赖应为 vendor + start-map」。一致性由 `tests/unit/shape-range-mult.test.mjs` 逐形态锁死（含 NaN 防护）。
+- 回归：新用例 `test:ui:windup-danger`（套件 **112**）：贴脸可见 / 撤出收起 / 换 `ranged`（1.6 倍）后同一距离重新落入范围 / 战绩行齐全。
+  同轮踩到 `ui-combat-tips` 的「末尾 4 行」断言被新战绩块挤出，已改为全量文本查找（测试口径放宽，非产品缺陷）。
+- 验证：单测 **659** · `check` 八项 + `sim-audit` 19/19 · `deep:band` 三档在带内（0.30 → 0.47）· 全量 UI **111/112**
+  （唯一红就是上面那条文案断言，修完单跑 PASS）· 首屏 **76,752B / 77,000B（余 248B）**。
+- 发布：`1f776e32` + tag `v0.11.262`；`E2E OK | 0.11.262 -> 0.11.263`；
+  `DEPLOY PASS version=0.11.262 commit=1f776e32 bootBr=76752 files=75 ok=75`；smoke 3/3；三端 drift 0。
+- 下一轮 P0：「提示 → 死亡下降」的斜率建模（`ALERT_KITE`），再决定战士是否仍要补偿；99/100 关落差优先用地图数据侧字段（零字节）。
