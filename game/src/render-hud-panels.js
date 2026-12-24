@@ -786,15 +786,26 @@ const durText = (seconds) => {
   return hours ? `用时 ${hours} 小时 ${minutes} 分` : `用时 ${minutes} 分钟`;
 };
 
+// 0.11.272：层均秒数的展示口径（与 main.js 的 paceText 同规则，懒包不许 import 主包，故各存一份）。
+// 不足 90 秒报秒——前几层很快，报「0.1 分」没意义。
+const paceLabel = (sec) => {
+  const s = Math.max(0, Number(sec) || 0);
+  return s < 90 ? `${Math.round(s)} 秒` : `${(s / 60).toFixed(1)} 分`;
+};
+
 const careerStatsHtml = () => {
   const p = state?.player || {};
   const cleared = clearedMapCount(state?.mapProgress);
   const deaths = Math.max(0, Number(p.deaths) || 0);
   const abyssBest = Math.max(0, Number(state?.abyssBest) || 0);
   const dur = durText(p.playSeconds);
+  // 0.11.272：深层层均——本趟 ≥3 层才报（前两层没有参考价值），历史最快 ≥5 层才有数（见 recordAbyssPace）。
+  const floors = Math.max(0, Number(p.abyssFloors) || 0);
+  const runPace = floors >= 3 && Number(p.abyssSec) ? ` · 深层层均 ${paceLabel(p.abyssSec / floors)}` : "";
+  const bestPace = Number(p.bestPaceSec) ? ` · 历史最快 ${paceLabel(p.bestPaceSec)}/层` : "";
   return (
     `<p class="skill-modal-tip"><strong>本局战绩</strong></p>` +
-    `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层${dur ? ` · ${dur}` : ""}</p>`
+    `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层${dur ? ` · ${dur}` : ""}${runPace}${bestPace}</p>`
   );
 };
 
@@ -933,10 +944,12 @@ function renderAbyssMilestone(floor) {
   const floors = Number(state?.player?.abyssFloors) || 0;
   const spent = Number(state?.player?.abyssSec) || 0;
   const avg = floors >= 3 && spent ? Math.round(spent / floors) : 0;
-  const pace = avg ? ` · 层均 ${avg < 90 ? `${avg} 秒` : `${(avg / 60).toFixed(1)} 分`}` : "";
+  const pace = avg ? ` · 层均 ${paceLabel(avg)}` : "";
+  // 0.11.272：历史最快（≥5 层才记录，见 recordAbyssPace）。本趟已超纪录时两者相等，仍显式写出来。
+  const bestPace = Number(state?.player?.bestPaceSec) ? ` · 历史最快 ${paceLabel(state.player.bestPaceSec)}/层` : "";
   const text =
     reached >= total
-      ? `深层里程碑 ${total}/${total} · 已到 F${ABYSS_OPEN_MAX_FLOOR} 上限 · 最深 F${best}${pace}`
-      : `深层里程碑 ${reached}/${total} · 下一站 F${(reached + 1) * 10} · 最深 F${best}${pace}`;
+      ? `深层里程碑 ${total}/${total} · 已到 F${ABYSS_OPEN_MAX_FLOOR} 上限 · 最深 F${best}${pace}${bestPace}`
+      : `深层里程碑 ${reached}/${total} · 下一站 F${(reached + 1) * 10} · 最深 F${best}${pace}${bestPace}`;
   if (line.textContent !== text) line.textContent = text;
 }

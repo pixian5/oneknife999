@@ -100,8 +100,14 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.equal(afterOther.armorConfirming, true, "护甲槽应接替成为确认态");
 
     // A2. 再来一次两段：第二击才真强化
+    // 0.11.272：`enhanceItem` → `runShopUi` → 动态 import 商店块，**执行是异步的**。
+    // 点完立刻读状态会读到 +0；全套件并发跑时 chunk 加载更慢，这条用例因此偶发红（实测 115/116）。
+    // 必须等状态落定再断言，不能靠「click 之后一定已同步生效」。
     await page.click('[data-equip-slot="weapon"]');
     await page.click('[data-equip-slot="weapon"]');
+    await page
+      .waitForFunction(() => (window.__ONEKNIFE_E2E__.testApi.state().player.equipment.weapon?.enhance || 0) === 1, null, { timeout: 5000 })
+      .catch(() => {}); // 等到超时也让下面的断言给出真实数值，而不是抛一条 TimeoutError
     const done = await readWeapon();
     assert.equal(done.enhance, 1, `第二击应强化到 +1，实际 +${done.enhance}`);
     assert.ok(done.gold < seed.gold, `第二击应扣金币，实际 ${done.gold}`);
@@ -128,7 +134,13 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.equal(salvageArmed.inInventory, true, "拆解第一击不能真拆（物品应还在背包里）");
     assert.equal(salvageArmed.gold, beforeSalvage.gold, "拆解第一击不能返金币");
 
+    // 同 A2：`salvageItem` 也走 runShopUi，执行是异步的，等它落定再读。
     await page.click('[data-salvage-id="e2e-factory-helm"]');
+    await page
+      .waitForFunction(() => !(window.__ONEKNIFE_E2E__.testApi.state().inventory || []).some((e) => e.id === "e2e-factory-helm"), null, {
+        timeout: 5000
+      })
+      .catch(() => {});
     const salvaged = await readHelm();
     assert.equal(salvaged.inInventory, false, "第二击应把头盔拆掉");
     assert.ok(salvaged.material >= 1, `拆解应返还材料，实际 ${salvaged.material}`);

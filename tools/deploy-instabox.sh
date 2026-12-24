@@ -171,31 +171,48 @@ if ! PUBLIC_VERSION="$(fetch_public_text "$HOST/VERSION")"; then
 fi
 echo "部署前公网 VERSION=$PUBLIC_VERSION"
 
-remote() {
-  local cmd="$1" out
-  if ! out="$(node "$INSTABOX_RUN" "$cmd" 2>&1)"; then
+# 0.11.272：远端 exec 加指数退避重试。
+# 背景（真实现场）：0.11.266 / .267 各出过一次 `POST /v1/machines/.../exec failed: fetch failed`，
+# 0.11.271 连续两次撞上，第 3 次才过——每次重跑都要重传 83 个文件。这类失败是沙箱 API 的网络抖动，
+# 远端命令本身没执行，重试是安全的（本脚本所有远端命令都幂等：git reset / sync / check / printf>文件）。
+# 只重试网络层错误；`EXIT:<非0>` 是远端命令真的失败，重试只会把错误拖长，直接失败。
+REMOTE_RETRIES="${ONEKNIFE_REMOTE_RETRIES:-3}"
+REMOTE_RETRY_DELAY="${ONEKNIFE_REMOTE_RETRY_DELAY:-3}"
+
+is_transient_remote_error() {
+  case "$1" in
+    *"fetch failed"*|*ECONNRESET*|*ETIMEDOUT*|*"socket hang up"*|*EAI_AGAIN*|*EPIPE*|*"502 Bad Gateway"*|*"503 Service"*|*"504 Gateway"*) return 0 ;;
+  esac
+  return 1
+}
+
+# 统一跑一次远端命令；$2=tail 只回显末 4 行（上传用），$2=full 回显全量（自检用）。
+remote_exec() {
+  local cmd="$1" mode="$2" out attempt delay=1
+  for ((attempt = 1; attempt <= REMOTE_RETRIES; attempt++)); do
+    if out="$(node "$INSTABOX_RUN" "$cmd" 2>&1)" && [[ "$out" == *"EXIT:0"* ]]; then
+      if [[ "$mode" == "full" ]]; then printf '%s\n' "$out"; else printf '%s\n' "$out" | tail -n 4; fi
+      return 0
+    fi
+    if is_transient_remote_error "$out" && [[ "$attempt" -lt "$REMOTE_RETRIES" ]]; then
+      echo "[remote] 第 $attempt/$REMOTE_RETRIES 次失败（网络层抖动），${delay}s 后重试" >&2
+      sleep "$delay"
+      delay=$((delay * 2))
+      continue
+    fi
     printf '%s\n' "$out" >&2
-    return 1
-  fi
-  printf '%s\n' "$out" | tail -n 4
-  if [[ "$out" != *"EXIT:0"* ]]; then
     echo "错误：远端命令失败：$cmd" >&2
     return 1
-  fi
+  done
+}
+
+remote() {
+  remote_exec "$1" tail
 }
 
 # 需要完整断言输出时用它；上传小文件仍用 remote() 的 tail -4。
 remote_full() {
-  local cmd="$1" out
-  if ! out="$(node "$INSTABOX_RUN" "$cmd" 2>&1)"; then
-    printf '%s\n' "$out" >&2
-    return 1
-  fi
-  printf '%s\n' "$out"
-  if [[ "$out" != *"EXIT:0"* ]]; then
-    echo "错误：远端命令失败：$cmd" >&2
-    return 1
-  fi
+  remote_exec "$1" full
 }
 
 echo "== 1/5 远端对齐 commit 与 VERSION =="

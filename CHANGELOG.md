@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.272 — 2026-12-24
+
+### 部署脚本远端重试 + 深层层均历史最好
+
+- **部署**：`tools/deploy-instabox.sh` 把 `remote()/remote_full()` 合并成共享 `remote_exec cmd mode`，
+  外层最多重试 `REMOTE_RETRIES`（默认 3）次，只在输出命中网络层标记（`fetch failed` / `ECONNRESET` /
+  `ETIMEDOUT` / `socket hang up` / `EAI_AGAIN` / `EPIPE` / `502` / `503` / `504`）时退避重试（3s→6s）；
+  命中 `EXIT:<非0>` 视为远端命令真失败，立即报错不重试。被重试的命令全部幂等。
+  假 runner 正负两路验过：抖动 2 次后第 3 次成功；`EXIT:1` 只调用 1 次即失败。
+- **玩法**：`endgame.js` 新增 `recordAbyssPace(player)` 与 `ABYSS_PACE_MIN_FLOORS = 5`——
+  本趟 < 5 层不记录、首次记录静默（`prev: 0`）、不比原纪录快返回 `null` 不覆盖、脏数据不记录。
+  `render-hud-panels.js` 的设置面板「本局战绩」与深层里程碑行显示 `历史最快 X/层`（新增 `paceLabel`）。
+  坑：`paceText` 自带「层均」前缀，日志里的「原纪录」后要剥前缀，否则读成「原纪录 层均 2.7 分」。
+- 成本：首屏 **76,771B / 77,000B（余 229B）**，开局三包 55,967B br（main 36,647）。
+- 验证：单测 664/664（新增 `abyss-pace-record` 5 条）· sim-audit 19/19 · deep:band 三档在带 ·
+  定向 `ui-pace-summary` PASS · 全量 UI 116 条 · format:check 通过。
+
 ## 0.11.271 — 2026-12-24
 
 ### 尽头层 HUD 彻底改口：补齐 0.11.270 漏改的三处

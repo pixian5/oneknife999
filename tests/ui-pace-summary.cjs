@@ -263,6 +263,111 @@ async function main() {
         await context.close();
       }
     }
+    // ④ 深层层均历史最好（0.11.272）：≥5 层才记录；首次不弹「新纪录」，破纪录才提示
+    {
+      const save = abyssMilestoneSave();
+      // 本趟已清 4 层：清完 F40 变 5 层，正好达到评比门槛
+      save.player.abyssSec = 800;
+      save.player.abyssFloors = 4;
+      const { context, page, errors } = await boot(browser, save, "abyss-F40");
+      try {
+        await page.waitForFunction(() => Boolean(document.querySelector("#abyssMilestoneLine")), null, { timeout: 15000 });
+        const first = await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          const p = api.testApi.state().player;
+          p.playSeconds = 7200;
+          p.abyssFloorAt = 7200; // 本层耗时 0，层均口径可精确到 160 秒
+          p.abyssT0 = 0;
+          const done = api.modules.main.checkMapCompletion();
+          api.testApi.renderAll();
+          return {
+            done,
+            best: p.bestPaceSec,
+            bestFloors: p.bestPaceFloors,
+            log: (api.testApi.state().logs || []).map((row) => row.message).join("\n"),
+            line: document.querySelector("#abyssMilestoneLine")?.textContent || ""
+          };
+        });
+        assert.equal(first.done, true, "F40 应结算为已清层");
+        assert.equal(first.best, 160, `5 层 800 秒 → 层均 160 秒：${first.best}`);
+        assert.equal(first.bestFloors, 5, `记录应带采样层数：${first.bestFloors}`);
+        assert.ok(!/新纪录/.test(first.log), `首次记录不该弹新纪录：${first.log.slice(-300)}`);
+        assert.match(first.line, /层均 2\.7 分/, `里程碑行应带本趟层均：${first.line}`);
+        assert.match(first.line, /历史最快 2\.7 分\/层/, `里程碑行应带历史最快：${first.line}`);
+
+        // 破纪录：本趟累计 500 秒 / 10 层 = 50 秒/层（快于 160），应提示「原纪录 2.7 分」。
+        // 注意不能用 loadMap("abyss-F41") 切层：深层地图是按层懒生成的，此刻 MAPS 里没有 F41（会抛「未知地图」）；
+        // 重置本层进度再结算，等价于「同一层再刷一遍」，也更贴近真实重复刷图路径。
+        const second = await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          const p = api.testApi.state().player;
+          const st = api.testApi.state();
+          st.mapProgress["abyss-F40"] = {
+            kills: 5,
+            need: 5,
+            bossDefeated: true,
+            completed: false,
+            killAnnounced: true,
+            completionAnnounced: false
+          };
+          p.abyssSec = 500;
+          p.abyssFloors = 9;
+          p.playSeconds = 7300;
+          p.abyssFloorAt = 7300;
+          const done = api.modules.main.checkMapCompletion();
+          api.testApi.renderAll();
+          return {
+            done,
+            best: p.bestPaceSec,
+            log: (api.testApi.state().logs || []).map((row) => row.message).join("\n"),
+            line: document.querySelector("#abyssMilestoneLine")?.textContent || ""
+          };
+        });
+        assert.equal(second.done, true, "重置后的 F40 应再次结算为已清层");
+        assert.equal(second.best, 50, `50 秒/层 应刷新纪录：${second.best}`);
+        assert.match(second.log, /深层节奏新纪录/, `破纪录应记一条：${second.log.slice(-400)}`);
+        assert.match(second.log, /原纪录 2\.7 分/, `应报原纪录：${second.log.slice(-400)}`);
+        assert.match(second.line, /历史最快 50 秒\/层/, `里程碑行应刷新历史最快：${second.line}`);
+
+        // 设置面板「本局战绩」同口径（懒包渲染，等面板真的挂上）
+        await page.click("#settingsBtn");
+        await page.waitForFunction(() => document.querySelectorAll("#keybindList .keybind-row").length > 0, null, { timeout: 15000 });
+        const stats = await page.evaluate(() => document.querySelector("#keybindList")?.textContent || "");
+        assert.match(stats, /本局战绩/, `设置面板应有本局战绩：${stats.slice(-200)}`);
+        assert.match(stats, /深层层均 /, `本局战绩应带本趟层均：${stats.slice(-200)}`);
+        assert.match(stats, /历史最快 50 秒\/层/, `本局战绩应带历史最快：${stats.slice(-200)}`);
+        assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
+      } finally {
+        await context.close();
+      }
+    }
+
+    // ⑤ 不足 5 层不留纪录（短行程层均会造出假纪录）
+    {
+      const save = abyssMilestoneSave();
+      save.player.abyssSec = 300;
+      save.player.abyssFloors = 1;
+      const { context, page, errors } = await boot(browser, save, "abyss-F40");
+      try {
+        await page.waitForFunction(() => Boolean(document.querySelector("#abyssMilestoneLine")), null, { timeout: 15000 });
+        const result = await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          const p = api.testApi.state().player;
+          p.playSeconds = 7200;
+          p.abyssFloorAt = 7200;
+          const done = api.modules.main.checkMapCompletion();
+          api.testApi.renderAll();
+          return { done, best: p.bestPaceSec ?? 0, line: document.querySelector("#abyssMilestoneLine")?.textContent || "" };
+        });
+        assert.equal(result.done, true, "F40 应结算为已清层");
+        assert.equal(result.best, 0, `2 层不该记录历史最快：${result.best}`);
+        assert.ok(!/历史最快/.test(result.line), `不足 5 层不该显示历史最快：${result.line}`);
+        assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
+      } finally {
+        await context.close();
+      }
+    }
+
     console.log("ui-pace-summary: PASS");
   } finally {
     await browser.close();
