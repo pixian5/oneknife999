@@ -455,43 +455,20 @@ export function sanitizeSavedGame(saved) {
   clampField("reforgeScroll", 0, SAVE_LIMITS.reforgeScroll);
   clampField("skillPoints", 0, SAVE_LIMITS.skillPoints);
   if (Array.isArray(player.skillLevels)) player.skillLevels = player.skillLevels.slice(0, 6).map((level) => clampInt(level, 0, 99));
-  // 0.11.293：历来卡层（层号 → 死亡次数）也是导入面：键必须是 1–9999 的整数、次数 0–99999，
-  // 只保留前 400 层，防止篡改档塞进超大表把设置面板撑爆。
-  if (player.abyssFloorDeaths && typeof player.abyssFloorDeaths === "object") {
-    const tally = {};
-    for (const [key, value] of Object.entries(player.abyssFloorDeaths).slice(0, 400)) {
-      const floor = Math.floor(Number(key));
-      const count = clampInt(value, 0, 99999, 0);
-      // 越界的层号直接丢，不做「钳到 1」——那会把脏键伪装成合法卡层。
-      if (!(floor >= 1 && floor <= 9999) || !count) continue;
-      tally[floor] = count;
-    }
-    player.abyssFloorDeaths = tally;
-  } else delete player.abyssFloorDeaths;
-  // 0.11.294：卡层死因（层号 → { 怪名: 次数 }）同样是导入面：层号 1–9999、每层最多 8 个名字、
-  // 名字 1–24 字、次数 1–9999；越界整条丢，不钳制（钳制会把脏数据伪装成合法记录）。
-  if (player.abyssFloorKillers && typeof player.abyssFloorKillers === "object") {
-    const killers = {};
-    for (const [key, value] of Object.entries(player.abyssFloorKillers).slice(0, 400)) {
-      const floor = Math.floor(Number(key));
-      if (!(floor >= 1 && floor <= 9999) || !value || typeof value !== "object") continue;
-      const table = {};
-      let kept = 0;
-      for (const [rawName, rawCount] of Object.entries(value)) {
-        const name = String(rawName || "")
+  // 0.11.296：卡层记录 `[层号, 怪名]` 扁平数组也是导入面：层号 1–9999、怪名 1–24 字、最多 400 条。
+  // 越界整条丢（不钳到 1，那会把脏键伪装成合法卡层）；全空删键——存档越小越好，面板也不用判空壳。
+  if (Array.isArray(player.abyssDeathLog)) {
+    player.abyssDeathLog = player.abyssDeathLog
+      .filter((row) => Array.isArray(row) && row.length >= 2)
+      .map((row) => [
+        Math.floor(Number(row[0])),
+        String(row[1] ?? "")
           .trim()
-          .slice(0, 24);
-        const count = clampInt(rawCount, 0, 9999, 0);
-        if (!name || !count) continue;
-        table[name] = count;
-        kept += 1;
-        if (kept >= 8) break;
-      }
-      if (kept) killers[floor] = table;
-    }
-    // 全被过滤掉时删键，不留空对象（存档越小越好，面板也不用判空壳）。
-    if (Object.keys(killers).length) player.abyssFloorKillers = killers;
-    else delete player.abyssFloorKillers;
-  } else delete player.abyssFloorKillers;
+          .slice(0, 24)
+      ])
+      .filter((row) => row[0] >= 1 && row[0] <= 9999 && row[1])
+      .slice(-400);
+    if (!player.abyssDeathLog.length) delete player.abyssDeathLog;
+  } else delete player.abyssDeathLog;
   return cleaned;
 }

@@ -3,7 +3,7 @@
 import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
 import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 import { enhanceInheritQuote } from "./enhance-inherit.js";
-import { causeTip, topDeathCause } from "./death-cause.js";
+import { causeTip, deathProfile, topDeathCause } from "./death-cause.js";
 import { topStuckFloors, topStuckKiller } from "./abyss-pace.js";
 import {
   ABYSS_OPEN_MAX_FLOOR,
@@ -839,10 +839,16 @@ const careerStatsHtml = () => {
   const runPace = floors >= 3 && Number(p.abyssSec) ? ` · 深层层均 ${paceLabel(p.abyssSec / floors)}` : "";
   const bestPace = Number(p.bestPaceSec) ? ` · 历史最快 ${paceLabel(p.bestPaceSec)}/层` : "";
   const cause = abyssCauseText();
-  // 0.11.293：历来卡层（跨行程）——`player.abyssFloorDeaths` 由 die() 累计，门槛 3 次（见 abyss-pace 的 topStuckFloors）。
-  const stuck = topStuckFloors(p.abyssFloorDeaths);
+  // 0.11.293/296：历来卡层（跨行程）——`player.abyssDeathLog` 由 die() 逐条 push，门槛 3 次（见 abyss-pace 的 topStuckFloors）。
+  const stuck = topStuckFloors(p.abyssDeathLog);
   // 0.11.294：最卡那层再补一句「死在谁手里」——层号只说明卡在哪，死因才决定换装备还是备解毒药。
-  const stuckKiller = stuck.length ? topStuckKiller(p.abyssFloorKillers, stuck[0].floor) : null;
+  const stuckKiller = stuck.length ? topStuckKiller(p.abyssDeathLog, stuck[0].floor) : null;
+  // 0.11.296：本趟死法分布——只在 ≥2 类时显示（一类时上面战绩行已报「深层死因 X×N」）。
+  const profile = deathProfile((state?.diagnostics?.deaths || []).slice(-abyssDeathsSince()));
+  const profileLine =
+    profile.length >= 2
+      ? `<p class="skill-modal-tip">本趟深坑死法 ${profile.map((row) => `${row.label}×${row.count}`).join(" · ")}</p>`
+      : "";
   const stuckLine = stuck.length
     ? `<p class="skill-modal-tip">历来卡层 ${stuck.map((row) => `F${row.floor}×${row.count}`).join(" · ")}${stuckKiller ? `（F${stuck[0].floor} 多死于 ${stuckKiller.name}×${stuckKiller.count}）` : ""}</p>`
     : "";
@@ -850,6 +856,7 @@ const careerStatsHtml = () => {
     `<p class="skill-modal-tip"><strong>本局战绩</strong></p>` +
     `<p class="skill-modal-tip">Lv.${p.level || 1} · 击杀 ${formatNumber(p.kills || 0)} · 死亡 ${deaths} 次 · 通关 ${cleared}/100 图 · 最深深层 ${abyssBest} 层${dur ? ` · ${dur}` : ""}${runPace}${bestPace}${cause}</p>` +
     stuckLine +
+    profileLine +
     abyssCauseTip()
   );
 };

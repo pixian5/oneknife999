@@ -13,26 +13,29 @@ export const ABYSS_PACE_MIN_FLOORS = 5;
 // 死 1 次是运气（首领残血翻车、脚下红圈），不值得写成结论。
 export const WORST_FLOOR_MIN_DEATHS = 2;
 
-// 0.11.293：跨行程卡层——`player.abyssFloorDeaths` 是「层号 → 累计死亡次数」，随档落盘（老档没有这个键，读进来当空表）。
+// 0.11.293（0.11.296 改扁平数组）：跨行程卡层——`player.abyssDeathLog` 是 `[层号, 怪名]` 的数组，
+// 由 die() 每死一次 push 一条（最多 400 条），随档落盘。之前是两张嵌套表，归并成本比省下的字节更贵。
 // 门槛 3 次：一次性翻车不算卡；要报就报「这层反复把你按住」。
 export const STUCK_FLOOR_MIN = 3;
 
 /**
  * 历来最卡的几层（次数降序，同次数浅层优先）。
- * @param {Record<string, number> | null | undefined} floorDeaths 层号 → 死亡次数
+ * @param {Array<[number, string]> | null | undefined} deathLog `player.abyssDeathLog`
  * @param {{limit?: number, min?: number}} [options]
  * @returns {Array<{floor: number, count: number}>}
  */
-export function topStuckFloors(floorDeaths, { limit = 3, min = STUCK_FLOOR_MIN } = {}) {
-  const rows = [];
-  for (const [key, value] of Object.entries(floorDeaths || {})) {
-    const floor = Math.floor(Number(key) || 0);
-    const count = Math.floor(Number(value) || 0);
-    if (floor <= 0 || count < Math.max(1, min)) continue;
-    rows.push({ floor, count });
+export function topStuckFloors(deathLog, { limit = 3, min = STUCK_FLOOR_MIN } = {}) {
+  const tally = new Map();
+  for (const row of Array.isArray(deathLog) ? deathLog : []) {
+    const floor = Math.floor(Number(row?.[0]) || 0);
+    if (floor <= 0) continue;
+    tally.set(floor, (tally.get(floor) || 0) + 1);
   }
-  rows.sort((a, b) => b.count - a.count || a.floor - b.floor);
-  return rows.slice(0, Math.max(0, Math.floor(limit) || 0));
+  return [...tally]
+    .filter(([, count]) => count >= Math.max(1, min))
+    .map(([floor, count]) => ({ floor, count }))
+    .sort((a, b) => b.count - a.count || a.floor - b.floor)
+    .slice(0, Math.max(0, Math.floor(limit) || 0));
 }
 
 /**
@@ -55,25 +58,28 @@ export function worstAbyssFloor(deaths) {
   return best;
 }
 
-// 0.11.294：只报层号等于让玩家自己猜装备方向——「F47 卡 12 次」还要知道是死在谁手里（毒？反伤？首领）。
-// 这里从 `player.abyssFloorKillers`（层号 → { 怪名: 次数 }，由 die() 累计）取该层最多者。
+// 0.11.294（0.11.296 改扁平数组）：只报层号等于让玩家自己猜装备方向——「F47 卡 12 次」还要知道死在谁手里。
 // 门槛 2 次：同一层死 1 次在谁手上都可能是偶然。
 export const STUCK_KILLER_MIN = 2;
 
 /**
  * 某一层的头号死因（次数最多的那个怪；并列取先出现的，不制造随机波动）。
- * @param {Record<string, Record<string, number>> | null | undefined} floorKillers 层号 → { 怪名: 次数 }
+ * @param {Array<[number, string]> | null | undefined} deathLog `player.abyssDeathLog`
  * @param {number} floor 层号
  * @param {{min?: number}} [options]
  * @returns {{name: string, count: number} | null} 没到门槛 / 该层没记录时返回 null
  */
-export function topStuckKiller(floorKillers, floor, { min = STUCK_KILLER_MIN } = {}) {
-  const table = floorKillers?.[Math.floor(Number(floor) || 0)];
-  if (!table || typeof table !== "object") return null;
+export function topStuckKiller(deathLog, floor, { min = STUCK_KILLER_MIN } = {}) {
+  const want = Math.floor(Number(floor) || 0);
+  const tally = new Map();
+  for (const row of Array.isArray(deathLog) ? deathLog : []) {
+    if (Math.floor(Number(row?.[0]) || 0) !== want || !want) continue;
+    const name = String(row?.[1] ?? "").trim();
+    if (name) tally.set(name, (tally.get(name) || 0) + 1);
+  }
   let best = null;
-  for (const [name, value] of Object.entries(table)) {
-    const count = Math.floor(Number(value) || 0);
-    if (count < Math.max(1, min) || !name) continue;
+  for (const [name, count] of tally) {
+    if (count < Math.max(1, min)) continue;
     if (!best || count > best.count) best = { name, count };
   }
   return best;

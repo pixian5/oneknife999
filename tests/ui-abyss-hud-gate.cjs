@@ -238,11 +238,15 @@ function abyssSave(completed = false) {
     );
     assert.ok(!String(stuckLog.hit).includes("F9"), `只死 1 次的层不该写成卡层：${stuckLog.hit}`);
 
-    // 0.11.293：卡层要跨行程——真死一次，`player.abyssFloorDeaths[10]` 必须 +1（diagnostics 换图就重置，只有 player 落盘）。
+    // 0.11.293：卡层要跨行程——真死一次，`player.abyssDeathLog` 里 F10 的条数必须 +1（diagnostics 换图就重置，只有 player 落盘）。
+    // 0.11.296：两层嵌套表（abyssFloorDeaths / abyssFloorKillers）合并为扁平数组 [层号, 怪名]，省首屏字节。
     const tally = await page.evaluate(async () => {
       const api = window.__ONEKNIFE_E2E__;
       const runtime = api.modules.runtime;
-      const read = () => Number(runtime.state.player.abyssFloorDeaths?.[10] || 0);
+      const read = () =>
+        (Array.isArray(runtime.state.player.abyssDeathLog) ? runtime.state.player.abyssDeathLog : []).filter(
+          (row) => Number(row?.[0]) === 10
+        ).length;
       const before = read();
       runtime.state.player.lastKiller = "毒蛛";
       runtime.state.player.poison = 0;
@@ -255,14 +259,17 @@ function abyssSave(completed = false) {
       }
       return { before, after: read(), mapId: runtime.state.currentMapId };
     });
-    assert.equal(tally.after, tally.before + 1, `深层死亡应累计到 abyssFloorDeaths：${JSON.stringify(tally)}`);
-    // 0.11.294：同一次死亡还要记「这层死在谁手里」——lastKiller 是「毒蛛」，该层计数必须 +1
+    assert.equal(tally.after, tally.before + 1, `深层死亡应累计到 abyssDeathLog：${JSON.stringify(tally)}`);
+    // 0.11.294：同一次死亡还要记「这层死在谁手里」——lastKiller 是「毒蛛」，该层必须有一条「毒蛛」
     const killerTally = await page.evaluate(() => {
       const p = window.__ONEKNIFE_E2E__.modules.runtime.state.player;
-      return { table: p.abyssFloorKillers?.[10] || null };
+      const names = (Array.isArray(p.abyssDeathLog) ? p.abyssDeathLog : [])
+        .filter((row) => Number(row?.[0]) === 10)
+        .map((row) => String(row?.[1] || ""));
+      return { names };
     });
-    assert.ok(killerTally.table, `深层死亡应记卡层死因：${JSON.stringify(killerTally)}`);
-    assert.ok(Number(killerTally.table["毒蛛"] || 0) >= 1, `该层应记下 lastKiller「毒蛛」：${JSON.stringify(killerTally.table)}`);
+    assert.ok(killerTally.names.length, `深层死亡应记卡层死因：${JSON.stringify(killerTally)}`);
+    assert.ok(killerTally.names.includes("毒蛛"), `该层应记下 lastKiller「毒蛛」：${JSON.stringify(killerTally.names)}`);
 
     // 0.8.58 深层 HUD 在窄屏同样不能把页面撑出纵向滚动条。
     const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });

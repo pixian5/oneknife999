@@ -223,51 +223,36 @@ test("sanitizeSavedGame：物品数值超过上限时被钳制", () => {
   assert.ok(item.affixes[0].value <= 999, "词缀数值钳制到 999");
 });
 
-test("sanitizeSavedGame：历来卡层只留 1–9999 的整数层与 0–99999 的次数，脏键整表清空", () => {
-  const cleaned = sanitizeSavedGame({
-    classId: "warrior",
-    player: { abyssFloorDeaths: { 47: 5, 88: "12.6", 0: 3, "-3": 4, x: 9, 10000: 2 } }
-  });
-  assert.deepEqual(cleaned.player.abyssFloorDeaths, { 47: 5, 88: 13 });
-  // 不是对象（老档 / 被改成字符串）：直接删掉，别让面板去 Object.entries 字符串
-  assert.equal(sanitizeSavedGame({ classId: "warrior", player: { abyssFloorDeaths: "47x5" } }).player.abyssFloorDeaths, undefined);
-  assert.equal(sanitizeSavedGame({ classId: "warrior", player: {} }).player.abyssFloorDeaths, undefined);
-  // 超大表只留前 400 项
-  const big = {};
-  for (let i = 1; i <= 600; i += 1) big[i] = 1;
-  assert.equal(
-    Object.keys(sanitizeSavedGame({ classId: "warrior", player: { abyssFloorDeaths: big } }).player.abyssFloorDeaths).length,
-    400
-  );
-});
-
-test("sanitizeSavedGame：卡层死因只留合法层号 + ≤8 个怪名 + 1–24 字 + 1–9999 次", () => {
+test("sanitizeSavedGame：卡层记录只留合法 [层号, 怪名]，越界整条丢、最多 400 条", () => {
   const cleaned = sanitizeSavedGame({
     classId: "warrior",
     player: {
-      abyssFloorKillers: {
-        47: { "裂碑领主·反伤": 9, 剧毒喷吐: "3.6", 空名: 0 },
-        88: { 石甲守卫: 1 },
-        0: { 甲: 2 },
-        10000: { 乙: 2 },
-        92: "不是表",
-        96: { ["长".repeat(30)]: 5 }
-      }
+      abyssDeathLog: [
+        [47, "裂碑领主·反伤"],
+        [47, "  剧毒喷吐  "],
+        [88, "石甲守卫"],
+        [0, "甲"], // 层号 0 丢弃（不钳到 1，那会把脏键伪装成合法卡层）
+        [10000, "乙"], // 越界层号丢弃
+        [92, ""], // 空怪名丢弃
+        [96, "长".repeat(30)], // 怪名截 24 字
+        "不是数组行", // 非 [层号, 怪名] 整条丢
+        [93] // 长度不足也丢
+      ]
     }
   });
-  // 88 层只有 1 次也保留（是否够「算死因」由面板门槛决定，净化只保证数据合法）
-  assert.deepEqual(cleaned.player.abyssFloorKillers[88], { 石甲守卫: 1 });
-  assert.deepEqual(cleaned.player.abyssFloorKillers[47], { "裂碑领主·反伤": 9, 剧毒喷吐: 4 });
-  assert.equal(cleaned.player.abyssFloorKillers[0], undefined, "层号 0 丢弃");
-  assert.equal(cleaned.player.abyssFloorKillers[10000], undefined, "越界层号丢弃（不钳到 1）");
-  assert.equal(cleaned.player.abyssFloorKillers[92], undefined, "值不是对象整条丢");
-  assert.equal(Object.keys(cleaned.player.abyssFloorKillers[96])[0].length, 24, "怪名截到 24 字");
-  // 每层最多 8 个名字
-  const many = {};
-  for (let i = 0; i < 20; i += 1) many[`怪${i}`] = 1;
-  const capped = sanitizeSavedGame({ classId: "warrior", player: { abyssFloorKillers: { 47: many } } });
-  assert.equal(Object.keys(capped.player.abyssFloorKillers[47]).length, 8);
-  // 空表 / 非对象：删掉
-  assert.equal(sanitizeSavedGame({ classId: "warrior", player: { abyssFloorKillers: {} } }).player.abyssFloorKillers, undefined);
-  assert.equal(sanitizeSavedGame({ classId: "warrior", player: { abyssFloorKillers: "x" } }).player.abyssFloorKillers, undefined);
+  assert.deepEqual(cleaned.player.abyssDeathLog, [
+    [47, "裂碑领主·反伤"],
+    [47, "剧毒喷吐"],
+    [88, "石甲守卫"],
+    [96, "长".repeat(24)]
+  ]);
+  // 最多 400 条（保留最新的 400 条）
+  const big = Array.from({ length: 600 }, (_, i) => [(i % 300) + 1, "怪"]);
+  const capped = sanitizeSavedGame({ classId: "warrior", player: { abyssDeathLog: big } });
+  assert.equal(capped.player.abyssDeathLog.length, 400);
+  assert.deepEqual(capped.player.abyssDeathLog[399], [(599 % 300) + 1, "怪"], "截尾要保留最新的记录");
+  // 空数组 / 非数组 / 缺失：删掉，不留空壳
+  assert.equal(sanitizeSavedGame({ classId: "warrior", player: { abyssDeathLog: [] } }).player.abyssDeathLog, undefined);
+  assert.equal(sanitizeSavedGame({ classId: "warrior", player: { abyssDeathLog: "47x5" } }).player.abyssDeathLog, undefined);
+  assert.equal(sanitizeSavedGame({ classId: "warrior", player: {} }).player.abyssDeathLog, undefined);
 });

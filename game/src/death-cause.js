@@ -26,6 +26,29 @@ export function topDeathCause(rows) {
   return best;
 }
 
+// 0.11.296：死因分布——0.11.294 的 topStuckKiller 只回答「多死于哪个怪」，
+// 但深坑卡层的三种对策完全不同：中毒→备解毒药、脚下红圈→练走位、纯怪→换装备。
+// 只按 killer 名归类答不了「毒/红圈占了多少」，所以这里做一次归一：
+//   ① 死亡瞬间脚下有危险区 → 「脚下危险区」（坐标判定，因果最强）
+//   ② killer 本身是中毒 → 「中毒」
+//   ③ 其余保留怪名
+// 门槛 min=2（死 1 次是偶然）、最多 limit=3 类；并列按先出现（sort 稳定）。
+// 纯懒包逻辑：面板（render-hud-panels.js）读取，主包零改动。
+export function deathProfile(rows, { limit = 3, min = 2 } = {}) {
+  const tally = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const killer = String(row?.killer || "").trim();
+    const label = row?.underfoot ? "脚下危险区" : /中毒|毒层/.test(killer) ? "中毒" : killer;
+    if (!label) continue;
+    tally.set(label, (tally.get(label) ?? 0) + 1);
+  }
+  return [...tally]
+    .filter(([, count]) => count >= Math.max(1, Math.floor(Number(min)) || 1))
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, Math.max(1, Math.floor(Number(limit)) || 1));
+}
+
 // 0.11.277：死因「可行动化」——只说「你死于中毒」等于没说，玩家要的是「那下次怎么办」。
 // 只在设置面板（玩家主动打开、有空间）追加一句，里程碑行与章末字幕不加：
 // 里程碑行一行已经很长，章末字幕只有 3.6 秒且不可点击。

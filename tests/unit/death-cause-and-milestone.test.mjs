@@ -102,47 +102,69 @@ test("worstAbyssFloor / announceAbyssMilestone：里程碑行报出最卡的一�
   assert.ok(!bare[0].includes("最卡"), `没有死亡上下文时不该报卡层：${bare[0]}`);
 });
 
-test("topStuckFloors：历来卡层取次数最多的前几层，门槛 3 次、脏键不参与", async () => {
+test("topStuckFloors：历来卡层取次数最多的前几层，门槛 3 次、脏项不参与", async () => {
   const { topStuckFloors, STUCK_FLOOR_MIN } = await import("../../game/src/abyss-pace.js");
   assert.equal(STUCK_FLOOR_MIN, 3);
+  // 0.11.296：入参是 `player.abyssDeathLog` 的扁平数组 [层号, 怪名]
+  const log = (spec) => Object.entries(spec).flatMap(([floor, count]) => Array.from({ length: count }, () => [Number(floor), "怪"]));
 
-  assert.deepEqual(topStuckFloors({ 47: 5, 88: 3, 120: 2 }), [
+  assert.deepEqual(topStuckFloors(log({ 47: 5, 88: 3, 120: 2 })), [
     { floor: 47, count: 5 },
     { floor: 88, count: 3 }
   ]);
   // 同次数取更浅：F88 / F92 都 4 次 → 先报 88
-  assert.deepEqual(topStuckFloors({ 92: 4, 88: 4 }), [
+  assert.deepEqual(topStuckFloors(log({ 92: 4, 88: 4 })), [
     { floor: 88, count: 4 },
     { floor: 92, count: 4 }
   ]);
   // limit 生效
-  assert.deepEqual(topStuckFloors({ 1: 9, 2: 8, 3: 7, 4: 6 }, { limit: 2 }), [
+  assert.deepEqual(topStuckFloors(log({ 1: 9, 2: 8, 3: 7, 4: 6 }), { limit: 2 }), [
     { floor: 1, count: 9 },
     { floor: 2, count: 8 }
   ]);
   // 脏数据 / 空表 / 老档没有这个键：返回空数组，不抛
-  assert.deepEqual(topStuckFloors({ x: 9, "-3": 4, 0: 5, 47: "abc" }), []);
+  assert.deepEqual(topStuckFloors([["x", "怪"], ["-3", "怪"], [0, "怪"], [null, "怪"], "脏行", [47]]), []);
   assert.deepEqual(topStuckFloors(undefined), []);
   assert.deepEqual(topStuckFloors(null), []);
+  assert.deepEqual(topStuckFloors({ 47: 5 }), [], "旧对象结构不再被当数组遍历");
   // min 可覆盖：面板要给「死 2 次」也能报时（当前不用，但接口别写死）
-  assert.deepEqual(topStuckFloors({ 47: 2 }, { min: 2 }), [{ floor: 47, count: 2 }]);
+  assert.deepEqual(topStuckFloors(log({ 47: 2 }), { min: 2 }), [{ floor: 47, count: 2 }]);
 });
 
 test("topStuckKiller：某层头号死因取次数最多者，门槛 2 次、脏数据不参与", async () => {
   const { topStuckKiller, STUCK_KILLER_MIN } = await import("../../game/src/abyss-pace.js");
   assert.equal(STUCK_KILLER_MIN, 2);
 
-  const table = { 47: { "裂碑领主·反伤": 9, 剧毒喷吐: 3 }, 88: { 石甲守卫: 1 } };
-  assert.deepEqual(topStuckKiller(table, 47), { name: "裂碑领主·反伤", count: 9 });
+  const log = [
+    [47, "裂碑领主·反伤"],
+    [47, "裂碑领主·反伤"],
+    [47, "裂碑领主·反伤"],
+    [47, "剧毒喷吐"],
+    [47, "剧毒喷吐"],
+    [88, "石甲守卫"]
+  ];
+  assert.deepEqual(topStuckKiller(log, 47), { name: "裂碑领主·反伤", count: 3 }, "并列 3:2 取次数多者");
+  // 并列 3:3 时取先出现的（不制造随机波动）
+  assert.deepEqual(topStuckKiller([...log, [47, "剧毒喷吐"]], 47), { name: "裂碑领主·反伤", count: 3 });
   // 门槛：只死 1 次的怪不配叫死因
-  assert.equal(topStuckKiller(table, 88), null);
+  assert.equal(topStuckKiller(log, 88), null);
   // 没有该层 / 空表 / 老档没这键：返回 null，不抛
-  assert.equal(topStuckKiller(table, 120), null);
+  assert.equal(topStuckKiller(log, 120), null);
   assert.equal(topStuckKiller(undefined, 47), null);
-  assert.equal(topStuckKiller({ 47: null }, 47), null);
-  // 脏值（非数字/0）忽略；min 可覆盖
-  assert.deepEqual(topStuckKiller({ 47: { 未知: "abc", 毒: 2 } }, 47), { name: "毒", count: 2 });
-  assert.deepEqual(topStuckKiller({ 47: { 甲: 1 } }, 47, { min: 1 }), { name: "甲", count: 1 });
+  assert.equal(topStuckKiller([["47", "怪"]], 0), null, "层号 0 不参与");
+  // 脏值忽略；min 可覆盖
+  assert.deepEqual(
+    topStuckKiller(
+      [
+        [47, "未知"],
+        [47, "毒"],
+        [47, "毒"]
+      ],
+      47
+    ),
+    { name: "毒", count: 2 }
+  );
+  assert.deepEqual(topStuckKiller([[47, "甲"]], 47, { min: 1 }), { name: "甲", count: 1 });
 });
 
 test("announceAbyssMilestone：层均不足 90 秒报秒；floor 为 0 时整条不触发", () => {
@@ -561,4 +583,41 @@ test("potionShortfall：买不起时按本图单只金币报「还差几只」�
   // 买得起药时不报只数，次数回来
   assert.equal(reviveTip(rows, { gold: 200 }, [], 24, map([40, 50])), "备解毒药 · 本图连死 8 次 · 按 F 买药");
   assert.equal(reviveTip(rows, { gold: 0 }, [], 6, map([40, 50])), "备解毒药");
+});
+
+test("deathProfile：本趟死法分布按归一类别计数，≥2 次才报、最多 3 类", async () => {
+  const { deathProfile } = await import("../../game/src/death-cause.js");
+  const d = (killer, underfoot = null) => ({ killer, underfoot });
+
+  // 归一：underfoot 优先于 killer；killer 含「中毒/毒层」归到「中毒」；其余保留原怪名
+  const rows = [
+    d("中毒"),
+    d("毒层灼烧"),
+    d("熔岩", "lava"),
+    d("岩浆", "lava"),
+    d("裂碑领主·反伤"),
+    d("裂碑领主·反伤"),
+    d("裂碑领主·反伤"),
+    d("石甲守卫"),
+    d("骨弓手"),
+    d("血祭司")
+  ];
+  assert.deepEqual(deathProfile(rows), [
+    { label: "裂碑领主·反伤", count: 3 },
+    { label: "中毒", count: 2 },
+    { label: "脚下危险区", count: 2 }
+  ]);
+  // 只出现 1 次的不进分布（单次死亡没有统计意义）
+  assert.ok(!deathProfile(rows).some((row) => row.label === "石甲守卫"));
+  // limit / min 可覆盖；空表 / 老档缺字段返回空数组，不抛
+  assert.deepEqual(deathProfile(rows, { limit: 1 }), [{ label: "裂碑领主·反伤", count: 3 }]);
+  assert.deepEqual(deathProfile(rows, { min: 1, limit: 9 }).length, 6);
+  assert.deepEqual(deathProfile([]), []);
+  assert.deepEqual(deathProfile(undefined), []);
+  assert.deepEqual(deathProfile([{}, { killer: "   " }, null, "脏行"]), []);
+  // 并列时按先出现排序（不制造随机波动）
+  assert.deepEqual(deathProfile([d("甲"), d("甲"), d("乙"), d("乙")]), [
+    { label: "甲", count: 2 },
+    { label: "乙", count: 2 }
+  ]);
 });

@@ -396,11 +396,15 @@ async function main() {
         assert.match(secondAfter.log, /上次\s*层均 2\.7 分/, `应报上次成绩：${secondAfter.log.slice(-400)}`);
         assert.match(secondAfter.line, /历史最快 50 秒\/层/, `里程碑行应刷新历史最快：${secondAfter.line}`);
 
-        // 0.11.293：历来卡层（跨行程）——`player.abyssFloorDeaths` 累计，门槛 3 次。
-        // 这里灌 {47:5, 88:2, 脏键} → 只该报 F47（88 只死 2 次不算卡，脏键不参与）。
+        // 0.11.293：历来卡层（跨行程）——`player.abyssDeathLog` 累计，门槛 3 次。
+        // 0.11.296：记录改成扁平数组 [层号, 怪名]。这里灌 F47×5、F88×2、脏层号 → 只该报 F47（88 只死 2 次不算卡，脏项不参与）。
         await page.evaluate(() => {
           const api = window.__ONEKNIFE_E2E__;
-          api.testApi.state().player.abyssFloorDeaths = { 47: 5, 88: 2, x: 9 };
+          const log = [];
+          for (let i = 0; i < 5; i += 1) log.push([47, "怪"]);
+          for (let i = 0; i < 2; i += 1) log.push([88, "怪"]);
+          log.push(["x", "怪"]);
+          api.testApi.state().player.abyssDeathLog = log;
         });
         // 设置面板「本局战绩」同口径（懒包渲染，等面板真的挂上）
         await page.click("#settingsBtn");
@@ -418,7 +422,11 @@ async function main() {
         // 0.11.294：卡层死因——最卡那层再补「死在谁手里」（该层同怪死 ≥2 次才算，第二层不报）
         await page.evaluate(() => {
           const api = window.__ONEKNIFE_E2E__;
-          api.testApi.state().player.abyssFloorKillers = { 47: { "裂碑领主·反伤": 9, 剧毒喷吐: 1 }, 88: { 石甲守卫: 6 } };
+          const log = [];
+          for (let i = 0; i < 9; i += 1) log.push([47, "裂碑领主·反伤"]);
+          log.push([47, "剧毒喷吐"]);
+          for (let i = 0; i < 6; i += 1) log.push([88, "石甲守卫"]);
+          api.testApi.state().player.abyssDeathLog = log;
         });
         // 面板已开着时再点 #settingsBtn 会被遮罩挡住，先走面板自己的关闭按钮
         await page.click("[data-close-settings]");
@@ -430,8 +438,34 @@ async function main() {
         assert.match(stats2, /F47 多死于 裂碑领主·反伤×9/, `最卡层应报头号死因：${stats2.slice(-260)}`);
         assert.ok(!stats2.includes("剧毒喷吐"), `该层只死 1 次的怪不算死因：${stats2.slice(-260)}`);
         assert.ok(!stats2.includes("石甲守卫"), `第二层不重复报死因（面板只补最卡那层）：${stats2.slice(-260)}`);
+        // 0.11.296：本趟深坑死法分布——≥2 类才出现（一类时上面战绩行已报「深层死因 X×N」就不重复），
+        // 归一规则：underfoot 存在 → 脚下危险区；killer 含「中毒/毒层」→ 中毒；否则保留怪名。
+        await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          const st = api.testApi.state();
+          const tail = (killer, underfoot = null) => ({ mapId: st.currentMapId, killer, underfoot, poison: 0 });
+          st.diagnostics.deaths = [
+            tail("中毒"),
+            tail("中毒"),
+            tail("中毒"),
+            tail("裂碑领主·反伤"),
+            tail("裂碑领主·反伤"),
+            tail("熔岩", "lava")
+          ];
+          st.player.deaths = 20;
+          st.player.abyssDeathsAt = 14; // 本趟 6 次，正好覆盖上面 6 条
+        });
+        await page.click("[data-close-settings]");
+        await page.click("#settingsBtn");
+        await page.waitForFunction(() => /本趟深坑死法/.test(document.querySelector("#keybindList")?.textContent || ""), null, {
+          timeout: 15000
+        });
+        const stats3 = await page.evaluate(() => document.querySelector("#keybindList")?.textContent || "");
+        assert.match(stats3, /本趟深坑死法 中毒×3 · 裂碑领主·反伤×2/, `本趟死法应报前两类、只出现 1 次的不报：${stats3.slice(-300)}`);
+        assert.ok(!stats3.includes("脚下危险区"), `只出现 1 次的「脚下危险区」不该进分布：${stats3.slice(-300)}`);
+        assert.ok(!stats3.includes("熔岩"), `归一到「脚下危险区」后不该再露原怪名：${stats3.slice(-300)}`);
         // 面板写法必须是一行、不超宽（skill-modal-tip 允许换行，这里锁内容长度以防堆成三行）
-        assert.ok(stats2.length < 1200, `战绩面板文案过长：${stats2.length} 字`);
+        assert.ok(stats3.length < 1200, `战绩面板文案过长：${stats3.length} 字`);
         assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
       } finally {
         await context.close();

@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.295";
+const CURRENT_APP_VERSION = "0.11.296";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2557,9 +2557,9 @@ export function tryEmberGuard() {
 
 export function die() {
   const mapId = state.currentMapId;
-  const town = activeMap().townRect;
-  const safeSpawn = { x: town.x + town.w / 2, y: town.y + town.h / 2 };
-  state.player.deaths = (state.player.deaths || 0) + 1;
+  const t = activeMap().townRect;
+  const safeSpawn = { x: t.x + t.w / 2, y: t.y + t.h / 2 };
+  state.player.deaths = ~~state.player.deaths + 1;
   // 0.8.6 死亡上下文诊断：只记录「死亡瞬间玩家看到的世界」，用于回答
   // 「为什么死」——是首领残血阶段的爆发、毒层叠满，还是脚下正好有红圈。
   state.diagnostics ||= createDiagnostics();
@@ -2583,18 +2583,15 @@ export function die() {
   // 0.9.2：此前只保留最后 20 条死亡上下文，F195 报 +33 只录 20、F210 报 +54 只录 20，
   // 探针会误判“诊断丢失”。改为最多 500 条，足够单层长战；仍设上限避免极端挂机无限增长。
   if (state.diagnostics.deaths.length > 500) state.diagnostics.deaths.shift();
-  // 0.11.293：深层「卡层」要跨行程——diagnostics 换图就重置，只有 player 会落盘。
-  // 这里每死一次给「这层」+1（非深层 floor 为 0，不进表），设置面板据此报历来最卡那几层。
+  // 0.11.296：跨行程卡层记录改成一个扁平数组 `[层号, 怪名]`（0.11.293/294 的两张嵌套表合并）。
+  // 两张表（层号→次数、层号→{怪名:次数}）在 die() 与 persist 净化里各占十几行，归并成本比省下的字节更贵；
+  // 数组版只 push + 截断，统计（最卡几层 / 该层多死于谁）全交给懒包 abyss-pace.js。
+  // 上限 400 条：够覆盖 F1–F330 每层一条，且第三方存档塞再大也撑不爆面板。
   const diedFloor = abyssFloorFromId(mapId);
   if (diedFloor) {
-    const owner = (state.player.abyssFloorDeaths ||= {});
-    owner[diedFloor] = ~~owner[diedFloor] + 1; // ~~x 等价 Math.floor(Number(x)||0)：undefined/NaN → 0
-    // 0.11.294：只报层号等于让玩家自己猜装备方向，这里同步记「这层死在谁手里」。
-    // 每层最多 8 个名字（超出的新名字直接丢，保留先到的——先到的才是这一层的主要威胁），
-    // 名字截 24 字防止第三方存档塞长串把面板撑开；净化见 persist.js 的 sanitizeSavedGame。
-    const table = ((state.player.abyssFloorKillers ||= {})[diedFloor] ||= {});
-    const name = String(lastKiller).slice(0, 24);
-    if (name in table || Object.keys(table).length < 8) table[name] = Math.min(9999, ~~table[name] + 1);
+    const list = (state.player.abyssDeathLog ||= []);
+    list.push([diedFloor, lastKiller.slice(0, 24)]);
+    if (list.length > 400) list.shift();
   }
   // 0.8.7：死亡上下文同时写日志，dump 时不用再去翻 diagnostics 结构。
   logWarn("death", "player", state.diagnostics.deaths[state.diagnostics.deaths.length - 1]);
