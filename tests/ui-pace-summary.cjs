@@ -278,6 +278,8 @@ async function main() {
       const { context, page, errors } = await boot(browser, save, "abyss-F40");
       try {
         await page.waitForFunction(() => Boolean(document.querySelector("#abyssMilestoneLine")), null, { timeout: 15000 });
+        // 0.11.275 起 `recordAbyssPace` 在懒包 `abyss-pace.js` 里，清层后是**异步**落值——
+        // 先让页面把首段的点击/结算跑完，再由 waitForFunction 等 `bestPaceSec` 落定，不能点完立刻读。
         const first = await page.evaluate(() => {
           const api = window.__ONEKNIFE_E2E__;
           const p = api.testApi.state().player;
@@ -301,11 +303,26 @@ async function main() {
           };
         });
         assert.equal(first.done, true, "F40 应结算为已清层");
-        assert.equal(first.best, 160, `5 层 800 秒 → 层均 160 秒：${first.best}`);
-        assert.equal(first.bestFloors, 5, `记录应带采样层数：${first.bestFloors}`);
-        assert.ok(!/新纪录/.test(first.log), `首次记录不该弹新纪录：${first.log.slice(-300)}`);
-        assert.match(first.line, /层均 2\.7 分/, `里程碑行应带本趟层均：${first.line}`);
-        assert.match(first.line, /历史最快 2\.7 分\/层/, `里程碑行应带历史最快：${first.line}`);
+        // 懒包落值：等 bestPaceSec 出现，再回读日志与里程碑行
+        await page.waitForFunction(() => Number(window.__ONEKNIFE_E2E__.testApi.state().player.bestPaceSec) === 160, null, {
+          timeout: 5000
+        });
+        const firstAfter = await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          const p = api.testApi.state().player;
+          api.testApi.renderAll();
+          return {
+            best: p.bestPaceSec,
+            bestFloors: p.bestPaceFloors,
+            log: (api.testApi.state().logs || []).map((row) => row.message).join("\n"),
+            line: document.querySelector("#abyssMilestoneLine")?.textContent || ""
+          };
+        });
+        assert.equal(firstAfter.best, 160, `5 层 800 秒 → 层均 160 秒：${firstAfter.best}`);
+        assert.equal(firstAfter.bestFloors, 5, `记录应带采样层数：${firstAfter.bestFloors}`);
+        assert.ok(!/新纪录/.test(firstAfter.log), `首次记录不该弹新纪录：${firstAfter.log.slice(-300)}`);
+        assert.match(firstAfter.line, /层均 2\.7 分/, `里程碑行应带本趟层均：${firstAfter.line}`);
+        assert.match(firstAfter.line, /历史最快 2\.7 分\/层/, `里程碑行应带历史最快：${firstAfter.line}`);
 
         // 破纪录：本趟累计 500 秒 / 10 层 = 50 秒/层（快于 160），应提示「原纪录 2.7 分」。
         // 注意不能用 loadMap("abyss-F41") 切层：深层地图是按层懒生成的，此刻 MAPS 里没有 F41（会抛「未知地图」）；
@@ -336,11 +353,23 @@ async function main() {
           };
         });
         assert.equal(second.done, true, "重置后的 F40 应再次结算为已清层");
-        assert.equal(second.best, 50, `50 秒/层 应刷新纪录：${second.best}`);
-        assert.match(second.log, /层均新纪录/, `破纪录应记一条：${second.log.slice(-400)}`);
+        await page.waitForFunction(() => Number(window.__ONEKNIFE_E2E__.testApi.state().player.bestPaceSec) === 50, null, {
+          timeout: 5000
+        });
+        const secondAfter = await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          api.testApi.renderAll();
+          return {
+            best: api.testApi.state().player.bestPaceSec,
+            log: (api.testApi.state().logs || []).map((row) => row.message).join("\n"),
+            line: document.querySelector("#abyssMilestoneLine")?.textContent || ""
+          };
+        });
+        assert.equal(secondAfter.best, 50, `50 秒/层 应刷新纪录：${secondAfter.best}`);
+        assert.match(secondAfter.log, /层均新纪录/, `破纪录应记一条：${secondAfter.log.slice(-400)}`);
         // 0.11.274 起措辞为「上次 层均 2.7 分」（不再剥 paceText 的「层均」前缀，省 22B）
-        assert.match(second.log, /上次\s*层均 2\.7 分/, `应报上次成绩：${second.log.slice(-400)}`);
-        assert.match(second.line, /历史最快 50 秒\/层/, `里程碑行应刷新历史最快：${second.line}`);
+        assert.match(secondAfter.log, /上次\s*层均 2\.7 分/, `应报上次成绩：${secondAfter.log.slice(-400)}`);
+        assert.match(secondAfter.line, /历史最快 50 秒\/层/, `里程碑行应刷新历史最快：${secondAfter.line}`);
 
         // 设置面板「本局战绩」同口径（懒包渲染，等面板真的挂上）
         await page.click("#settingsBtn");

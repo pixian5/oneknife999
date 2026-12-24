@@ -154,8 +154,7 @@ import {
   abyssProgress,
   abyssEntrySupplyGain,
   shouldDeferAbyssBossVictory,
-  clearedMapCount,
-  recordAbyssPace
+  clearedMapCount
 } from "./endgame.js";
 // 0.10.26 二包方案：战斗规则作为入口包的静态依赖一起下发。
 // 0.10.24 的懒加载在 4G 上要额外等一次 5KB chunk 的 RTT（实测 250–330ms），
@@ -1813,10 +1812,15 @@ export function checkMapCompletion() {
       p.abyssFloors = (Number(p.abyssFloors) || 0) + 1;
       // 0.11.272：层均刷新历史最好（≥5 层才评比）。首次记录只写存档不打断节奏，
       // 破纪录才提示——否则每趟第一次进深层都弹「新纪录」，「新」就失去意义。
-      const paceRec = recordAbyssPace(p);
-      // 「上次」后面直接接 paceText 的「层均 …」读得通（「上次层均 2.7 分」），不必再剥前缀。
-      if (paceRec?.prev)
-        log(`<b>层均新纪录</b>：${paceText(paceRec.avg, 1)}（本趟 ${paceRec.floors} 层，上次 ${paceText(paceRec.prev, 1)}）。`, "warn");
+      // 0.11.275：纪录逻辑下沉懒包，本趟 ≥5 层才拉一次。「上次」后直接接 paceText 的「层均 …」读得通。
+      if ((p.abyssFloors || 0) >= 5)
+        void import("./abyss-pace.js")
+          .then((m) => {
+            const rec = m.recordAbyssPace(p);
+            if (rec?.prev)
+              log(`<b>层均新纪录</b>：${paceText(rec.avg, 1)}（本趟 ${rec.floors} 层，上次 ${paceText(rec.prev, 1)}）。`, "warn");
+          })
+          .catch(console.error);
       // 0.8.60：每 10 层为首领层，清层时给一次首通里程碑反馈；不做额外经济奖励，避免深层通胀。
       if (floor > 0 && floor % 10 === 0) {
         const pace = `${paceText(p.abyssSec, p.abyssFloors)} · 本轮 ${spanText(ps - (Number(p.abyssT0) || ps))}`;

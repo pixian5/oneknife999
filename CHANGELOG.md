@@ -8,7 +8,11 @@
   面板按「本趟起点之后的死亡上下文」计数取最多一条，`since < 2` 不显示。
   统计在懒包 `render-hud-panels.js`（`abyssCauseText`），主包只加一行快照。
 - 「层均新纪录」日志改为「上次 层均 2.7 分」，删掉剥 `paceText` 前缀的 `.replace`，省 22B 源码。
-- 成本：首屏 **76,761B / 77,000B（余 239B）**，开局三包 55,957B br（main 36,637）。
+- **层均纪录下沉懒包**：`release:e2e` 在 +1 版本下余额 170B 判红（`release:bump` 会同时改
+  `CURRENT_APP_VERSION` / `CACHE_VERSION`，比只改 VERSION 文件多 69B），把 `recordAbyssPace` 从
+  `endgame.js` 搬到 `game/src/abyss-pace.js`，主包只在「本趟已清 ≥5 层」时 `void import()`。
+  代价是纪录落值变异步，`ui-pace-summary` ④ 改为 `waitForFunction` 等落定。
+- 成本：首屏 **76,743B / 77,000B（余 257B）**，+1 版本 76,740B（余 260B）。
   教训：br 非单调，同版再删一个空格反而 +85B（154B），已回退。
 - 验证：单测 664/664 · sim-audit 19/19 · 定向 `ui-pace-summary` PASS 16.3s · 全量 UI 116 条 · format:check 通过。
 

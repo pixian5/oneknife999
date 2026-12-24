@@ -5,7 +5,7 @@
 //   ③ 不比已有纪录更快时不覆盖，返回 null
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ABYSS_PACE_MIN_FLOORS, recordAbyssPace } from "../../game/src/endgame.js";
+import { ABYSS_PACE_MIN_FLOORS, recordAbyssPace } from "../../game/src/abyss-pace.js";
 
 const player = (floors, sec, extra = {}) => ({ abyssFloors: floors, abyssSec: sec, ...extra });
 

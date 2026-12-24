@@ -1,0 +1,1 @@
+const e=5;function t(e){const t=Math.max(0,Math.floor(Number(e?.abyssFloors)||0)),a=Math.max(0,Number(e?.abyssSec)||0);if(t<5||a<=0)return null;const o=Math.round(a/t),r=Math.max(0,Number(e.bestPaceSec)||0);return r&&o>=r?null:(e.bestPaceSec=o,e.bestPaceFloors=t,{avg:o,prev:r,floors:t})}export{e as ABYSS_PACE_MIN_FLOORS,t as recordAbyssPace};
