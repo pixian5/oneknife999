@@ -2528,7 +2528,7 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   余量降到 276B，下一轮若要往主包加东西，先做日志下沉。
 - 数字：单测 **693/693**（新增 `topStuckFloors`、`sanitizeSavedGame` 卡层净化两条）· `check` 19/19 ·
   `ui-pace-summary` PASS（面板真机文案 `历来卡层 F47×5`，死 2 次的 F88 不写）· `ui-abyss-hud-gate` PASS（真死一次 → `abyssFloorDeaths[10]` +1）。
-- 全量 UI：见本节末尾结果行。
+- 全量 UI：**117/117（739s）**。
 - **部署（BLOCKED）**：Instabox 锁定至 2026-12-26 01:18 CST，线上 409；线上内容仍是 0.11.289，仓库已领先 4 个版本。
 
 ## 56. 0.11.292 发布记录（2026-12-25 02:40，深层里程碑报「最卡的一层」；**部署仍受阻**）
