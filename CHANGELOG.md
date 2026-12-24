@@ -1,10 +1,12 @@
 # Changelog
 
+## 0.11.281 — 待发布
+
 ## 0.11.280 — 待发布
 
 ## 0.11.279 — 待发布
 
-## 0.11.280 — 2026-12-24
+## 0.11.281 — 2026-12-24
 
 ### 章末逻辑下沉懒包
 
@@ -12,7 +14,9 @@
   章末日志、章初快照推进与横幅调度；`done < 100` 才弹横幅。
 - `spanText` 从 `abyss-pace.js` 导出复用，`main.js` 删除该函数与整段章末拼装。
 - 修 bug：章初快照大于累计用时（换档/导入旧档）时 `seconds` 为负，现在夹到 0。
-- 首屏 76,598B / 77,000B（余 402B）、main 源码 36,487B（-129B）；单测 678/678；定向 ui-pace-summary 改 waitForFunction 后 PASS。
+- 首屏 76,609B / 77,000B（余 391B）、main 源码 36,487B（-129B）；单测 682/682；定向 ui-pace-summary 改 waitForFunction 后 PASS。
+- 新增 `tools/diff-bundle-report.mjs`（`npm run diff:bundle`）：两版 chunk 源码差 + 开局三包 br 差一条命令看清；
+  chunk key 按去 hash 归一，br 只到整包/首屏粒度（dist 不留 js），限制会打印出来。
 
 ## 0.11.279 — 2026-12-24
 
