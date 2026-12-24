@@ -199,8 +199,21 @@ async function main() {
           };
         });
         assert.equal(first.done, true, "第 10 关应结算为通关");
-        assert.match(first.log, /完成[\s\S]*第 1–10 关用时 20 分/, `缺少章末计时日志：${first.log.slice(-500)}`);
-        assert.ok(first.chapterAt >= 5000, `chapterAt 应重置到当前用时：${first.chapterAt}`);
+        // 0.11.280：章末逻辑整体下沉懒包，日志是动态 import 之后才写的——必须等日志出现再断言，
+        // 不能再拿结算瞬间的同步快照（原来主包内联时是同步的，这条断言因此假红过一次）。
+        const chapterLog = await page.waitForFunction(
+          () => {
+            const text = (window.__ONEKNIFE_E2E__.testApi.state().logs || []).map((row) => row.message).join("\n");
+            return /第 1–10 关用时 20 分/.test(text) ? text : null;
+          },
+          null,
+          { timeout: 10000 }
+        );
+        assert.match(await chapterLog.jsonValue(), /完成[\s\S]*第 1–10 关用时 20 分/, "缺少章末计时日志");
+        // 章初快照由懒包推进，同样要等它落回 state 再断言
+        await page.waitForFunction(() => window.__ONEKNIFE_E2E__.testApi.state().player.chapterAt >= 5000, null, {
+          timeout: 10000
+        });
         // 0.11.269：章末非阻塞横幅（懒包，异步 import）——带本章用时、击杀与死亡增量
         await page.waitForFunction(() => Boolean(document.querySelector("#chapterBanner")), null, { timeout: 10000 });
         const banner = await page.evaluate(() => {

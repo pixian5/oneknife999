@@ -21,7 +21,7 @@ export function recordAbyssPace(player) {
 // 0.11.275：深层每 10 层的首通里程碑文案也搬进懒包——主包只传数据与两个回调（log / toast），
 // 这样 `spanText` / `paceText` 可以从主包彻底移出（首屏回收 ~200B 源码）。
 // 秒 → 人话：不足 1 分「<1 分」，不足 1 时「N 分」，否则「N 时 M 分」。
-function spanText(sec) {
+export function spanText(sec) {
   const m = Math.max(0, Math.round((Number(sec) || 0) / 60));
   return m < 1 ? "<1 分" : m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 时 ${m % 60} 分`;
 }

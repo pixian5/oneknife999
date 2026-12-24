@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.279";
+const CURRENT_APP_VERSION = "0.11.280";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1857,34 +1857,21 @@ export function checkMapCompletion() {
   syncCampaignGrowth();
   // 0.11.268：章末节奏——每 10 关记一次本章用时（真实难度反馈，比事后看死亡数直观）。
   // 按「已通关图数」分章，与 clearMapCount 同源；chapterAt 随 player 落盘，中途刷新不断章。
+  // 0.11.280：计时/增量/日志/横幅调度整体下沉懒包 chapter-end.js（每 10 关才跑一次，不该占首屏）。
   const done = clearedMapCount(state.mapProgress);
   // 0.11.269：同时弹一条非阻塞横幅（日志只留 8 条，记不住章末），带本章击杀/死亡增量。
-  if (done % 10 === 0) {
-    const p = state.player;
-    const ps = Number(p.playSeconds) || 0;
-    const secs = ps - (Number(p.chapterAt) || 0);
-    const deaths = Math.max(0, (Number(p.deaths) || 0) - (Number(p.chapterDeathsAt) || 0));
-    const kills = Math.max(0, (Number(p.kills) || 0) - (Number(p.chapterKillsAt) || 0));
-    log(`<b>${map.story.chapterTitle} 完成</b>：第 ${done - 9}–${done} 关用时 ${spanText(secs)}。`, "warn");
-    p.chapterAt = ps;
-    p.chapterDeathsAt = Number(p.deaths) || 0;
-    p.chapterKillsAt = Number(p.kills) || 0;
-    // 第 100 关有自己的庆典卡，不再叠横幅。
-    if (done < 100)
-      // 0.11.273：把本章那几条死亡上下文一并交给字幕，由字幕自己算「主要死因」——
-      // 统计逻辑放在懒包里，主包只多传一个切片，首屏字节几乎不动。
-      void import("./chapter-banner.js")
-        .then((module) =>
-          module.show({
-            title: map.story.chapterTitle,
-            seconds: secs,
-            deaths,
-            kills,
-            causes: deaths ? (state.diagnostics?.deaths || []).slice(-deaths) : []
-          })
-        )
-        .catch(console.error);
-  }
+  if (done % 10 === 0)
+    void import("./chapter-end.js")
+      .then((module) =>
+        module.announceChapterEnd({
+          player: state.player,
+          done,
+          title: map.story.chapterTitle,
+          log,
+          causes: state.diagnostics?.deaths || []
+        })
+      )
+      .catch(console.error);
   log(`<b>剧情揭示</b>：${map.story.reveal}`, "loot");
   if (rule.next) {
     const nextMap = MAPS[rule.next];
@@ -3281,12 +3268,6 @@ function updateHealZones(dt) {
     }
     return result.active;
   });
-}
-
-// 0.11.268：秒 → 人话。不足 1 分 →「<1 分」，不足 1 时 →「N 分」，否则「N 时 M 分」。
-function spanText(sec) {
-  const m = Math.max(0, Math.round((Number(sec) || 0) / 60));
-  return m < 1 ? "<1 分" : m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 时 ${m % 60} 分`;
 }
 
 export function update(dt) {
