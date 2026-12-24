@@ -2283,3 +2283,20 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
   `THREE-END … drift 0`（三端同为 `3c575f5`）· tag `v0.11.275` 双远端已同步。
 - 本轮又修两条异步红：`ui-abyss-hud-gate`（里程碑 toast 异步 → 等文案）、`ui-pace-summary`
   （断言值仍读同步快照 `result.log` → 改读 waited 到的 `logText`）。
+
+## 41. 0.11.276 发布记录（2026-12-24 19:15，F330 收官小结）
+
+- 起因：F330 庆典卡只报账号级统计（最深深层 / 祝福 / 累计死亡 / 金币 / 等级 / KD），回答不了
+  「这一趟打了多少层、多快、死了几次、死在谁手上」。
+- 改法：`abyss-apex-panel.js` 新增**纯函数** `runSummary(state)` + 卡面 `#abyssApexRun` 一行：
+  `本趟清层 12 层 · 层均 5.0 分 · 深层死亡 5 次 · 主要死因 中毒 ×3`。
+  口径：层均 <3 层不报；深层死亡 = `deaths - abyssDeathsAt`；死因 ≥2 次才报，走 `death-cause.js`；
+  `abyssFloors = 0` 时整行隐藏。**主包 0 字节**。
+- 顺便更正本文件里一句过时注释：「懒包不许互相 import」是错的——真实约束只是懒包不许 import 主包模块。
+- 字节：首屏 **76,711B / 77,000B（余 289B，6 请求）**，main 36,616B（+75B 是版本串与 chunk hash 的 br 波动）。
+- 验证：单测 **669/669**（`runSummary` 两条边界） · `check` **19/19** · `format:check` 通过 ·
+  定向 `ui-abyss-apex` PASS 12.1s · **全量 UI 116/116（1255s）** · `release:e2e` **OK**（0.11.276 → 0.11.277）。
+- 用例分工（有意为之）：`diagnostics.deaths` 不落盘、庆典卡一次性渲染，故事后改 state 不会重绘；
+  UI 用例只断言静态字段（层数/层均/深层死亡/「不编造死因」），死因段拼装交给 `runSummary` 单测。
+- 发布：`DEPLOY PASS version=0.11.276 commit=c570ccb03cdefe8dd4895c0621cc0f276c8dcc32 bootBr=76711 bootReqs=6 files=87 ok=87`
+  · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `c570ccb0`）· tag `v0.11.276` 双远端已同步。
