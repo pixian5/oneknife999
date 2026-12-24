@@ -2223,6 +2223,8 @@ DBG F316 武+12 换1 继0 强0 拾1 金8394 花费1400
   `chapter-banner.js`（懒包）新增 `topCause()`，按 `killer` 计数取最多一条，输出
   `主要死因：中毒 ×2`。`deaths <= 1` 不显示（单次死亡没有统计意义）。
 - 成本：首屏 **76,753B / 77,000B（余 247B，6 请求）**；开局三包 55,949B br（main 36,629 + vendor 17,277 + start 2,043）。
+- 发布：双远端已推 + tag `v0.11.273` · `DEPLOY PASS version=0.11.273 commit=acbe7a74 bootBr=76753 bootReqs=6 files=83 ok=83`
+  · 线上 `smoke:online` **3/3** · `THREE-END ... drift 0` · 线上 `chunks/chapter-banner-ncyOJX6A.js` 内「主要死因」在位。
   **比 0.11.272 净少 18B**——功能全写在懒包，主包只多一个字段名。
 - 验证：单测 **664/664** · `check` 八项 + `sim-audit` 19/19 · `deep:band` 三档在带（0.30 → 0.47）·
   定向 `ui-pace-summary` **PASS 14.6s**（③ 段新增死因断言 + 360px 高度上限改「三行内 ≤120px」）·
