@@ -1,0 +1,129 @@
+// 0.11.304 回归：背包格左下角「比当前穿戴强/弱多少」。
+// 背景：桌面能悬停 title 逐件对比，手机上只能一件件长按详情条看战力——12 格要拆谁全靠猜。
+// 本用例锁住四条契约：强 → +N（绿）、弱 → −N（红）、同级不标、材料格不标；
+// 另外锁住「标不挡拆按钮」与「触屏下同样可见」。
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("./browser-options.cjs");
+const { ensureDeferredCss } = require("./game-entry.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+
+// 造一组固定背包：比穿戴强 / 弱 / 同级 各一件，外加一种材料。
+const seed = () => {
+  const st = window.__ONEKNIFE_E2E__.testApi.state();
+  st.player.equipment = {
+    weapon: { id: "w-equipped", name: "身上长剑", slot: "weapon", quality: "white", color: "#cdd6d5", power: 50, desc: "测试" }
+  };
+  st.inventory = [
+    { id: "i-up", name: "更强的剑", slot: "weapon", quality: "white", color: "#cdd6d5", power: 80, desc: "测试" },
+    { id: "i-down", name: "更弱的剑", slot: "weapon", quality: "white", color: "#cdd6d5", power: 30, desc: "测试" },
+    { id: "i-same", name: "同级的剑", slot: "weapon", quality: "white", color: "#cdd6d5", power: 50, desc: "测试" },
+    { id: "i-mat", name: "黑铁矿石", slot: "material", quality: "white", color: "#cdd6d5", power: 0, desc: "测试", count: 3 }
+  ];
+  window.__ONEKNIFE_E2E__.testApi.renderAll();
+};
+
+const readSlots = (page) =>
+  page.evaluate(() =>
+    Array.from(document.querySelectorAll("#inventoryGrid .inventory-slot")).map((el) => {
+      const badge = el.querySelector(".slot-delta");
+      const salvage = el.querySelector(".salvage-btn");
+      return {
+        text: (el.textContent || "").trim(),
+        // 格子只显示战力/差值，物品名在 title 里——按 title 认件，别靠顺序猜。
+        title: el.getAttribute("title") || "",
+        delta: badge ? badge.textContent : null,
+        up: badge ? badge.classList.contains("up") : false,
+        down: badge ? badge.classList.contains("down") : false,
+        badgeBox: badge ? badge.getBoundingClientRect().toJSON() : null,
+        salvageBox: salvage ? salvage.getBoundingClientRect().toJSON() : null
+      };
+    })
+  );
+
+const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+
+(async () => {
+  const browser = await chromium.launch(browserLaunchOptions());
+  const errors = [];
+  try {
+    // 桌面：四条基本契约 + 不遮挡拆解按钮。
+    const desktop = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await desktop.newPage();
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await page.locator('[data-class="warrior"]').click();
+    await page.waitForTimeout(400);
+    // 本用例要量几何（差值标与拆按钮是否重叠），必须先等 deferred CSS 落地，
+    // 否则量到的是没有样式的布局（boot-deferred-css 守卫会直接把这条用例判红）。
+    await ensureDeferredCss(page);
+    await page.evaluate(seed);
+    await page.waitForFunction(() => document.querySelectorAll("#inventoryGrid .inventory-slot").length === 12, null, { timeout: 8000 });
+
+    const slots = await readSlots(page);
+    const up = slots.find((slot) => slot.title.includes("更强的剑"));
+    const down = slots.find((slot) => slot.title.includes("更弱的剑"));
+    const same = slots.find((slot) => slot.title.includes("同级的剑"));
+    const mat = slots.find((slot) => slot.title.includes("黑铁矿石"));
+    assert.ok(up && down && same && mat, `背包没按预期渲染：${JSON.stringify(slots.map((s) => s.title || s.text))}`);
+
+    assert.equal(up.delta, "+30", `更强的那件没标 +30：${up.delta}`);
+    assert.equal(up.up, true, "更强的那件没用 up 样式");
+    assert.equal(down.delta, "−20", `更弱的那件没标 −20：${down.delta}`);
+    assert.equal(down.down, true, "更弱的那件没用 down 样式");
+    assert.equal(same.delta, null, `同级不该标差值：${same.delta}`);
+    assert.equal(mat.delta, null, `材料格不该标差值：${mat.delta}`);
+    // 差值标在左下、拆解按钮在右下：两者不能叠在一起，否则点拆时会看不清数字。
+    assert.equal(overlaps(up.badgeBox, up.salvageBox), false, "差值标与拆解按钮重叠");
+
+    // 空部位：没有可比的穿戴物时，差值是本件全战力（仍是「穿上能涨多少」的同一口径）。
+    const emptySlotPower = await page.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.player.equipment.armor = null;
+      st.inventory.push({ id: "i-armor", name: "空位护甲", slot: "armor", quality: "white", color: "#cdd6d5", power: 42, desc: "测试" });
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+      const el = Array.from(document.querySelectorAll("#inventoryGrid .inventory-slot")).find((node) =>
+        (node.getAttribute("title") || "").includes("空位护甲")
+      );
+      return el?.querySelector(".slot-delta")?.textContent ?? null;
+    });
+    assert.equal(emptySlotPower, "+42", `空部位没按全战力标：${emptySlotPower}`);
+    await desktop.close();
+
+    // 触屏：pointer: coarse 下格内「拆」会隐藏，但差值标必须还在——它本来就是给手机看的。
+    const mobile = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true
+    });
+    const phone = await mobile.newPage();
+    phone.on("pageerror", (error) => errors.push(error.message));
+    await phone.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await phone.locator('[data-class="warrior"]').click();
+    await phone.waitForTimeout(400);
+    await ensureDeferredCss(phone);
+    await phone.evaluate(seed);
+    await phone.waitForFunction(() => document.querySelectorAll("#inventoryGrid .inventory-slot").length === 12, null, { timeout: 8000 });
+    const phoneSlots = await readSlots(phone);
+    const phoneUp = phoneSlots.find((slot) => slot.title.includes("更强的剑"));
+    assert.ok(phoneUp, "手机上没渲染出那件更强的装备");
+    assert.equal(phoneUp.delta, "+30", `手机上没标差值：${phoneUp.delta}`);
+    const phoneSalvageHidden = await phone.evaluate(() => {
+      const btn = document.querySelector("#inventoryGrid .inventory-slot .salvage-btn");
+      return btn ? getComputedStyle(btn).display === "none" : true;
+    });
+    assert.equal(phoneSalvageHidden, true, "触屏下格内拆解按钮应保持隐藏（0.11.164 契约）");
+    await mobile.close();
+
+    assert.deepEqual(errors, [], `页面报错：${errors.join(" | ")}`);
+    console.log(
+      JSON.stringify({ ok: true, up: up.delta, down: down.delta, same: same.delta, empty: emptySlotPower, phone: phoneUp.delta })
+    );
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

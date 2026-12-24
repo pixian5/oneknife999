@@ -367,6 +367,12 @@ export function renderInventory() {
       // 0.11.244 强化继承：背包里就能看到「穿上后旧件的 +N 会跟过来、要多少工费」，
       // 否则玩家只会看到「这件战力更高」却不敢换（怕强化打水漂）。
       const equippedSame = state.player.equipment?.[item.slot];
+      // 0.11.304：手机上没法像桌面那样「悬停看 title」，12 格战力要一件件长按详情条才比得出来。
+      // 这里在格内左下角直接标「比当前穿戴强/弱多少」：空位就是本件全战力，同级不标。
+      const powerDelta = EQUIPMENT_SLOT_KEYS.includes(item.slot) ? powerValue - (equippedSame ? effectiveItemPower(equippedSame) : 0) : 0;
+      const deltaBadge = powerDelta
+        ? `<span class="slot-delta ${powerDelta > 0 ? "up" : "down"}">${powerDelta > 0 ? `+${powerDelta}` : `−${-powerDelta}`}</span>`
+        : "";
       const inheritQuote =
         state.abyssFloor > 0 && equippedSame && equippedSame !== item && (equippedSame.enhance || 0) > 0
           ? enhanceInheritQuote(equippedSame, item, state.player.gold)
@@ -383,7 +389,7 @@ export function renderInventory() {
         state.abyssFloor > 0 && EQUIPMENT_SLOT_KEYS.includes(item.slot)
           ? `\n深层档位 ×${abyssDropPowerMult(state.abyssFloor).toFixed(2)}（F${state.abyssFloor} 掉落）`
           : "";
-      const title = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}：${item.desc}${affixText ? `；词缀：${affixText}` : ""}；有效战力 ${powerValue}${setHint ? `\n${setHint}` : ""}${previewText ? `\n${previewText}` : ""}${inheritHint}${abyssTierHint}`;
+      const title = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}：${item.desc}${affixText ? `；词缀：${affixText}` : ""}；有效战力 ${powerValue}${powerDelta ? `（比当前穿戴 ${powerDelta > 0 ? "+" : "−"}${Math.abs(powerDelta)}）` : ""}${setHint ? `\n${setHint}` : ""}${previewText ? `\n${previewText}` : ""}${inheritHint}${abyssTierHint}`;
       // 背包格图标按物品类型映射（消耗品/货币/材料用各自图，装备用部位图，左右手镯/戒指共用）
       const invIcon = equipIconKey(item.slot || "weapon");
       // 0.11.155：只有装备能拆。消耗品 / 货币此前也挂了「拆」按钮，点下去只会弹「该物品不能拆解」，
@@ -392,7 +398,7 @@ export function renderInventory() {
       const salvageBtn = canSalvage
         ? `<button class="salvage-btn" data-salvage-id="${item.id}" title="拆解：返还 1 黑铁矿石与 10% 价值金币">拆</button>`
         : "";
-      return `<div class="inventory-slot" data-item-index="${index}" title="${title}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-${invIcon}.webp" alt="">${item.enhance ? `<span class="enhance">+${item.enhance}</span>` : ""}<span class="slot-power">${powerValue}</span>${salvageBtn}</div>`;
+      return `<div class="inventory-slot" data-item-index="${index}" title="${title}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-${invIcon}.webp" alt="">${item.enhance ? `<span class="enhance">+${item.enhance}</span>` : ""}<span class="slot-power">${powerValue}</span>${deltaBadge}${salvageBtn}</div>`;
     }).join("")
   );
 }

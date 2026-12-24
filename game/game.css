@@ -2000,6 +2000,23 @@ body {
   color: var(--muted-2);
   font-size: 8px;
 }
+/* 0.11.304：背包格左下角标「比当前穿戴强/弱多少」。
+   桌面有 title 可悬停对比，手机只能一件件长按详情条——12 格逐件看太累。
+   只做指示不做按钮：8px 小字，和顶部战力值（左上）与强化 +N（右上）错开，触屏也不参与点击。 */
+.inventory-slot .slot-delta {
+  position: absolute;
+  left: 1px;
+  bottom: 1px;
+  font-size: 8px;
+  line-height: 1.1;
+  pointer-events: none;
+}
+.inventory-slot .slot-delta.up {
+  color: #8fd6a4;
+}
+.inventory-slot .slot-delta.down {
+  color: rgba(241, 109, 102, 0.85);
+}
 .inventory-slot .salvage-btn {
   position: absolute;
   right: 1px;
