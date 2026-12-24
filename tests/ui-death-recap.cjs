@@ -139,6 +139,8 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       const waitRevive = eval(waitSrc);
       const before = (window.__toasts || []).length;
       // 此时已在本图连死 5 次；再死一次（第 6 次）应带「按 F 买药」
+      // 0.11.291：出口要判定买得起（药水 90 金），这里给 200 金走「买药」档
+      runtime.state.player.gold = 200;
       runtime.state.player.x = map.townRect.x + map.townRect.w + 260;
       runtime.state.player.y = map.townRect.y - 260;
       runtime.state.player.poison = 0;
@@ -180,7 +182,8 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       const seventh = await kill("沙蝎王");
       // 第 8 次：达到深坑门槛且买得起 → 追加「强化装备」
       const eighth = await kill("毒蛛");
-      // 第 9 次：把金币清零 → 强化不起，必须撤回「强化装备」，只留「按 F 买药」
+      // 第 9 次：把金币清零 → 强化不起，必须撤回「强化装备」；
+      // 0.11.291：0 金也买不起药水，出口同步改成「打怪攒药钱」（不再让玩家按 F 看空商店）
       runtime.state.player.gold = 0;
       const ninth = await kill("中毒");
       return { seventh, eighth, ninth, deaths: runtime.state.player.deaths };
@@ -191,7 +194,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.match(gear.eighth[0], /本图连死 \d+ 次 · 按 F 买药 · 强化装备（武器）$/, `8 次且能强化时应追加部位：${gear.eighth[0]}`);
     assert.equal(gear.ninth.length, 1, `第 9 次死亡应有一条复活提示：${JSON.stringify(gear.ninth)}`);
     assert.ok(!gear.ninth[0].includes("强化装备"), `金币不够就不该提强化：${gear.ninth[0]}`);
-    assert.match(gear.ninth[0], /本图连死 \d+ 次 · 按 F 买药$/, `撤回强化后仍应保留出口：${gear.ninth[0]}`);
+    assert.match(gear.ninth[0], /本图连死 \d+ 次 · 打怪攒药钱$/, `撤回强化后仍应保留出口：${gear.ninth[0]}`);
 
     assert.ok(result.hp > 0, `复活后血量仍为 ${result.hp}`);
     assert.deepEqual(errors, [], "death recap 测试期间页面异常");

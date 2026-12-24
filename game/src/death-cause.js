@@ -170,8 +170,33 @@ export const REPEAT_CAUSE_MIN = 3;
 export const REVIVE_TIP_MAX = 38;
 // 保留优先级：数字越大越先被保住。同一条提示里「能照做的动作」永远排在「又死了几次」前面。
 const KEEP_TIP = 6; // 死因解法（反伤先停手 / 备解毒药）
-const KEEP_PARKED = 5; // 出口（按 F 买药）
+const KEEP_PARKED = 5; // 出口（按 F 买药 / 打怪攒药钱）
 const KEEP_GEARS = 3; // 变强（强化装备）
+// 0.11.291：出口必须**此刻真能买**。0.11.289 把出口写成「按 F 买药」，但杂货商的药水 90 金，
+// 深坑玩家恰恰常把金币打空（0.11.287 的用例就是 gold=0）——按 F 打开商店却买不起，等于又给了一句空话。
+// 这里只判定「买得起吗」，不 import shop.js：那是另一个懒包（还会拖进 marks-set），
+// 为 6 个字把字节带进死亡反馈路径不划算；价格同源由单测跟 SHOP_GOODS 对表守住。
+export const REVIVE_POTION_PRICE = 90;
+
+/**
+ * 复活瞬间是否买得起一瓶药水（杂货商药水价 {@link REVIVE_POTION_PRICE}）。
+ * @param {{gold?: number}} [player]
+ * @returns {boolean}
+ */
+export function canAffordPotion(player) {
+  return Math.floor(Number(player?.gold) || 0) >= REVIVE_POTION_PRICE;
+}
+
+/**
+ * 卡关出口片段：买得起 → 「按 F 买药」；买不起 → 「打怪攒药钱」。
+ * 两句都是 5 个字，换句不改变预算（0.11.288 的 38 字上限不用重算）。
+ * @param {{gold?: number}} [player]
+ * @returns {string}
+ */
+export function reviveExitText(player) {
+  return canAffordPotion(player) ? "按 F 买药" : "打怪攒药钱";
+}
+
 const KEEP_COUNT = 2; // 次数（本图连死 N 次 / 连死 N 次）——信息量最低，最先丢
 const KEEP_BOSS = 1; // 首领残血（首领剩 12%）——鼓励性信息，最后才轮到它占位置
 
@@ -215,7 +240,8 @@ export function reviveSegments(rows, player, inventory) {
     // 所以「回城」同样是一件刚完成的事；真正没做、也不知道怎么做的是「按 F 开杂货商」。
     // 药水是唯一不会被复活重置的资源（loadMap 只重置血量 / 符力 / 毒层），买药确实有增量。
     // 顺带把 3 个字还给预算（5+3=7 字）。
-    out.push({ text: "按 F 买药", keep: KEEP_PARKED });
+    // 0.11.291：买不起就别指商店（见 reviveExitText）。金币打空时指向「出去杀怪换钱」这一个真动作。
+    out.push({ text: reviveExitText(player), keep: KEEP_PARKED });
     // 深坑且确实有钱有料能强化，再补一个「变强」的动作；买不起 / 满级 / 缺料就不说。
     // 0.11.290：带上**哪个部位**——装备面板是点槽强化的，只说「强化装备」玩家还要逐个试一遍。
     const pick = mapStreak >= STUCK_HARD_STREAK_MIN ? firstEnhanceable(player, inventory) : null;

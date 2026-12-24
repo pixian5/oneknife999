@@ -208,13 +208,14 @@ test("reviveTip：同图倒下 5 次以上要给「出口」而不是再报一�
   assert.ok(!reviveTip(four).includes("按 F 买药"), "4 次还不该催回城");
 
   // 5 次：追加「按 F 买药」（0.11.286：出口指向买药，不是已自动完成的「补给」）
+  // 0.11.291：出口要判定买得起——药水 90 金，这里给 200 金
   const five = [...four, at("c01-01", "中毒")];
-  assert.match(reviveTip(five), /本图连死 5 次 · 按 F 买药/, `5 次应给出口：${reviveTip(five)}`);
+  assert.match(reviveTip(five, { gold: 200 }), /本图连死 5 次 · 按 F 买药/, `5 次应给出口：${reviveTip(five, { gold: 200 })}`);
   // 同因连死仍然优先（那一句更具体），不叠加回城建议
   const sameCauseFive = [at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒"), at("c01-01", "中毒")];
   assert.equal(reviveTip(sameCauseFive), "备解毒药 · 连死 5 次");
   // 后缀长度仍是一行量级（移动端 360px 要放得下）
-  assert.ok(reviveTip(five).length <= 26, `后缀过长：${reviveTip(five)}`);
+  assert.ok(reviveTip(five, { gold: 200 }).length <= 26, `后缀过长：${reviveTip(five, { gold: 200 })}`);
 });
 
 test("canEnhanceAny / reviveTip：8 次深坑才提「强化装备」，且必须真能强化才说", async () => {
@@ -261,12 +262,16 @@ test("canEnhanceAny / reviveTip：8 次深坑才提「强化装备」，且必�
   // 8 次 + 能强化：追加「强化装备」
   const eight = reviveTip(deep(8), player(), []);
   assert.match(eight, /本图连死 8 次 · 按 F 买药 · 强化装备（武器）$/, `深坑要指明部位：${eight}`);
-  // 8 次但强化不起：只说「按 F 买药」，不许给做不到的建议
+  // 8 次但强化不起：不许给做不到的建议。
+  // 0.11.291：10 金连药水（90）都买不起，出口也不能指向商店 → 「打怪攒药钱」
   const poor = reviveTip(deep(8), player({ gold: 10 }), []);
-  assert.match(poor, /本图连死 8 次 · 按 F 买药$/);
+  assert.match(poor, /本图连死 8 次 · 打怪攒药钱$/, `买不起药就不该指商店：${poor}`);
   assert.ok(!poor.includes("强化装备"), `买不起就不该提强化：${poor}`);
-  // 没传 player（旧调用方）：按「不能强化」处理，不抛
-  assert.match(reviveTip(deep(8)), /本图连死 8 次 · 按 F 买药$/);
+  assert.ok(!poor.includes("按 F 买药"), `买不起药却让玩家按 F：${poor}`);
+  // 69 金：够买材料（60）但不够药水（90）——出口仍应是攒钱
+  assert.match(reviveTip(deep(8), player({ gold: 69 }), []), /打怪攒药钱$/);
+  // 没传 player（旧调用方）：按「没钱」处理，不抛
+  assert.match(reviveTip(deep(8)), /本图连死 8 次 · 打怪攒药钱$/);
   // 同因连死 5–7 次：只报同因，不叠加出口（0.11.284 起的口径）
   const sameSix = reviveTip(
     Array.from({ length: 6 }, () => at("abyss-F12", "中毒")),
@@ -290,6 +295,25 @@ test("canEnhanceAny / reviveTip：8 次深坑才提「强化装备」，且必�
   assert.equal(sameUnknown, "连死 8 次 · 按 F 买药 · 强化装备（武器）");
   // 最长文案仍是一行量级（640×360 下 ~384px，toast-fit 用例兜底几何）
   assert.ok(same.length <= 34, `后缀过长：${same}`);
+});
+
+test("reviveExitText：买得起才指商店，买不起指「打怪攒药钱」，两句等宽", async () => {
+  const { reviveExitText, canAffordPotion, REVIVE_POTION_PRICE } = await import("../../game/src/death-cause.js");
+  const { SHOP_GOODS } = await import("../../game/src/shop.js");
+  // 价格必须与杂货商同源：两边各写一个 90 迟早漂移，单价一改这条会先红
+  const potion = SHOP_GOODS.find((good) => good.id === "potion");
+  assert.equal(REVIVE_POTION_PRICE, potion.price, "复活提示的药水价必须与 SHOP_GOODS 一致");
+
+  assert.equal(reviveExitText({ gold: REVIVE_POTION_PRICE }), "按 F 买药");
+  assert.equal(reviveExitText({ gold: 1200 }), "按 F 买药");
+  assert.equal(reviveExitText({ gold: REVIVE_POTION_PRICE - 1 }), "打怪攒药钱");
+  assert.equal(reviveExitText({ gold: 0 }), "打怪攒药钱");
+  assert.equal(reviveExitText(undefined), "打怪攒药钱", "老调用方没传 player 时不能抛");
+  assert.equal(reviveExitText({}), "打怪攒药钱", "gold 缺失按 0 处理");
+  assert.equal(canAffordPotion({ gold: 89.9 }), false, "小数金币向下取整，不够就是不够");
+  // 换句不会撑爆预算：0.11.288 的 38 字上限是按「按 F 买药」（6 字，含空格）量的，
+  // 「打怪攒药钱」只有 5 字，反而省 1 字——所以这里只要求不更宽。
+  assert.ok([...reviveExitText({ gold: 0 })].length <= [...reviveExitText({ gold: 999 })].length);
 });
 
 test("reviveSegments / fitReviveSegments：片段表按优先级丢，先丢次数、动作永远留住", async () => {

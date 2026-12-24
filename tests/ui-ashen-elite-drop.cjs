@@ -38,31 +38,37 @@ const ASHEN_KEYS = ["killHeal", "killBurst"];
       const perElite = [];
       const equipment = [];
       const elites = [];
-      for (const mapId of MAP_IDS) {
-        api.testApi.loadMap(mapId, 480, 780, true);
-        for (let i = 0; i < 40 && st.entities.length === 0; i += 1) {
-          // eslint-disable-next-line no-await-in-loop
-          await new Promise((resolve) => setTimeout(resolve, 50));
+      // 0.11.291：单趟 9 张图仍有概率一件装备都不掉（0.11.291 首跑就是 29 只精英全掉非装备 → flaky）。
+      // 装备掉落是概率事件，断言却不能靠运气：扫多趟，拿到 1 件装备样本就停（最多 3 趟），
+      // 失败概率从 p 降到 p³。「精英必掉 ≥1 件」这条在每个样本上照样逐只校验。
+      for (let round = 0; round < 3 && equipment.length === 0; round += 1) {
+        elites.length = 0;
+        for (const mapId of MAP_IDS) {
+          api.testApi.loadMap(mapId, 480, 780, true);
+          for (let i = 0; i < 40 && st.entities.length === 0; i += 1) {
+            // eslint-disable-next-line no-await-in-loop
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+          elites.push(...st.entities.filter((entity) => entity.alive && entity.elite && !entity.boss));
         }
-        elites.push(...st.entities.filter((entity) => entity.alive && entity.elite && !entity.boss));
-      }
-      for (const elite of elites) {
-        const before = st.drops.length;
-        elite.hp = 0;
-        api.modules.main.defeat(elite);
-        const fresh = st.drops.slice(before);
-        perElite.push({ name: elite.elite?.title || elite.name, drops: fresh.length });
-        for (const item of fresh) {
-          const isEquipment = Boolean(item.slot) && !["consumable", "currency", "material"].includes(item.slot);
-          if (!isEquipment) continue;
-          const keys = (item.affixes || []).map((row) => row.key);
-          equipment.push({ name: item.name, keys, hasAshen: keys.some((key) => ashenKeys.includes(key)) });
+        for (const elite of elites) {
+          const before = st.drops.length;
+          elite.hp = 0;
+          api.modules.main.defeat(elite);
+          const fresh = st.drops.slice(before);
+          perElite.push({ name: elite.elite?.title || elite.name, drops: fresh.length });
+          for (const item of fresh) {
+            const isEquipment = Boolean(item.slot) && !["consumable", "currency", "material"].includes(item.slot);
+            if (!isEquipment) continue;
+            const keys = (item.affixes || []).map((row) => row.key);
+            equipment.push({ name: item.name, keys, hasAshen: keys.some((key) => ashenKeys.includes(key)) });
+          }
         }
       }
-      return { difficulty: st.difficulty, eliteCount: elites.length, perElite, equipment };
+      return { difficulty: st.difficulty, eliteCount: perElite.length, perElite, equipment };
     }, ASHEN_KEYS);
 
-    assert.ok(result.eliteCount >= 12, `9 张图灰烬档应有 ≥12 只精英样本，实际 ${result.eliteCount}`);
+    assert.ok(result.eliteCount >= 12, `一趟 9 张图灰烬档应有 ≥12 只精英样本，实际 ${result.eliteCount}`);
     for (const row of result.perElite) {
       assert.ok(row.drops >= 1, `${row.name} 作为灰烬档精英必须至少掉 1 件，实际 ${row.drops}`);
     }
