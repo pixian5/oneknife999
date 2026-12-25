@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.324";
+const CURRENT_APP_VERSION = "0.11.325";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3919,6 +3919,8 @@ export function leaveAbyss() {
   if (!state) return;
   const floor = Math.max(0, Number(state.abyssFloor) || 0);
   if (!floor) return;
+  // 0.11.325：本趟行程必须在下面置空之前抓下来——回顾卡要报「叠了哪些祝福」。
+  const run = state.abyssRun;
   const back = MAPS[state.abyssReturnMapId] ? state.abyssReturnMapId : MAP_ORDER[MAP_ORDER.length - 1];
   const target = MAPS[back] || MAPS[MAP_ORDER[0]];
   state.abyssFloor = 0;
@@ -3926,6 +3928,7 @@ export function leaveAbyss() {
   logInfo("abyss", "leave", { floor, best: state.abyssBest || 0, to: target.id });
   log(`<b>已离开深层</b>：F${floor} 的本趟祝福清空，最深纪录 F${state.abyssBest || 0} 保留。`, "warn");
   showToast(`已离开深层（最深 F${state.abyssBest || 0} 保留）`);
+  void import("./abyss-run-recap.js").then((m) => m.showAbyssRunRecap({ run, floor, best: state.abyssBest || 0 })).catch(console.error);
   const spawn = { x: target.townRect.x + target.townRect.w / 2, y: target.townRect.y + target.townRect.h / 2 };
   loadMap(target.id, spawn.x, spawn.y, true);
   persistGame();

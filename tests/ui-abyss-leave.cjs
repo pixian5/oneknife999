@@ -107,8 +107,27 @@ function abyssSave(blessings = []) {
     assert.equal(Number(persisted.abyssFloor) || 0, 0, "D1 离开深层必须落盘，否则刷新又回深层");
     assert.equal(Number(persisted.abyssBest) || 0, 27, "D2 落盘后最深纪录仍应是 27");
 
+    // E 段（0.11.325）：离开后弹「本趟回顾」卡——走了多少层、叠了哪些祝福、最深纪录都写清，
+    // 只给「已离开深层」一条 toast 时，玩家不知道这趟到底拿了什么。
+    const recap = await page.evaluate(() => {
+      const el = document.querySelector("#abyssRunRecap");
+      return el
+        ? {
+            sub: el.querySelector("#abyssRunRecapSub")?.textContent || "",
+            bless: el.querySelector("#abyssRunRecapBless")?.textContent || "",
+            tip: el.querySelector("#abyssRunRecapTip")?.textContent || ""
+          }
+        : null;
+    });
+    assert.ok(recap, "E1 离开深层后必须弹本趟回顾卡");
+    assert.match(recap.sub, /第 12 层/, `E2 回顾卡要写离开时在第几层：${recap.sub}`);
+    assert.match(recap.sub, /最深纪录 F27 保留/, `E3 回顾卡要写纪录保留：${recap.sub}`);
+    assert.match(recap.bless, /坚韧×2 · 锋锐×1 · 疾风×1/, `E4 回顾卡要列出本趟祝福明细：${recap.bless}`);
+    assert.match(recap.bless, /已清空/, `E5 必须写明祝福已清空：${recap.bless}`);
+    assert.match(recap.tip, /继续深层/, `E6 要指出去哪继续：${recap.tip}`);
+
     assert.deepEqual(errors, [], `页面不应报错：${errors.join("; ")}`);
-    console.log("PASS ui-abyss-leave A1-A3 B1-B3 C1-C7 D1-D2");
+    console.log("PASS ui-abyss-leave A1-A3 B1-B3 C1-C7 D1-D2 E1-E6");
   } finally {
     await browser.close();
   }
