@@ -66,3 +66,28 @@ test("0.11.334：药/层取逐层差值，不吃跨层累计的 potionUsed", () 
   assert.match(tool, /potionThisFloor = Math\.max\(0, potionNow - potionBase\)/);
   assert.match(tool, /bucketBase/, "承伤账本也要按层求差");
 });
+
+test("0.11.335：喝药与死亡按「清层段 / 首领战段」分桶，开关点在阶段二入口", () => {
+  // 开关必须落在「阶段二：Boss 战」的 bossStart 之后，否则清层段的喝药会被误记成首领战段。
+  assert.match(sim, /const bossStart = elapsed;\s*\n[^\n]*\n\s*player\.inBossPhase = true;/);
+  // 喝药按开关分桶
+  assert.match(sim, /if \(player\.inBossPhase\) player\.potionUsedBoss \+= 1;\s*\n\s*else player\.potionUsedClear \+= 1;/);
+  // 死亡按开关分桶（stats 是逐图对象，天然就是本层口径）
+  assert.match(
+    sim,
+    /if \(player\.inBossPhase\) stats\.deathsBoss = \(stats\.deathsBoss \|\| 0\) \+ 1;\s*\n\s*else stats\.deathsClear = \(stats\.deathsClear \|\| 0\) \+ 1;/
+  );
+  // detail 透出四个分段字段
+  assert.match(sim, /deathsClear: stats0\.deathsClear \|\| 0,/);
+  assert.match(sim, /deathsBoss: stats0\.deathsBoss \|\| 0,/);
+  assert.match(sim, /potionUsedClear: player\.potionUsedClear \|\| 0,/);
+  assert.match(sim, /potionUsedBoss: player\.potionUsedBoss \|\| 0,/);
+});
+
+test("0.11.335：工具输出把分段账本上表（药清/药首、死清/死首），且药水求差值", () => {
+  assert.match(tool, /药清\/药首/);
+  assert.match(tool, /死清\/死首/);
+  assert.match(tool, /potionClearBase/);
+  assert.match(tool, /potionBossBase/);
+  assert.match(tool, /potionClearThis = Math\.max\(0, potionClearNow - potionClearBase\)/);
+});

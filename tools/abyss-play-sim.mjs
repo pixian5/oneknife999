@@ -144,6 +144,9 @@ for (const { classId, result } of runners) {
     // 0.11.334：`detail.potionUsed` 是**该玩家对象累计**的喝药数（跨层携带时不归零），
     // 直接取会把前 300 层的总量当成本层的量（实测 F303 显示 291 瓶/层）。这里按种子记基线求差。
     let potionBase = carried.potionUsed || 0;
+    // 0.11.335：分段药水同样是玩家对象上的累计值，单独记基线求差。
+    let potionClearBase = carried.potionUsedClear || 0;
+    let potionBossBase = carried.potionUsedBoss || 0;
     // 承伤/被击账本的逐层快照基线（与 potionBase 同理）
     const bucketBase = new Map(Object.entries(carried.damageBuckets || {}).map(([k, v]) => [k, Math.round(v)]));
     const hitBase = new Map(Object.entries(carried.hitBuckets || {}).map(([k, v]) => [k, Math.round(v)]));
@@ -168,9 +171,21 @@ for (const { classId, result } of runners) {
       const potionNow = detail.potionUsed ?? 0;
       const potionThisFloor = Math.max(0, potionNow - potionBase);
       potionBase = potionNow;
+      // 0.11.335：清层段 / 首领战段各喝几瓶（同样是差值口径）。
+      const potionClearNow = detail.potionUsedClear ?? 0;
+      const potionBossNow = detail.potionUsedBoss ?? 0;
+      const potionClearThis = Math.max(0, potionClearNow - potionClearBase);
+      const potionBossThis = Math.max(0, potionBossNow - potionBossBase);
+      potionClearBase = potionClearNow;
+      potionBossBase = potionBossNow;
       const sample = {
         deaths: detail.deaths ?? 0,
         potion: potionThisFloor,
+        potionClear: potionClearThis,
+        potionBoss: potionBossThis,
+        // 死亡分段是每图独立统计（stats0 逐图新建），不需要求差。
+        deathClear: detail.deathsClear ?? 0,
+        deathBoss: detail.deathsBoss ?? 0,
         clear: Math.round(detail.clearTime ?? 0),
         boss: Math.round(detail.bossTime ?? 0),
         total: Math.round(detail.totalTime ?? 0),
@@ -229,6 +244,10 @@ for (const { classId, result } of runners) {
       boss: Math.round(avg(samples.map((item) => item.boss))),
       total: Math.round(avg(samples.map((item) => item.total))),
       potion: avg(samples.map((item) => item.potion)),
+      potionClear: avg(samples.map((item) => item.potionClear)),
+      potionBoss: avg(samples.map((item) => item.potionBoss)),
+      deathClear: avg(samples.map((item) => item.deathClear)),
+      deathBoss: avg(samples.map((item) => item.deathBoss)),
       dmgNormal: Math.round(avg(samples.map((item) => item.dmgNormal))),
       dmgBoss: Math.round(avg(samples.map((item) => item.dmgBoss))),
       dmgHazard: Math.round(avg(samples.map((item) => item.dmgHazard))),
@@ -249,7 +268,9 @@ for (const { classId, result } of runners) {
   // 把它当成「首领打玩家」，算出「3.5k 每击一击必死」的假结论）。现在显式拆成两列：
   //   `打首领`= bossDealt（玩家对首领伤害，≈首领血量）/ `吃首`= dmgBoss（首领对玩家伤害，受 DEEP_HIT_CAP 封顶）。
   // 同时补 `药`（每层喝掉几瓶）——药水耗尽才是深层真正的死因形态，之前这个数只存在 detail 里没上表。
-  print(`层  死均±    死%±  区间  零死  清/Boss/总(s)    药   伤 普/回/危/精        命中  最低血  追%/贴%  层倍率  打首领(击/手)`);
+  print(
+    `层  死均±    死%±  区间  零死  清/Boss/总(s)    药  药清/药首 死清/死首   伤 普/回/危/精        命中  最低血  追%/贴%  层倍率  打首领(击/手)`
+  );
   for (const row of rows) {
     print(
       `F${row.floor} ${row.avgDeaths.toFixed(1)}±${row.meanHw.toFixed(1)}  ` +
@@ -257,6 +278,8 @@ for (const { classId, result } of runners) {
         `${String(row.minDeaths)}-${String(row.maxDeaths)}  ` +
         `${row.deathFree}/${SEEDS}  ${String(row.clear).padStart(3)}/${String(row.boss).padStart(3)}/${String(row.total).padStart(3)}  ` +
         `${row.potion.toFixed(1).padStart(4)}  ` +
+        `${row.potionClear.toFixed(1).padStart(4)}/${row.potionBoss.toFixed(1).padStart(4)}  ` +
+        `${row.deathClear.toFixed(1).padStart(4)}/${row.deathBoss.toFixed(1).padStart(4)}  ` +
         `${String(row.dmgNormal).padStart(5)}/${String(row.dmgBoss).padStart(5)}/${String(row.dmgHazard).padStart(5)}/${String(row.dmgElite).padStart(4)}  ` +
         `${String(row.hits).padStart(4)}  ${String(row.minHp).padStart(4)}%  ${String(row.chasePct).padStart(3)}/${String(row.reachPct).padStart(3)}  ${row.mult.toFixed(2)}  ` +
         `打首领${String(row.bossDealt).padStart(7)}(${String(row.bossDealtHits).padStart(3)}击/${String(row.bossAttacks).padStart(3)}手)`

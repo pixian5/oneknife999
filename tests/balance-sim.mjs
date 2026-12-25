@@ -238,6 +238,13 @@ function createPlayer(classId) {
     hitBuckets: { normal: 0, elite: 0, boss: 0, summon: 0, hazard: 0, threat: 0 },
     // 统计
     potionUsed: 0,
+    // 0.11.335：喝药/死亡按「清层段 / 首领战段」拆开记账。全局死因只回答「谁打死的」，
+    // 回答不了「哪一段被打死的」；0.11.334 重测发现深层承伤 65–73% 来自首领桶，
+    // 但药水是清层就喝光、还是首领战里被逼着灌，完全决定该调「首领战时长」还是「清层难度」。
+    potionUsedClear: 0,
+    potionUsedBoss: 0,
+    // 首领战是否已开始（阶段二）。死亡统计据此分桶，清层段/首领战段互不污染。
+    inBossPhase: false,
     // 0.11.13 回血口径：道士治疗技能等非药水回血单列，承伤口径自检必须把它算进去，
     // 否则「伤 > 起血 + 药回」会误报（seed 4 道士黑岩矿洞即为此类假警报）。
     healBySkill: 0,
@@ -916,6 +923,8 @@ function maybeUsePotion(player) {
   if (player.potion <= 0 || player.hp >= maxHp(player) * 0.45) return;
   player.potion -= 1;
   player.potionUsed += 1;
+  if (player.inBossPhase) player.potionUsedBoss += 1;
+  else player.potionUsedClear += 1;
   // 0.11.24：腐雾（rot）图药水回复 ×0.72（线上 threatPotionMultiplier，安全区内不压）。
   // 模拟器全程按野外处理，所以腐雾 20 关的药水实际回血低于 32% 生命池。
   const potionMult = player.potionMult || 1;
@@ -1026,6 +1035,9 @@ function handleDeath(player, map, stats, totals = stats) {
   stats.deaths += 1;
   // 0.11.200 死因分布：每条路径致死时写 player.lastKiller，这里汇总后立刻清空，避免串到下一次死亡。
   const cause = player.lastKiller || "未知";
+  // 0.11.335：死亡也分两段记账（复活后 inBossPhase 不清零，仍算首领战段）。
+  if (player.inBossPhase) stats.deathsBoss = (stats.deathsBoss || 0) + 1;
+  else stats.deathsClear = (stats.deathsClear || 0) + 1;
   totals.deathCauses = totals.deathCauses || {};
   totals.deathCauses[cause] = (totals.deathCauses[cause] || 0) + 1;
   // 0.11.256：同一份死因再按段记一份（深层 abyssFloor > 0 的关号不落在 A–D 任何一段，自然不计）。
@@ -1745,6 +1757,8 @@ function simulateMap(player, map, rule, stats, logLine) {
   // ---------- 阶段二：Boss 战 ----------
   let bossTime = 0;
   const bossStart = elapsed;
+  // 0.11.335：分段记账开关——之后喝的药、死的人都算首领战段（复活后仍是同一段的续战）。
+  player.inBossPhase = true;
   let hazardTimer = bossBase.specialInterval;
   // 0.11.26：记录首领「阶段 1」实际持续时长。坑道尸皇的召唤只在阶段 1 生效
   // （线上 updateBoss：`def.summonMob !== undefined && boss.phase === 1`），
@@ -2102,6 +2116,11 @@ function simulateMap(player, map, rule, stats, logLine) {
     totalTime: elapsed,
     deaths: stats0.deaths,
     potionUsed: player.potionUsed,
+    // 0.11.335：分段账本——清层段 / 首领战段各自喝了几瓶、死了几次（detail 层逐层透出）。
+    deathsClear: stats0.deathsClear || 0,
+    deathsBoss: stats0.deathsBoss || 0,
+    potionUsedClear: player.potionUsedClear || 0,
+    potionUsedBoss: player.potionUsedBoss || 0,
     weaponPower,
     // 0.11.223：首领战实伤与命中次数（配合 bossTime 算 DPS，用于定位远程首领战过慢）。
     bossDealt: Math.round(player.bossDamageDealt || 0),
