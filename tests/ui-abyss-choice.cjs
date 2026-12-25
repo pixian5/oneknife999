@@ -275,6 +275,41 @@ async function readSave(page) {
       await context.close();
       console.log("ABYSS CHOICE floor-gate | floor=6 no modal PASS");
     }
+
+    // 场景 6（0.11.322）：footer 必须报「已叠了哪些」（名字×层数），不能只报张数——
+    // 玩家判断该补输出还是补生存，全靠这一行；同时验证 0 张与超 4 种两种退化的文案。
+    {
+      const { context, page, errors } = await boot(
+        browser,
+        abyssSave({
+          floor: 5,
+          seed: 6,
+          blessings: [
+            { id: "tough", stacks: 2 },
+            { id: "edge", stacks: 1 }
+          ]
+        })
+      );
+      await waitChoice(page);
+      const meta = await page.evaluate(() => document.getElementById("abyssBlessingMeta")?.textContent || "");
+      assert.match(meta, /坚韧×2/, `footer 应报已有坚韧×2：${meta}`);
+      assert.match(meta, /锋锐×1/, `footer 应报已有锋锐×1：${meta}`);
+      assert.match(meta, /选择后立即存档/, `footer 应保留存档提示：${meta}`);
+      assert.deepEqual(errors, [], `footer 摘要场景页面异常：${errors.join(" | ")}`);
+      await context.close();
+      console.log("ABYSS CHOICE meta summary | 坚韧×2 锋锐×1 PASS");
+    }
+    {
+      const many = ALL_MAX.map((entry) => ({ id: entry.id, stacks: 1 }));
+      const { context, page, errors } = await boot(browser, abyssSave({ floor: 5, seed: 6, blessings: many }));
+      await waitChoice(page);
+      const meta = await page.evaluate(() => document.getElementById("abyssBlessingMeta")?.textContent || "");
+      assert.match(meta, /本轮已叠：/, `超 4 种也应给出摘要：${meta}`);
+      assert.match(meta, /另 6 种/, `超 4 种应报剩余种类数：${meta}`);
+      assert.deepEqual(errors, [], `footer 截断场景页面异常：${errors.join(" | ")}`);
+      await context.close();
+      console.log("ABYSS CHOICE meta summary | 截断 另 6 种 PASS");
+    }
   } finally {
     await browser.close();
   }

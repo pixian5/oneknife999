@@ -27,6 +27,22 @@ function cardHtml(id, index, run) {
   );
 }
 
+// 0.11.322：footer 从「本轮已获得 N 张」升级为「本轮已叠：坚韧×2 · 锋锐×1」。
+// 三选一真正要判断的是「再叠哪张」，只报张数看不出已有的组合偏向（例如已经两层坚韧，
+// 再拿铁壁就偏生存，拿锋锐才补输出）。名字太多时截到 4 项并报「另 N 种」，避免手机一行塞不下。
+function blessingsSummary(run) {
+  const entries = (run?.blessings || [])
+    .map((entry) => ({ name: getBlessing(entry.id)?.name, stacks: Math.max(0, Number(entry.stacks) || 0) }))
+    .filter((entry) => entry.name && entry.stacks);
+  if (!entries.length) return "本轮还没有祝福 · 选择后立即存档";
+  const head = entries
+    .slice(0, 4)
+    .map((entry) => `${entry.name}×${entry.stacks}`)
+    .join(" · ");
+  const rest = entries.length - Math.min(4, entries.length);
+  return `本轮已叠：${head}${rest > 0 ? ` · 另 ${rest} 种` : ""} · 选择后立即存档`;
+}
+
 // 三选一入口：每 5 层清层后由 main 调用；读档停在“已清层未选卡”时也会补弹。
 // 暂停/恢复复用现有暂停按钮与遮罩，避免主包为了传回调再增加首屏字节。
 export async function offer(state) {
@@ -78,7 +94,7 @@ function showAbyssBlessingChoice(run, floor, presetChoices = null) {
   const choices = presetChoices || drawBlessingChoices({ runSeed: run.seed, floor, blessings: run.blessings });
   if (!choices.length) return Promise.resolve(null);
   $("abyssBlessingTitle").textContent = `第 ${floor} 层 · 三选一`;
-  $("abyssBlessingMeta").textContent = `本轮已获得 ${run.blessings?.length || 0} 张祝福 · 选择后立即存档`;
+  $("abyssBlessingMeta").textContent = blessingsSummary(run);
   list.innerHTML = choices.map((id, index) => cardHtml(id, index, run)).join("");
   modal.classList.remove("hidden");
   // 焦点给第一张卡，键盘/读屏用户不需要先找按钮。
