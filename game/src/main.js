@@ -41,6 +41,7 @@ import {
   isForwardExit,
   playerMaxHp,
   playerDefense,
+  previewEquipStats,
   restoreDamagedBoss,
   nearWaterWell,
   nearRestPoint,
@@ -289,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.311";
+const CURRENT_APP_VERSION = "0.11.312";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2135,12 +2136,17 @@ export function collectDrops() {
   renderInventory();
 }
 
+let equipRuleHinted = false;
+
 export function equipItem(item) {
   if (!item || item.slot === "material") {
     showToast("材料可交易或用于铸魂，暂不能穿戴");
     return;
   }
   const previous = state.player.equipment[item.slot];
+  // 0.11.312：穿戴是全局最高频的动作，但换完只看得到「战力 N」——玩家想知道的是「这趟换完我强在哪」。
+  // 用与详情条/桌面 title 同源的 previewEquipStats 在换装前取一次 before/after，再把净变化写进同一条日志。
+  const preview = previewEquipStats(item);
   // 0.11.244：深层换装继承旧件的强化等级（按部位），只收线性工费 150×等级。
   // 强化原本绑单件，+10 以上的装备永远换不掉，深层掉落等于不存在。
   // 主线 F1–F100 逐关校准，不允许继承（否则第 4/5/6/7 关的死亡基线整条塌）。
@@ -2164,8 +2170,19 @@ export function equipItem(item) {
     );
   }
   sfx.pickup();
+  // 只写真正变了的那几项：三项都写「+0」等于没说，还把一行日志撑到两行。
+  const gainText = preview
+    ? [
+        ["攻击", preview.before.attack, preview.after.attack],
+        ["生命", preview.before.hp, preview.after.hp],
+        ["防御", preview.before.defense, preview.after.defense]
+      ]
+        .filter(([, before, after]) => before !== after)
+        .map(([label, before, after]) => `${label} ${after > before ? "+" : "−"}${Math.abs(after - before)}`)
+        .join(" · ")
+    : "";
   log(
-    `穿戴 <b style="color:${item.color}">${item.name}</b>，战力 ${effectiveItemPower(item)}${item.affixes?.length ? `（含 ${item.affixes.length} 条词缀）` : ""}。`,
+    `穿戴 <b style="color:${item.color}">${item.name}</b>，战力 ${effectiveItemPower(item)}${item.affixes?.length ? `（含 ${item.affixes.length} 条词缀）` : ""}${gainText ? `，${gainText}` : ""}。`,
     "loot"
   );
   logInfo("equipment", "equip", {
@@ -2175,7 +2192,11 @@ export function equipItem(item) {
     replaced: previous?.name || null,
     affixes: item.affixes?.length || 0
   });
-  showToast(`${item.name} 已装备，死亡掉落资格仍按绑定与区域规则判定`);
+  // 0.11.312：那句「死亡掉落资格仍按绑定与区域规则判定」原来每次穿戴都念一遍，是本作最高频的
+  // 一句文案，却只在第一次有意义（后续纯噪音，还容易被读成「我刚穿的东西要掉」）。
+  // 改为每局第一次给全提示，之后只说「已装备」。
+  showToast(equipRuleHinted ? `${item.name} 已装备` : `${item.name} 已装备，死亡掉落资格仍按绑定与区域规则判定`);
+  equipRuleHinted = true;
   persistGame();
   renderAll();
 }
