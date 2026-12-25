@@ -14,6 +14,8 @@
 //   - 深层怪物 = buildAbyssMap 的档位表 × abyssMultipliers(层) × 难度档（模拟器内 TIER_MONSTER_*）；
 //   - 首领攻击乘完后过 capAbyssBossAttack（F231+ 上限 1,500），由 balance-sim 的 abyss 分支处理；
 //   - 每层清怪需求按线上深层规则取 5 只 + 击破回响。
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { buildAbyssMap } from "../game/src/maps.js";
 import { abyssMultipliers } from "../game/src/endgame.js";
 import { addBlessing, drawBlessingChoices, summarizeBlessings } from "../game/src/abyss-blessings.js";
@@ -33,7 +35,52 @@ const argValue = (name, fallback) => {
 // 于是 `--tier=ashen` 会静默跑成常规档。改成动态 import 才能真正量到烬火/灰烬深层。
 const TIER_ARG = argValue("tier", "");
 if (TIER_ARG) process.env.DIFFICULTY = TIER_ARG;
-const { runClass, simulateMap, maxHp, setRngSeed, wilsonInterval, meanInterval } = await import("../tests/balance-sim.mjs");
+const { runClass, simulateMap, maxHp, setRngSeed, wilsonInterval, meanInterval, POTION_BASE_HEAL_RATIO } =
+  await import("../tests/balance-sim.mjs");
+
+// 0.11.343：把某一职业的结果落盘（JSON / CSV 可选）。路径按 `--json` / `--csv` 给，
+// 文件名自动追加职业后缀，避免多职业互相覆盖（`sim.json` → `sim-warrior.json`）。
+function writeArtifacts(classId, rows, extra) {
+  const jsonPath = argValue("json", "");
+  const csvPath = argValue("csv", "");
+  if (!jsonPath && !csvPath) return;
+  const withClass = (target) => target.replace(/(\.[^.]+)$/, `-${classId}$1`);
+  const meta = {
+    tool: "abyss-play-sim",
+    generatedAt: new Date().toISOString(),
+    from: FROM,
+    to: TO,
+    tier: TIER_ARG || process.env.DIFFICULTY || "normal",
+    classId,
+    seeds: SEEDS,
+    baseSeed: BASE_SEED,
+    runSeed: RUN_SEED,
+    carry: CARRY,
+    blessings: !NO_BLESSINGS,
+    // 药水回复口径必须跟着结果一起存，否则过几轮没人说得清当时的供给算式。
+    potionBaseHealRatio: POTION_BASE_HEAL_RATIO,
+    rangeProb: extra?.rangeProb ? { p: extra.rangeProb.p, lo: extra.rangeProb.lo, hi: extra.rangeProb.hi, n: extra.rangeProb.n } : null,
+    walls: rows.filter((row) => row.probLo >= 0.5).map((row) => row.floor),
+    rows
+  };
+  if (jsonPath) {
+    const target = withClass(jsonPath);
+    mkdirSync(dirname(resolve(target)), { recursive: true });
+    writeFileSync(target, `${JSON.stringify(meta, null, 2)}\n`);
+    realLog(`[abyss-play-sim] 已写出 ${target}`);
+  }
+  if (csvPath) {
+    const target = withClass(csvPath);
+    const columns = Object.keys(rows[0] || {});
+    const lines = [columns.join(",")];
+    for (const row of rows) {
+      lines.push(columns.map((key) => (typeof row[key] === "number" ? Number(row[key].toFixed(3)) : row[key])).join(","));
+    }
+    mkdirSync(dirname(resolve(target)), { recursive: true });
+    writeFileSync(target, `${lines.join("\n")}\n`);
+    realLog(`[abyss-play-sim] 已写出 ${target}`);
+  }
+}
 
 const FROM = Math.max(1, Math.floor(Number(argValue("from", "321")) || 321));
 const TO = Math.max(FROM, Math.floor(Number(argValue("to", "330")) || 330));
@@ -188,6 +235,8 @@ for (const { classId, result } of runners) {
         // 死亡分段是每图独立统计（stats0 逐图新建），不需要求差。
         deathClear: detail.deathsClear ?? 0,
         deathBoss: detail.deathsBoss ?? 0,
+        // 0.11.343：死亡瞬间背包剩余药水（无死亡记 0）。0 才是「供给不足」；>0 说明是瞬间爆发。
+        deathPotion: detail.deathPotion ?? 0,
         clear: Math.round(detail.clearTime ?? 0),
         boss: Math.round(detail.bossTime ?? 0),
         total: Math.round(detail.totalTime ?? 0),
@@ -260,6 +309,8 @@ for (const { classId, result } of runners) {
       potionBoss: avg(samples.map((item) => item.potionBoss)),
       deathClear: avg(samples.map((item) => item.deathClear)),
       deathBoss: avg(samples.map((item) => item.deathBoss)),
+      // 0.11.343：死亡时背包剩余药水均值（无死亡为 0）。
+      deathPotion: avg(samples.map((item) => item.deathPotion)),
       dmgNormal: Math.round(avg(samples.map((item) => item.dmgNormal))),
       dmgBoss: Math.round(avg(samples.map((item) => item.dmgBoss))),
       dmgHazard: Math.round(avg(samples.map((item) => item.dmgHazard))),
@@ -282,12 +333,19 @@ for (const { classId, result } of runners) {
     });
   }
   const totalAvg = rows.reduce((sum, row) => sum + row.avgDeaths, 0);
+  // 0.11.343：`--json=<path>` / `--csv=<path>` 落盘，供 tools/abyss-diff.mjs 做前后对照。
+  // 之前每次 A/B 都靠人眼看日志、手抄数字，抄错口径出过一次事故（0.11.341 的 100%/32%）。
+  // 落盘内容带 meta（层段、档位、职业、种子数、药水回复口径），diff 时可以核验「是不是同一个实验」。
   // 0.11.334：列名纠错——`Boss伤` 一直是「**玩家打首领**的实伤」，被误读过一次（0.11.333 的文档
   // 把它当成「首领打玩家」，算出「3.5k 每击一击必死」的假结论）。现在显式拆成两列：
   //   `打首领`= bossDealt（玩家对首领伤害，≈首领血量）/ `吃首`= dmgBoss（首领对玩家伤害，受 DEEP_HIT_CAP 封顶）。
   // 同时补 `药`（每层喝掉几瓶）——药水耗尽才是深层真正的死因形态，之前这个数只存在 detail 里没上表。
   print(
-    `层  死均±    死%±  区间  零死  清/Boss/总(s)    药  药清/药首 死清/死首   伤 普/回/危/精        命中  最低血  追%/贴%   池  首池  反%  层倍率  打首领(击/手)`
+    `层  死均±    死%±  区间  零死  清/Boss/总(s)    药  药清/药首 死清/死首 死药   伤 普/回/危/精        命中  最低血  追%/贴%   池  首池  反%  层倍率  打首领(击/手)`
+  );
+  print(
+    `注：药＝每层喝掉几瓶，深层每瓶回复 ${Math.round(POTION_BASE_HEAL_RATIO * 100)}% 最大生命；` +
+      `死药＝死亡瞬间背包剩余药水（0 = 真缺供给，>0 = 瞬间爆发来不及喝）`
   );
   for (const row of rows) {
     print(
@@ -298,6 +356,7 @@ for (const { classId, result } of runners) {
         `${row.potion.toFixed(1).padStart(4)}  ` +
         `${row.potionClear.toFixed(1).padStart(4)}/${row.potionBoss.toFixed(1).padStart(4)}  ` +
         `${row.deathClear.toFixed(1).padStart(4)}/${row.deathBoss.toFixed(1).padStart(4)}  ` +
+        `${row.deathPotion.toFixed(1).padStart(4)}  ` +
         `${String(row.dmgNormal).padStart(5)}/${String(row.dmgBoss).padStart(5)}/${String(row.dmgHazard).padStart(5)}/${String(row.dmgElite).padStart(4)}  ` +
         `${String(row.hits).padStart(4)}  ${String(row.minHp).padStart(4)}%  ${String(row.chasePct).padStart(3)}/${String(row.reachPct).padStart(3)}  ` +
         `${row.pool.toFixed(1).padStart(4)} ${row.bossPool.toFixed(1).padStart(4)}  ${String(row.reflectPct).padStart(3)}  ${row.mult.toFixed(2)}  ` +
@@ -336,4 +395,5 @@ for (const { classId, result } of runners) {
   print(
     `  ${classId} 疑墙（至少死一次的下界 ≥50%）：${walls.length ? walls.map((row) => `F${row.floor}(${Math.round(row.probLo * 100)}%)`).join(" ") : "无"}`
   );
+  writeArtifacts(classId, rows, { rangeProb });
 }

@@ -920,6 +920,9 @@ function tickPoison(player, dt) {
 // 破甲矩阵证明「减伤侧」撬不动战士后段（防御减免只有 ~10%），于是把怀疑挪到「回复侧」：
 // 战士后段能不能活，靠的是药水兑付；这条旋钮就是量「药水回复打折」能把后段压到什么程度。
 const LATE_POTION_HEAL = Math.min(3, Math.max(0, Number(process.env.LATE_POTION_HEAL ?? 1)));
+// 0.11.343：每瓶药的**基础**回复比例（占最大生命）。0.11.341/342 的文档口径错误（写成 100%）就是
+// 因为工具表里看不到这个数，只能凭印象。这里显式导出，工具直接打在表尾注里。
+export const POTION_BASE_HEAL_RATIO = 0.32;
 // 后段（第 51 关起）药水实际回复比例：基础 0.32 × 后段倍率。
 // 0.11.212 诊断：HEAL_MAGE=x 覆盖法师在灰烬档的后段回复倍率（其余职业仍读档位）。
 const HEAL_MAGE = Math.min(3, Math.max(0, Number(process.env.HEAL_MAGE || 0)));
@@ -928,7 +931,7 @@ function potionHealRatio(player) {
   // 0.11.210：灰烬档第 51 关起每瓶只回 50%（线上 healMult），默认 1 = 常规档不变。
   let tierHeal = tierRulesFor(player, player.stageNo || player.completedMaps + 1).healMult;
   if (HEAL_MAGE > 0 && player.classId === "mage" && (player.stageNo || player.completedMaps + 1) >= 51) tierHeal = HEAL_MAGE;
-  return 0.32 * late * tierHeal;
+  return POTION_BASE_HEAL_RATIO * late * tierHeal;
 }
 
 // 使用药水：生命低于 45% 且背包有药水。
@@ -1061,6 +1064,10 @@ function handleDeath(player, map, stats, totals = stats) {
     bucket[cause] = (bucket[cause] || 0) + 1;
   }
   player.lastKiller = null;
+  // 0.11.343：死亡瞬间背包里还剩几瓶药 —— 0.11.342 的供需算式「供给 = 1.0 + 药 × 32%」只有
+  // 「死时药已喝光」才成立。若死时包里还有药，说明是瞬间爆发/来不及喝（模拟器没有喝药冷却，
+  // 所以这里一有药就会喝），那么加供给完全无效。这个数决定下一步该加供给还是削爆发。
+  player.deathPotionSum = (player.deathPotionSum || 0) + (player.potion || 0);
   // 0.11.230 口径修正：线上 die() 直接 loadMap(mapId, …, true, true)，复活是**满血 + 满资源 + 3 秒无敌 + 清毒**；
   // 「55% 血 / 45% 资源」是 0.4.4 就已删除的死代码，模拟器却一直沿用 —— 复活血少 → 更容易再死 → 死亡数被高估。
   // DEATH_HEAL=0 可退回旧口径（0.55 / 0.45）做对照。
@@ -1608,6 +1615,8 @@ function simulateMap(player, map, rule, stats, logLine) {
   }
 
   const startHp = player.hp;
+  // 0.11.343：死亡瞬间药水数是按关统计的账本，必须每关清零（否则会跨层累计，读数全废）。
+  player.deathPotionSum = 0;
   const stats0 = { ...stats, deaths: 0 };
   const damageStart = { ...player.damageBuckets };
   // 0.11.195：反伤单列。reflected 目前已经并进 normal/elite/boss 桶（保证三列和=真实承伤），
@@ -2130,6 +2139,8 @@ function simulateMap(player, map, rule, stats, logLine) {
     inReachSec: Math.round((stats.inReachSec || 0) * 10) / 10,
     totalTime: elapsed,
     deaths: stats0.deaths,
+    // 0.11.343：死亡瞬间背包剩余药水（每图死亡均值，无死亡记 0）。
+    deathPotion: stats0.deaths > 0 ? (player.deathPotionSum || 0) / stats0.deaths : 0,
     potionUsed: player.potionUsed,
     // 0.11.335：分段账本——清层段 / 首领战段各自喝了几瓶、死了几次（detail 层逐层透出）。
     deathsClear: stats0.deathsClear || 0,
