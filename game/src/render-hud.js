@@ -862,17 +862,10 @@ function renderQuestChain() {
   );
 }
 
+// 0.11.331：事件日志只在「日志」面板里可见，首帧不需要；实现搬到懒包 render-hud-panels，
+// 首屏少背一块（br −114B，见 docs/2026-12-25-2312-首屏余量修复-豆包.md）。
 export function renderLog() {
-  const last = state.logs[state.logs.length - 1];
-  if (!panelChanged($("eventLog"), `${state.logs.length}|${last?.message}`)) return;
-  setHtml(
-    $("eventLog"),
-    state.logs
-      .slice()
-      .reverse()
-      .map((entry) => `<div class="event-entry ${entry.type}">${entry.message}</div>`)
-      .join("")
-  );
+  requestPanel("renderLog");
 }
 
 // 0.10.42：首帧后由 render.js 调度；hudPart 1 先战斗栏，hudPart 2 再背包/商店/日志/图鉴。
@@ -934,7 +927,7 @@ export function renderHud(options = {}) {
       ? `${keyLabel("attack")} 普攻 · ${keyLabel("pickup")} 拾取 · 目标卡换图`
       : `WASD / 摇杆移动 · ${keyLabel("attack")} 普攻 · ${keyLabel("skill1")}-${keyLabel("skill5")} 技能 · ${keyLabel("pickup")} 拾取 · ${keyLabel("travel")} 换图 · 出口需先完成关卡`
   );
-  setText($("skillModalTip"), `升级获得技能点；每级提高该技能倍率 +6%（原型简化，上限 10 级）。点右上角「技能」关闭。`);
+  // 0.11.332：这句静态文案 index.html 的 #skillModalTip 里本来就有，JavaScript 再写一遍纯属首屏白背（见 docs）。
   $("skillBtn").title = `技能升级（快捷键 ${keyLabel("skillUpgrade")}）`;
   $("potionBtn").title = `使用生命药水（快捷键 ${keyLabel("potion")}）`;
 }

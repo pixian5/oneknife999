@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.332 — 2026-12-25
+
+### 首屏余量修复：日志渲染搬进懒包 + 删掉与 HTML 重复的文案
+
+- 起因：pre-push 的 `release:e2e` 会模拟下一次 bump 再量首屏；0.11.331 实测余量 222B 过线，但模拟 bump 后只剩
+  **166B**（bump 自带 ±60B brotli 波动）→ 门禁拒绝推送。
+- 做法：① `renderLog()` 整块搬进懒包 `render-hud-panels.js`，`render-hud.js` 只留 `requestPanel("renderLog")`
+  门面（实测 −114B；日志面板在标题期就 idle 预取，打开「日志」时一定已加载）；
+  ② 删掉 `renderHud()` 里每帧重写、而 `index.html#skillModalTip` 里本来就有的同一句静态文案（渲染逐字不变）。
+- 试过没用：terser `compress.toplevel+module` 与 `unsafe_arrows+unsafe_methods` 各 **0B**；
+  `renderLog` 改「倒序拼串」**+39B（更差）**。这套包只剩「整块搬走 / 删冗余」有效。
+- 数字：首屏 **76,709B / 77,000B（余 291B）**、单测 **714/714**、check 19/19、全量 UI **135/135（867s）**、http-check **97/97**。
+
 ## 0.11.331 — 2026-12-25
 
 ### 死亡数换成「概率 + 95% 区间」：深层难度的锯齿来自抽签而不是层号

@@ -6,7 +6,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-25（0.11.331 轮）
+> 更新时间：2026-12-25（0.11.332 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -14,14 +14,14 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.331**                                                                         |
-| 代码提交     | 见 `git log`（0.11.331 死亡概率带区间）                                     |
-| Tag          | `v0.11.331`（本地 + GitCode + GitHub 镜像同名）                                      |
+| 当前版本     | **0.11.332**                                                                         |
+| 代码提交     | 见 `git log`（0.11.332 首屏余量修复）                                       |
+| Tag          | `v0.11.332`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.331 部署受阻见顶部通知               |
+| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.332 部署受阻见顶部通知               |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
-| 首屏预算     | **76,778B / 77,000B（余 222B）**（0.11.331 实测，6 请求 br 合计）                    |
+| 首屏预算     | **76,709B / 77,000B（余 291B）**（0.11.332 实测，6 请求 br 合计）                    |
 | 开局三包     | **55,762B br**（6 请求合计，main 36,508B）                                           |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
@@ -2513,6 +2513,27 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4ce3c07`）· tag `v0.11.289` 双远端已同步。
 - 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
   因为 `loadMap` 这种统一收口一次会做几件事。
+
+## 96. 0.11.332 发布记录（2026-12-25 23:40，首屏余量修复；**部署仍受阻**）
+
+- 起因：pre-push 的 `.githooks/pre-push` → `npm run release:e2e` 会在临时 clone 里**模拟下一次 bump**再跑 preflight。
+  0.11.331 实测 76,778B（余 222B，过 `minMarginBytes: 200`），模拟 bump 后 **76,834B（余 166B）→ 拒绝推送**。
+  bump 自带 **±60B** brotli 波动，所以「余量 222B」= 下一版随时红，不是误报。
+- 做法（只动首屏不承载的东西）：
+  · `renderLog()` 整块搬进懒包 `render-hud-panels.js`，`render-hud.js` 只留 `requestPanel("renderLog")` 门面
+    → 首屏 **−114B**（实测：只把函数体换空实现时 76,778 → 76,664）；日志面板在标题期 idle 预取，打开「日志」时已加载。
+  · 删掉 `renderHud()` 里每帧 `setText($("skillModalTip"), …)`——那句静态文案 `index.html#skillModalTip`（632 行）
+    里**本来就有**，渲染结果逐字不变，纯省首屏字节。
+- 试过没用（别再试）：terser `compress.toplevel+module` **0B**、`unsafe_arrows+unsafe_methods` **0B**、
+  `renderLog` 改倒序拼串 **+39B（更差）**。这套包已到 brotli 边际，只有「整块搬走 / 删冗余」有效。
+- 数字：首屏 **76,709B / 77,000B（余 291B）** · 单测 **714/714** · check 19/19 · doc-links/format PASS ·
+  全量 UI **135/135（867s）** · http-check **97/97**（`--version 0.11.332 --require-gzip`）。
+- 风险：`renderLog` 现在每帧走一次 `requestPanel`（模块未加载时塞进 `pendingPanels`，同 key 覆盖）；
+  `ui-levelup` / `ui-equip-gain` / `ui-render-input-regression` 三条日志相关用例先单独跑过，再跑全量。
+  **连带红过一次**：`tests/ui-abyss-echo.cjs` 同步读 `#eventLog` 断言「回响提前击破」→ 134/135；
+  修法是 `waitForFunction` 等面板加载后再断言原文（断言未删），因为懒包里的 DOM 不再与 state 同步刷新。
+  **以后凡是读 `#eventLog` / 面板类 DOM 的用例，都要条件等待，不能同步读。**
+- **部署仍受阻**：Instabox 锁至 **2026-12-26 01:18 CST**，线上 **0.11.289**，积压 **44 个版本**（0.11.289→0.11.332）。
 
 ## 95. 0.11.331 发布记录（2026-12-25 23:10，死亡概率带区间；**部署仍受阻**）
 

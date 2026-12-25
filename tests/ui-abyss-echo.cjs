@@ -95,7 +95,11 @@ function f90Save(potion = 2) {
     assert.equal(early.bossAlive, false, "回响应先倒下等待重生");
     assert.ok(early.liveNormals >= 5, `提前击破后周边小怪被清空：${early.liveNormals}`);
     assert.equal(early.afterMarks, early.beforeMarks, "提前击破不应发首领印记");
-    assert.match(early.log, /回响提前击破/, "日志缺少提前击破提示");
+    // 0.11.332：#eventLog 的渲染搬进懒包 render-hud-panels（首屏预算），DOM 不再与 state 同步刷新。
+    // 这里等面板加载完再断言原文，而不是把断言删掉——日志内容本身仍然必须对。
+    await page.waitForFunction(() => /回响提前击破/.test(document.getElementById("eventLog")?.textContent || ""), null, { timeout: 8000 });
+    const logText = await page.evaluate(() => document.getElementById("eventLog")?.textContent || "");
+    assert.match(logText, /回响提前击破/, "日志缺少提前击破提示");
 
     // 2) 清完 5 只普通怪，再把回响重生时间压到 0.3 秒，击杀后应通关。
     const cleared = await page.evaluate(() => {

@@ -349,6 +349,20 @@ function bindBagTools() {
   });
 }
 
+// 0.11.331：从 render-hud.js 搬来。签名只跟「条数 + 最后一条」走，避免每帧重排整个列表。
+export function renderLog() {
+  const last = state.logs[state.logs.length - 1];
+  if (!panelChanged($("eventLog"), `${state.logs.length}|${last?.message}`)) return;
+  setHtml(
+    $("eventLog"),
+    state.logs
+      .slice()
+      .reverse()
+      .map((entry) => `<div class="event-entry ${entry.type}">${entry.message}</div>`)
+      .join("")
+  );
+}
+
 export function renderInventory() {
   const inventory = state.inventory || [];
   // 签名含 id 与 count：材料堆叠数量变化（count）也触发背包重渲染。
