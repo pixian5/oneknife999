@@ -197,11 +197,16 @@ check("深层震地追踪口径一致", "main.js WAVE_RULES / balance-sim WAVE_*
 // 说明瓶颈在「回复 100% + 不限携带」的供给；若模拟器仍按不限携带跑，会把这次改动测成「没变化」。
 check("深层药水预算同源", "endgame.js potionRules(abyssFloor) / balance-sim latePotionCap", [
   {
-    ok: /if \(abyssFloor > 0\)\s*\n\s*return \{\s*\n\s*healMult: 1,\s*\n\s*cap: tier\.deepCapByClass\?\.\[classId\] \?\? -1,/.test(endgame),
+    ok: /if \(abyssFloor > 0\)\s*\n\s*return \{\s*\n\s*healMult: DEEP_HEAL_MULT,\s*\n\s*cap: tier\.deepCapByClass\?\.\[classId\] \?\? -1,/.test(
+      endgame
+    ),
     hint: "线上深层分支没有再读 deepCapByClass（或被挪到 capFrom 早退之后）"
   },
   { ok: /deepCapByClass: \{ mage: 3, taoist: 2 \}/.test(endgame), hint: "烬火档深层上限不是 法师3/道士2" },
-  { ok: /const tierCap = tierRulesFor\(player, stageNo\)\.cap;/.test(sim), hint: "模拟器上限没走整份档位规则（深层拿不到 cap）" }
+  { ok: /const tierCap = tierRulesFor\(player, stageNo\)\.cap;/.test(sim), hint: "模拟器上限没走整份档位规则（深层拿不到 cap）" },
+  // 0.11.344：深层药水回复 32% → 34%，只许改这一个常量，模拟器必须继续读 potionRules 而不是自带一套数字。
+  { ok: /const DEEP_HEAL_MULT = 1\.0625;/.test(endgame), hint: "深层药水回复倍率不是 34%（1.0625）" },
+  { ok: !/LATE_POTION_HEAL\s*\?\?\s*1\.0\d/.test(sim), hint: "模拟器又自带了一份深层回复倍率" }
 ]);
 
 // 15（0.11.237）：深层入口补给——线上每层首访 +1（整十 +5），模拟器此前完全没建模。

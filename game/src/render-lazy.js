@@ -1,4 +1,21 @@
-import { showLoadRetryBanner, hideLoadRetryBanner } from "./load-retry-banner.js";
+// 0.11.344：重试条模块（load-retry-banner.js，5.7KB 源码）原来被 main.js / render-lazy.js 静态 import，
+// 每局首屏都要背它，而它只在「懒包加载失败」这条路径上才会用到。改成动态 import：
+// 首屏少一整块；真失败时模块一般早已在缓存里。若动态 import 自己也失败，就只剩 toast
+// （等于 0.11.160 之前的行为），不至于把重试路径彻底断掉。
+let retryBannerPromise = null;
+function retryBannerModule() {
+  retryBannerPromise ||= import("./load-retry-banner.js");
+  return retryBannerPromise;
+}
+function showLoadRetryBanner(message, retry) {
+  retryBannerModule()
+    .then((mod) => mod.showLoadRetryBanner(message, retry))
+    .catch(() => {});
+}
+function hideLoadRetryBanner() {
+  if (!retryBannerPromise) return; // 没加载过就没有条可收
+  void retryBannerPromise.then((mod) => mod.hideLoadRetryBanner()).catch(() => {});
+}
 
 // 0.10.39 首屏加载策略：把绘制层 render.js 从入口静态依赖里拆出来。
 //

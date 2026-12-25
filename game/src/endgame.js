@@ -150,6 +150,13 @@ export const DEEP_DMG_BY_CLASS = {
   ashen: { warrior: 0.45, mage: 0.35, taoist: 0.6 }
 };
 
+// 0.11.344：深层药水回复 32% → 34%（= 1.0625 倍）。
+// 依据（0.11.343 的「死药」读数）：深层 19 个有死亡的层，死亡瞬间背包剩余药水全为 0 ⇒ 死亡是「药喝光后裸奔」，
+// 加供给有效、削峰值无效。预演三档（环境变量 LATE_POTION_HEAL，改码前测）：
+//   32%：warrior 6%、余墙 F255；34%（本值）：warrior 4% 无墙、mage 17%→12%、taoist 8%→6%；36%：warrior 2%（过头）。
+// 所以 34% 是最小必要值，不再往上加；要再降死亡只能动药水上限/掉落，不能靠继续加回复。
+const DEEP_HEAL_MULT = 1.0625;
+
 export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0, classId = "", abyssFloor = 0) {
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
   // 0.11.218：一张 byClass 表同时给出 [上限, 回复倍率]，少一次查表也少一份首屏字节。
@@ -161,7 +168,7 @@ export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0,
   // 这一段必须在 capFrom 早退之前：烬火/常规没有 capFrom，早退会把深层上限整个跳过。
   if (abyssFloor > 0)
     return {
-      healMult: 1,
+      healMult: DEEP_HEAL_MULT,
       cap: tier.deepCapByClass?.[classId] ?? -1,
       chase: tier.chaseRate || 0,
       dmg: DEEP_DMG_BY_CLASS[tier.id]?.[classId] ?? own?.[2] ?? 1
