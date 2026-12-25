@@ -267,6 +267,9 @@ for (const { classId, result } of runners) {
       hits: Math.round(avg(samples.map((item) => item.hits))),
       // 池 = 本层总承伤 ÷ 本层最大生命（几个生命池）；反% = 其中反伤占比。
       pool: avg(samples.map((item) => (item.maxHp > 0 ? item.dmgTotal / item.maxHp : 0))),
+      // 0.11.340：首领段承伤 ÷ 本层最大生命（几「条命」被首领打掉）。
+      // 0.11.339 证明深层死亡 80% 来自首领普攻段，单看整层池会被普通怪段稀释。
+      bossPool: avg(samples.map((item) => (item.maxHp > 0 ? item.dmgBoss / item.maxHp : 0))),
       reflectPct: Math.round((avg(samples.map((item) => (item.dmgTotal > 0 ? item.reflect / item.dmgTotal : 0))) || 0) * 100),
       bossDealt: Math.round(avg(samples.map((item) => item.bossDealt))),
       bossDealtHits: Math.round(avg(samples.map((item) => item.bossDealtHits))),
@@ -284,7 +287,7 @@ for (const { classId, result } of runners) {
   //   `打首领`= bossDealt（玩家对首领伤害，≈首领血量）/ `吃首`= dmgBoss（首领对玩家伤害，受 DEEP_HIT_CAP 封顶）。
   // 同时补 `药`（每层喝掉几瓶）——药水耗尽才是深层真正的死因形态，之前这个数只存在 detail 里没上表。
   print(
-    `层  死均±    死%±  区间  零死  清/Boss/总(s)    药  药清/药首 死清/死首   伤 普/回/危/精        命中  最低血  追%/贴%   池  反%  层倍率  打首领(击/手)`
+    `层  死均±    死%±  区间  零死  清/Boss/总(s)    药  药清/药首 死清/死首   伤 普/回/危/精        命中  最低血  追%/贴%   池  首池  反%  层倍率  打首领(击/手)`
   );
   for (const row of rows) {
     print(
@@ -297,7 +300,7 @@ for (const { classId, result } of runners) {
         `${row.deathClear.toFixed(1).padStart(4)}/${row.deathBoss.toFixed(1).padStart(4)}  ` +
         `${String(row.dmgNormal).padStart(5)}/${String(row.dmgBoss).padStart(5)}/${String(row.dmgHazard).padStart(5)}/${String(row.dmgElite).padStart(4)}  ` +
         `${String(row.hits).padStart(4)}  ${String(row.minHp).padStart(4)}%  ${String(row.chasePct).padStart(3)}/${String(row.reachPct).padStart(3)}  ` +
-        `${row.pool.toFixed(1).padStart(4)}  ${String(row.reflectPct).padStart(3)}  ${row.mult.toFixed(2)}  ` +
+        `${row.pool.toFixed(1).padStart(4)} ${row.bossPool.toFixed(1).padStart(4)}  ${String(row.reflectPct).padStart(3)}  ${row.mult.toFixed(2)}  ` +
         `打首领${String(row.bossDealt).padStart(7)}(${String(row.bossDealtHits).padStart(3)}击/${String(row.bossAttacks).padStart(3)}手)`
     );
   }

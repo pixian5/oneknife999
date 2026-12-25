@@ -112,5 +112,5 @@ test("模拟器工具：承伤池与反伤占比是列不是人工换算", () =>
   assert.ok(/dmgTotal:/.test(tool), "sample 必须带本层总承伤");
   assert.ok(/pool: avg\(/.test(tool), "行汇总必须算 pool（承伤÷最大生命）");
   assert.ok(/reflectPct: Math\.round\(/.test(tool), "行汇总必须算 reflectPct（反伤占比）");
-  assert.ok(/\s池\s+反%/.test(tool), "表头必须有「池」与「反%」两列");
+  assert.ok(/\s池\s+首池\s+反%/.test(tool), "表头必须有「池」「首池」「反%」三列（0.11.340 加首池）");
 });
