@@ -769,7 +769,13 @@ export function setupInput() {
         : "再次点击「拆」确认：返还 1 黑铁矿石与 10% 价值金币，装备会消失",
     // 不传 armedLabel：工厂会把它套用到同一个实例的每颗「拆」按钮上，逐件拆也会被改成「确认全拆？」。
     // 批量按钮的确认态交给 CSS（`.salvage-weak.confirming`），文案在 ::after 里。
-    onConfirm: (button) => (button.dataset.salvageWeak ? salvageWeakItems() : salvageItem(button.dataset.salvageId))
+    // 0.11.307：批量拆可能把详情条里那件一起拆掉——不关条就会留一张写着已消失装备的死面板
+    // （「穿戴/拆解」都点不动），而且世界还停在暂停态。拆之前先收条。
+    onConfirm: (button) => {
+      if (!button.dataset.salvageWeak) return salvageItem(button.dataset.salvageId);
+      closeItemSheet();
+      return salvageWeakItems();
+    }
   });
 
   // 装备格强化：不可逆（扣金币 + 可能失败），两段式；报价与失败原因按元素现算。
