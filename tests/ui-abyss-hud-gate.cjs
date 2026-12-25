@@ -252,8 +252,12 @@ function abyssSave(completed = false) {
       runtime.state.player.poison = 0;
       runtime.state.player.hp = 0;
       const t0 = Date.now();
-      while (Date.now() - t0 < 9000) {
+      while (Date.now() - t0 < 12000) {
         if (read() > before) return { before, after: read(), mapId: runtime.state.currentMapId };
+        // 0.11.308：串跑时这条偶发红（after 仍是 0）。死亡判定只在「本帧看到 hp<=0」时触发，
+        // 而城镇回血 / 药水 / 状态回复都可能在这 80ms 里把 hp 抬回去 —— 于是永远等不到死亡。
+        // 每轮重新压回 0，让判定一定会有一次看到 0 的机会。
+        runtime.state.player.hp = 0;
         // eslint-disable-next-line no-await-in-loop
         await new Promise((resolve) => setTimeout(resolve, 80));
       }
