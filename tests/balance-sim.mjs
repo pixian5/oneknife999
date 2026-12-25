@@ -457,9 +457,13 @@ function attackTarget(player, target, multiplier, kind, entities = []) {
   if (damage > 0 && !NO_REFLECT) {
     const meleeKind = kind === "普通" || kind === "破甲" || kind === "冲锋";
     if (meleeKind) {
+      // 0.11.341：与线上同源——带时钟与每秒反伤预算桶（`state.player.reflectBudget` 的镜像）。
+      if (!player.reflectBudget) player.reflectBudget = { t: NaN, used: 0 };
       const reflected = reflectDamage(target.abilities?.passives || [], damage, {
         invulnerable: player.invulnerable,
-        maxHp: maxHp(player)
+        maxHp: maxHp(player),
+        now: player.elapsed,
+        budget: player.reflectBudget
       });
       if (reflected > 0) {
         player.hp = Math.max(0, player.hp - reflected);

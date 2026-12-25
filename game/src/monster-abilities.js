@@ -302,7 +302,11 @@ export function applyDefensePassives({ passives, damage, ctx = {}, random = Math
 // 固定 18% 反伤会把「反伤」变成接近一击墙。反伤单次封顶为最大生命的 35%（1,583 血约 554），
 // 保留近战打反伤怪要停手的压力，但不再出现一次反掉大半血。maxHp 缺省时不封顶，兼容旧调用。
 export const REFLECT_MAX_HP_RATIO = 0.35;
-export function reflectDamage(passives, damage, { invulnerable = 0, maxHp = 0 } = {}) {
+// 0.11.341：单次封顶之外再加一层「每秒合计上限」＝单次上限 × 0.4（即最大生命的 14%）。
+// 0.11.340 实测：反伤型墙（F255 48%、F305 50%）削怪血、削首领都不降死亡——反伤 = 18% × 玩家伤害，
+// 深层玩家 DPS ≈6,500 而生命池 ≈2,000，持续打反伤怪 3 秒就等于自杀；单次 35% 挡得住一击，挡不住连续输出。
+// budget 由调用方持有（{ t, used }，秒）；缺省不启用，旧调用逐字不变。
+export function reflectDamage(passives, damage, { invulnerable = 0, maxHp = 0, now = NaN, budget = null } = {}) {
   // 0.8.23：入场无敌期间不结算反伤——进图保护窗口的语义就是「这段时间不掉血」。
   // 此前反伤绕过 invulnerable，配合探针的 25 倍伤害放大，出现「无敌期一巴掌
   // 拍死自己」且不记击杀者（探针里表现为大量「未知」致死）。
@@ -311,7 +315,18 @@ export function reflectDamage(passives, damage, { invulnerable = 0, maxHp = 0 } 
   if (!entry) return 0;
   const raw = Math.max(0, Math.round(damage * (entry.params.ratio ?? PASSIVE_PARAMS.meleeReflect.ratio)));
   const cap = Number(maxHp) > 0 ? Math.max(1, Math.round(Number(maxHp) * REFLECT_MAX_HP_RATIO)) : raw;
-  return Math.min(raw, cap);
+  let value = Math.min(raw, cap);
+  if (budget && maxHp > 0) {
+    if (now !== now) now = (performance.now ? performance.now() : Date.now()) / 1000;
+    // 固定窗口：距上次刷新满 1 秒、或时间倒退（换局 elapsed 归零）就重新开窗。
+    if (budget.t !== budget.t || now - budget.t >= 1 || now < budget.t) {
+      budget.t = now;
+      budget.used = 0;
+    }
+    value = Math.min(value, Math.max(0, Math.round(maxHp * REFLECT_MAX_HP_RATIO * 0.4) - (budget.used | 0)));
+    budget.used = (budget.used | 0) + value;
+  }
+  return value;
 }
 
 // 致命伤保留：伤害足以致死时，若带 lethalSave 且未用过，保留 hpRatio 生命并标记消耗。
