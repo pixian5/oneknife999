@@ -126,22 +126,28 @@ const sheetState = (page) =>
     await touch.waitForFunction(() => !document.body.classList.contains("class-revealing"), null, { timeout: 15000 });
     await ensureDeferredCss(touch);
     await touch.evaluate(seed);
-    const rect = await touch.locator("#inventoryGrid .inventory-slot").first().boundingBox();
-    await touch.evaluate(
-      ({ x, y }) => {
+    // 长按判定只用 clientX/Y 判「有没有移动」与 dataset.itemIndex 认件，不需要真命中；
+    // 而 boundingBox() 在格子落到折叠线以下时会返回 null（本轮套件串跑就是这样红的）。
+    // 所以坐标在页面内算（先 scrollIntoView 居中），再对目标格直接派发 pointer 事件。
+    const firePointer = (type) =>
+      touch.evaluate((eventType) => {
         const slot = document.querySelector("#inventoryGrid .inventory-slot");
-        slot.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: x, clientY: y, pointerType: "touch" }));
-      },
-      { x: rect.x + 8, y: rect.y + 8 }
-    );
+        if (!slot) return false;
+        slot.scrollIntoView({ block: "center" });
+        const rect = slot.getBoundingClientRect();
+        slot.dispatchEvent(
+          new PointerEvent(eventType, {
+            bubbles: true,
+            clientX: rect.x + rect.width / 2,
+            clientY: rect.y + rect.height / 2,
+            pointerType: "touch"
+          })
+        );
+        return true;
+      }, type);
+    assert.equal(await firePointer("pointerdown"), true, "C 段找不到背包格");
     await touch.waitForFunction(() => document.querySelector("#itemSheet")?.style.display === "flex", null, { timeout: 5000 });
-    await touch.evaluate(
-      ({ x, y }) => {
-        const slot = document.querySelector("#inventoryGrid .inventory-slot");
-        slot.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: x, clientY: y, pointerType: "touch" }));
-      },
-      { x: rect.x + 8, y: rect.y + 8 }
-    );
+    await firePointer("pointerup");
     // 0.11.308：长按后的 700ms 抑制只该拦「格子穿戴」，不能吞掉工具行按钮——
     // 长按看完属性立刻点「拆弱」时，第一下必须直接进确认态（原来会白点一下）。
     await touch.locator("#inventoryGrid .salvage-weak").tap();
