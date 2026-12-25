@@ -33,7 +33,7 @@ const argValue = (name, fallback) => {
 // 于是 `--tier=ashen` 会静默跑成常规档。改成动态 import 才能真正量到烬火/灰烬深层。
 const TIER_ARG = argValue("tier", "");
 if (TIER_ARG) process.env.DIFFICULTY = TIER_ARG;
-const { runClass, simulateMap, maxHp, setRngSeed } = await import("../tests/balance-sim.mjs");
+const { runClass, simulateMap, maxHp, setRngSeed, wilsonInterval, meanInterval } = await import("../tests/balance-sim.mjs");
 
 const FROM = Math.max(1, Math.floor(Number(argValue("from", "321")) || 321));
 const TO = Math.max(FROM, Math.floor(Number(argValue("to", "330")) || 330));
@@ -45,7 +45,9 @@ const CLASS_IDS = String(argValue("classes", "warrior,mage,taoist"))
 const CLEAR_KILLS = 5;
 // 0.11.222：深层死亡数对随机序列极敏感（同一层一次 54 死、换个种子只 8 死），
 // 单 seed 数据不能当结论，必须多种子取均值/区间。
-const SEEDS = Math.max(1, Math.min(20, Math.floor(Number(argValue("seeds", "1")) || 1)));
+// 0.11.331：上限 20 → 48。8 种子下单层「死 1 次」与「死 2 次」的差别落在抽样噪声里，
+// 要让 ±0.1 死/层、±10% 死亡概率可信，重复次数必须上 30（30+ 才谈区间）。
+const SEEDS = Math.max(1, Math.min(48, Math.floor(Number(argValue("seeds", "1")) || 1)));
 const BASE_SEED = Math.floor(Number(argValue("seed", "20261022")) || 20261022);
 const DETAIL = args.includes("--detail");
 // 0.11.228：深层祝福（三选一）。线上每 5 层给一次，从 F5 一路累积到当前层；
@@ -194,8 +196,18 @@ for (const { classId, result } of runners) {
     const samples = samplesByFloor.get(floor) || [];
     const mult = abyssMultipliers(floor);
     const deaths = samples.map((item) => item.deaths);
+    // 0.11.331：两个带区间的量——死亡**概率**（至少死一次，Wilson）与死亡**次数**均值（95%）。
+    // 只有下界也 ≥ 50% 的层才算「墙」，否则和 0.11.330 证明的噪声没区别。
+    const deathProb = wilsonInterval(deaths.filter((n) => n > 0).length, deaths.length);
+    const deathMean = meanInterval(deaths);
     rows.push({
       floor,
+      prob: deathProb.p,
+      probLo: deathProb.lo,
+      probHi: deathProb.hi,
+      probK: deathProb.n - deaths.filter((n) => n === 0).length,
+      probN: deathProb.n,
+      meanHw: deathMean.hw,
       avgDeaths: avg(deaths),
       minDeaths: Math.min(...deaths),
       maxDeaths: Math.max(...deaths),
@@ -220,10 +232,12 @@ for (const { classId, result } of runners) {
     });
   }
   const totalAvg = rows.reduce((sum, row) => sum + row.avgDeaths, 0);
-  print(`层  平均死 区间   零死  清/Boss/总(s)      伤 普/回/危/精        命中  最低血  追%/贴%  层倍率`);
+  print(`层  死均±    死%±  区间  零死  清/Boss/总(s)      伤 普/回/危/精        命中  最低血  追%/贴%  层倍率`);
   for (const row of rows) {
     print(
-      `F${row.floor} ${row.avgDeaths.toFixed(1).padStart(5)}  ${String(row.minDeaths)}-${String(row.maxDeaths)}  ` +
+      `F${row.floor} ${row.avgDeaths.toFixed(1)}±${row.meanHw.toFixed(1)}  ` +
+        `${String(Math.round(row.prob * 100)).padStart(3)}±${String(Math.round(Math.max(row.prob - row.probLo, row.probHi - row.prob) * 100)).padStart(2)}  ` +
+        `${String(row.minDeaths)}-${String(row.maxDeaths)}  ` +
         `${row.deathFree}/${SEEDS}  ${String(row.clear).padStart(3)}/${String(row.boss).padStart(3)}/${String(row.total).padStart(3)}  ` +
         `${String(row.dmgNormal).padStart(5)}/${String(row.dmgBoss).padStart(5)}/${String(row.dmgHazard).padStart(5)}/${String(row.dmgElite).padStart(4)}  ` +
         `${String(row.hits).padStart(4)}  ${String(row.minHp).padStart(4)}%  ${String(row.chasePct).padStart(3)}/${String(row.reachPct).padStart(3)}  ${row.mult.toFixed(2)}  Boss伤${row.bossDealt}(${row.bossDealtHits}击/${row.bossAttacks}手)`
@@ -242,5 +256,18 @@ for (const { classId, result } of runners) {
   const worstMin = rows.reduce((a, r) => (r.minHp < a.minHp ? r : a), rows[0]);
   print(
     `${classId}：F${FROM}–F${TO} 平均每层死亡 ${(totalAvg / rows.length).toFixed(1)} 次（${SEEDS} 种子均值，单层上限 10 分钟）· 最低血最差 F${worstMin.floor} ${worstMin.minHp}%`
+  );
+  // 0.11.331：区间合计 —— 整段 F 区间的「至少死一次」概率，配置改动（旋钮/祝福/难度）用它比。
+  const rangeProb = wilsonInterval(
+    rows.reduce((sum, row) => sum + row.probK, 0),
+    rows.reduce((sum, row) => sum + row.probN, 0)
+  );
+  print(
+    `  ${classId} 区间死亡概率 ${Math.round(rangeProb.p * 100)}%（95%CI ${Math.round(rangeProb.lo * 100)}–${Math.round(rangeProb.hi * 100)}%，n=${rangeProb.n}）`
+  );
+  // 判「墙」的口径：概率**下界** ≥ 50% 才算稳定墙；只看均值会被 0/1 抽样骗。
+  const walls = rows.filter((row) => row.probLo >= 0.5);
+  print(
+    `  ${classId} 疑墙（至少死一次的下界 ≥50%）：${walls.length ? walls.map((row) => `F${row.floor}(${Math.round(row.probLo * 100)}%)`).join(" ") : "无"}`
   );
 }

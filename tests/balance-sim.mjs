@@ -2476,6 +2476,33 @@ function setRngSeed(seed) {
   RNG = mulberry32(seed);
 }
 
+// 0.11.331：把「每层死 0/1/2 次」这种离散计数变成**带区间的概率**，否则 8 种子下的
+// 「1.0 死/层」与「2.0 死/层」到底是真差距还是抽样噪声，谁也没法判断（0.11.330 的教训）。
+// ① wilsonInterval：P(至少死一次) 的二项比例区间。样本全 0 或全 1 时普通正态区间会给出
+//    宽度为 0 的假结论（8/8 全死 ≠ 100% 必死），Wilson 上下界仍给真实不确定度。
+// ② meanInterval：死亡**次数**均值的 95% 区间（t 近似用 1.96，n≥30 足够）。
+function wilsonInterval(successes, total, z = 1.96) {
+  const n = Math.max(0, Math.floor(total));
+  const k = Math.min(Math.max(0, Math.floor(successes)), n);
+  if (!n) return { p: 0, lo: 0, hi: 1, n: 0 };
+  const p = k / n;
+  const z2 = z * z;
+  const denom = 1 + z2 / n;
+  const center = (p + z2 / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denom;
+  return { p, lo: Math.max(0, center - half), hi: Math.min(1, center + half), n };
+}
+
+function meanInterval(values, z = 1.96) {
+  const n = values.length;
+  if (!n) return { mean: 0, lo: 0, hi: 0, hw: 0, n: 0 };
+  const mean = values.reduce((a, b) => a + b, 0) / n;
+  if (n === 1) return { mean, lo: mean, hi: mean, hw: 0, n };
+  const variance = values.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (n - 1);
+  const hw = (z * Math.sqrt(variance)) / Math.sqrt(n);
+  return { mean, lo: mean - hw, hi: mean + hw, hw, n };
+}
+
 export {
   simulateMap,
   runClass,
@@ -2484,6 +2511,8 @@ export {
   maxHp,
   playerDefense,
   setRngSeed,
+  wilsonInterval,
+  meanInterval,
   stageSegment,
   STAGE_SEGMENTS,
   TIER_MONSTER_ATK,
