@@ -77,6 +77,10 @@ const sheetState = (page) =>
 
     await page.locator("#inventoryGrid .salvage-weak").click();
     await page.waitForFunction(() => document.querySelector("#itemSheet")?.style.display !== "flex", null, { timeout: 5000 });
+    // 批量拆走商店懒包，是异步的：条先关、件后消失。只等条会读到「还没拆」的中间态。
+    await page.waitForFunction(() => !window.__ONEKNIFE_E2E__.testApi.state().inventory.some((item) => item.id === "i-weak-sword"), null, {
+      timeout: 5000
+    });
     const after = await sheetState(page);
     assert.equal(after.display, "none", "A4 拆完详情条必须真的关掉");
     assert.equal(after.openClass, false, "A5 body 不能还挂着 sheet-open");
@@ -103,6 +107,9 @@ const sheetState = (page) =>
     await page.locator("#inventoryGrid .salvage-weak").click();
     await page.locator("#inventoryGrid .salvage-weak").click();
     await page.waitForFunction(() => document.querySelector("#itemSheet")?.style.display !== "flex", null, { timeout: 5000 });
+    await page.waitForFunction(() => !window.__ONEKNIFE_E2E__.testApi.state().inventory.some((item) => item.id === "i-weak-sword"), null, {
+      timeout: 5000
+    });
     const b = await sheetState(page);
     assert.equal(b.paused, false, "B1 世界应恢复");
     assert.deepEqual(
