@@ -2526,7 +2526,8 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - 守卫坑：一开始用独立 `data-count` 给 CSS 显示数量，被单测第 691 条「只写不读的 data-*」判红；
   改成 `attr(data-salvage-weak)` 读 JS 本来就要读的属性。
 - 字节：76,502B → **76,588B（+86B，含版本号；余 412B）**；开局三包 55,757B br。
-- 数字：单测 **701/701**、`check` 19/19、新增 `ui-salvage-weak`（UI 用例 **123 条**）PASS、已反证（去掉按钮 A 段红）。
+- 数字：单测 **702/702**、`check` 19/19、新增 `ui-salvage-weak` PASS 并已反证（去掉按钮 A 段红）、
+  全量 UI **123/123（854s）**、深层 F40 soak **PASS**（堆 Δ0MB、换 7 层、击杀 16）。
 - 用例坑：`logsText()` 是调试日志流（玩家可见记录在 `#eventLog`）；移动端量几何前必须等
   `body.class-revealing` 消失，否则整个侧栏 `display:none`，量出来全是 0×0 但 `computed height` 仍是 172px。
 - **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上仍是 **0.11.289**，积压 **16 个版本**（0.11.290–0.11.305）。
