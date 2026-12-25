@@ -1,12 +1,12 @@
 # HANDOFF：一刀999 交接文档
 
-> **0.11.290–0.11.319 部署受阻（2026-12-25 04:20）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
+> **0.11.290–0.11.320 部署受阻（2026-12-25 04:20）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
 > **2026-12-26 01:18 CST**（`cooldownReason=abuse_network_flows`，`swept port 3000 across 7592 destinations`，数据保留），
 > 线上当前 **409**。最后成功部署的是 0.11.289。腾讯云备用通道已不存在（`/var/www/yidao` 与 nginx site 均已删除）。
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-25（0.11.319 轮）
+> 更新时间：2026-12-25（0.11.320 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -14,14 +14,14 @@
 
 | 项           | 值                                                                                                        |
 | ------------ | --------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.319**                                                              |
-| 代码提交     | 见 `git log`（0.11.319 继续深层入口 + 假入口拦截）                         |
-| Tag          | `v0.11.319`（本地 + GitCode + GitHub 镜像同名）                                                           |
+| 当前版本     | **0.11.320**                                                              |
+| 代码提交     | 见 `git log`（0.11.320 深层落点不跳层）                                   |
+| Tag          | `v0.11.320`（本地 + GitCode + GitHub 镜像同名）                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                      |
-| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.319 部署受阻见顶部通知                                    |
+| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.320 部署受阻见顶部通知                                    |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                     |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                    |
-| 首屏预算     | **76,631B / 77,000B（余 369B）**（0.11.319 实测，6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B） |
+| 首屏预算     | **76,719B / 77,000B（余 281B）**（0.11.320 实测，6 请求 br 合计；合成 0.11.321 重建 76,677B / 余 323B，pre-push 可通过） |
 | 开局三包     | **55,762B br**（6 请求合计，main 36,508B）                                                                |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
@@ -2513,6 +2513,24 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4ce3c07`）· tag `v0.11.289` 双远端已同步。
 - 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
   因为 `loadMap` 这种统一收口一次会做几件事。
+
+## 84. 0.11.320 发布记录（2026-12-25 17:05，深层落点不跳层；**部署仍受阻**）
+
+- 缺口：`enterAbyss()` 落点 `Math.max(state.abyssFloor || 0, state.abyssBest || 0) + 1` 把「到过的最深层」
+  当成「已通关层」。走到 F12 没打完就离开/死亡，再进深层直接落 F13——未打完那层永久跳过，
+  每 10 层的首领里程碑也能绕过。
+- 修法：`game/src/endgame.js` 新增 `abyssResumeFloor(bestFloor, progress)`
+  （`best=0 → 1`；`abyss-F<best>.completed → best+1`；否则 `best`；`progress` 缺省按未通关处理）。
+  `main.js` 的 `enterAbyss()` 用 `abyssResumeFloor(state.abyssBest, state.mapProgress)`；
+  懒包 `abyss-region.js` 的 `prependAbyssEntry(listEl, best, progress)` 内部调同一函数（首屏只多一个 import）。
+- 文案：入口格在重打场景改写「未完 F27 · 接着打」，不再一律「下一层」；深层补给日志压缩约 10 字。
+- 用例：单测 `abyssResumeFloor` 8 条（**704/704**）；`tests/ui-abyss-reenter.cjs` 新增 F 段
+  （未通关最深那层 → 入口含 F27 且不含「下一层 F28」→ 点进去落 `abyss-F27`、`abyssFloor=27`、`abyssBest` 仍 27）；
+  A/B/C 段夹具显式把 `abyss-F27` 标 `completed: true`，否则 A4「下一层 F28」在新口径下会自然变 F27。
+- 字节方法固化：**判断能否推要看「合成 +1 版本后重建」的数字**。做法：`cp -al` 仓库到 `/tmp/pf<N>`、
+  `npm run release:bump <ver+1>`、`npm run build`、`node tools/check-boot-budget.mjs`。本轮本地 263B、合成 0.11.321 为 299B。
+- 数字：首屏 **76,737B / 77,000B（余 263B）**；单测 **704/704**；`check` 19/19；`check:doc-links` PASS；UI 用例 **131 条**。
+- **部署仍受阻**：Instabox 锁至 **2026-12-26 01:18 CST**，线上 **0.11.289**，积压 **32 个版本**（0.11.289→0.11.320）。
 
 ## 83. 0.11.319 发布记录（2026-12-25 19:00，继续深层入口；**部署仍受阻**）
 

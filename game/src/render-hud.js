@@ -673,7 +673,9 @@ function renderRegion() {
   // （abyssProgress.unlocked = clearedMaps >= 100），只看 abyssBest 会给出一个「点了被拒」的假入口——
   // 实测：99/100 的存档带 abyssBest=27 时点进去只会弹「需通关百图后解锁」。
   if (state.abyssBest && clearedMapCount(state.mapProgress) >= 100) {
-    void import("./abyss-region.js").then((m) => m.prependAbyssEntry($("regionList"), state.abyssBest)).catch(console.error);
+    void import("./abyss-region.js")
+      .then((m) => m.prependAbyssEntry($("regionList"), state.abyssBest, state.mapProgress))
+      .catch(console.error);
   }
 }
 

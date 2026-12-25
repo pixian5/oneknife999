@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.320 — 2026-12-25
+
+### 深层落点不再跳层：最深那层没打完就重打那层
+
+- 缺口：`enterAbyss()` 的落点 `max(abyssFloor, abyssBest) + 1` 把「到过的最深层」当成「已通关层」。
+  走到 F12 没打完就离开/死亡，再进深层直接落 F13——未打完那层被永久跳过，10 层首领里程碑也能绕过。
+- 修法：`game/src/endgame.js` 新增纯函数 `abyssResumeFloor(bestFloor, progress)`：
+  `abyss-F<best>.completed` 为真才 `best + 1`，否则回到 `best`；`progress` 缺省按未通关处理（宁可重打不跳层）。
+  `main.js` 的 `enterAbyss()` 与懒包 `abyss-region.js` 的 `prependAbyssEntry()` 共用同一函数，首屏只加一个 import。
+- 文案：入口格在「重打」场景改写「未完 F27 · 接着打」，不再一律写「下一层」；深层补给日志压缩约 10 字。
+- 用例：`tests/unit/endgame.test.mjs` 加 `abyssResumeFloor` 8 条；`tests/ui-abyss-reenter.cjs` 新增 F 段
+  （未通关最深那层 → 入口写 F27、点进去落 F27、`abyssBest` 不被抬到 28）。
+- 顺手：`enterAbyss()` 的解锁判据从 `abyssProgress(...).unlocked` 收敛成 `cleared < 100`（同一口径，省 48B 首屏）。
+- 数字：单测 704/704、check 19/19、`check:doc-links` PASS、UI 用例 131 条（全量 131/131）、首屏 **76,719B / 77,000B（余 281B）**，
+  合成 0.11.321 重建 **76,677B（余 323B）**（pre-push 可通过）。
+- **部署仍受阻**：Instabox 锁至 **2026-12-26 01:18 CST**，线上 0.11.289，积压 **32 个版本**（0.11.289→0.11.320）。
+
 ## 0.11.319 — 2026-12-25
 
 ### 补「继续深层」入口：离开深层之后回得去

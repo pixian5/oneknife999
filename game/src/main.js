@@ -153,7 +153,7 @@ import {
   ABYSS_OPEN_MAX_FLOOR,
   ABYSS_SEALED_LABEL,
   canEnterAbyssFloor,
-  abyssProgress,
+  abyssResumeFloor,
   abyssEntrySupplyGain,
   shouldDeferAbyssBossVictory,
   clearedMapCount
@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.319";
+const CURRENT_APP_VERSION = "0.11.320";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -744,7 +744,7 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
     const supply = abyssEntrySupplyGain(mapId, map.abyssFloor, true);
     if (supply > 0) {
       state.player.potion += supply;
-      log(`深层入口补给：生命药水 +${supply}（每层首次进入只发一次，死亡保留）。`, "loot");
+      log(`深层补给：生命药水 +${supply}（每层首次发放，死亡保留）。`, "loot");
     }
   }
   // 0.11.236：削瓶必须排在入口补给之后——先补再削，玩家看到的是「本层最多带 N 瓶」的最终数，
@@ -3844,8 +3844,8 @@ export function salvageWeakItems() {
 export function enterAbyss() {
   if (!state) return;
   const cleared = clearedMapCount(state.mapProgress);
-  const progress = abyssProgress({ clearedMaps: cleared, bestFloor: state.abyssBest || 0 });
-  if (!progress.unlocked) {
+  // 解锁判据与 abyssProgress().unlocked 同源：百图全清（口径注释见 endgame.js）。
+  if (cleared < 100) {
     logInfo("abyss", "blocked", { reason: "locked", cleared });
     showToast(`无尽深层需通关百图后解锁（当前 ${cleared}/100）`);
     return;
@@ -3875,7 +3875,8 @@ export function enterAbyss() {
       return;
     }
   }
-  const floor = Math.max(state.abyssFloor || 0, state.abyssBest || 0) + 1;
+  // 0.11.320：落点按「最深那层是否通关」算（endgame.js 的 abyssResumeFloor），不再一律 best+1。
+  const floor = abyssResumeFloor(state.abyssBest, state.mapProgress);
   // 0.10.22：F321–F330 实验层封存。这里必须挡住，否则按 T 会直接进默认档的一击墙层。
   if (!canEnterAbyssFloor(floor)) {
     logInfo("abyss", "enterBlocked", { reason: "sealed", floor, max: ABYSS_OPEN_MAX_FLOOR });

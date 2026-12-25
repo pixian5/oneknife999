@@ -15,6 +15,7 @@ import {
   abyssQualityBonus,
   abyssProgress,
   abyssGrowthText,
+  abyssResumeFloor,
   abyssRelativeHpGain,
   abyssEntrySupplyGain,
   shouldDeferAbyssBossVictory,
@@ -106,6 +107,18 @@ test("abyssQualityBonus 与 abyssProgress：品质随深度提升、百图通关
   const unlocked = abyssProgress({ clearedMaps: 100, bestFloor: 7 });
   assert.equal(unlocked.unlocked, true);
   assert.equal(unlocked.nextFloor, 8);
+});
+
+// 0.11.320：回深层的落点不能跳过「到过但没打完」的最深那层。
+test("abyssResumeFloor：最深那层打完才 +1，没打完就重打那层", () => {
+  assert.equal(abyssResumeFloor(0), 1, "没纪录从第 1 层起");
+  assert.equal(abyssResumeFloor(0, {}), 1);
+  assert.equal(abyssResumeFloor(27, {}), 27, "没有该层进度（未打完）→ 落在 27");
+  assert.equal(abyssResumeFloor(27, { "abyss-F27": { completed: false } }), 27);
+  assert.equal(abyssResumeFloor(27, { "abyss-F27": { completed: true } }), 28, "该层已通关 → 下一层");
+  assert.equal(abyssResumeFloor(27, null), 27, "progress 缺省按未通关处理，宁可重打不跳层");
+  assert.equal(abyssResumeFloor(-3, null), 1, "负数兜到 1");
+  assert.equal(abyssResumeFloor(12.9, { "abyss-F12": { completed: true } }), 13, "小数向下取整");
 });
 
 // ============ 图鉴 ============

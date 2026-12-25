@@ -400,6 +400,13 @@ export function abyssProgress({ clearedMaps = 0, bestFloor = 0 } = {}) {
   };
 }
 
+// 0.11.320：回深层的落点。旧公式 `max(abyssFloor, abyssBest)+1` 把「最深层」当「已通关层」，
+// 「到了 F12 没打完就离开/死掉」的人再进深层会直接落到 F13，没打完那层被永久跳过。
+export function abyssResumeFloor(bestFloor = 0, progress = null) {
+  const best = Math.max(0, Math.floor(Number(bestFloor) || 0));
+  return !best ? 1 : progress?.[`abyss-F${best}`]?.completed ? best + 1 : best;
+}
+
 // ============ 图鉴（怪物）============
 // 记录玩家击败过的怪物种类与次数。纯数据，驱动「收集感」与图鉴面板。
 // 返回新对象（不修改入参），便于存档比对与单测。

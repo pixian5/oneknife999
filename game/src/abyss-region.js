@@ -2,7 +2,7 @@
 // 动机：这段模板是首屏 render-hud 里最长的一块，而它只在「当前在深层」时才会渲染；
 // 首屏余量只剩两百多字节，把低频文案搬出首屏是最直接的省钱方式（口径见 tools/check-boot-budget.mjs）。
 // 依赖：abyssGrowthText 来自已在首屏的 endgame.js，动态 import 不会再拉新请求。
-import { ABYSS_OPEN_MAX_FLOOR, abyssGrowthText } from "./endgame.js";
+import { ABYSS_OPEN_MAX_FLOOR, abyssGrowthText, abyssResumeFloor } from "./endgame.js";
 
 export function paintAbyssRegion(listEl, tipEl, floor, best, map, progress) {
   const { danger, dangerLabel } = map;
@@ -42,14 +42,18 @@ export function paintAbyssRegion(listEl, tipEl, floor, best, map, progress) {
 // 要重新进深层必须一路走到第 100 图再按 T（离开时若在别的主线图，等于要重走几十张图）。
 // 有最深纪录就说明百图已通关、深层已解锁，此时主线导航最前面加一格，点一下直接回到 F<best+1>。
 // 文案放懒包：首屏余量只剩三百多字节，这块只在「深层解锁过」的存档里才需要。
-export function prependAbyssEntry(listEl, best) {
+export function prependAbyssEntry(listEl, best, progress) {
   if (!listEl || listEl.querySelector("[data-abyss-enter]")) return;
-  const floor = Math.max(1, Number(best) || 0) + 1;
+  // 落点与 enterAbyss 同源：最深那层没打完就重打那层，不跳层（同一个 abyssResumeFloor）。
+  const floor = abyssResumeFloor(best, progress);
+  // 最深那层没打完时落点就是那层本身，别写「下一层」误导人（0.11.320）。
+  const label =
+    floor > (Number(best) || 0) ? `下一层 F${String(floor).padStart(2, "0")}` : `未完 F${String(floor).padStart(2, "0")} · 接着打`;
   listEl.insertAdjacentHTML(
     "afterbegin",
     `<button type="button" class="region-node region-enter" data-abyss-enter="1">
       <span class="region-name">继续深层</span>
-      <span class="region-level">下一层 F${String(floor).padStart(2, "0")}</span>
+      <span class="region-level">${label}</span>
       <span class="region-progress">最深 F${String(best).padStart(2, "0")} · 点此进入</span>
     </button>`
   );

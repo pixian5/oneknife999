@@ -14,7 +14,8 @@ const SAVE_KEY = "oneknife999-prototype-save-v4";
 
 // 百图通关档，但人站在第 2 章（pine_forest）——这正是缺口场景：离开深层后在别的主线图，
 // 不该为了回深层重走 90 多张图。
-function leftAbyssSave(best, cleared = true) {
+// deepestCleared=false：到过最深那层但没打完（0.11.320 的缺口场景：再进深层不能跳到 best+1）。
+function leftAbyssSave(best, cleared = true, deepestCleared = true) {
   const save = JSON.parse(readFileSync("saves/taoist-100-complete.json", "utf8"));
   save.currentMapId = "pine_forest";
   save.abyssFloor = 0;
@@ -24,6 +25,11 @@ function leftAbyssSave(best, cleared = true) {
   // cleared=true：沿用夹具里 pine_forest 的已通关进度（百图仍算 100/100，深层已解锁）；
   // cleared=false：把这张图退回未清（99/100，没解锁但带着最深纪录）——不能给「点了被拒」的假入口。
   // 注意 kills 必须按 MAP_CLEAR_RULES 的 need（pine_forest 是 10）：写 5 会被 clamp 成 5、completed 变 false。
+  if (best > 0) {
+    save.mapProgress[`abyss-F${best}`] = deepestCleared
+      ? { kills: 5, bossDefeated: true, completed: true }
+      : { kills: 2, bossDefeated: false, completed: false };
+  }
   save.mapProgress.pine_forest = cleared
     ? save.mapProgress.pine_forest
     : { ...save.mapProgress.pine_forest, kills: 0, bossDefeated: false, completed: false };
@@ -112,7 +118,9 @@ async function openWith(context, seed, flag) {
 
     // E 段：有最深纪录但百图没通关（99/100）＝深层其实没解锁，不能给「点了被拒」的假入口。
     // 这是本轮实测踩到的：只看 abyssBest 就渲染，点进去只弹「无尽深层需通关百图后解锁（当前 99/100）」。
-    const lockedSeed = leftAbyssSave(27, false);
+    // deepestCleared=false：连 `abyss-F27` 也不能标已通关——`clearedMapCount` 会把深层进度的 completed 也算进去
+    // （abyss-F27 + 99 张主线 = 100），夹具里补了这一格会把「未解锁」档悄悄变成解锁档。
+    const lockedSeed = leftAbyssSave(27, false, false);
     const locked = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
     const third = await openWith(locked, lockedSeed, "__abyssReenterSeeded");
     await third.page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
@@ -126,6 +134,35 @@ async function openWith(context, seed, flag) {
       cleared: (window.__ONEKNIFE_E2E__.snapshot().logs || []).length >= 0
     }));
     assert.equal(fake.has, false, "E1 百图未通关（99/100）时不能出现「继续深层」假入口");
+
+    // F 段（0.11.320）：最深那层到过但没打完 → 入口写「未完 F27 · 接着打」，点进去必须落回 F27，
+    // 不能按旧的 best+1 跳到 F28（跳层＝没打完的那层白打，10 层首领里程碑也能绕过）。
+    const half = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+    const fourth = await openWith(half, leftAbyssSave(27, true, false), "__abyssReenterSeeded");
+    await fourth.page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await fourth.page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === "pine_forest", null, {
+      timeout: 20000
+    });
+    await fourth.page.waitForFunction(() => !!document.querySelector("#regionList [data-abyss-enter]"), null, {
+      timeout: 8000
+    });
+    const halfText = await fourth.page.evaluate(() =>
+      document.querySelector("#regionList [data-abyss-enter]").textContent.replace(/\s+/g, " ").trim()
+    );
+    assert.match(halfText, /F27/, `F1 落点应写明 F27：${halfText}`);
+    assert.ok(!/下一层 F28/.test(halfText), `F2 没打完 F27 时不能写「下一层 F28」：${halfText}`);
+    await fourth.page.waitForTimeout(800);
+    await fourth.page.locator("#regionList [data-abyss-enter]").click();
+    await fourth.page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === "abyss-F27", null, {
+      timeout: 8000
+    });
+    const resume = await fourth.page.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      return { floor: st.abyssFloor, best: st.abyssBest };
+    });
+    assert.equal(resume.floor, 27, "F3 没打完 F27 就必须回到 F27，不能跳 F28");
+    assert.equal(resume.best, 27, "F4 最深纪录不应因重打被抬到 28");
+    await half.close();
 
     assert.deepEqual(errors, [], `页面不应有报错：${errors.join(" | ")}`);
     await context.close();

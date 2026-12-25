@@ -37,6 +37,9 @@ const emptySlots = () => ({
   const mapProgress = {};
   for (const entry of catalog)
     mapProgress[entry.id] = { kills: entry.need, need: entry.need, bossDefeated: true, completed: true, rewardClaimed: true };
+  // 0.11.320 起深层落点按「最深那层是否通关」算：夹具里人已在 F1，必须把 F1 标成已通关，按 T 才走 F2；
+  // 否则会被正确判成「F1 没打完」→ 原地重打 F1（旧断言会把正确行为当回归）。
+  mapProgress["abyss-F1"] = { kills: 5, need: 5, bossDefeated: true, completed: true };
 
   const save = {
     saveVersion: 4,
