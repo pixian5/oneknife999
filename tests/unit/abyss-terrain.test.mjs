@@ -658,13 +658,14 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
     if (deepAttack.length) assert.ok(Math.max(...deepAttack) <= 791, `F${floor} 深渊怪单次攻击不得超过 791`);
   }
   // 0.10.3：F311–F320 是第十八个十层循环，F312/F315/F318 为深渊化层，F321 才回到默认。
-  // F301–F310 回响 HP 从 311,945 连续升到 347,918；F301–F309 攻击 769–790，F310 单独 568。
+  // 0.11.337 重标定后：F301–F309 回响 HP 统一到 221k（34 秒预算）、F310 到 247k（整十层 38 秒尖点）；
+  // 攻击轴完全没动：F301–F309 仍是 769–790，F310 单独 568，四击窗口与三击窗口照旧成立。
   for (let f = 301; f <= 309; f += 1) {
     const bossAttack = Math.round(buildAbyssMap(f).boss.attack * abyssMultipliers(f).attack);
     assert.ok(bossAttack <= 791, `F${f} 回响攻击 ${bossAttack} 必须 ≤791，保留三击窗口`);
   }
   const f310BossHp = Math.round(buildAbyssMap(310).boss.hp * abyssMultipliers(310).hp);
-  assert.ok(f310BossHp > 340000 && f310BossHp < 355000, `F310 回响 HP ${f310BossHp} 应在 340k–355k`);
+  assert.ok(f310BossHp > 240000 && f310BossHp < 255000, `F310 回响 HP ${f310BossHp} 应在 240k–255k（整十层 38 秒）`);
   const f310BossAttack = Math.round(buildAbyssMap(310).boss.attack * abyssMultipliers(310).attack);
   assert.ok(f310BossAttack >= 560 && f310BossAttack <= 570, `F310 回响攻击 ${f310BossAttack} 应压到 560–570`);
   const f310PerHit = computeIncomingDamage({ attack: f310BossAttack, attackerLevel: 41, defense: 26 });
@@ -711,8 +712,10 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
     assert.ok(bossHit * 3 <= 1583, `F${floor} 回响单次 ${bossHit} 必须三击仍存活`);
     assert.ok(bossHit * 4 > 1583, `F${floor} 回响单次 ${bossHit} 必须第四击致死`);
     const bossHp = Math.round(buildAbyssMap(floor).boss.hp * abyssMultipliers(floor).hp);
-    assert.ok(bossHp >= 350000 && bossHp <= 395000, `F${floor} 回响 HP ${bossHp} 应在 350k–395k`);
-    if (floor === 319) assert.ok(bossHp >= 348000 && bossHp <= 362000, `F319 方案 C 回响 HP ${bossHp} 应降到 348k–362k`);
+    // 0.11.337 重标定：F297–F330 首领战时长预算 34s（整十层 38s，保留尖点）。
+    // 旧区间 350k–395k 对应 54–61 秒的首领战，正是 0.11.335 量到的「每一瓶药、每一次死都在首领战段」。
+    assert.ok(bossHp >= 215000 && bossHp <= 255000, `F${floor} 回响 HP ${bossHp} 应在 215k–255k（34–38 秒预算）`);
+    if (floor === 319) assert.ok(bossHp >= 215000 && bossHp <= 226000, `F319 回响 HP ${bossHp} 应在 215k–226k（非整十层 34 秒）`);
   }
   assert.equal(buildAbyssMap(315).boss.hazardDamageMult, 0.82, "F315 sting 伤害倍率应为 0.82");
   assert.equal(buildAbyssMap(319).boss.hazardDamageMult, 0.9, "F319 sting 伤害倍率应为 0.90");
@@ -756,15 +759,19 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
     assert.ok(bossHit * 3 <= 1583, `F${floor} 回响单次 ${bossHit} 必须三击仍存活`);
     assert.ok(bossHit * 4 > 1583, `F${floor} 回响单次 ${bossHit} 必须第四击致死`);
     const bossHp = Math.round(buildAbyssMap(floor).boss.hp * abyssMultipliers(floor).hp);
-    assert.ok(bossHp >= 350000 && bossHp <= 395000, `F${floor} 回响 HP ${bossHp} 应在 350k–395k`);
+    // 0.11.337 重标定：F297–F330 首领战时长预算 34s（整十层 38s，保留尖点）。
+    // 旧区间 350k–395k 对应 54–61 秒的首领战，正是 0.11.335 量到的「每一瓶药、每一次死都在首领战段」。
+    assert.ok(bossHp >= 215000 && bossHp <= 255000, `F${floor} 回响 HP ${bossHp} 应在 215k–255k（34–38 秒预算）`);
   }
-  // F300 回响 HP 306,676，必须高于 F290 的 266,240，同时不超过 315k。
+  // F300 回响 HP 247k（0.11.337 重标定，38 秒尖点），必须高于 F290 的 266,240？——不：
+  // 重标定后 F297–F330 整段统一到 34–38 秒预算，F300（247k）低于 F290（266k）是刻意的，
+  // 「越深越久」不再由 HP 单点抬升表达，改由整十层的 38 秒尖点与清层段的怪池压力表达。
   for (let f = 291; f <= 300; f += 1) {
     const bossAttack = Math.round(buildAbyssMap(f).boss.attack * abyssMultipliers(f).attack);
     assert.ok(bossAttack <= 791, `F${f} 回响攻击 ${bossAttack} 必须 ≤791，保留三击窗口`);
   }
   const f300BossHp = Math.round(buildAbyssMap(300).boss.hp * abyssMultipliers(300).hp);
-  assert.ok(f300BossHp > 295000 && f300BossHp < 315000, `F300 回响 HP ${f300BossHp} 应在 295k–315k`);
+  assert.ok(f300BossHp > 240000 && f300BossHp < 255000, `F300 回响 HP ${f300BossHp} 应在 240k–255k（整十层 38 秒）`);
 });
 
 test("回归8 深渊怪档位可达：每 3 层的 spawn 里真的会出现深渊化怪档", () => {

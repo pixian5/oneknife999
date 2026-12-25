@@ -87,16 +87,41 @@ test("首领战预算工具：按建议表HP 重算应落回预算", () => {
   }
 });
 
-test("首领战预算工具：F305 默认口径与实测窗口一致（45–51s）", () => {
+test("首领战预算工具：F305 重标定后落在 34 秒预算（历史锚 45–51s 已随 0.11.337 废止）", () => {
+  // 0.11.336 时这条测试用「F305 = 45–51s」当锚，校验 DPS=6500 与实测一致；
+  // 0.11.337 把 F297–F330 首领战压到 34s（整十层 38s）后，该窗口已不成立，
+  // 锚改成「新预算 34s±1.5s」——它同时守住两件事：工具换算没坏、重标定没被悄悄回滚。
   const out = run(["--from=305", "--to=305", "--detail"]);
   const row = out
     .split("\n")
     .filter((line) => /^F305\s/.test(line.trim()))
     .map(parseRow)[0];
   assert.ok(row, "应输出 F305 明细");
-  assert.ok(
-    row.seconds >= 45 && row.seconds <= 51,
-    `F305 预算时长 ${row.seconds}s 应落在 0.11.335 实测窗口 45–51s 内（否则 DPS 锚已失效）`
-  );
-  assert.ok(row.flag.includes("超预算"), "F305 当前配置应标记超预算");
+  assert.ok(row.seconds >= 32.5 && row.seconds <= 35.5, `F305 预算时长 ${row.seconds}s 应落在 34s±1.5s（0.11.337 重标定后口径）`);
+  assert.ok(!row.flag.includes("超预算"), "F305 重标定后不应再标记超预算");
+});
+
+test("重标定后 F297–F330 首领战时长预算成立（非整十 34s±2 / 整十 38s±2）", () => {
+  // 0.11.337 的设计约束：深层最后四段循环的首领战时长必须压进预算，
+  // 否则 0.11.335 量到的「药清=0、死清=0、药水不够喝」会原样复发。
+  // 整十层保留 38 秒尖点（三阶段回响），非整十层 34 秒。
+  const out = run(["--from=297", "--to=330", "--detail", "--target=35"]);
+  const rows = out
+    .split("\n")
+    .filter((line) => /^F\d+\s/.test(line.trim()))
+    .map(parseRow);
+  assert.equal(rows.length, 34, "F297–F330 应有 34 行");
+  for (const row of rows) {
+    const isTen = row.floor % 10 === 0;
+    const want = isTen ? 38 : 34;
+    assert.ok(
+      Math.abs(row.seconds - want) <= 2,
+      `F${row.floor} 首领战 ${row.seconds}s 应落在 ${want}s±2（${isTen ? "整十层尖点" : "非整十层"}）`
+    );
+    // 整十层是尖点，必须比紧邻的非整十层更长，尖点不允许被抹平。
+    if (isTen) {
+      const prev = rows.find((item) => item.floor === row.floor - 1);
+      assert.ok(prev && row.seconds > prev.seconds, `F${row.floor} 整十层尖点必须长于 F${row.floor - 1}`);
+    }
+  }
 });
