@@ -41,7 +41,11 @@ test("detail 透出 bossAttacks，工具输出把「击（伤害事件）」与�
   assert.match(sim, /bossAttacks: player\.bossAttacks \|\| 0,/);
   assert.match(tool, /bossAttacks: Math\.round\(detail\.bossAttacks \?\? 0\)/);
   assert.match(tool, /bossAttacks: Math\.round\(avg\(samples\.map\(\(item\) => item\.bossAttacks\)\)\)/);
-  assert.match(tool, /Boss伤\$\{row\.bossDealt\}\(\$\{row\.bossDealtHits\}击\/\$\{row\.bossAttacks\}手\)/);
+  // 0.11.334：列名改为无歧义的「打首领」，且加了 padStart 对齐
+  assert.match(
+    tool,
+    /打首领\$\{String\(row\.bossDealt\)\.padStart\(\d+\)\}\(\$\{String\(row\.bossDealtHits\)\.padStart\(\d+\)\}击\/\$\{String\(row\.bossAttacks\)\.padStart\(\d+\)\}手\)/
+  );
 });
 
 test("单层结束时有运行时自检：首领实伤超过本层血量 3 倍就抛错，不静默产出脏数据", () => {
@@ -50,4 +54,15 @@ test("单层结束时有运行时自检：首领实伤超过本层血量 3 倍�
     /if \(player\.bossDamageDealt > boss\.maxHp \* 3\) \{\s*\n\s*throw new Error\(/,
     "缺少 per-map 自检（0.11.225 的跨图累计 bug 就是靠这个才能第一时间暴露）"
   );
+});
+
+test("0.11.334：`Boss伤` 列名废止（它一直是「玩家打首领」，被误读成「首领打我」）", () => {
+  assert.ok(!/Boss伤\$\{row/.test(tool), "工具输出不应再用歧义列名 Boss伤");
+  assert.match(tool, /打首领/);
+});
+
+test("0.11.334：药/层取逐层差值，不吃跨层累计的 potionUsed", () => {
+  assert.match(tool, /potionBase/, "缺少 potionBase 快照");
+  assert.match(tool, /potionThisFloor = Math\.max\(0, potionNow - potionBase\)/);
+  assert.match(tool, /bucketBase/, "承伤账本也要按层求差");
 });
