@@ -14,10 +14,9 @@ const abilities = readFileSync(new URL("../../game/src/monster-abilities.js", im
 
 test("线上仍然存在近战反伤分支，且只在 普通/破甲/冲锋 三种 kind 下触发", () => {
   assert.match(main, /const meleeHit = kind === "普通" \|\| kind === "破甲" \|\| kind === "冲锋";/);
-  assert.match(
-    main,
-    /const reflected = meleeHit \? reflectDamage\(target\.abilities\?\.passives, damage, \{ invulnerable: state\.player\.invulnerable \}\) : 0;/
-  );
+  // 0.11.339：线上调用改成分行并补传 maxHp（此前漏传导致封顶只在模拟器生效），这里按结构断言。
+  assert.match(main, /const reflected = meleeHit\s*\? reflectDamage\(target\.abilities\?\.passives, damage, \{/);
+  assert.match(main, /maxHp: playerMaxHp\(\)/);
   assert.match(main, /state\.player\.hp = Math\.max\(0, state\.player\.hp - reflected\);/);
   assert.match(main, /recordDamage\("反伤", reflected, "reflect"\)/);
 });

@@ -107,3 +107,18 @@ test("契约：修罗怒的攻速与增伤是两个独立参数，不再共用�
   assert.notEqual(rage.speedPerStack, undefined);
   assert.equal(rage.attackSpeedPerStack, undefined, "旧的语义错配字段应删除");
 });
+
+// 0.11.339：反伤封顶契约。
+// 由来：0.10.2 把「单次反伤封顶 35% 最大生命」写进 reflectDamage，但**只有模拟器传了 maxHp**，
+// 线上 main.js 漏传 → 走「缺省不封顶」分支，深层一击 3k+ ×18% 能反掉大半条命。
+// 这类缺陷不报错、测试全绿，只会让线上比模拟更狠，必须用源码契约钉住。
+test("契约：线上与模拟的反伤结算都必须传 maxHp（封顶才生效）", () => {
+  const simSrc = read("../../tests/balance-sim.mjs");
+  const callOf = (src) => {
+    const index = src.indexOf("reflectDamage(");
+    assert.ok(index >= 0, "找不到 reflectDamage 调用点");
+    return src.slice(index, index + 320);
+  };
+  assert.ok(callOf(MAIN_SRC).includes("maxHp: playerMaxHp()"), "main.js 结算反伤必须传 maxHp，否则封顶失效");
+  assert.ok(callOf(simSrc).includes("maxHp: maxHp(player)"), "模拟器结算反伤必须传 maxHp，否则与线上口径不一致");
+});

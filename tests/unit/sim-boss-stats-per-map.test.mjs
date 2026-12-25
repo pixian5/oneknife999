@@ -102,3 +102,15 @@ test("0.11.338：承伤 byName 账本存在且逐关求差、工具输出 top5 �
   assert.ok(/topHitters:/.test(sim), "detail 必须透出 topHitters");
   assert.ok(/承伤 top5 来源怪/.test(tool), "工具应打印承伤 top5 来源怪");
 });
+
+// 0.11.339：「承伤/池」与「反伤占比」两列。
+// 由来：0.11.338 的结论「F305 承伤 ≈3.8 个生命池」是人工拿总数除生命得出的，
+// 下一层要判断「还有哪些层靠药水吊命」，必须让工具直接算，否则每轮都要重复人肉换算。
+test("模拟器工具：承伤池与反伤占比是列不是人工换算", () => {
+  assert.ok(/maxHp: Math\.round\(detail\.maxHp/.test(tool), "sample 必须带本层最大生命");
+  assert.ok(/reflect: Math\.round\(detail\.reflect/.test(tool), "sample 必须带本层反伤承伤");
+  assert.ok(/dmgTotal:/.test(tool), "sample 必须带本层总承伤");
+  assert.ok(/pool: avg\(/.test(tool), "行汇总必须算 pool（承伤÷最大生命）");
+  assert.ok(/reflectPct: Math\.round\(/.test(tool), "行汇总必须算 reflectPct（反伤占比）");
+  assert.ok(/\s池\s+反%/.test(tool), "表头必须有「池」与「反%」两列");
+});

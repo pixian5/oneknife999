@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.338";
+const CURRENT_APP_VERSION = "0.11.339";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1072,7 +1072,15 @@ export function resolveDamage(target, multiplier, skillName, kind, fxKey = null)
   state.player.charge = clamp(state.player.charge + chargeGain, 0, 100);
   // 近战反伤：只有普通 / 破甲 / 冲锋等近战命中才反噬，远程与范围技能不触发。
   const meleeHit = kind === "普通" || kind === "破甲" || kind === "冲锋";
-  const reflected = meleeHit ? reflectDamage(target.abilities?.passives, damage, { invulnerable: state.player.invulnerable }) : 0;
+  // 0.11.339：补传 maxHp——0.10.2 设计的「单次反伤封顶 35% 最大生命」此前**只在模拟器里生效**，
+  // 线上这里漏传 maxHp，reflectDamage 走「缺省不封顶」分支：深层玩家一击 3k+ ×18% 就能反掉
+  // 大半条命甚至秒杀（0.11.338 F305 死因里反伤占 14%，线上实际更狠）。补上后线上与模拟口径一致。
+  const reflected = meleeHit
+    ? reflectDamage(target.abilities?.passives, damage, {
+        invulnerable: state.player.invulnerable,
+        maxHp: playerMaxHp()
+      })
+    : 0;
   if (reflected > 0) {
     state.player.hp = Math.max(0, state.player.hp - reflected);
     // 0.8.23：反伤单独记账并写击杀者——此前该路径既不进承伤来源也不记 lastKiller，
