@@ -145,6 +145,9 @@ const sheetState = (page) =>
         );
         return true;
       }, type);
+    // 0.11.316：套件串跑时（2 核机 + 新建 390×844 hasTouch 上下文），seed 后立刻取格子偶发取不到，
+    // 表现为「C 段找不到背包格」——改成先等格子出现，再派发指针事件（仍然断言必须能找到）。
+    await touch.waitForFunction(() => !!document.querySelector("#inventoryGrid .inventory-slot"), null, { timeout: 8000 });
     assert.equal(await firePointer("pointerdown"), true, "C 段找不到背包格");
     await touch.waitForFunction(() => document.querySelector("#itemSheet")?.style.display === "flex", null, { timeout: 5000 });
     await firePointer("pointerup");
