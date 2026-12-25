@@ -2539,7 +2539,7 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - 复测（F1→F330、ashen、三职业、16 种子、n=5280）：warrior 区间死亡概率 **3% → 2%**，mage 7% → 7%，taoist 3% → 3%；
   疑墙层 warrior 3 → 2、mage 12 → 14、taoist 6 → 6。
 - 数字：首屏 **76,674B / 77,000B（余 326B）** · 单测 **718/718**（新增 `tests/unit/abyss-pool-power.test.mjs` 4 条契约）·
-  check 19/19 · doc-links/format PASS · 全量 UI **135/135** · http-check **97/97**。
+  check 19/19 · doc-links/format PASS · 全量 UI **135/135（871s）** · http-check **97/97**。
 - 单测连带改一处：`abyss-terrain` 里 F127「普通怪最高实体 HP 12,038」按新口径重钉为 **11,700**（只降不升，削峰所致）。
 - **部署仍受阻**：Instabox 锁至 **2026-12-26 01:18 CST**，线上 **0.11.289**，积压 **45 个版本**。
 
@@ -2624,7 +2624,7 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   ③ 量几何前必须 `ensureDeferredCss(page)`（窄屏宽度在 deferred 媒体查询里，固定 sleep 会被
   `tests/unit/ui-deferred-wait.test.mjs` 判红）。
 - 数字：首屏 **76,767B / 77,000B（余 233B）**；单测 **708/708** · check 19/19 · doc-links/format PASS ·
-  全量 UI **135/135** · http-check **97/97**。
+  全量 UI **135/135（871s）** · http-check **97/97**。
 - **部署仍受阻**：Instabox 锁至 **2026-12-26 01:18 CST**，线上 **0.11.289**，积压 **41 个版本**（0.11.289→0.11.329）。
 
 ## 92. 0.11.328 发布记录（2026-12-25 20:45，深层削瓶要说明原因；**部署仍受阻**）
