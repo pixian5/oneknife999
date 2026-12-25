@@ -36,3 +36,21 @@ export function paintAbyssRegion(listEl, tipEl, floor, best, map, progress) {
     </button>`
   ].join("");
 }
+
+// 0.11.319：主线区域导航补一格「继续深层」。
+// 缺口：0.11.317 给了「离开深层」的回头路，但**回去没有路**——abyssFloor 归 0 之后按 T 只会沿主线出口走，
+// 要重新进深层必须一路走到第 100 图再按 T（离开时若在别的主线图，等于要重走几十张图）。
+// 有最深纪录就说明百图已通关、深层已解锁，此时主线导航最前面加一格，点一下直接回到 F<best+1>。
+// 文案放懒包：首屏余量只剩三百多字节，这块只在「深层解锁过」的存档里才需要。
+export function prependAbyssEntry(listEl, best) {
+  if (!listEl || listEl.querySelector("[data-abyss-enter]")) return;
+  const floor = Math.max(1, Number(best) || 0) + 1;
+  listEl.insertAdjacentHTML(
+    "afterbegin",
+    `<button type="button" class="region-node region-enter" data-abyss-enter="1">
+      <span class="region-name">继续深层</span>
+      <span class="region-level">下一层 F${String(floor).padStart(2, "0")}</span>
+      <span class="region-progress">最深 F${String(best).padStart(2, "0")} · 点此进入</span>
+    </button>`
+  );
+}

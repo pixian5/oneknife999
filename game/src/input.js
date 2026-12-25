@@ -403,7 +403,12 @@ export function setupInput() {
   });
   $("regionList").addEventListener("click", (event) => {
     const button = event.target.closest("[data-abyss-leave]");
-    if (button) handleLeaveAbyssIntent(button);
+    if (button) {
+      handleLeaveAbyssIntent(button);
+      return;
+    }
+    // 0.11.319：主线导航里的「继续深层」——进深层不丢任何东西（祝福本来就已清空），不需要二次确认。
+    if (event.target.closest("[data-abyss-enter]")) enterAbyss();
   });
   $("importBtn").addEventListener("click", () => handleImportIntent());
   $("importFile").addEventListener("change", (event) => {
