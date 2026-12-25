@@ -32,7 +32,7 @@ test("F231–F270 存在 attack 轴标定表，四层系数都压在默认档之
     const table = floor <= 240 ? "bossTuning231to240" : "bossTuning241to270";
     assert.match(
       maps,
-      new RegExp(`${table.replace(/[0-9]/g, (d) => d)}[\\s\\S]{0,400}?${floor}: \\{ attack: ${scale} \\}`),
+      new RegExp(`${table.replace(/[0-9]/g, (d) => d)}[\\s\\S]{0,900}?${floor}: \\{ attack: ${scale} \\}`),
       `F${floor} 的 attack 必须仍是 ${scale}（本轮实测值，改了就重跑 baseline）`
     );
     assert.ok(scale <= 0.5, `F${floor} 的 attack 系数 ${scale} 必须显著低于默认档 0.65/0.85`);
@@ -72,4 +72,15 @@ test("工具输出保留 `首池` 列，表头与行同源", () => {
   assert.match(tool, /首池/, "工具表头必须带 `首池`（首领段承伤 ÷ 本层最大生命）");
   assert.match(tool, /bossPool/, "行数据必须有 bossPool 字段，否则表头是死字");
   assert.match(tool, /item\.dmgBoss\s*\/\s*item\.maxHp/, "bossPool 必须由 dmgBoss/maxHp 算出，不能手工换算");
+});
+
+test("0.11.342：F255 也补了 attack 标定（唯一残留墙，供需正好打平层）", () => {
+  // F255 的反伤被 0.11.341 的每秒上限压下去后，剩下的是「供给 3.2 池 = 需求 3.2 池」的平衡层，
+  // 回响段 3,891（1.95 池）是最大单项，压到 0.55 后死亡 100%→75%。再往下压是过度削首领（0.45 时死%不变），
+  // 所以这里锁住「必须仍然是 0.55 且不得低于 0.5」——低于 0.5 说明有人又开始盲削。
+  assert.match(maps, /255: \{ attack: 0\.55 \}/, "F255 的 attack 必须仍是 0.55");
+  const map = buildAbyssMap(255);
+  assert.ok(map.boss.attack > 0, "F255 实体首领攻击必须存在");
+  const f254 = buildAbyssMap(254).boss.attack;
+  assert.ok(map.boss.attack < f254, `F255(${map.boss.attack}) 应低于相邻 F254(${f254})，否则表没接上`);
 });
