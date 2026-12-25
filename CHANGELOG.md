@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.318 — 2026-12-25
+
+### 首屏预算保卫：深层区域导航整段进懒包 + 死亡用例硬化
+
+- **拒推根因**：0.11.317 首屏 76,733B（余 267B），pre-push 的 `release:e2e` 在独立目录重建后余量掉到
+  `minMarginBytes=200B` 以下 → `RELEASE PREFLIGHT FAIL: budget`，main 与 tag 两条推送都被拒。
+- **修法**：新增懒包 `game/src/abyss-region.js` 承接深层三格导航（当前层 / 下一层 / 离开深层）与 `.region-tip` 文案；
+  `render-hud.js` 深层分支只留 `panelChanged` 早退 + 动态 import。入参收敛为 `(floor, best, map, progress)`。
+- **数字**：render-hud 7,531B → 7,385B（−146B），6 请求合计 **76,655B / 77,000B（余 345B）PASS**；单测 703/703、check 19/19。
+- **用例硬化**：`tests/ui-abyss-hud-gate.cjs` 的「真死一次」从「压血赌主循环那一帧」改成直接调 `die()`
+  （深层回血 / 余烬护体 / 暂停态都可能让那一帧看不到 0 血，串跑必红）；`e2e-bridge.js` 的 `modules.main` 与
+  `main.js` 的 `installE2EBridge({...})` 同步透出 `die`。
+- **坑**：懒包常量 `ABYSS_OPEN_MAX_FLOOR` 在 `endgame.js` 不在 `config.js`（build 期 RollupError）；
+  只改 `modules.main` 不加依赖注入会 `PAGEERROR die is not defined`，整页桥建不起来。
+- **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上 0.11.289，积压 **29 个版本**（0.11.290–0.11.318）。
+
+
 ## 0.11.317 — 2026-12-25
 
 ### 深层不再是单向门：补「离开深层」，并修掉它暴露的存档守卫漏判

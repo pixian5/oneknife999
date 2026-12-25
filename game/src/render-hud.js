@@ -5,7 +5,7 @@
 import { effectiveItemPower, PK_RULES, QUEST_REWARD } from "./config.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, mapsLoaded } from "./maps-store.js";
 import { campaignGrowth } from "./maps-core.js";
-import { abyssGrowthText, clearedMapCount, ABYSS_OPEN_MAX_FLOOR } from "./endgame.js";
+import { clearedMapCount, ABYSS_OPEN_MAX_FLOOR } from "./endgame.js";
 import { $, clamp, formatNumber, distance } from "./util.js";
 import { keyLabel } from "./keybinds.js";
 import { computeDamage } from "./combat.js";
@@ -607,42 +607,10 @@ function renderRegion() {
     const best = Math.max(abyssFloor, state.abyssBest || 0);
     const signature = ["abyss", abyssFloor, best, progress.kills, progress.need, progress.bossDefeated, progress.completed].join("|");
     if (!panelChanged($("regionList"), signature)) return;
-    // 0.11.317：第三格让给「离开深层」后，里程碑提示不再单独占位——清层时 abyss-pace 会播报
-    // 里程碑达成，目标卡也写着「里程碑已达成」，这里不再重复一遍（首屏余量只剩两百多字节）。
-    setText(document.querySelector(".region-tip"), `第 ${abyssFloor} 层 / 最深 ${best} 层`);
-    const nextLabel =
-      abyssFloor >= ABYSS_OPEN_MAX_FLOOR
-        ? "已到内容尽头"
-        : abyssFloor % 10 === 0 && !progress.bossDefeated
-          ? "击败本层回响后解锁"
-          : progress.completed
-            ? "卡/按T 深入"
-            : "完成目标后卡/按T";
-    setHtml(
-      $("regionList"),
-      [
-        `<div class="region-node current" aria-current="true">
-          <span class="region-name">F${String(abyssFloor).padStart(2, "0")} · ${map.name}</span>
-          <span class="region-level">无尽深层 · 当前层</span>
-          <span class="region-danger ${map.danger === "safe" ? "safe" : "danger"}">${map.dangerLabel}</span>
-          <span class="region-progress ${progress.completed ? "done" : ""}">${progress.completed ? "本层已通关" : `进行中 ${progress.kills}/${progress.need}`}</span>
-        </div>`,
-        `<div class="region-node">
-          <span class="region-name">${
-            abyssFloor >= ABYSS_OPEN_MAX_FLOOR ? "内容尽头" : `F${String(abyssFloor + 1).padStart(2, "0")} · 下一层`
-          }</span>
-          <span class="region-level" title="深层倍率按基础值加法，不是每层复利">深层成长·${abyssGrowthText()}</span>
-          <span class="region-progress">${nextLabel}</span>
-        </div>`,
-        // 0.11.317：第三格从「只读的最深纪录」改成「离开深层」按钮——深层此前是单向门，
-        // 玩家进深层后没有回主线的入口；最深纪录移进这格副标题，信息没丢、还多一条回头路。
-        `<button type="button" class="region-node region-leave" data-abyss-leave="1">
-          <span class="region-name">离开深层</span>
-          <span class="region-level">最深纪录 F${String(best).padStart(2, "0")} 保留</span>
-          <span class="region-progress">回主线 · 清空本趟祝福</span>
-        </button>`
-      ].join("")
-    );
+    // 0.11.317：三段文案 + 「离开深层」入口整段在懒包里（首屏余量告急，见 tools/check-boot-budget.mjs）。
+    void import("./abyss-region.js")
+      .then((m) => m.paintAbyssRegion($("regionList"), document.querySelector(".region-tip"), abyssFloor, best, map, progress))
+      .catch(console.error);
     return;
   }
   const idx = MAP_ORDER.indexOf(map.id);

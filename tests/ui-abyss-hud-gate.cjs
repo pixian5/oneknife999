@@ -246,6 +246,7 @@ function abyssSave(completed = false) {
     const tally = await page.evaluate(async () => {
       const api = window.__ONEKNIFE_E2E__;
       const runtime = api.modules.runtime;
+      const main = api.modules.main;
       const read = () =>
         (Array.isArray(runtime.state.player.abyssDeathLog) ? runtime.state.player.abyssDeathLog : []).filter(
           (row) => Number(row?.[0]) === 10
@@ -254,16 +255,11 @@ function abyssSave(completed = false) {
       runtime.state.player.lastKiller = "毒蛛";
       runtime.state.player.poison = 0;
       runtime.state.player.hp = 0;
-      const t0 = Date.now();
-      while (Date.now() - t0 < 12000) {
-        if (read() > before) return { before, after: read(), mapId: runtime.state.currentMapId };
-        // 0.11.308：串跑时这条偶发红（after 仍是 0）。死亡判定只在「本帧看到 hp<=0」时触发，
-        // 而城镇回血 / 药水 / 状态回复都可能在这 80ms 里把 hp 抬回去 —— 于是永远等不到死亡。
-        // 每轮重新压回 0，让判定一定会有一次看到 0 的机会。
-        runtime.state.player.hp = 0;
-        // eslint-disable-next-line no-await-in-loop
-        await new Promise((resolve) => setTimeout(resolve, 80));
-      }
+      // 0.11.318：原来靠「每 80ms 把 hp 压回 0、等主循环发现死亡」来制造一次真死，串跑时偶发红
+      // （2026-12-25 全量第 04 条：12s 内 after 仍是 0）。深层有回血/余烬护体/暂停态三种可能
+      // 让主循环这一帧看不到 hp<=0，压制法永远赌不到那一帧。改为直接调导出的 die()——
+      // 它才是真正的死亡收口（写 abyssDeathLog、掉装备、回城都在这条路上），不必赌帧。
+      main.die();
       return { before, after: read(), mapId: runtime.state.currentMapId };
     });
     assert.equal(tally.after, tally.before + 1, `深层死亡应累计到 abyssDeathLog：${JSON.stringify(tally)}`);

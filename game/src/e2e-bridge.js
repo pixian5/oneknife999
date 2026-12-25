@@ -34,6 +34,7 @@ export function installE2EBridge(deps) {
     updateEntities,
     checkMapCompletion,
     defeat,
+    die,
     advanceGuide,
     spawnDrop,
     applyParalysis,
@@ -113,7 +114,8 @@ export function installE2EBridge(deps) {
       },
       render: { renderAll, spriteHeight, getCamera, getViewScale, worldView },
       persist: { persistGame },
-      main: { updateEntities, checkMapCompletion, defeat },
+      // 0.11.318：die 也透出——「真死一次」的用例不该靠压血赌主循环那一帧（见 ui-abyss-hud-gate）。
+      main: { updateEntities, checkMapCompletion, defeat, die },
       // 0.11.87：引导推进只有 export 函数，测试拿不到同一个模块实例
       // （0.10.26 记过：动态 import 会拿到第二份，影响大）。这里直接透出生产函数，
       // 让「1–3 步静默、99 步必弹」可以在真实流程里闭环验证，而不是只靠源码字符串断言。
