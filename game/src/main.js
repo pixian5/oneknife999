@@ -166,6 +166,7 @@ import {
   capAbyssBossAttack,
   abyssQualityBonus,
   abyssDropPowerMult,
+  deepGoldMult,
   isAbyssBossFloor,
   ABYSS_OPEN_MAX_FLOOR,
   ABYSS_SEALED_LABEL,
@@ -307,7 +308,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.346";
+const CURRENT_APP_VERSION = "0.11.347";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1729,7 +1730,10 @@ export function defeat(target) {
   // 0.10.81 深层祝福：悟道放大经验，猎金放大击杀金币；两者都只在本轮深层内生效。
   const expGain = Math.round(reward.expGain * eliteExp * (1 + difficulty.expB) * abyssExp * abyssStat("expMult"));
   const goldMult = abyssStat("goldMult");
-  const goldGain = Math.round((target.gold || 0) * goldMult);
+  // 0.11.347：深层按难度档放大金币（烬火 ×1.15 / 灰烬 ×1.4，主线恒 1）。
+  // 改前深层三档金币完全相同，高难度等于「只多挨打不多拿钱」。
+  const tierGold = state.abyssFloor > 0 ? deepGoldMult(state.abyssFloor, difficulty.id) : 1;
+  const goldGain = Math.round((target.gold || 0) * goldMult * tierGold);
   gainExperience(expGain);
   state.player.gold += goldGain;
   state.player.totalKills += 1;

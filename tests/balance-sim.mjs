@@ -72,6 +72,8 @@ import {
   abyssQualityBonus,
   abyssEntrySupplyGain,
   resolveDifficulty,
+  // 0.11.347：深层难度档金币系数（与线上同源，实测口径必须一致）。
+  deepGoldMult,
   bossPhaseAttackMult,
   abyssMultipliers,
   capAbyssBossAttack
@@ -1189,6 +1191,8 @@ function handleDrops(player, source, map, stats) {
     }
     if (item.kind === "gold") {
       player.gold += item.amount || 0;
+      // 0.11.347：毛收入账本（不扣强化/重铸开销），只作收益读数。
+      player.goldIncome = (player.goldIncome || 0) + (item.amount || 0);
     } else if (item.kind === "health_potion") {
       player.potion += 1;
     } else if (item.kind === "resource_potion") {
@@ -1617,6 +1621,12 @@ function simulateMap(player, map, rule, stats, logLine) {
   const startHp = player.hp;
   // 0.11.343：死亡瞬间药水数是按关统计的账本，必须每关清零（否则会跨层累计，读数全废）。
   player.deathPotionSum = 0;
+  // 0.11.347：收益账本（金币/等级/装备品质）也按关快照求差——回答「这一层打完到底肥了多少」。
+  // 之前只有跨层累计的 player.gold，三档收益对比只能靠期末余额，被「花掉多少强化」污染成噪声。
+  const goldStart = player.gold;
+  const goldIncomeStart = player.goldIncome || 0;
+  const levelStart = player.level;
+  const qStart = { ...(stats.qualityCounts || {}) };
   const stats0 = { ...stats, deaths: 0 };
   const damageStart = { ...player.damageBuckets };
   // 0.11.195：反伤单列。reflected 目前已经并进 normal/elite/boss 桶（保证三列和=真实承伤），
@@ -1634,7 +1644,10 @@ function simulateMap(player, map, rule, stats, logLine) {
   const settleMobKill = (entity) => {
     player.mobKills = (player.mobKills || 0) + 1;
     if (!entity.aggro) player.passiveKills = (player.passiveKills || 0) + 1;
-    player.gold += entity.gold;
+    // 0.11.347：深层按难度档放大击杀金币（与 main.js 的 goldGain 同源，主线恒 1）。
+    const killGold = Math.round(entity.gold * (map.abyssFloor > 0 ? deepGoldMult(map.abyssFloor, DIFFICULTY_ID) : 1));
+    player.gold += killGold;
+    player.goldIncome = (player.goldIncome || 0) + killGold;
     player.totalKills += 1;
     handleDrops(player, entity, map, stats);
     kills += 1;
@@ -2005,7 +2018,10 @@ function simulateMap(player, map, rule, stats, logLine) {
     }
     tickBurns();
     if (!boss.alive) {
-      player.gold += boss.gold;
+      // 0.11.347：首领击杀金币同样吃深层难度档系数（线上 boss 也走同一条 goldGain 结算）。
+      const bossGold = Math.round(boss.gold * (map.abyssFloor > 0 ? deepGoldMult(map.abyssFloor, DIFFICULTY_ID) : 1));
+      player.gold += bossGold;
+      player.goldIncome = (player.goldIncome || 0) + bossGold;
       player.totalKills += 1;
       handleDrops(player, boss, map, stats);
     }
@@ -2048,6 +2064,7 @@ function simulateMap(player, map, rule, stats, logLine) {
   if (kills < rule.kills || boss.alive) stats.stuckMaps += 1;
   player.completedMaps += 1;
   player.gold += 60;
+  player.goldIncome = (player.goldIncome || 0) + 60;
   player.marks += 8;
   // 升级：等级/经验由通关数驱动（与 syncCampaignGrowth 一致）。
   const growth = campaignGrowth(player.completedMaps);
@@ -2154,6 +2171,13 @@ function simulateMap(player, map, rule, stats, logLine) {
     // 0.11.225：普攻出手次数（与上面的「伤害事件数」区分，后者一次普攻可产生多段）。
     bossAttacks: player.bossAttacks || 0,
     gold: Math.round(player.gold),
+    // 0.11.347：本关净收益（金币增量 / 升级数 / 新掉装备数 / 橙装数）。
+    // 只用于「三档收益对比」，不参与任何平衡判定——收益是结果，不是旋钮。
+    goldGain: Math.round(player.gold - goldStart),
+    goldEarn: Math.round((player.goldIncome || 0) - goldIncomeStart),
+    levelGain: player.level - levelStart,
+    qDrops: Object.entries(stats.qualityCounts || {}).reduce((sum, [q, n]) => sum + (n - (qStart[q] || 0)), 0),
+    qOrange: (stats.qualityCounts?.orange || 0) - (qStart.orange || 0),
     eliteCount,
     damage,
     hits,

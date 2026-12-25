@@ -240,6 +240,12 @@ for (const { classId, result } of runners) {
         deathBoss: detail.deathsBoss ?? 0,
         // 0.11.343：死亡瞬间背包剩余药水（无死亡记 0）。0 才是「供给不足」；>0 说明是瞬间爆发。
         deathPotion: detail.deathPotion ?? 0,
+        // 0.11.347：本层收益读数（simulateMap 内部已按关求差，这里直取）。
+        goldGain: detail.goldGain ?? 0,
+        goldEarn: detail.goldEarn ?? 0,
+        levelGain: detail.levelGain ?? 0,
+        qDrops: detail.qDrops ?? 0,
+        qOrange: detail.qOrange ?? 0,
         clear: Math.round(detail.clearTime ?? 0),
         boss: Math.round(detail.bossTime ?? 0),
         total: Math.round(detail.totalTime ?? 0),
@@ -314,6 +320,14 @@ for (const { classId, result } of runners) {
       deathBoss: avg(samples.map((item) => item.deathBoss)),
       // 0.11.343：死亡时背包剩余药水均值（无死亡为 0）。
       deathPotion: avg(samples.map((item) => item.deathPotion)),
+      // 0.11.347：每层收益读数（金币增量 / 升级数 / 新掉装备数 / 橙装数）。
+      // 存在的意义：0.11.344/345 把深层三档都清成「无墙」之后，档位差异只剩收益，
+      // 而之前只有期末金币余额，被强化开销污染，无法判「灰烬深层到底值不值得刷」。
+      goldGain: avg(samples.map((item) => item.goldGain ?? 0)),
+      goldEarn: avg(samples.map((item) => item.goldEarn ?? 0)),
+      levelGain: avg(samples.map((item) => item.levelGain ?? 0)),
+      qDrops: avg(samples.map((item) => item.qDrops ?? 0)),
+      qOrange: avg(samples.map((item) => item.qOrange ?? 0)),
       dmgNormal: Math.round(avg(samples.map((item) => item.dmgNormal))),
       dmgBoss: Math.round(avg(samples.map((item) => item.dmgBoss))),
       dmgHazard: Math.round(avg(samples.map((item) => item.dmgHazard))),
@@ -398,5 +412,25 @@ for (const { classId, result } of runners) {
   print(
     `  ${classId} 疑墙（至少死一次的下界 ≥50%）：${walls.length ? walls.map((row) => `F${row.floor}(${Math.round(row.probLo * 100)}%)`).join(" ") : "无"}`
   );
-  writeArtifacts(classId, rows, { rangeProb });
+  // 0.11.347：收益读数汇总。三档「墙都清完」之后，档位差异只剩收益——
+  // 这一行是判「灰烬深层值不值得刷」的唯一读数，之前没有任何工具输出。
+  // 收益指数 = 金/层 + 升级/层×3000 + 橙装/层×5000（换算常量只为排序，不是游戏内定价）；
+  // 收益÷死 = 收益指数 ÷ max(死/层, 0.01)，死为 0 时按 0.01 封底，避免除零炸成天文数字。
+  const avgOf = (key) => rows.reduce((sum, row) => sum + (row[key] ?? 0), 0) / (rows.length || 1);
+  const goldPerFloor = avgOf("goldEarn");
+  const lvlPerFloor = avgOf("levelGain");
+  const dropPerFloor = avgOf("qDrops");
+  const orangePerFloor = avgOf("qOrange");
+  const deathPerFloor = avgOf("avgDeaths");
+  const yieldIndex = goldPerFloor + lvlPerFloor * 3000 + orangePerFloor * 5000;
+  // 死为 0 的窗口（深层常见）不做除法：比值会炸成百万级、毫无意义。
+  // 只有死亡 ≥0.2%/层 才输出比值，否则打「—」。三档深层死亡率都在 3–4% 附近，
+  // 此时「收益÷死」与「收益指数」排序一致，死亡极低时反而说明不需要补偿。
+  const yieldPerDeath = deathPerFloor >= 0.002 ? yieldIndex / deathPerFloor : null;
+  print(
+    `  收益：金${Math.round(goldPerFloor)}/层 升级${lvlPerFloor.toFixed(2)}/层 新装${dropPerFloor.toFixed(2)}件/层(橙${orangePerFloor.toFixed(2)}) ` +
+      `死${deathPerFloor.toFixed(3)}/层 收益指数${Math.round(yieldIndex)} ` +
+      `收益÷死${yieldPerDeath === null ? "—(无死亡)" : Math.round(yieldPerDeath)}`
+  );
+  writeArtifacts(classId, rows, { rangeProb, yieldIndex, yieldPerDeath });
 }

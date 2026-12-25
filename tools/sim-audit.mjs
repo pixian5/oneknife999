@@ -313,6 +313,14 @@ check("深层近战承伤补偿同源", "endgame.js DEEP_DMG_BY_CLASS / potionRu
   {
     ok: /tierPotionRules\(DIFFICULTY_ID/.test(sim),
     hint: "balance-sim 没有走 potionRules 取深层系数（会把校准和线上拆成两套）"
+  },
+  {
+    ok: /ashen: 1\.4 \}/.test(endgame) && /ember: 1\.15/.test(endgame),
+    hint: "endgame.js 的 DEEP_GOLD_BY_TIER 三档取值被改动（0.11.347 标定：常规 1 / 烬火 1.15 / 灰烬 1.4）"
+  },
+  {
+    ok: /deepGoldMult\(map\.abyssFloor, DIFFICULTY_ID\)/.test(sim) && /deepGoldMult\(state\.abyssFloor, difficulty\.id\)/.test(main),
+    hint: "深层金币系数没有同时接在 balance-sim 与 main.js 上（会出现「模拟器读数涨了、线上不涨」）"
   }
 ]);
 
