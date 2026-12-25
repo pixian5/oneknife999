@@ -2525,7 +2525,8 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - 修法二：模块级 `equipRuleHinted`，每局第一次给全提示，之后只说「已装备」（不落盘、不改存档结构）。
 - 字节：76,603B → **76,724B（+121B，余 276B）**，零新增模块（`previewEquipStats` 已在首屏 `runtime.js`）。
 - 数字：单测 **702/702**、`check` 19/19；新增 `tests/ui-equip-gain.cjs`（A 净变化 / B 首次全提示 / C 第二次短提示）
-  并已反证（删 `，${gainText}` → A 红；删 `equipRuleHinted = true` → C 红）；UI 用例 125 → **126 条**。
+  并已反证（删 `，${gainText}` → A 红；删 `equipRuleHinted = true` → C 红）；UI 用例 125 → **126 条**；
+  **全量 UI 126/126（860s）**；深层 F40 soak 6 分钟 PASS（Δ3MB、换 5 层、击杀 13）。
 - 测试坑（已写进用例注释）：① `showToast` 是队列（1.8s 一条），第二次穿戴后立刻读 `#toast` 读到的还是上一条，
   必须 `waitForFunction` 等它换；② `locator.click()` 点背包格会打空（折叠线以下 + HUD 层参与命中测试），
   改页面内 `scrollIntoView` + `el.click()`。
