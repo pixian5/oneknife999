@@ -2522,8 +2522,10 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - 两条隐性契约：① 排序模式必须进 `panelChanged` 的签名（否则「数据没变」会让点击变成空操作）；
   ② 排序只改显示顺序，`{item, index}` 的 `index` 仍是 `state.inventory` 原下标（否则会穿错件）。
 - 字节：76,588B → **76,593B（+5B，余 407B）**——连续三版（304/305/306 各 21B / 86B / 5B）验证「功能放懒包」。
-- 数字：单测 **702/702**、`check` 19/19、新增 `ui-bag-sort`（UI 用例 **124 条**）PASS 并已反证
-  （`if (false)` 关掉排序后 B 段红）；`ui-salvage-weak` 复跑 PASS（同一行的相邻回归）。
+- 数字：单测 **702/702**、`check` 19/19、新增 `ui-bag-sort` PASS 并已反证（`if (false)` 关掉排序后 B 段红）；
+  全量 UI **124/124（833s）**；`ui-salvage-weak` 复跑 PASS（同一行的相邻回归）。
+- 顺手修一条 flake：`ui-death-recap` 用 200ms 固定等待等 e2e 桥，并发时 `__ONEKNIFE_E2E__.modules` 还是
+  undefined（`reading 'modules'`），改成 `waitForFunction` 等桥就绪；单跑 3 次 + 全量复跑全绿。
 - **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上仍是 **0.11.289**，积压 **17 个版本**（0.11.290–0.11.306）。
 
 ## 69. 0.11.305 发布记录（2026-12-25 08:30，背包「拆弱」批量拆解；**部署仍受阻**）

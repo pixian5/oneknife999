@@ -16,7 +16,9 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   try {
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
     await page.locator('[data-class="warrior"]').click();
-    await page.waitForTimeout(200);
+    // 0.11.306：全量套件并发跑时（2 核机、多个浏览器上下文），200ms 固定等待偶尔还没等 e2e 桥挂上，
+    // `__ONEKNIFE_E2E__.modules` 会是 undefined → `reading 'modules'` 假红。改成等桥就绪。
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.modules?.runtime?.state?.player, null, { timeout: 15000 });
 
     // 收集 toast 显示过的全部文案（toast 是队列，单次读取可能正好被别的提示顶掉）。
     await page.evaluate(() => {
