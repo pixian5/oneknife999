@@ -2523,7 +2523,7 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - 位置避让：左上战力、右上强化 `+N`、右下拆解按钮，差值放左下并 `pointer-events: none`。
 - 字节：只涨版本号 **21B**（76,481B → **76,502B，余 498B**）——这就是「功能放懒包」的样板。
 - 数字：单测 **702/702**、`check` 19/19、新增 `ui-inventory-delta`（UI 用例 **122 条**）PASS、
-  已反证（去掉 badge 后 A 段红）、全量 UI / soak / e2e 见收尾补记。
+  已反证（去掉 badge 后 A 段红）；全量 UI **122/122（810s）**；深层 F40 soak **PASS**（堆 Δ1MB、换 3 层、击杀 10）。
 - 用例两坑：① 背包格只有战力没有名字，按 `textContent` 找件必然假红，要按 `title` 认件；
   ② 量几何必须先 `ensureDeferredCss(page)`，仓库的 `boot-deferred-css-early` 守卫会直接判红。
 - **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上仍是 **0.11.289**，积压 **15 个版本**（0.11.290–0.11.304）。
