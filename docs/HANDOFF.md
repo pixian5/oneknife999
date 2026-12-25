@@ -6,23 +6,23 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-25（0.11.323 轮）
+> 更新时间：2026-12-25（0.11.324 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
 ## 1. 当前版本与状态
 
-| 项           | 值                                                                                      |
-| ------------ | --------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.323**                                                                            |
-| 代码提交     | 见 `git log`（0.11.323 离开深层报丢失张数）                                             |
-| Tag          | `v0.11.323`（本地 + GitCode + GitHub 镜像同名）                                         |
-| 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）    |
-| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.323 部署受阻见顶部通知                  |
-| GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                   |
-| 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                  |
-| 首屏预算     | **76,660B / 77,000B（余 340B）**（0.11.323 实测，6 请求 br 合计；本轮改动全在懒 chunk） |
-| 开局三包     | **55,762B br**（6 请求合计，main 36,508B）                                              |
+| 项           | 值                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------ |
+| 当前版本     | **0.11.324**                                                                         |
+| 代码提交     | 见 `git log`（0.11.324 深层清层不计入百图）                                          |
+| Tag          | `v0.11.324`（本地 + GitCode + GitHub 镜像同名）                                      |
+| 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
+| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.324 部署受阻见顶部通知               |
+| GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
+| 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
+| 首屏预算     | **76,635B / 77,000B（余 365B）**（0.11.324 实测，6 请求 br 合计）                    |
+| 开局三包     | **55,762B br**（6 请求合计，main 36,508B）                                           |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
 
@@ -2513,6 +2513,22 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4ce3c07`）· tag `v0.11.289` 双远端已同步。
 - 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
   因为 `loadMap` 这种统一收口一次会做几件事。
+
+## 88. 0.11.324 发布记录（2026-12-25 19:25，深层清层不计入百图；**部署仍受阻**）
+
+- 缺口：`clearedMapCount(progress)` 数所有 `completed`，而深层 `abyss-F*` 与主线图在同一份 `mapProgress` 里。
+  真实档（100 主线 + `abyss-F90`，共 101 项）冷启动后 HUD 右下写 **「通关 101/100」**；
+  `syncCampaignGrowth(clearedMapCount(...))` 与 `chapter-end.js` 的 `done % 10` 也会被深层清层顶起来
+  （百图之后继续打深层，按「又通关一张主线」算成长、甚至弹章末横幅）。
+- 修法：只数 id **不以 `abyss-` 开头**的条目。前缀写字面量，不 import `main.js` 的 `ABYSS_MAP_PREFIX`（反向依赖成环且更长）。
+  精确前缀保证 `abyssal_keep` 这类主线图名不被误杀（有用例）。
+- 调用点逐个复核：statsLine（显示 100/100）、终局条与等级上限（不再被深层顶高）、`syncCampaignGrowth`、
+  `chapter-end` 章末横幅、`resolveDifficulty`/`rewardFor`（深层本就要求先通百图，影响≈0）、
+  `enterAbyss`/`prependAbyssEntry` 的 `cleared >= 100` 门槛（消除「深层已清层凑数解锁」的假解锁风险）。
+- 用例：单测 +1（`cleared-map-count.test.mjs` 共 4 条：100 主线 + 2 深层清层 → 100；只打深层 → 0；`abyssal_keep` → 1），
+  单测总数 **705/705**；`ui-real-save-boot` 的 `#statsLine` 断言 `通关 100/100`（旧口径 101/100）。
+- 数字：首屏 **76,635B / 77,000B（余 365B）**；`check` 19/19；`check:doc-links` PASS；`format:check` PASS；UI 132 条。
+- **部署仍受阻**：Instabox 锁至 **2026-12-26 01:18 CST**，线上 **0.11.289**，积压 **36 个版本**（0.11.289→0.11.324）。
 
 ## 87. 0.11.323 发布记录（2026-12-25 18:55，离开深层报丢失张数 + summon flake；**部署仍受阻**）
 

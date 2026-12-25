@@ -28,3 +28,16 @@ test("clearedMapCount：假 id 也计入 —— 这就是与 MAP_ORDER.filter �
   assert.equal(clearedMapCount(progress), 96, "96 张 stage_XXX 都应计入，不能因为地图没加载而丢");
   assert.equal(clearedMapCount({ ...progress, ash_outskirts: { completed: true } }), 97);
 });
+
+test("clearedMapCount：深层 abyss-F* 不计入百图（0.11.324）", () => {
+  // 真实档形态：100 张主线 + abyss-F90 全 completed。旧口径会报 101，HUD 显示「通关 101/100」。
+  const progress = {};
+  for (let i = 1; i <= 100; i += 1) progress[`stage_${String(i).padStart(3, "0")}`] = { completed: true };
+  progress["abyss-F90"] = { completed: true };
+  progress["abyss-F91"] = { completed: true };
+  progress["abyss-F330"] = { completed: false };
+  assert.equal(clearedMapCount(progress), 100, "深层清层不能顶到百图之外");
+  assert.equal(clearedMapCount({ "abyss-F1": { completed: true } }), 0, "只打过深层时主线通关数必须是 0");
+  // 前缀判定要精确：不是 abyss- 开头的 id 仍按主线计（避免误杀 stage_/命名图）。
+  assert.equal(clearedMapCount({ abyssal_keep: { completed: true } }), 1);
+});

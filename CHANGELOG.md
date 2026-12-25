@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.324 — 2026-12-25
+
+### 深层清层不再算进「通关 x/100」
+
+- 缺口：`clearedMapCount` 把 `mapProgress` 里所有 `completed` 都数一遍，深层 `abyss-F*` 也在同一份存档里。
+  真实档（100 主线 + `abyss-F90`）冷启动后 HUD 写 **「通关 101/100」**；`syncCampaignGrowth` 与
+  `chapter-end` 的 `done % 10` 也会被深层清层顶起来（在百图后打深层会按「又通关一张主线」算成长/弹章末横幅）。
+- 修法：只有 id 不以 `abyss-` 开头才计入（精确前缀，`abyssal_keep` 这类主线图名不受影响）。
+  调用点全部复核：statsLine、终局条/等级上限、`syncCampaignGrowth`、`chapter-end`、难度解锁与深层入口门槛。
+- 用例：单测 +1（100 主线 + 2 深层清层 → 100；只打深层 → 0；`abyssal_keep` → 1），共 **705/705**；
+  `ui-real-save-boot` 新增 statsLine 断言（真实档必须 `通关 100/100`）。
+- 首屏 76,635B / 77,000B（余 365B）。
+
 ## 0.11.323 — 2026-12-25
 
 ### 离开深层前报「要丢几张祝福」

@@ -47,6 +47,7 @@ const REAL_SAVE = "saves/real-player-progress.json";
         objective: text("#mapObjectiveTitle"),
         quest: text("#questDescription"),
         panel,
+        stats: text("#statsLine"),
         blessingModal: Boolean(document.querySelector("#abyssBlessingModal.show, #abyssBlessingModal:not(.hidden)"))
       };
     });
@@ -57,6 +58,8 @@ const REAL_SAVE = "saves/real-player-progress.json";
     assert.equal(hud.best, 90, `abyssBest 应恢复为 90，实际 ${hud.best}`);
     assert.equal(hud.level, 41, `等级应恢复为 41，实际 ${hud.level}`);
     assert.equal(hud.tip, "第 90 层 / 最深 90 层", `深层区域行应写当前/最深，实际「${hud.tip}」`);
+    // 0.11.324：真实档是 100 主线 + abyss-F90 全 completed，旧口径 clearedMapCount 报 101 → 「通关 101/100」。
+    assert.match(hud.stats, /通关 100\/100/, `深层清层不能顶穿百图计数，实际「${hud.stats}」`);
 
     // B 段：层号只能有一个口径。站在 F90，「下一层」处处是 91；
     // 0.11.321 之前 maps.js 的故事 objective 写死「深入第 90 层」，任务链首句与目标卡互相打架。

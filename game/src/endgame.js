@@ -512,8 +512,11 @@ export function bestiaryChapterProgress(chapterGroups, bestiary = {}) {
 export function clearedMapCount(progress) {
   if (!progress || typeof progress !== "object") return 0;
   let cleared = 0;
-  for (const entry of Object.values(progress)) {
-    if (entry && entry.completed) cleared += 1;
+  // 0.11.324：深层（abyss-F*）不是主线图，不能算进「通关 x/100」。真实档是 100 主线 + abyss-F90，
+  // 旧口径会把它显示成 101/100，还会让 syncCampaignGrowth / 章末横幅按「深层清层」触发。
+  for (const id of Object.keys(progress)) {
+    const entry = progress[id];
+    if (entry && entry.completed && !id.startsWith("abyss-")) cleared += 1;
   }
   return cleared;
 }
