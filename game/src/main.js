@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.326";
+const CURRENT_APP_VERSION = "0.11.327";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3907,6 +3907,8 @@ export function enterAbyss() {
   // 0.11.241：进层时把「越深越肥」写明（品质档数 + 战力系数），否则玩家看不到深层的回报。
   const gain = `品质 +${abyssQualityBonus(floor)} 档 · 战力 +${Math.round((abyssDropPowerMult(floor) - 1) * 100)}%`;
   log(`<b>深层第 ${floor} 层</b>：${map.name}，${gain}。${bossFloor ? "首领层，击败后深入。" : "清完后点目标卡或按 T 深入。"}`, "warn");
+  // 0.11.327：T 深入走的是静默 loadMap（不播地图名 toast），所以这条「深层第 N 层」是玩家唯一的层号反馈，
+  // 必须保留——冷启动/换图进深层时才由 loadMap 那条入场 toast 承担。
   showToast(`深层第 ${floor} 层${bossFloor ? " · 首领层" : ""}`);
   persistGame();
   renderAll();

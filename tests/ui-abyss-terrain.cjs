@@ -110,7 +110,12 @@ const emptySlots = () => ({
     page.evaluate(() => {
       const snap = window.__ONEKNIFE_E2E__.snapshot();
       const save = JSON.parse(localStorage.getItem("oneknife999-prototype-save-v4") || "{}");
-      return { map: snap.currentMapId, title: document.getElementById("mapTitle")?.textContent || "", floor: save.abyssFloor };
+      return {
+        map: snap.currentMapId,
+        title: document.getElementById("mapTitle")?.textContent || "",
+        level: document.getElementById("mapLevelRange")?.textContent || "",
+        floor: save.abyssFloor
+      };
     });
 
   // ===== 回归 8：通关百图 → T 进入程序化 F1 =====
@@ -122,6 +127,14 @@ const emptySlots = () => ({
   assert.equal(st.map, "abyss-F1", `T 应进入程序化深层 F1，实际 ${st.map}`);
   assert.ok(st.title.includes("深层"), `地图标题应含「深层」，实际「${st.title}」`);
   assert.equal(st.floor, 1, "abyssFloor 应推进到 1");
+  // 0.11.327：入场一行读全——标题不再出现两个「深层」（「深层·边境裂隙 · 无尽深层 · 第 1 层」），
+  // 深层也不再报固定等级（此前写「Lv.41-41」）。
+  assert.equal(st.title, "深层·边境裂隙 · 第 1 层", `深层地图标题应去重，实际「${st.title}」`);
+  // T 深入是静默 loadMap，toast 由 enterAbyss 发（只报层号）；地图名靠标题行。
+  const entryToast = (await page.evaluate(() => document.getElementById("toast")?.textContent || "")).trim();
+  assert.equal(entryToast, "深层第 1 层", `T 深入 F1 的 toast 应只报层号，实际「${entryToast}」`);
+  assert.ok(!/无尽深层|Lv\./.test(st.title + entryToast), `深层标题/toast 不得含「无尽深层」或等级，实际「${st.title} / ${entryToast}」`);
+  assert.equal(st.level, "推荐 Lv.41", `深层等级行不得写成「Lv.41-41」，实际「${st.level}」`);
   console.log("回归8 PASS：T 进入程序化 F1（" + st.title + "）");
 
   // ===== 回归 9：深层内刷新 → 仍在原层 =====

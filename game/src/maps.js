@@ -773,7 +773,10 @@ export function buildAbyssMap(floor) {
     chapterName: chapter.name,
     story: abyssStory(f, chapter),
     name: `深层·${chapter.short}${siteName}`,
-    subtitle: `无尽深层 · 第 ${f} 层`,
+    // 0.11.327：副标题原为「无尽深层 · 第 N 层」，而 name 已经是「深层·XX」——
+    // HUD 与入场 toast 都写成「深层·边境裂隙 · 无尽深层 · 第 1 层」，一句话两个「深层」。
+    // 副标题只保留层号，重复语义由 name 承担。
+    subtitle: `第 ${f} 层`,
     levelMin: 41,
     levelMax: 41,
     danger: chapter.danger,

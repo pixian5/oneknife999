@@ -522,7 +522,8 @@ function renderMapHeader() {
   ].join("|");
   if (!panelChanged($("mapDynamics"), signature)) return;
   setText($("mapTitle"), `${map.name} · ${map.subtitle}`);
-  setText($("mapLevelRange"), `推荐 Lv.${map.levelMin}-${map.levelMax}`);
+  // 0.11.327：深层（以及任何固定等级图）levelMin===levelMax，旧写法会在 HUD 上印「推荐 Lv.41-41」。
+  setText($("mapLevelRange"), map.levelMin === map.levelMax ? `推荐 Lv.${map.levelMin}` : `推荐 Lv.${map.levelMin}-${map.levelMax}`);
   const dangerEl = $("mapDanger");
   setText(dangerEl, map.dangerLabel);
   setClassName(dangerEl, `pill ${map.danger === "safe" ? "safe" : map.danger === "danger" || map.danger === "desolate" ? "danger" : ""}`);
