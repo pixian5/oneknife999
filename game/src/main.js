@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.328";
+const CURRENT_APP_VERSION = "0.11.329";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -738,6 +738,8 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   state.chaseRate = potionRule.chase;
   // 0.11.219：灰烬档「道士专属压力」——按职业的怪物普攻倍率，进图时算一次，受击时直接乘。
   state.incomingMult = potionRule.dmg;
+  // 0.11.329：携带上限随地图算一次就存进 state，HUD 药水格直接读（复制一份 potionRules 参数会更贵且易漂移）。
+  state.potionCap = potionRule.cap;
   // 0.8.81：深层每层入口一次性补给。必须在写 visitedMaps 之前判断首访；
   // 死亡复活（keepBossHp=true）不会重新领，刷新 / 重进也不重复领。
   const abyssEntryFirstVisit = map.id.startsWith(ABYSS_MAP_PREFIX) && !keepBossHp && !state.player.visitedMaps[mapId];

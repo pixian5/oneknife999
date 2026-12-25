@@ -1106,6 +1106,16 @@ p {
   color: var(--ink);
   font-size: 12px;
 }
+/* 0.11.329：「药水」文案从裸文本节点改成 <i>，有携带上限时才能按类隐藏。
+   窄屏（320px）按钮只有 54px，图标 22 + 间隔 4 之后放不下「药水 3/3」，
+   隐藏文案换成「3/3」既保住了上限可见，也不挤压技能栏。 */
+.potion-button i {
+  font-style: normal;
+}
+.potion-button.capped i {
+  display: none;
+}
+
 .action-bar {
   align-items: flex-end;
   min-height: 108px;

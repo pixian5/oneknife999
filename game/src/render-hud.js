@@ -261,7 +261,8 @@ export function renderPlayer() {
     state.player.nextExp,
     state.player.gold,
     state.player.marks,
-    state.player.potion,
+    // 0.11.329：携带上限（-1 = 不限）必须进签名，否则「限 3 瓶的层 → 不限的主线」之间切换时药水格不动。
+    `${state.player.potion}/${state.potionCap}`,
     // 0.8.31：技能点与技能等级进入签名，否则升级加点后按钮 Lv 与角标不刷新。
     state.player.skillPoints || 0,
     (state.player.skillLevels || []).join(","),
@@ -296,7 +297,7 @@ export function renderPlayer() {
   setStyle($("actionResourceBar"), "width", `${clamp((state.player.resource / maxResource) * 100, 0, 100)}%`);
   // 0.3.2：经验条真实可升，副标题同时显示本关等级上限，避免玩家误以为「打怪永远不升级」。
   // 上限 = 主线曲线等级 + 1（终局封顶 41），与 main.js 的 currentLevelCap 保持一致。
-  const clearedMaps = clearedMapCount(state.mapProgress);
+  const clearedMaps = clearedMapNow;
   const levelCap = Math.min(41, campaignGrowth(clearedMaps).level + 1);
   setText($("expLabel"), `升级进度 · 本关最高 Lv.${levelCap}`);
   setText($("expText"), `${state.player.exp} / ${state.player.nextExp}`);
@@ -307,7 +308,12 @@ export function renderPlayer() {
   // 0.8.16：去掉「/ 800」分母——全工程已无任何消费 800 印记的门槛，通关后段显示
   // 「2189 / 800」属误导；口径与金币一致，只显示持有量。
   setHtml($("markText"), `<img class="currency-ico" src="assets/currency-mark.webp" alt=""> ${state.player.marks}`);
-  setText($("potionCount"), state.player.potion);
+  // 0.11.329：有携带上限时药水格显示「当前/上限」，并隐藏「药水」二字给窄屏腾横向空间
+  // （320px 下按钮只有 54px，图标 22 + 间隔 4 之后就装不下「药水 3/3」）。
+  // 上限来源见 potionRules：灰烬主线后段（capFrom 起）与烬火档深层（deepCapByClass）。
+  const potionCap = state.potionCap ?? -1;
+  setText($("potionCount"), potionCap < 0 ? state.player.potion : `${state.player.potion}/${potionCap}`);
+  setClass($("potionBtn"), "capped", potionCap >= 0);
   // 战斗统计与罪恶值：PK 状态一眼可见（红名用红色胶囊）。
   // 0.4.2 伤害估算（P1-7）：复用 computeDamage 对「本区中位防御怪」的普攻期望（方差取 1.0），
   // 让强化 / 重铸 / 换装的攻击收益直接可读；破甲期一并提供对照。
