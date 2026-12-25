@@ -1,12 +1,12 @@
 # HANDOFF：一刀999 交接文档
 
-> **0.11.290–0.11.314 部署受阻（2026-12-25 04:20）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
+> **0.11.290–0.11.315 部署受阻（2026-12-25 04:20）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
 > **2026-12-26 01:18 CST**（`cooldownReason=abuse_network_flows`，`swept port 3000 across 7592 destinations`，数据保留），
 > 线上当前 **409**。最后成功部署的是 0.11.289。腾讯云备用通道已不存在（`/var/www/yidao` 与 nginx site 均已删除）。
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-25（0.11.314 轮）
+> 更新时间：2026-12-25（0.11.315 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -14,9 +14,9 @@
 
 | 项           | 值                                                                                                        |
 | ------------ | --------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.314**                                                              |
-| 代码提交     | 见 `git log`（0.11.314 印记兑换行补战力对比）                              |
-| Tag          | `v0.11.314`（本地 + GitCode + GitHub 镜像同名）                                                           |
+| 当前版本     | **0.11.315**                                                              |
+| 代码提交     | 见 `git log`（0.11.315 发布前校验 + 老存档兼容）                            |
+| Tag          | `v0.11.315`（本地 + GitCode + GitHub 镜像同名）                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                      |
 | 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.300 部署受阻见顶部通知                                    |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                     |
@@ -2513,6 +2513,22 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4ce3c07`）· tag `v0.11.289` 双远端已同步。
 - 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
   因为 `loadMap` 这种统一收口一次会做几件事。
+
+## 79. 0.11.315 发布记录（2026-12-25 14:30，发布前校验 + 老存档兼容；**部署仍受阻**）
+
+- 动机：线上 0.11.289、积压 25 版，解锁后一次跳完。两个「窗口里才暴露、暴露后没时间修」的风险：
+  产物不合规（部署第 5 步才报，已动过远端）、老存档载不进来（0.11.290+ 加了难度/图鉴/深层/印记字段）。
+- 产物校验：本地 `python3 tools/serve_static.py 4181 game` + `scripts/deploy-sidecars.py http-check
+  --version 0.11.315 --all --require-gzip` → **files=93 ok=93 fail=0**；首屏 6 个 `.br` 和 **76,673B**
+  与 `check-boot-budget` 一致（= 部署脚本第 4 步断言在本地已成立）。
+- 老存档：新增 `tests/ui-old-save.cjs`——先进游戏取 `serializeGame()` 的真实存档，**只删字段**退化成
+  0.11.289 形状（删 difficulty/bestiary/abyssBest/abyssFloor/abyssRun + player.marks/reforgeLocks/reforgeScroll），
+  写回 `oneknife999-prototype-save-v4` 后重载；锁「不判坏档 / HUD 无 NaN / 物品保留」。
+  反证：`migrateSave()` 里加「v4 缺 difficulty 即判坏档」→ 20s 超时红。
+- 两个测试坑：① `body.textContent` 含 `<script>` 源码注释，搜 `undefined` 必假红，只看叶子+可见元素；
+  ② 等级会被 `syncCampaignGrowth()` 按 `mapProgress` 重算，别把 level 写进断言。
+- 字节：76,608B → **76,673B（余 327B）**；单测 702/702、`check` 19/19；UI 用例 128 → **129 条**。
+- **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上仍是 **0.11.289**，积压 **26 个版本**（0.11.290–0.11.315）。
 
 ## 78. 0.11.314 发布记录（2026-12-25 14:00，印记兑换行补战力对比；**部署仍受阻**）
 
