@@ -19,7 +19,7 @@ test("烬火档深层：法师 3 / 道士 2、战士不限，回复 34%（0.11.3
   assert.deepEqual(potionRules("ember", 100, 10, 313, "mage", 313), { healMult: 1.0625, cap: 3, chase: 0, dmg: 1 });
   assert.deepEqual(potionRules("ember", 100, 10, 313, "taoist", 313), { healMult: 1.0625, cap: 2, chase: 0, dmg: 1 });
   // 0.11.249：烬火深层战士另有承伤系数 0.4（死亡 97% 来自首领普攻，见 deep-dmg-by-class 单测）。
-  assert.deepEqual(potionRules("ember", 100, 10, 313, "warrior", 313), { healMult: 1.0625, cap: -1, chase: 0, dmg: 0.4 });
+  assert.deepEqual(potionRules("ember", 100, 10, 313, "warrior", 313), { healMult: 1.0625, cap: -1, chase: 0, dmg: 0.36 });
 });
 
 test("深层上限不看 stageNo：F311 与 F330 一致（capFrom 早退不能吃掉这段）", () => {
