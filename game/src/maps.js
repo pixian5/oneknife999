@@ -83,6 +83,83 @@ function abyssStory(floor, chapter) {
   };
 }
 
+// 0.11.333 怪池功率归一化（只削峰口径）——深层每层出场怪。
+//
+// 为什么需要：每种怪的攻/血档位由它在章内的**原始索引** typeIndex 决定
+// （attack = 70 + typeIndex*2.785、hp = 480 + typeIndex*17.5），所以在「章内 9 种怪洗牌取 5~7 种」
+// 的旧做法下，出场组合的**索引和**就是这个层的池功率。9 取 5 共 126 种组合，
+// 索引和在 10–30 之间乱跳（中位 20），层间池功率实测摆动 2.5×，
+// 而层数倍率每层只涨 +7% 攻击 —— 抽签噪声远大于设计成长，
+// 这就是 0.11.331 量到的「同一深度有的层稳过、有的层必死」的根因（F305 抽到全高索引怪）。
+//
+// 为什么只削峰不抬谷：
+//   - 抽到「高于章内中位」的怪组合，是玩家被判死的唯一方向；抽到低位组合只是这层轻松一点，
+//     不构成危险，反而给了节奏起伏。
+//   - 只削峰时，原本就在中位以下的层**抽签路径完全不变**（先按旧规则抽，合格就原样保留），
+//     因此上百层手调档位（F99 0.75/0.75、F126 双深渊、F127–F129 ≤774 攻击…）的实测红线
+//     与单测里的实体数值断言不会被连带推翻，改动可归因。
+//   - 全量钉中位（每层都取中位组合）实测会把 29 层既有超线层扩到 54 层，等于用新墙换旧墙，
+//     还要重调几十层档位 —— 记录在 docs/2026-12-25-2359-怪池功率归一化-豆包.md §4，本轮不采用。
+const ABYSS_POOL_SOFTEN_WINDOW = 2; // 削峰后允许比中位低 ≤2（5 只时均值 3.6–4.0，不至于过度变软）
+const abyssPoolComboCache = new Map();
+
+// 枚举「索引和 ∈ [中位×只数 − window, 中位×只数]」的组合（纯函数，按 count/pick 缓存，9 选 5 只有 126 种）。
+function abyssPoolCombos(count, pick) {
+  const key = `${count}:${pick}`;
+  if (abyssPoolComboCache.has(key)) return abyssPoolComboCache.get(key);
+  const target = ((count - 1) / 2) * pick;
+  const combos = [];
+  const cursor = [];
+  const walk = (start) => {
+    if (cursor.length === pick) {
+      const sum = cursor.reduce((acc, idx) => acc + idx, 0);
+      if (sum <= target && sum >= target - ABYSS_POOL_SOFTEN_WINDOW) combos.push(cursor.slice());
+      return;
+    }
+    const remain = pick - cursor.length;
+    for (let i = start; i <= count - remain; i += 1) {
+      cursor.push(i);
+      walk(i + 1);
+      cursor.pop();
+    }
+  };
+  walk(0);
+  abyssPoolComboCache.set(key, combos);
+  return combos;
+}
+
+// 削峰：传入「旧规则抽到的名字」，池和没超过中位就原样返回（保证低/中位层零变化）；
+// 超过则改从中位档组合里按层种子随机取一组，先后顺序仍沿用洗牌结果。
+function abyssPoolSoften(monsters, pick, shuffled, rng, hasDeep) {
+  const drawn = shuffled.slice(0, pick);
+  const idxOf = (name) => monsters.indexOf(name);
+  const target = ((monsters.length - 1) / 2) * pick;
+  const drawnSum = drawn.reduce((acc, name) => acc + Math.max(0, idxOf(name)), 0);
+  if (drawnSum <= target) return drawn;
+  // 只降不升，两条约束：
+  // ① 「最硬的普通怪不比原来更硬」——否则会出现「池和降了、峰值反而升高」的伪降档（F212/F233/F256 实测过）。
+  // ② 本层会出深渊化怪（f % 3 === 0）时，额外要求「没出场那批里最硬的也不比原来更硬」——
+  //    深渊怪取自 leftovers（未出场），普通池一变软就会把更硬的怪挤进深渊位，
+  //    实测 F252 深渊攻从 774 跳到 913、越过 791 线。这条耦合目前只有「不动这类层」这一种安全解法；
+  //    真要连这类层一起削，得先把深渊怪改成独立档位表（记在 docs/2026-12-25-2359-怪池功率归一化-豆包.md §5）。
+  const drawnSet = new Set(drawn.map((name) => idxOf(name)));
+  const drawnMax = Math.max(...drawn.map((name) => idxOf(name)));
+  const outsideMaxOf = (chosen) => {
+    let best = -1;
+    for (let i = 0; i < monsters.length; i += 1) if (!chosen.has(i)) best = Math.max(best, i);
+    return best;
+  };
+  const drawnOutsideMax = outsideMaxOf(drawnSet);
+  const combos = abyssPoolCombos(monsters.length, pick).filter(
+    (combo) => combo[combo.length - 1] <= drawnMax && (!hasDeep || outsideMaxOf(new Set(combo)) <= drawnOutsideMax)
+  );
+  if (!combos.length) return drawn;
+  const combo = combos[Math.max(0, Math.min(combos.length - 1, Math.floor(rng() * combos.length)))];
+  const chosen = new Set(combo);
+  // 沿用洗牌顺序：把整章按洗牌序过一遍，只留下选中的（保证同层布局稳定、可复现）。
+  return shuffled.filter((name) => chosen.has(idxOf(name)));
+}
+
 // 构建第 floor 层的完整地图（纯函数：同层同布局，供 ensureAbyssMap 注册与单测复现）。
 // 数值锚 = 主题章首张生成图（chapterIndex*10+5），基础曲线与百图同源；
 // 深层成长由 createEntities 的 abyssMultipliers(floor) 在实体层叠加（本函数不乘）。
@@ -96,7 +173,8 @@ export function buildAbyssMap(floor) {
   // 0.10.2：深层 sting 只对 F301 起、且本层 specialKind 真的是 sting 的层生效（F303/F307/F311…）。
   const bossSpecialKind = ["crack", "logs", "devour", "sting"][f % 4];
   const deepSting = f >= DEEP_STING_POLICY.fromFloor && bossSpecialKind === "sting";
-  // 怪物种类：主题章 9 种按层种子洗牌后取 5~7 种（数值档随洗牌顺序重排，压力组合每层不同）。
+  // 0.11.333 怪池功率归一化（只削峰）：先按旧规则洗牌取前 pick 种；只有当这组的池和超过
+  // 章内中位时，才改从中位档组合里重取 —— 中位以下的层抽签路径完全不变（详见 abyssPoolCombos 注释）。
   const shuffle = seededRandom(f * 40503 + 977);
   const order = [...chapter.monsters];
   for (let i = order.length - 1; i > 0; i -= 1) {
@@ -104,11 +182,12 @@ export function buildAbyssMap(floor) {
     [order[i], order[j]] = [order[j], order[i]];
   }
   const pick = Math.min(order.length, 5 + ((f - 1) % 3));
+  const picked = abyssPoolSoften(chapter.monsters, pick, order, shuffle, f % 3 === 0);
   // 0.8.34 P2 深层专属怪：每 3 层（f%3===0）掺入 2 只，从专属池按层种子轮转确定选取。
   // 0.8.34 P2 深渊化怪：每 3 层从该章**未出场**的怪里确定性取 2 只强化（hp×1.6/攻×1.15/金币×2），
   // 名字加「深渊」前缀、复用同名动作帧素材——素材库 12 物种经实证已全部分配进十章（0.6.0），
   // 不存在"真正专属"物种，故走强化变体而非新物种。
-  const leftovers = chapter.monsters.filter((name) => !order.slice(0, pick).includes(name));
+  const leftovers = chapter.monsters.filter((name) => !picked.includes(name));
   const abyssOnly = [];
   if (f % 3 === 0) {
     for (let i = 0; i < 2 && i < leftovers.length; i += 1) {
@@ -693,42 +772,39 @@ export function buildAbyssMap(floor) {
     normalTuningLegacy; // 数值按该怪在主题章内的**原始索引**计算（与基准关同名怪完全同源，回归 5 断言守住）；
   // 洗牌只决定「哪些怪出场」，不重排数值档——同种怪在任何层强度一致，玩家可预期。
   const originalIndex = (name) => chapter.monsters.indexOf(name);
-  const monsterTypes = order
-    .slice(0, pick)
-    .concat(abyssOnly.map((entry) => entry.name))
-    .map((name) => {
-      const deep = abyssOnly.some((entry) => entry.deep && entry.name === name);
-      const typeIndex = originalIndex(name);
-      const rawName = deep
-        ? `深渊${name.startsWith(chapter.short) ? name : chapter.short + name}`
-        : name.startsWith(chapter.short)
-          ? name
-          : `${chapter.short}${name}`;
-      const attack = anchored(70 + typeIndex * 2.785, DIFFICULTY_TUNING.atkMultSlope);
-      return {
-        name: rawName,
-        color: [chapter.accent, "#89999c", "#7b6a58", "#9a6b72", "#6f8b7a", "#8a7f9c", "#a1766b", "#71839b", "#9b8f6f"][typeIndex % 9],
-        hp: Math.round((480 + typeIndex * 17.5) * (1 + (baseStage - 4) * DIFFICULTY_TUNING.monsterHpGrowth) * normalTuning.hp),
-        attack: Math.round(attack * normalTuning.attack),
-        defense: Math.round(anchored(16 + typeIndex * 0.4875, 0.35) * normalTuning.defense),
-        exp: 0,
-        gold: anchored(36 + typeIndex * 1.125, 1.4),
-        radius: 16 + Math.floor(typeIndex * 0.44),
-        intro: `深层第 ${f} 层的${name}，被余烬重熔后比表层同类更凶。`,
-        skills: [`${name}回响：基础伤害 ${attack}`, `${name}深层形态：受伤后更加狂暴`],
-        // 0.8.34 深渊化：hp×1.6 / 攻×1.15 / 金币×2（调参对齐精英），成长倍率仍在实体层叠加。
-        ...(deep
-          ? {
-              deepTuned: true,
-              hp: Math.round(
-                Math.round((480 + typeIndex * 17.5) * (1 + (baseStage - 4) * DIFFICULTY_TUNING.monsterHpGrowth) * normalTuning.hp) * 1.6
-              ),
-              attack: Math.round(attack * normalTuning.attack * 1.15),
-              gold: anchored(36 + typeIndex * 1.125, 1.4) * 2
-            }
-          : {})
-      };
-    });
+  const monsterTypes = picked.concat(abyssOnly.map((entry) => entry.name)).map((name) => {
+    const deep = abyssOnly.some((entry) => entry.deep && entry.name === name);
+    const typeIndex = originalIndex(name);
+    const rawName = deep
+      ? `深渊${name.startsWith(chapter.short) ? name : chapter.short + name}`
+      : name.startsWith(chapter.short)
+        ? name
+        : `${chapter.short}${name}`;
+    const attack = anchored(70 + typeIndex * 2.785, DIFFICULTY_TUNING.atkMultSlope);
+    return {
+      name: rawName,
+      color: [chapter.accent, "#89999c", "#7b6a58", "#9a6b72", "#6f8b7a", "#8a7f9c", "#a1766b", "#71839b", "#9b8f6f"][typeIndex % 9],
+      hp: Math.round((480 + typeIndex * 17.5) * (1 + (baseStage - 4) * DIFFICULTY_TUNING.monsterHpGrowth) * normalTuning.hp),
+      attack: Math.round(attack * normalTuning.attack),
+      defense: Math.round(anchored(16 + typeIndex * 0.4875, 0.35) * normalTuning.defense),
+      exp: 0,
+      gold: anchored(36 + typeIndex * 1.125, 1.4),
+      radius: 16 + Math.floor(typeIndex * 0.44),
+      intro: `深层第 ${f} 层的${name}，被余烬重熔后比表层同类更凶。`,
+      skills: [`${name}回响：基础伤害 ${attack}`, `${name}深层形态：受伤后更加狂暴`],
+      // 0.8.34 深渊化：hp×1.6 / 攻×1.15 / 金币×2（调参对齐精英），成长倍率仍在实体层叠加。
+      ...(deep
+        ? {
+            deepTuned: true,
+            hp: Math.round(
+              Math.round((480 + typeIndex * 17.5) * (1 + (baseStage - 4) * DIFFICULTY_TUNING.monsterHpGrowth) * normalTuning.hp) * 1.6
+            ),
+            attack: Math.round(attack * normalTuning.attack * 1.15),
+            gold: anchored(36 + typeIndex * 1.125, 1.4) * 2
+          }
+        : {})
+    };
+  });
   // Boss：主题章首领做「回响」，首领层（每 10 层）×1.35、守门层 ×0.55；
   // 深层成长倍率仍在 createEntities 层叠加。
   // 0.8.38：hp 首领 1.35→1.25（缩短 boss 战时长）；attack 补偿见下方（防攻击成长叠加爆炸）。

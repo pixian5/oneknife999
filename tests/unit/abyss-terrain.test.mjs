@@ -216,7 +216,9 @@ test("回归12 F105 起深层收 6 营位：早期层与 F95 不变", () => {
   const f127 = buildAbyssMap(127);
   const f127Hp = f127.monsterTypes.map((type) => Math.round(type.hp * abyssMultipliers(127).hp));
   assert.equal(Math.min(...f127Hp), 9334, "F127 普通怪最低实体 HP 应为 9334");
-  assert.equal(Math.max(...f127Hp), 12038, "F127 普通怪最高实体 HP 应为 12038");
+  // 0.11.333 怪池功率归一化（只削峰）：F127 抽到高于章内中位的组合，被改写成中位档组合，
+  // 最硬那只从 12,038 降到 11,700（只降不升，攻击也同步从 774 线内继续下行）。数值按新口径重钉。
+  assert.equal(Math.max(...f127Hp), 11700, "F127 普通怪最高实体 HP 应为 11700（0.11.333 削峰后口径）");
   const f130 = buildAbyssMap(130);
   assert.deepEqual(f130.normalTuning, { hp: 0.6, attack: 0.6, defense: 0.8 }, "F130 整十层普通怪必须再降一档");
   const f130Attack = f130.monsterTypes.map((type) => Math.round(type.attack * abyssMultipliers(130).attack));
