@@ -2533,7 +2533,8 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   根因是技能面板随 `renderAll` 重建，`locator.click()` 点到已脱离文档的旧节点。改成 `waitForFunction` 内
   「查到就点、没生效再点」的自愈循环 + `bringToFront`。
 - 数字：首屏 **76,660B / 77,000B（余 340B）**（bump 后 hash 抖动反而降了 72B，懒 chunk 改动确实 0 增量）；
-  单测 **704/704**；`check` 19/19；`check:doc-links` PASS；`format:check` PASS；UI 132 条。
+  单测 **704/704**；`check` 19/19；`check:doc-links` PASS；`format:check` PASS；UI **132/132（878s）**；
+  `http-check --version 0.11.323 --all --require-gzip` **95/95**；commit `395f456a`；tag `v0.11.323` 双远端已同步。
 - **部署仍受阻**：Instabox 锁至 **2026-12-26 01:18 CST**，线上 **0.11.289**，积压 **35 个版本**（0.11.289→0.11.323）。
 
 ## 86. 0.11.322 发布记录（2026-12-25 18:29，祝福三选一 footer 报「已叠了什么」；**部署仍受阻**）
