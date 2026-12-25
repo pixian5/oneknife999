@@ -114,6 +114,55 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
       return btn ? getComputedStyle(btn).display === "none" : true;
     });
     assert.equal(phoneSalvageHidden, true, "触屏下格内拆解按钮应保持隐藏（0.11.164 契约）");
+
+    // 0.11.309：长按详情条要能补齐桌面 title 里的决策信息——「比当前穿戴强多少」+「装备后三围」。
+    // （手机没有悬停，长按就是做「穿不穿」决定的那一刻，只写「有效战力 30」等于没给对比。）
+    // 直接对目标格子派发 pointerdown/pointerup：elementFromPoint 会命中盖在上面的 HUD 层，
+    // 而长按处理器只用 clientX/Y 判移动、用 dataset.itemIndex 认件，不需要真命中。
+    const firePointer = (needle, type) =>
+      phone.evaluate(
+        ({ needle, type }) => {
+          const el = Array.from(document.querySelectorAll("#inventoryGrid .inventory-slot")).find((node) =>
+            (node.getAttribute("title") || "").includes(needle)
+          );
+          if (!el) return false;
+          el.scrollIntoView({ block: "center" });
+          const rect = el.getBoundingClientRect();
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              clientX: rect.x + rect.width / 2,
+              clientY: rect.y + rect.height / 2,
+              pointerType: "touch"
+            })
+          );
+          return true;
+        },
+        { needle, type }
+      );
+    const longPressSlot = async (name) => {
+      assert.equal(await firePointer(name, "pointerdown"), true, `找不到「${name}」那一格`);
+      await phone.waitForFunction(() => document.querySelector("#itemSheet")?.style.display === "flex", null, { timeout: 5000 });
+      await firePointer(name, "pointerup");
+      const sheet = await phone.evaluate(() => ({
+        meta: document.querySelector("#itemSheetMeta").textContent,
+        desc: document.querySelector("#itemSheetDesc").textContent
+      }));
+      await phone.evaluate(() => document.querySelector("#itemSheetClose")?.click());
+      await phone.waitForFunction(() => document.querySelector("#itemSheet")?.style.display !== "flex", null, { timeout: 5000 });
+      return sheet;
+    };
+
+    const upSheet = await longPressSlot("更强的剑");
+    assert.match(upSheet.meta, /比当前穿戴 \+30/, `更强那件的详情条没写差值：${upSheet.meta}`);
+    assert.match(upSheet.desc, /装备后：攻击 \d+→\d+/, `详情条没给装备后三围：${upSheet.desc}`);
+    const downSheet = await longPressSlot("更弱的剑");
+    assert.match(downSheet.meta, /比当前穿戴 −20/, `更弱那件的详情条没写差值：${downSheet.meta}`);
+    const sameSheet = await longPressSlot("同级的剑");
+    assert.match(sameSheet.meta, /与当前穿戴同级/, `同级那件应写「同级」：${sameSheet.meta}`);
+    const matSheet = await longPressSlot("黑铁矿石");
+    assert.match(matSheet.meta, /材料 ×3/, `材料条应写件数：${matSheet.meta}`);
+    assert.doesNotMatch(matSheet.desc, /装备后/, `材料不该出现装备后三围：${matSheet.desc}`);
     await mobile.close();
 
     assert.deepEqual(errors, [], `页面报错：${errors.join(" | ")}`);

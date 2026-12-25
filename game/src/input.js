@@ -8,7 +8,8 @@ import {
   mapProgress,
   keybindCapture,
   activeHero,
-  pauseState
+  pauseState,
+  previewEquipStats
 } from "./runtime.js";
 import {
   canvas,
@@ -695,15 +696,35 @@ export function setupInput() {
     document.body.style.removeProperty("--sheet-h");
     syncSheetPause();
   }
+  // 空位时给「本件全战力」，与背包格内的差值标（0.11.304）同口径。材料不参与比较。
+  function sheetCompareText(item, power) {
+    if (!EQUIPMENT_SLOT_KEYS.includes(item.slot)) return "消耗品";
+    const equipped = (state.player.equipment || {})[item.slot];
+    if (!equipped) return `该部位空着，穿上就是 +${power}`;
+    const delta = power - effectiveItemPower(equipped);
+    return delta > 0 ? `比当前穿戴 +${delta}` : delta < 0 ? `比当前穿戴 −${-delta}` : "与当前穿戴同级";
+  }
+  // 装备后三围与 render-hud 的 title 同源（previewEquipStats），触屏也能看到 before→after。
+  function sheetPreviewText(item) {
+    const preview = previewEquipStats(item);
+    if (!preview) return "";
+    const step = (before, after) => (before === after ? `${after}` : `${before}→${after}`);
+    return `装备后：攻击 ${step(preview.before.attack, preview.after.attack)} · 生命 ${step(preview.before.hp, preview.after.hp)} · 防御 ${step(preview.before.defense, preview.after.defense)}`;
+  }
   function openItemSheet(item) {
     if (!item || !itemSheet) return;
     sheetItemId = item.id;
     resetSheetSalvage();
     const isMaterial = item.slot === "material";
     $("itemSheetName").textContent = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}`;
-    $("itemSheetMeta").textContent = isMaterial ? `材料 ×${item.count || 1}` : `有效战力 ${effectiveItemPower(item)}`;
+    // 0.11.309：手机没有悬停，桌面上的 title 里那些决策信息（比当前穿戴强多少、穿上后三围）
+    // 在详情条里一个都看不到——长按就是为了做「穿不穿」的决定，这里补齐两样。
+    const power = effectiveItemPower(item);
+    $("itemSheetMeta").textContent = isMaterial ? `材料 ×${item.count || 1}` : `有效战力 ${power}（${sheetCompareText(item, power)}）`;
     const affixText = (item.affixes || []).map((affix) => `${affix.label} +${affix.value}${affix.percent ? "%" : ""}`).join("、");
-    $("itemSheetDesc").textContent = [item.desc || "", affixText ? `词缀：${affixText}` : ""].filter(Boolean).join("　·　");
+    $("itemSheetDesc").textContent = [item.desc || "", affixText ? `词缀：${affixText}` : "", sheetPreviewText(item)]
+      .filter(Boolean)
+      .join("　·　");
     // 材料既不能穿戴也不能拆解，按钮直接收起，只留「关闭」；消耗品按钮文案是「使用」。
     const equipBtn = $("itemSheetEquip");
     equipBtn.style.display = isMaterial ? "none" : "";
