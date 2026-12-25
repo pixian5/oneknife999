@@ -142,9 +142,18 @@ const sheetState = (page) =>
       },
       { x: rect.x + 8, y: rect.y + 8 }
     );
-    // 长按后会压制 700ms 的网格点击，等过去再点按钮。
-    await touch.waitForTimeout(850);
+    // 0.11.308：长按后的 700ms 抑制只该拦「格子穿戴」，不能吞掉工具行按钮——
+    // 长按看完属性立刻点「拆弱」时，第一下必须直接进确认态（原来会白点一下）。
     await touch.locator("#inventoryGrid .salvage-weak").tap();
+    await touch.waitForFunction(() => document.querySelector("#inventoryGrid .salvage-weak")?.classList.contains("confirming"), null, {
+      timeout: 3000
+    });
+    const cArmed = await touch.evaluate(() => ({
+      confirming: document.querySelector("#inventoryGrid .salvage-weak")?.classList.contains("confirming"),
+      names: window.__ONEKNIFE_E2E__.testApi.state().inventory.map((item) => item.name)
+    }));
+    assert.equal(cArmed.confirming, true, "C0 长按后的第一下点击必须直接进确认态（不能被 700ms 抑制吞掉）");
+    assert.equal(cArmed.names.includes("更弱的剑"), true, "C0b 第一下仍然只是武装，不能拆");
     await touch.locator("#inventoryGrid .salvage-weak").tap();
     await touch.waitForFunction(() => document.querySelector("#itemSheet")?.style.display !== "flex", null, { timeout: 5000 });
     const c = await sheetState(touch);

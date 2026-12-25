@@ -626,8 +626,6 @@ export function setupInput() {
   let suppressInventoryClickUntil = 0;
   // 背包点击使用事件委托，只在启动时绑定一次，避免渲染层每帧重建监听器
   $("inventoryGrid").addEventListener("click", (event) => {
-    // 长按已经弹出详情条时，随之而来的 click 不再触发穿戴（否则会「先弹条又立刻穿」）。
-    if (performance.now() < suppressInventoryClickUntil) return;
     // 拆解按钮优先：点击「拆」拆解该装备（返还基础材料与金币），不触发穿戴。
     // 0.11.305：「拆弱」按钮在背包最后一行，走同一个两段式实例，只是确认文案不同。
     const weakBtn = event.target.closest("[data-salvage-weak]");
@@ -644,6 +642,9 @@ export function setupInput() {
       handleGridSalvage(salvageBtn);
       return;
     }
+    // 0.11.308：长按后的 700ms 抑制只为「别弹条又立刻穿上」，不能连工具行按钮一起吞
+    // （长按看完属性紧接着点「拆弱」，第一下会白点，玩家会以为按钮坏了）。所以判在穿戴之前。
+    if (performance.now() < suppressInventoryClickUntil) return;
     const button = event.target.closest("[data-item-index]");
     if (!button) return;
     // 0.11.172：详情条还开着时又点了其它格子（短按=穿戴）——先把条收掉。
