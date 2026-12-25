@@ -2524,7 +2524,7 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   数据来自 `previewEquipStats`（`runtime.js` 主包已有，仅补 import 绑定，不复制公式）。
 - 字节：76,559B → **76,725B（+166B，余 275B）**——详情条是主包直连 DOM 的老结构，搬懒包要改成异步开条，本轮不做。
 - 数字：单测 **702/702**、`check` 19/19、`ui-inventory-delta` 新增 D 段 6 条断言（更强 / 更弱 / 同级 / 材料）
-  并已反证（改回旧文案 → D1 match 失败）。
+  并已反证（改回旧文案 → D1 match 失败）；**全量 UI 125/125（847s）**；深层 F40 soak PASS（Δ1MB、换 3 层、击杀 8）。
 - 用例坑：`elementFromPoint(...).closest(".inventory-slot")` 取到 null（HUD 层盖住背包），
   长按判定只用 `clientX/Y` 与 `dataset.itemIndex`，直接对格子派发 pointerdown/up 即可。
 - **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上仍是 **0.11.289**，积压 **20 个版本**（0.11.290–0.11.309）。
