@@ -87,3 +87,14 @@ test("abyss-diff：同口径能比、跨口径必须硬失败", () => {
   assert.equal(cross.status, 1, "跨口径（种子数不同）必须硬失败，不能静默出对照结论");
   assert.match(cross.stderr, /口径不一致/, "失败时必须说明是口径问题");
 });
+
+// 0.11.346：默认窗口必须是 240–330。
+// F321 起跑是 0.11.331 之前的窄层段遗留，任何「不传 --from」的调用都会得到伪影读数
+// （0.11.343 的「远程深层 0 死」就是窄层段 + 单种子的伪影）。默认值被改回去必须立刻变红。
+test("模拟器默认窗口是 240–330，不是旧的 321 起跑", () => {
+  const sim = readFileSync(new URL("../../tools/abyss-play-sim.mjs", import.meta.url), "utf8");
+  assert.match(sim, /const FROM = Math\.max\(1, Math\.floor\(Number\(argValue\("from", "240"\)\)/, "默认起跑层被改回去了");
+  assert.match(sim, /const TO = Math\.max\(FROM, Math\.floor\(Number\(argValue\("to", "330"\)\)/, "默认结束层不是 330");
+  // 表头必须打印本次窗口，读结论时不会脱离层段上下文。
+  assert.match(sim, /\[abyss-play-sim\] F\$\{FROM\}–F\$\{TO\}/, "表头没打印本次窗口");
+});

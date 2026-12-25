@@ -82,7 +82,10 @@ function writeArtifacts(classId, rows, extra) {
   }
 }
 
-const FROM = Math.max(1, Math.floor(Number(argValue("from", "321")) || 321));
+// 0.11.346：默认窗口从 F321 改成 F240 —— 321 起跑是 0.11.331 之前的窄层段遗留，
+// 不显式传 --from 时会得到伪影读数（0.11.343 的「远程深层 0 死」就是这么来的）。
+// 现在默认与标准窗口一致（240–330），并在表头打印本次窗口，让读数自带上下文。
+const FROM = Math.max(1, Math.floor(Number(argValue("from", "240")) || 240));
 const TO = Math.max(FROM, Math.floor(Number(argValue("to", "330")) || 330));
 const CLASS_IDS = String(argValue("classes", "warrior,mage,taoist"))
   .split(",")

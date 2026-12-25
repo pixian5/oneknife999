@@ -83,7 +83,7 @@ import {
   isRenderReady,
   loadRender
 } from "./render-lazy.js";
-// 0.11.345：重试条模块（load-retry-banner.js，5.7KB 源码）原来被 main.js / render-lazy.js 静态 import，
+// 0.11.346：重试条模块（load-retry-banner.js，5.7KB 源码）原来被 main.js / render-lazy.js 静态 import，
 // 每局首屏都要背它，而它只在「懒包加载失败」这条路径上才会用到。改成动态 import：
 // 首屏少一整块；真失败时模块一般早已在缓存里。若动态 import 自己也失败，就只剩 toast
 // （等于 0.11.160 之前的行为），不至于把重试路径彻底断掉。
@@ -307,7 +307,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.345";
+const CURRENT_APP_VERSION = "0.11.346";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
