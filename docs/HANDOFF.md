@@ -2525,7 +2525,10 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   （与 0.11.306「排序模式漏签名」同类）。
 - 字节：76,496B → **76,603B（+107B，余 397B）**。
 - 数字：单测 **702/702**、`check` 19/19、`ui-inventory-delta` 新增 E/F 段 5 条断言并已反证
-  （删 `data-sheet-note` → E 段 8 秒超时红）。
+  （删 `data-sheet-note` → E 段 8 秒超时红）；**全量 UI 125/125（850s）**；深层 F40 soak PASS
+  （Δ1MB、换 5 层、击杀 14）。
+- 用例加固：`ui-salvage-weak-sheet` C 段的 `boundingBox()` 在格子落到折叠线以下时返回 null
+  （套件串跑偶发 `reading 'x'`），改为页面内 `scrollIntoView` 后取 rect 直接派发 pointer 事件。
 - **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上仍是 **0.11.289**，积压 **22 个版本**（0.11.290–0.11.311）。
 
 ## 74. 0.11.310 发布记录（2026-12-25 11:20，终局信息条下沉面板包；**部署仍受阻**）
