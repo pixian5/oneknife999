@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.327";
+const CURRENT_APP_VERSION = "0.11.328";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -308,6 +308,9 @@ let lastTime = 0;
 // 0.8.43：实际喝药次数（只统计成功扣药；与库存净变化分开，供 run-full-playthrough 记录）
 let potionsUsed = 0;
 let pendingTravel = null;
+// 0.11.328：上一次 loadMap 因深层携带上限削掉的瓶数上限（0 = 没削）。
+// 削瓶本身发生在静默 loadMap 里，玩家看到的只是「9 瓶变 3 瓶」；由 enterAbyss 的层号 toast 说明原因。
+let lastPotionCap = 0;
 // 0.3.4 围攻上限：同一时刻只允许 1 只怪蓄力。旧实现每帧只判定「最近的一只」敌人，
 // 因此被 6 只怪围住时承伤并不会翻 6 倍；固定前摇节奏必须显式保留这个特性，否则百图会陷入死亡循环。
 const MAX_WINDUP_ATTACKERS = 1;
@@ -616,6 +619,7 @@ function maybeStage7WeaponGuarantee(map) {
 export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   // 0.10.34：换图后的第一帧只画地面/玩家，实体与铭牌下一帧补齐，避免换图长任务。
   gameplayFrame = 0;
+  lastPotionCap = 0;
   // 0.10.26：读档会先于首帧进入 loadMap，这里补一次画布初始化；新档首帧已做过则跳过。
   if (!canvas.width) resizeCanvas();
   const map = MAPS[mapId];
@@ -760,12 +764,10 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
         : `<b>灰烬 · 后段补给限制</b>：本关入场最多携带 ${potionRule.cap} 瓶生命药水（${cut}）。`,
       "loot"
     );
-    if (!silent)
-      showToast(
-        deepCap
-          ? `深层：本层入场限带 ${potionRule.cap} 瓶药水`
-          : `灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（第 51 关起每瓶回复减半）`
-      );
+    // 0.11.328：深层只能经静默 loadMap 进入，这条 toast 在深层不会播（见 0.11.327 记录）。
+    // 深层改为把上限记下来，由 enterAbyss 的层号 toast 说明「9 瓶为什么只剩 3 瓶」。
+    if (deepCap) lastPotionCap = potionRule.cap;
+    else if (!silent) showToast(`灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（第 51 关起每瓶回复减半）`);
     state.player.potion = potionRule.cap;
   }
   if (!silent) {
@@ -3909,7 +3911,8 @@ export function enterAbyss() {
   log(`<b>深层第 ${floor} 层</b>：${map.name}，${gain}。${bossFloor ? "首领层，击败后深入。" : "清完后点目标卡或按 T 深入。"}`, "warn");
   // 0.11.327：T 深入走的是静默 loadMap（不播地图名 toast），所以这条「深层第 N 层」是玩家唯一的层号反馈，
   // 必须保留——冷启动/换图进深层时才由 loadMap 那条入场 toast 承担。
-  showToast(`深层第 ${floor} 层${bossFloor ? " · 首领层" : ""}`);
+  // 0.11.328：若本层入场被削瓶（烬火档深层 3 瓶上限），把原因拼在后面——否则玩家只看到药水无声消失。
+  showToast(`深层第 ${floor} 层${bossFloor ? " · 首领层" : ""}${lastPotionCap ? ` · 限带 ${lastPotionCap} 瓶` : ""}`);
   persistGame();
   renderAll();
 }
