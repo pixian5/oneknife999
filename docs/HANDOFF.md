@@ -2527,7 +2527,9 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   `enterAbyss`/`prependAbyssEntry` 的 `cleared >= 100` 门槛（消除「深层已清层凑数解锁」的假解锁风险）。
 - 用例：单测 +1（`cleared-map-count.test.mjs` 共 4 条：100 主线 + 2 深层清层 → 100；只打深层 → 0；`abyssal_keep` → 1），
   单测总数 **705/705**；`ui-real-save-boot` 的 `#statsLine` 断言 `通关 100/100`（旧口径 101/100）。
-- 数字：首屏 **76,635B / 77,000B（余 365B）**；`check` 19/19；`check:doc-links` PASS；`format:check` PASS；UI 132 条。
+- 数字：首屏 **76,635B / 77,000B（余 365B）**；单测 **705/705**；`check` 19/19；`check:doc-links` PASS；
+  `format:check` PASS；UI **132/132（868s）**；`http-check --version 0.11.324` **95/95**；
+  commit `84b9bd6b`；tag `v0.11.324` 双远端已同步。
 - **部署仍受阻**：Instabox 锁至 **2026-12-26 01:18 CST**，线上 **0.11.289**，积压 **36 个版本**（0.11.289→0.11.324）。
 
 ## 87. 0.11.323 发布记录（2026-12-25 18:55，离开深层报丢失张数 + summon flake；**部署仍受阻**）
