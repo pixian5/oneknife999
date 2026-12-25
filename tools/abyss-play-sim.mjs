@@ -138,6 +138,8 @@ for (const { classId, result } of runners) {
   // 战士深层 1.4 死/层要靠死因占比才能判断是「承伤总量超池」还是「某一类集中」。
   const causeTotals = new Map();
   const bucketTotals = new Map();
+  // 0.11.338：按怪名累计承伤，配 topHitters 输出「谁打的最多」。
+  const hitterTotals = new Map();
   const samplesByFloor = new Map();
   for (let i = 0; i < SEEDS; i += 1) {
     const carried = clonePlayer(template);
@@ -205,8 +207,13 @@ for (const { classId, result } of runners) {
         // 死亡数是 0/1 二值，这两个是连续量：F305–F311 到底是不是「一直在被追着打」，看这列。
         chase: detail.chaseSec ?? 0,
         inReach: detail.inReachSec ?? 0,
-        bossSec: detail.bossTime ?? 0
+        bossSec: detail.bossTime ?? 0,
+        // 0.11.338：本关承伤 top3 来源怪（byName 差值）。
+        topHitters: detail.topHitters ?? []
       };
+      for (const hitter of sample.topHitters) {
+        hitterTotals.set(hitter.name, (hitterTotals.get(hitter.name) || 0) + hitter.amount);
+      }
       if (!samplesByFloor.has(floor)) samplesByFloor.set(floor, []);
       samplesByFloor.get(floor).push(sample);
       if (DETAIL) {
@@ -289,6 +296,11 @@ for (const { classId, result } of runners) {
   if (causeSum > 0) {
     const top = [...causeTotals.entries()].sort((a, b) => b[1] - a[1]);
     print(`  死因占比（共 ${causeSum} 死）：${top.map(([k, v]) => `${k} ${Math.round((v / causeSum) * 100)}%`).join(" / ")}`);
+  }
+  // 0.11.338：承伤 top5 来源怪——回答「F305 那 3,610 普伤是哪只怪打的」。
+  if (hitterTotals.size) {
+    const topHitters = [...hitterTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    print(`  承伤 top5 来源怪：${topHitters.map(([name, amount]) => `${name} ${Math.round(amount)}`).join(" / ")}`);
   }
   const bucketSum = [...bucketTotals.values()].reduce((a, b) => a + b, 0);
   if (bucketSum > 0) {

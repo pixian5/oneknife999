@@ -236,6 +236,10 @@ function createPlayer(classId) {
     // 与普攻的 attack*形状倍率完全两套算法，混在一个桶里没法区分「被首领打死」和「踩红圈死」。
     damageBuckets: { normal: 0, elite: 0, boss: 0, summon: 0, hazard: 0, threat: 0 },
     hitBuckets: { normal: 0, elite: 0, boss: 0, summon: 0, hazard: 0, threat: 0 },
+    // 0.11.338：承伤 byName 账本。hitBuckets 只有分类（普/精/首/召唤/危险区/威胁），
+    // 无法回答「同一承伤桶里是哪种怪打的」——F305 的 `普伤 3,610` 到底是单只高攻怪还是 6 只摊，
+    // 直接决定该改单层怪档位还是改全局承伤预算，所以这里单独记一份按怪名的累计。
+    hitBucketsByName: {},
     // 统计
     potionUsed: 0,
     // 0.11.335：喝药/死亡按「清层段 / 首领战段」拆开记账。全局死因只回答「谁打死的」，
@@ -595,6 +599,11 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
   }
   player.damageBuckets[bucket] += total;
   player.hitBuckets[bucket] += 1;
+  // 0.11.338：按怪名分桶（只记怪打玩家的量，不含危险区/威胁）。
+  {
+    const who = attacker.boss ? `${attacker.name || "首领"}` : `${attacker.name || "未知怪"}${attacker.elite ? "（精英）" : ""}`;
+    player.hitBucketsByName[who] = (player.hitBucketsByName[who] || 0) + total;
+  }
   if (attacker.boss && attacker.poisonStacks) {
     player.poison = clamp(player.poison + 1, 0, 5);
     player.poisonSource = bucket;
@@ -1601,6 +1610,8 @@ function simulateMap(player, map, rule, stats, logLine) {
   // 这里再单独记一份差值，用于 §4-5「道士普攻按近战吃反伤」到底占多少。
   const reflectStart = player.reflectTaken || 0;
   const hitStart = { ...player.hitBuckets };
+  // 0.11.338：byName 也是跨层累计账本，同样按关快照求差。
+  const hitByNameStart = { ...player.hitBucketsByName };
   let kills = 0;
   let elapsed = 0;
   const DT = 1 / 30; // 30 帧步进，约 33ms
@@ -2131,6 +2142,19 @@ function simulateMap(player, map, rule, stats, logLine) {
     eliteCount,
     damage,
     hits,
+    // 0.11.338：本关承伤 top3 来源怪（按怪名求差，回答「这个承伤桶到底是哪种怪打的」）。
+    topHitters: (() => {
+      const delta = {};
+      for (const [name, amount] of Object.entries(player.hitBucketsByName || {})) {
+        const before = hitByNameStart[name] || 0;
+        const diff = amount - before;
+        if (diff > 0) delta[name] = Math.round(diff);
+      }
+      return Object.entries(delta)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([name, amount]) => ({ name, amount }));
+    })(),
     reflect: Math.max(0, Math.round((player.reflectTaken || 0) - reflectStart)),
     // 0.11.26：首领阶段 1 实耗秒数（进入阶段 2/3 或直接击杀时为 null → 记 bossTime）。
     bossPhase1: Math.round(phase1Time == null ? bossTime : phase1Time),

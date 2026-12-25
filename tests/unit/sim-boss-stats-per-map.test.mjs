@@ -91,3 +91,14 @@ test("0.11.335：工具输出把分段账本上表（药清/药首、死清/死�
   assert.match(tool, /potionBossBase/);
   assert.match(tool, /potionClearThis = Math\.max\(0, potionClearNow - potionClearBase\)/);
 });
+
+test("0.11.338：承伤 byName 账本存在且逐关求差、工具输出 top5 来源怪", () => {
+  // 背景：hitBuckets 只有分类，回答不了「F305 那 3,610 普伤是哪只怪打的」。
+  // 这条契约守三件事：账本挂在 player 上、detail 透出 topHitters、工具打印 top5。
+  // balance-sim 是脚本（顶层执行，import 会真跑一遍模拟），所以这里只读源码断言结构。
+  assert.ok(/hitBucketsByName:\s*\{\}/.test(sim), "player 上应有 hitBucketsByName 账本");
+  assert.ok(/player\.hitBucketsByName\[who\]/.test(sim), "resolveMonsterStrike 里应按怪名累加");
+  assert.ok(/const hitByNameStart = \{ \.\.\.player\.hitBucketsByName \}/.test(sim), "byName 必须按关快照求差");
+  assert.ok(/topHitters:/.test(sim), "detail 必须透出 topHitters");
+  assert.ok(/承伤 top5 来源怪/.test(tool), "工具应打印承伤 top5 来源怪");
+});
