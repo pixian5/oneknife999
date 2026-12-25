@@ -17,10 +17,21 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1&realc
   await page.locator('[data-class="taoist"]').click();
   await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot?.()), { timeout: 15000 });
 
+  await page.bringToFront();
   await page.keyboard.press("k");
   await page.locator('[data-summon-rune="twin"]').waitFor({ state: "visible", timeout: 15000 });
-  await page.locator('[data-summon-rune="twin"]').click();
-  await page.waitForFunction(() => window.__ONEKNIFE_E2E__.testApi.state().player.runes?.summon === "twin");
+  // 0.11.323：技能面板会随 renderAll 重建，定位到的按钮可能在 click 前被替换成新节点（点击落在已脱离文档的元素上，
+  // rune 永远不生效）。全量套件在 2 核机满载时实测过一次 30s 超时，单跑必过。改成「查到就点、没生效就再点」。
+  await page.waitForFunction(
+    () => {
+      const api = window.__ONEKNIFE_E2E__;
+      if (api.testApi.state().player.runes?.summon === "twin") return true;
+      document.querySelector('[data-summon-rune="twin"]')?.click();
+      return false;
+    },
+    null,
+    { timeout: 15000 }
+  );
   await page.keyboard.press("Escape");
 
   const before = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.resource);

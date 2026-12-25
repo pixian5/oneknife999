@@ -11,12 +11,13 @@ const { browserLaunchOptions } = require("./browser-options.cjs");
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
 
-function abyssSave() {
+// 0.11.323：本趟已有祝福时，离开格必须报具体张数（丢掉的是几张，不是「一些」）。
+function abyssSave(blessings = []) {
   const save = JSON.parse(readFileSync("saves/taoist-100-complete.json", "utf8"));
   save.currentMapId = "abyss-F12";
   save.abyssFloor = 12;
   save.abyssBest = 27;
-  save.abyssRun = { seed: 20261214, blessings: [] };
+  save.abyssRun = { seed: 20261214, blessings };
   save.player.x = 480;
   save.player.y = 780;
   save.mapProgress = save.mapProgress || {};
@@ -33,7 +34,14 @@ function abyssSave() {
       localStorage.setItem(key, JSON.stringify(seed));
       sessionStorage.setItem("__abyssLeaveSeeded", "1");
     },
-    { key: SAVE_KEY, seed: abyssSave() }
+    {
+      key: SAVE_KEY,
+      seed: abyssSave([
+        { id: "tough", stacks: 2 },
+        { id: "edge", stacks: 1 },
+        { id: "haste", stacks: 1 }
+      ])
+    }
   );
   const page = await context.newPage();
   const errors = [];
@@ -52,7 +60,8 @@ function abyssSave() {
     });
     assert.equal(node.tag, "BUTTON", "A1 离开深层必须是可点按钮，不能是只读卡片");
     assert.match(node.text, /最深纪录 F27 保留/, `A2 离开前必须写明纪录保留：${node.text}`);
-    assert.match(node.text, /清空本趟祝福/, `A3 离开前必须写明祝福会清空：${node.text}`);
+    // 0.11.323：不再只说「清空本趟祝福」，改为报出具体张数——玩家才知道这一下要丢多少。
+    assert.match(node.text, /本趟 3 张祝福清空/, `A3 离开前必须报出要丢的祝福张数：${node.text}`);
 
     // B 段：第一次点击只进确认态，状态不变（层数与祝福都还在）。
     await page.locator("#regionList [data-abyss-leave]").click();

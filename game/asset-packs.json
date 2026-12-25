@@ -1,5 +1,5 @@
 {
-  "version": "0.11.322",
+  "version": "0.11.323",
   "boot": [
     "assets/hero-warrior.webp",
     "assets/hero-mage.webp",

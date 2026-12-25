@@ -77,6 +77,14 @@ export async function offer(state) {
     state.player.hp = Math.min(afterMaxHp, state.player.hp + Math.max(0, afterMaxHp - beforeMaxHp));
     // 走真实“保存”按钮，复用生产存档链与失败提示；面板打开期间没有其它输入可打断。
     $("saveBtn")?.click();
+    // 0.11.323：选完卡立刻刷新「离开深层」格里的丢失张数。区域导航的绘制签名不含祝福数，
+    // 玩家站在已清层上不会再触发重绘，不刷就会一直显示选卡前的旧数字。
+    void import("./abyss-region.js")
+      .then((m) => {
+        const cell = document.querySelector("[data-abyss-leave] .region-progress");
+        if (cell) cell.textContent = m.abyssLeaveLossText(run.blessings);
+      })
+      .catch(() => {});
   } catch (error) {
     console.error("[oneknife999] 深层祝福面板失败", error);
   } finally {

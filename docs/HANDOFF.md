@@ -6,23 +6,23 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-25（0.11.322 轮）
+> 更新时间：2026-12-25（0.11.323 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
 ## 1. 当前版本与状态
 
-| 项           | 值                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.322**                                                                                           |
-| 代码提交     | 见 `git log`（0.11.322 深层祝福 footer 已叠摘要）                                                      |
-| Tag          | `v0.11.322`（本地 + GitCode + GitHub 镜像同名）                                                        |
-| 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                   |
-| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.322 部署受阻见顶部通知                                 |
-| GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                  |
-| 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                 |
-| 首屏预算     | **76,732B / 77,000B（余 268B）**（0.11.322 实测，6 请求 br 合计；祝福面板在懒 chunk，本轮 0 首屏增量） |
-| 开局三包     | **55,762B br**（6 请求合计，main 36,508B）                                                             |
+| 项           | 值                                                                                      |
+| ------------ | --------------------------------------------------------------------------------------- |
+| 当前版本     | **0.11.323**                                                                            |
+| 代码提交     | 见 `git log`（0.11.323 离开深层报丢失张数）                                             |
+| Tag          | `v0.11.323`（本地 + GitCode + GitHub 镜像同名）                                         |
+| 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）    |
+| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.323 部署受阻见顶部通知                  |
+| GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                   |
+| 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                  |
+| 首屏预算     | **76,660B / 77,000B（余 340B）**（0.11.323 实测，6 请求 br 合计；本轮改动全在懒 chunk） |
+| 开局三包     | **55,762B br**（6 请求合计，main 36,508B）                                              |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
 
@@ -2513,6 +2513,28 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4ce3c07`）· tag `v0.11.289` 双远端已同步。
 - 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
   因为 `loadMap` 这种统一收口一次会做几件事。
+
+## 87. 0.11.323 发布记录（2026-12-25 18:55，离开深层报丢失张数 + summon flake；**部署仍受阻**）
+
+- 缺口：「离开深层」格写「回主线 · 清空本趟祝福」，只是定性描述。F90 的玩家可能叠了 12 张也可能一张没拿，
+  代价完全不同而文本一样；而离开深层是**不可逆**的两段确认操作。
+- 修法：`abyss-region.js` 新增 `abyssLeaveLossText(blessings = state?.abyssRun?.blessings)`
+  → `回主线 · 本趟 3 张祝福清空`；0 张时改口 `回主线 · 本趟没拿祝福，可直接回`（不写「清空 0 张」）。
+  张数从 `runtime.state` 读——`runtime.js` 已在首屏，懒 chunk 多一个 import，**0 首屏字节**。
+- **连带坑**：`render-hud.js` 深层面板的 `panelChanged` 签名是
+  `abyss|floor|best|kills|need|bossDefeated|completed`，**不含祝福张数**。三选一选完卡后这几个值都没变
+  → 面板不重绘 → 离开格一直显示选卡前的旧数字。修法：`abyss-blessing-panel.js` 的 `offer()` 在存档后
+  `import("./abyss-region.js")` 取 `abyssLeaveLossText(run.blessings)` 直接改写该格文本（两处都在懒包，命中缓存不发请求）。
+  另一种改法（把张数塞进签名）要 +40B 左右首屏，弃用。
+- 用例：`ui-abyss-leave` 主场景改播 3 张祝福（`tough×2 + edge×1 + haste×1`），A3 断言 `本趟 3 张祝福清空`；
+  `ui-abyss-choice` 场景 1 选完卡后断言离开格由「没拿祝福」→「1 张祝福清空」（一次锁两套文案 + 刷新机制，
+  刷新是异步 import，断言前 `waitForFunction` 最多等 4s 再取值）。
+- 去 flake：`ui-summon-realcast` 在 0.11.322 全量跑时 30s 超时（`player.runes.summon` 未生效），单跑必过。
+  根因是技能面板随 `renderAll` 重建，`locator.click()` 点到已脱离文档的旧节点。改成 `waitForFunction` 内
+  「查到就点、没生效再点」的自愈循环 + `bringToFront`。
+- 数字：首屏 **76,660B / 77,000B（余 340B）**（bump 后 hash 抖动反而降了 72B，懒 chunk 改动确实 0 增量）；
+  单测 **704/704**；`check` 19/19；`check:doc-links` PASS；`format:check` PASS；UI 132 条。
+- **部署仍受阻**：Instabox 锁至 **2026-12-26 01:18 CST**，线上 **0.11.289**，积压 **35 个版本**（0.11.289→0.11.323）。
 
 ## 86. 0.11.322 发布记录（2026-12-25 18:29，祝福三选一 footer 报「已叠了什么」；**部署仍受阻**）
 

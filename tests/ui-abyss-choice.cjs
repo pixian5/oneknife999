@@ -146,6 +146,19 @@ async function readSave(page) {
       await page.waitForFunction((id) => window.__ONEKNIFE_E2E__.testApi.state().abyssRun?.blessings?.some((b) => b.id === id), picked);
       const run = await readRun(page);
       assert.equal(run.blessings[0].id, picked, "键盘 1 应选中第一张");
+      // 0.11.323：选完卡要立刻刷新「离开深层」格的丢失张数；区域导航签名不含祝福数，不刷就是旧值。
+      // 选卡前该格是「本趟没拿祝福，可直接回」，选完必须变成 1 张（这条也锁 0 张的文案）。
+      await page
+        .waitForFunction(
+          () => /本趟 1 张祝福清空/.test(document.querySelector("#regionList [data-abyss-leave] .region-progress")?.textContent || ""),
+          null,
+          { timeout: 4000 }
+        )
+        .catch(() => {});
+      const leaveCell = await page.evaluate(() =>
+        (document.querySelector("#regionList [data-abyss-leave] .region-progress")?.textContent || "").trim()
+      );
+      assert.match(leaveCell, /本趟 1 张祝福清空/, `选卡后离开格应刷新成 1 张：${leaveCell}`);
       assert.ok(
         run.active.some((entry) => entry.id === picked),
         "选中后 stats.active 应包含该祝福"

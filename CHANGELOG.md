@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.323 — 2026-12-25
+
+### 离开深层前报「要丢几张祝福」
+
+- 缺口：「离开深层」格只写「清空本趟祝福」。F90 的玩家可能叠了 12 张也可能一张没拿，代价完全不同，
+  文本却一模一样；而离开是不可逆的两段确认操作。
+- 修法：`abyss-region.js` 新增 `abyssLeaveLossText()` → `回主线 · 本趟 3 张祝福清空`，
+  0 张时改口 `回主线 · 本趟没拿祝福，可直接回`（不写「清空 0 张」，避免读成也要小心）。
+  张数从已在首屏的 `runtime.state` 读，懒 chunk 改动，首屏 0 增量。
+- 连带修：区域导航重绘签名 `abyss|floor|best|kills|need|bossDefeated|completed` **不含祝福数**，
+  选完卡不会重绘 → 离开格一直显示旧数字。改由 `abyss-blessing-panel.js` 选完卡后主动刷新该格。
+- 用例：`ui-abyss-leave` 播 3 张祝福断言 `本趟 3 张祝福清空`；`ui-abyss-choice` 断言选卡后
+  离开格从「没拿祝福」变成「1 张祝福清空」（同时锁两套文案与刷新机制）。
+- 去 flake：`ui-summon-realcast` 的 `locator.click()` 点在被 `renderAll` 重建的旧节点上会 30s 超时
+  （0.11.322 全量跑实测一次），改成 `waitForFunction` 内自愈点击 + `bringToFront`。
+- 首屏 76,660B / 77,000B（余 340B）；单测 704/704、check 19/19。
+
 ## 0.11.322 — 2026-12-25
 
 ### 深层祝福三选一 footer 报「已叠了什么」

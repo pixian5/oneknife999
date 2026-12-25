@@ -3,6 +3,15 @@
 // 首屏余量只剩两百多字节，把低频文案搬出首屏是最直接的省钱方式（口径见 tools/check-boot-budget.mjs）。
 // 依赖：abyssGrowthText 来自已在首屏的 endgame.js，动态 import 不会再拉新请求。
 import { ABYSS_OPEN_MAX_FLOOR, abyssGrowthText, abyssResumeFloor } from "./endgame.js";
+// 0.11.323：离开深层要报清空几张祝福。runtime.state 已在首屏，lazy 只多加一个 import，首屏 0 字节。
+import { state } from "./runtime.js";
+
+// 离开深层会丢什么：本趟祝福张数（`abyssRun` 只在深层内存在）。卡片面板选完卡也会调这个刷新，
+// 否则站在已清层上，区域导航的签名没变不会重绘，玩家看到的是选卡前的旧张数。
+export function abyssLeaveLossText(blessings = state?.abyssRun?.blessings) {
+  const count = blessings?.length || 0;
+  return count ? `回主线 · 本趟 ${count} 张祝福清空` : "回主线 · 本趟没拿祝福，可直接回";
+}
 
 export function paintAbyssRegion(listEl, tipEl, floor, best, map, progress) {
   const { danger, dangerLabel } = map;
@@ -29,10 +38,11 @@ export function paintAbyssRegion(listEl, tipEl, floor, best, map, progress) {
       <span class="region-progress">${nextLabel}</span>
     </div>`,
     // 第三格给「离开深层」：深层此前是单向门，玩家进深层后没有回主线的入口。
+    // 0.11.323：只写「清空本趟祝福」等于让玩家盲赌——报出具体张数（0 张时改口，避免读成「0 张也要小心」）。
     `<button type="button" class="region-node region-leave" data-abyss-leave="1">
       <span class="region-name">离开深层</span>
       <span class="region-level">最深纪录 F${String(best).padStart(2, "0")} 保留</span>
-      <span class="region-progress">回主线 · 清空本趟祝福</span>
+      <span class="region-progress">${abyssLeaveLossText()}</span>
     </button>`
   ].join("");
 }
