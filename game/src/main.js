@@ -289,7 +289,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.304";
+const CURRENT_APP_VERSION = "0.11.305";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3811,6 +3811,11 @@ export function enhanceItem(slotKey) {
 // 拆解背包装备：同强化，0.11.232 迁到商店懒包。
 export function salvageItem(itemId) {
   return runShopUi("salvageItem", [itemId]);
+}
+
+// 0.11.305：一键拆弱（同样在商店懒包，首屏不背这几十字节的业务逻辑）。
+export function salvageWeakItems() {
+  return runShopUi("salvageWeakItems", []);
 }
 
 // 0.6.0 P2 无尽深层：百图通关后按 T / 走出最终关出口进入。

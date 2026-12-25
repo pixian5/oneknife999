@@ -2017,6 +2017,53 @@ body {
 .inventory-slot .slot-delta.down {
   color: rgba(241, 109, 102, 0.85);
 }
+/* 0.11.305：背包最后一行的「拆弱」——把比当前穿戴更弱的装备一次拆掉。
+   数量直接读 data-salvage-weak（这个属性 JS 本来就要读，别为显示再造一个只写不读的 data-*）。 */
+.inventory-grid .salvage-weak {
+  grid-column: 1 / -1;
+  min-height: 24px;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border: 1px solid rgba(241, 109, 102, 0.32);
+  background: rgba(241, 109, 102, 0.07);
+  color: #f3b1a8;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.4;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.inventory-grid .salvage-weak::before {
+  content: attr(data-salvage-weak) " 件 ";
+}
+
+.inventory-grid .salvage-weak:hover {
+  border-color: rgba(241, 109, 102, 0.6);
+  background: rgba(241, 109, 102, 0.14);
+}
+
+.inventory-grid .salvage-weak.confirming {
+  border-color: var(--amber);
+  background: rgba(231, 179, 107, 0.18);
+  color: var(--amber);
+  font-size: 0;
+}
+
+.inventory-grid .salvage-weak.confirming::after {
+  content: "确认全拆？";
+  font-size: 10px;
+}
+
+/* 触屏：批量拆是不可逆动作，按 44px 触摸目标给足，别让一格小字承担误触风险
+   （真误触也不会立刻生效——两段式还有 5 秒确认窗口兜着）。 */
+@media (pointer: coarse) {
+  .inventory-grid .salvage-weak {
+    min-height: 44px;
+    font-size: 12px;
+  }
+}
+
 .inventory-slot .salvage-btn {
   position: absolute;
   right: 1px;
@@ -4478,7 +4525,6 @@ body.paused .action-bar {
     height: 127px;
   }
 }
-
 
 /* 0.10.82 深层祝福：侧栏已获得条目 + 每 5 层清层的三选一面板。 */
 /* 0.11.181：图鉴按章节折叠。10 章 106 种在 320×568 上原本是 2,387px（十几屏），

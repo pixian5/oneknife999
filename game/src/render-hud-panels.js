@@ -342,6 +342,16 @@ export function renderInventory() {
     ...inventory.map((item, index) => ({ item, index })).filter((entry) => entry.item.slot !== "material"),
     ...inventory.map((item, index) => ({ item, index })).filter((entry) => entry.item.slot === "material")
   ].slice(0, 12);
+  // 0.11.305：顺手把「哪些能一起拆」算出来，给背包底下那条「拆弱」按钮用。
+  // 口径与格内差值标完全一致（effectiveItemPower 相减，空部位按 0），并跳过带套装的。
+  const weakCount = inventory.filter((item) => {
+    if (!EQUIPMENT_SLOT_KEYS.includes(item.slot) || item.setKey) return false;
+    const equipped = state.player.equipment?.[item.slot];
+    return effectiveItemPower(item) - (equipped ? effectiveItemPower(equipped) : 0) < 0;
+  }).length;
+  const weakButton = weakCount
+    ? `<button type="button" class="salvage-weak" data-salvage-weak="${weakCount}" title="拆解这 ${weakCount} 件比当前穿戴更弱的装备（带套装的会跳过）">拆弱</button>`
+    : "";
   setHtml(
     $("inventoryGrid"),
     Array.from({ length: 12 }, (_, slotIndex) => {
@@ -399,7 +409,7 @@ export function renderInventory() {
         ? `<button class="salvage-btn" data-salvage-id="${item.id}" title="拆解：返还 1 黑铁矿石与 10% 价值金币">拆</button>`
         : "";
       return `<div class="inventory-slot" data-item-index="${index}" title="${title}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-${invIcon}.webp" alt="">${item.enhance ? `<span class="enhance">+${item.enhance}</span>` : ""}<span class="slot-power">${powerValue}</span>${deltaBadge}${salvageBtn}</div>`;
-    }).join("")
+    }).join("") + weakButton
   );
 }
 

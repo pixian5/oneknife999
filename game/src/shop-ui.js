@@ -1,6 +1,6 @@
 // 0.10.46：商店/强化业务从 main.js 拆出，仅在打开商店时动态加载。
 // 依赖通过 ctx 注入，避免与 main.js 形成静态循环；状态用 getState() 取当前引用。
-import { BASIC_MATERIAL, SKILL_UPGRADE, enhanceQuote, effectiveItemPower, ENHANCE_RULES } from "./config.js";
+import { BASIC_MATERIAL, SKILL_UPGRADE, enhanceQuote, effectiveItemPower, ENHANCE_RULES, EQUIPMENT_SLOT_KEYS } from "./config.js";
 import { stackMaterial, equipmentSlotCount, salvageReward } from "./drops.js";
 import { buyShopItem, reforgeQuote, reforgeAffix, buyMarksSetItem, MARKS_SET_ID } from "./shop.js";
 
@@ -362,6 +362,46 @@ export function enhanceItem(ctx, slotKey, rollOverride) {
     );
     showToast(`强化失败，保持 +${item.enhance || 0}`);
   }
+  persistGame();
+  renderAll();
+}
+
+// 0.11.305：一键拆掉所有「比当前穿戴更弱」的装备。
+// 背包格左下角已经标出每件强/弱多少（0.11.304），但逐件拆要 12 次点击 + 12 次确认。
+// 两条硬规矩：①只拆严格更弱的（同战力、更强的留着）；②带套装的跳过——拆掉可能让套装失效，
+// 这种决定必须玩家自己一件件做。满背包时先拆弱的腾格，是这一屏最高频的动作。
+export function salvageWeakItems(ctx) {
+  bind(ctx);
+  if (!state) return;
+  const targets = (state.inventory || []).filter((item) => {
+    if (!EQUIPMENT_SLOT_KEYS.includes(item.slot) || item.setKey) return false;
+    const equipped = state.player.equipment?.[item.slot];
+    return effectiveItemPower(item) - (equipped ? effectiveItemPower(equipped) : 0) < 0;
+  });
+  if (!targets.length) {
+    showToast("没有比当前穿戴更弱的装备");
+    return;
+  }
+  let gold = 0;
+  let materials = 0;
+  const names = [];
+  for (const item of targets) {
+    names.push(item.name);
+    state.inventory = state.inventory.filter((entry) => entry.id !== item.id);
+    for (const reward of salvageReward(item).rewards) {
+      if (reward.kind === "gold") {
+        state.player.gold += reward.amount;
+        gold += reward.amount;
+      } else {
+        state.inventory = stackMaterial(state.inventory, reward);
+        materials += 1;
+      }
+    }
+  }
+  logInfo("equipment", "salvageWeak", { count: targets.length, ids: targets.map((item) => item.id), gold });
+  sfx.salvage();
+  log(`一键拆解 <b>${targets.length}</b> 件更弱的装备：返还 ${materials} 黑铁矿石与 ${gold} 金币。`, "loot");
+  showToast(`${targets.length} 件更弱的装备已拆解，+${materials} 黑铁矿石 · +${gold} 金币`);
   persistGame();
   renderAll();
 }

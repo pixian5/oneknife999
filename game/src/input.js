@@ -40,6 +40,7 @@ import {
   selectTarget,
   equipItem,
   salvageItem,
+  salvageWeakItems,
   enhanceItem,
   buyGoods,
   reforgeEquipped,
@@ -628,6 +629,12 @@ export function setupInput() {
     // 长按已经弹出详情条时，随之而来的 click 不再触发穿戴（否则会「先弹条又立刻穿」）。
     if (performance.now() < suppressInventoryClickUntil) return;
     // 拆解按钮优先：点击「拆」拆解该装备（返还基础材料与金币），不触发穿戴。
+    // 0.11.305：「拆弱」按钮在背包最后一行，走同一个两段式实例，只是确认文案不同。
+    const weakBtn = event.target.closest("[data-salvage-weak]");
+    if (weakBtn) {
+      handleGridSalvage(weakBtn);
+      return;
+    }
     const salvageBtn = event.target.closest("[data-salvage-id]");
     if (salvageBtn) {
       // 0.11.156：拆解是不可逆的（装备直接消失，只返 1 件材料 + 10% 金币），
@@ -753,10 +760,16 @@ export function setupInput() {
     if (event.key === "Escape" && itemSheet?.style.display === "flex") closeItemSheet();
   });
   // 背包格内「拆」（桌面端 pointer:fine 才可见）：不可逆，按元素独立两段式。
+  // 0.11.305：同一套两段式也管「拆弱」——批量拆同样不可逆，文案要说清是几件。
   const handleGridSalvage = createTwoStageConfirm({
-    selector: "[data-salvage-id]",
-    message: "再次点击「拆」确认：返还 1 黑铁矿石与 10% 价值金币，装备会消失",
-    onConfirm: (button) => salvageItem(button.dataset.salvageId)
+    selector: "[data-salvage-id],[data-salvage-weak]",
+    resolveMessage: (button) =>
+      button.dataset.salvageWeak
+        ? `再次点击确认：把 ${button.dataset.salvageWeak} 件更弱的装备全部拆解（带套装的已跳过）`
+        : "再次点击「拆」确认：返还 1 黑铁矿石与 10% 价值金币，装备会消失",
+    // 不传 armedLabel：工厂会把它套用到同一个实例的每颗「拆」按钮上，逐件拆也会被改成「确认全拆？」。
+    // 批量按钮的确认态交给 CSS（`.salvage-weak.confirming`），文案在 ::after 里。
+    onConfirm: (button) => (button.dataset.salvageWeak ? salvageWeakItems() : salvageItem(button.dataset.salvageId))
   });
 
   // 装备格强化：不可逆（扣金币 + 可能失败），两段式；报价与失败原因按元素现算。
