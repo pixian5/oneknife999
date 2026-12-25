@@ -1883,6 +1883,12 @@ function simulateMap(player, map, rule, stats, logLine) {
       });
       const stopAt = (boss.radius + 70) * bossReachMultiplier(player.stageNo) * (chaseShape.rangeMult || 1) * 0.92;
       const gap = distance(player, boss);
+      // 0.11.330：把「被追」这件事量化成秒数，死亡数才有归因可言。
+      // 深层死亡数是 0/1 二值（首领普攻命中与否决定生死），±0.3 死/层的差异无法据此调参；
+      // 但「首领有多少秒在移动追人」「玩家有多少秒处在普攻可及距离内」是连续量，不受二值噪声影响。
+      if (gap > stopAt) stats.chaseSec = (stats.chaseSec || 0) + DT;
+      // stopAt = reach × 0.92，所以 gap ≤ stopAt / 0.92 等价于「已经进到 reach 内」。
+      if (gap <= stopAt / 0.92) stats.inReachSec = (stats.inReachSec || 0) + DT;
       if (gap > stopAt) {
         const dx = player.x - boss.x;
         const dy = player.y - boss.y;
@@ -2090,6 +2096,9 @@ function simulateMap(player, map, rule, stats, logLine) {
     level: player.level,
     clearTime,
     bossTime,
+    // 0.11.330：首领战里「被追」的两个连续量（秒），配 bossTime 算占比。
+    chaseSec: Math.round((stats.chaseSec || 0) * 10) / 10,
+    inReachSec: Math.round((stats.inReachSec || 0) * 10) / 10,
     totalTime: elapsed,
     deaths: stats0.deaths,
     potionUsed: player.potionUsed,

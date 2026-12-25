@@ -170,7 +170,12 @@ for (const { classId, result } of runners) {
         bossAttacks: Math.round(detail.bossAttacks ?? 0),
         // 0.11.246：死亡数看不出「0 死但一直在崩」的临界态——远程职业深层恒 0 死，
         // 究竟是「很稳」还是「靠药水吊命」，只能看每层最低血量比例。
-        minHp: Math.round((detail.minHpRatio ?? 1) * 100)
+        minHp: Math.round((detail.minHpRatio ?? 1) * 100),
+        // 0.11.330：首领战「被追秒数 / 贴身秒数」与首领阶段总秒数，用来算占比。
+        // 死亡数是 0/1 二值，这两个是连续量：F305–F311 到底是不是「一直在被追着打」，看这列。
+        chase: detail.chaseSec ?? 0,
+        inReach: detail.inReachSec ?? 0,
+        bossSec: detail.bossTime ?? 0
       };
       if (!samplesByFloor.has(floor)) samplesByFloor.set(floor, []);
       samplesByFloor.get(floor).push(sample);
@@ -208,17 +213,20 @@ for (const { classId, result } of runners) {
       bossDealtHits: Math.round(avg(samples.map((item) => item.bossDealtHits))),
       bossAttacks: Math.round(avg(samples.map((item) => item.bossAttacks))),
       minHp: Math.round(avg(samples.map((item) => item.minHp))),
+      // 追% = 首领在移动追人的秒数 / 首领阶段秒数；贴% = 玩家处在普攻可及距离内的秒数 / 首领阶段秒数。
+      chasePct: Math.round((avg(samples.map((item) => (item.bossSec > 0 ? item.chase / item.bossSec : 0))) || 0) * 100),
+      reachPct: Math.round((avg(samples.map((item) => (item.bossSec > 0 ? item.inReach / item.bossSec : 0))) || 0) * 100),
       mult: mult.attack
     });
   }
   const totalAvg = rows.reduce((sum, row) => sum + row.avgDeaths, 0);
-  print(`层  平均死 区间   零死  清/Boss/总(s)      伤 普/回/危/精        命中  最低血  层倍率`);
+  print(`层  平均死 区间   零死  清/Boss/总(s)      伤 普/回/危/精        命中  最低血  追%/贴%  层倍率`);
   for (const row of rows) {
     print(
       `F${row.floor} ${row.avgDeaths.toFixed(1).padStart(5)}  ${String(row.minDeaths)}-${String(row.maxDeaths)}  ` +
         `${row.deathFree}/${SEEDS}  ${String(row.clear).padStart(3)}/${String(row.boss).padStart(3)}/${String(row.total).padStart(3)}  ` +
         `${String(row.dmgNormal).padStart(5)}/${String(row.dmgBoss).padStart(5)}/${String(row.dmgHazard).padStart(5)}/${String(row.dmgElite).padStart(4)}  ` +
-        `${String(row.hits).padStart(4)}  ${String(row.minHp).padStart(4)}%  ${row.mult.toFixed(2)}  Boss伤${row.bossDealt}(${row.bossDealtHits}击/${row.bossAttacks}手)`
+        `${String(row.hits).padStart(4)}  ${String(row.minHp).padStart(4)}%  ${String(row.chasePct).padStart(3)}/${String(row.reachPct).padStart(3)}  ${row.mult.toFixed(2)}  Boss伤${row.bossDealt}(${row.bossDealtHits}击/${row.bossAttacks}手)`
     );
   }
   const causeSum = [...causeTotals.values()].reduce((a, b) => a + b, 0);
