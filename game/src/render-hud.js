@@ -23,7 +23,8 @@ import {
 } from "./runtime.js";
 
 // 0.11.270：深层尽头文案只留一份——目标卡与右侧任务面板共用，避免同一段长句在包里出现两次。
-const ABYSS_END_TEXT = `F${ABYSS_OPEN_MAX_FLOOR} 是目前最后设计的一层，没有下一层：换难度重打主线、刷深层祝福或练装备都能继续变强，后续扩层会直接从这里接上。`;
+// 0.11.317：这句压缩了约 50B——首屏余量只剩两百多字节，长尾说明按「能删的字删掉、信息不丢」重写。
+const ABYSS_END_TEXT = `F${ABYSS_OPEN_MAX_FLOOR} 是当前最后设计的一层：可换难度重打主线、刷祝福或练装备，后续扩层从这里接上。`;
 
 // 0.10.42：HUD 侧独立缓存，避免与 render.js 的世界绘制共享可变状态。
 let skillSkeletonSignature = "";
@@ -606,6 +607,8 @@ function renderRegion() {
     const best = Math.max(abyssFloor, state.abyssBest || 0);
     const signature = ["abyss", abyssFloor, best, progress.kills, progress.need, progress.bossDefeated, progress.completed].join("|");
     if (!panelChanged($("regionList"), signature)) return;
+    // 0.11.317：第三格让给「离开深层」后，里程碑提示不再单独占位——清层时 abyss-pace 会播报
+    // 里程碑达成，目标卡也写着「里程碑已达成」，这里不再重复一遍（首屏余量只剩两百多字节）。
     setText(document.querySelector(".region-tip"), `第 ${abyssFloor} 层 / 最深 ${best} 层`);
     const nextLabel =
       abyssFloor >= ABYSS_OPEN_MAX_FLOOR
@@ -631,11 +634,13 @@ function renderRegion() {
           <span class="region-level" title="深层倍率按基础值加法，不是每层复利">深层成长·${abyssGrowthText()}</span>
           <span class="region-progress">${nextLabel}</span>
         </div>`,
-        `<div class="region-node">
-          <span class="region-name">最深纪录 F${String(best).padStart(2, "0")}</span>
-          <span class="region-level">存档记录 · 可继续刷新</span>
-          <span class="region-progress">${best >= 10 ? `每 10 层首领 · 里程碑 F${Math.floor(best / 10) * 10}` : "每 10 层为首领层"}</span>
-        </div>`
+        // 0.11.317：第三格从「只读的最深纪录」改成「离开深层」按钮——深层此前是单向门，
+        // 玩家进深层后没有回主线的入口；最深纪录移进这格副标题，信息没丢、还多一条回头路。
+        `<button type="button" class="region-node region-leave" data-abyss-leave="1">
+          <span class="region-name">离开深层</span>
+          <span class="region-level">最深纪录 F${String(best).padStart(2, "0")} 保留</span>
+          <span class="region-progress">回主线 · 清空本趟祝福</span>
+        </button>`
       ].join("")
     );
     return;

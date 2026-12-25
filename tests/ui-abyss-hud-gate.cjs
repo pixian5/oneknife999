@@ -178,6 +178,8 @@ function abyssSave(completed = false) {
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F10");
     // 0.11.107：这里原先固定 waitForTimeout(180) 等 HUD 懒包写 DOM，宿主机一忙就抓到上一档的
     // 「走出口切换」（0.11.107 全量 UI 首跑 abyss-hud 偶发红根因）。改成条件等待里程碑区域文案落地。
+    // 0.11.317：区域导航第三格从「最深纪录 + 里程碑提示」改成「离开深层」，
+    // 里程碑提示不再在导航里重复（清层时 abyss-pace 会播报、目标卡写着「里程碑已达成」）。
     await page.waitForFunction(() => document.querySelector(".region-tip")?.textContent === "第 10 层 / 最深 10 层", null, {
       timeout: 8000
     });
@@ -187,8 +189,9 @@ function abyssSave(completed = false) {
       text: document.querySelector("#mapObjectiveText")?.textContent,
       reward: document.querySelector("#questReward")?.textContent
     }));
-    assert.equal(milestone.region, "第 10 层 / 最深 10 层", `里程碑区域导航错误：${milestone.region}`);
-    assert.ok(milestone.nodes.includes("里程碑 F10"), `里程碑卡片缺失：${milestone.nodes}`);
+    assert.equal(milestone.region, "第 10 层 / 最深 10 层", `里程碑区域文案错误：${milestone.region}`);
+    assert.ok(milestone.nodes.includes("最深纪录 F10 保留"), `最深纪录不该丢：${milestone.nodes}`);
+    assert.ok(milestone.nodes.includes("离开深层"), `深层导航缺「离开深层」入口：${milestone.nodes}`);
     assert.ok(milestone.text.includes("里程碑已达成"), `里程碑目标描述错误：${milestone.text}`);
     assert.ok(!milestone.reward.includes("60 金币"), `里程碑仍在显示主线奖励：${milestone.reward}`);
 

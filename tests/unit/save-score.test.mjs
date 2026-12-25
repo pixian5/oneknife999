@@ -39,11 +39,12 @@ test("真正更靠后的另一标签仍判为领先（深层最高层优先于�
   assert.ok(progressScore(other) > progressScore(me));
 });
 
-test("等级 > 主线通关数 > 深层最高层 > 当前深层", () => {
+test("等级 > 主线通关数 > 深层最高层（当前层不参与）", () => {
   assert.ok(progressScore(save({ player: { level: 42 }, abyssBest: 0 })) > progressScore(save({ player: { level: 41 }, abyssBest: 9999 })));
   assert.ok(progressScore(save({ mapProgress: mainMaps(99) })) > progressScore(save({ mapProgress: mainMaps(98), abyssBest: 999 })));
   assert.ok(progressScore(save({ abyssBest: 2 })) > progressScore(save({ abyssBest: 1, abyssFloor: 999 })));
-  assert.ok(progressScore(save({ abyssBest: 2, abyssFloor: 2 })) > progressScore(save({ abyssBest: 2, abyssFloor: 1 })));
+  // 0.11.317：同最高层下「当前层更深」不算进度——离开深层会把当前层归 0，不能因此判成落后。
+  assert.equal(progressScore(save({ abyssBest: 2, abyssFloor: 2 })), progressScore(save({ abyssBest: 2, abyssFloor: 0 })));
 });
 
 test("空档/脏数据不抛错，保底按 1 级计分", () => {
@@ -56,4 +57,11 @@ test("save-sync 复用该评分函数，不再自己数 Object.values(completed)
   assert.match(saveSyncSrc, /import \{ progressScore \} from "\.\/save-score\.js"/);
   assert.doesNotMatch(saveSyncSrc, /Object\.values\(save\?\.mapProgress/);
   assert.doesNotMatch(saveSyncSrc, /Object\.values\(state\.mapProgress/);
+});
+
+test("核心回归：离开深层（当前层归 0、最深纪录不变）分数不能下降，否则落盘被拒", () => {
+  const inAbyss = save({ abyssBest: 27, abyssFloor: 27 });
+  const left = save({ abyssBest: 27, abyssFloor: 0 });
+  assert.equal(progressScore(left), progressScore(inAbyss), "离开深层不算进度倒退");
+  assert.ok(progressScore(left) >= progressScore(inAbyss));
 });

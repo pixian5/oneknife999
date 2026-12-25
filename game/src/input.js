@@ -51,6 +51,7 @@ import {
   setSummonRune,
   setDifficulty,
   enterAbyss,
+  leaveAbyss,
   saveGame,
   resetGame,
   exportSave,
@@ -393,6 +394,17 @@ export function setupInput() {
   });
   refreshMuteLabel();
   $("exportBtn").addEventListener("click", exportSave);
+  // 0.11.317：离开深层是不可逆的（本趟祝福清空），沿用两段式确认；
+  // 按钮每次重渲染都会换新元素，所以用 selector 代理 + 按元素武装。
+  const handleLeaveAbyssIntent = createTwoStageConfirm({
+    selector: "[data-abyss-leave]",
+    message: "再点一次「离开深层」：本趟祝福清空，最深纪录保留",
+    onConfirm: () => leaveAbyss()
+  });
+  $("regionList").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-abyss-leave]");
+    if (button) handleLeaveAbyssIntent(button);
+  });
   $("importBtn").addEventListener("click", () => handleImportIntent());
   $("importFile").addEventListener("change", (event) => {
     const file = event.target.files?.[0];

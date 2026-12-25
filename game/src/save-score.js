@@ -10,13 +10,12 @@ export function clearedMainMaps(save) {
   return Object.entries(save?.mapProgress || {}).filter(([id, item]) => item && item.completed && !id.startsWith(ABYSS_MAP_PREFIX)).length;
 }
 
-// 评分：等级 > 主线通关数 > 深层最高层 > 当前深层。金币/装备不参与，避免正常消费被误判为倒退。
+// 评分：等级 > 主线通关数 > 深层最高层。金币/装备不参与，避免正常消费被误判为倒退。
+// 0.11.317：**当前层 abyssFloor 退出评分**。它是可回退的状态而不是进度——
+// 「离开深层」（回主线）会把 abyssFloor 归 0，旧口径下本地分数凭空少一截，
+// 守卫判成「另一个标签更靠前」而**拒绝落盘**，玩家离开深层后一刷新又回到深层里。
+// 进层时 abyssBest 一定会被抬到同一层，所以去掉它不丢判据。
 export function progressScore(save) {
   const player = save?.player || {};
-  return (
-    (Number(player.level) || 1) * 1e9 +
-    clearedMainMaps(save) * 1e6 +
-    Math.max(0, Number(save?.abyssBest) || 0) * 1e3 +
-    Math.max(0, Number(save?.abyssFloor) || 0)
-  );
+  return (Number(player.level) || 1) * 1e9 + clearedMainMaps(save) * 1e6 + Math.max(0, Number(save?.abyssBest) || 0) * 1e3;
 }

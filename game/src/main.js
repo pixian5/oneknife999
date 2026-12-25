@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.316";
+const CURRENT_APP_VERSION = "0.11.317";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3884,6 +3884,9 @@ export function enterAbyss() {
   }
   state.abyssFloor = floor;
   state.abyssBest = Math.max(state.abyssBest || 0, floor);
+  // 0.11.317：记下「从哪张主线图进的深层」，离开深层时回到那里。
+  // 不改存档结构：这张图只在本局内存里用，读档后走 MAP_ORDER 末图的兜底。
+  if (!state.currentMapId?.startsWith(ABYSS_MAP_PREFIX)) state.abyssReturnMapId = state.currentMapId;
   // 0.8.33 程序化地形：每层由层数确定性生成（同层同布局、异层不撞图），不再复用百图地形。
   const map = ensureAbyssMap(floor);
   const mapId = map.id;
@@ -3903,6 +3906,27 @@ export function enterAbyss() {
   const gain = `品质 +${abyssQualityBonus(floor)} 档 · 战力 +${Math.round((abyssDropPowerMult(floor) - 1) * 100)}%`;
   log(`<b>深层第 ${floor} 层</b>：${map.name}，${gain}。${bossFloor ? "首领层，击败后深入。" : "清完后点目标卡或按 T 深入。"}`, "warn");
   showToast(`深层第 ${floor} 层${bossFloor ? " · 首领层" : ""}`);
+  persistGame();
+  renderAll();
+}
+
+// 0.11.317：离开深层。此前深层是**单向门**：区域导航在深层只写「当前层 / 下一层 / 最深纪录」，
+// 深层地图的 rule.exit 是「无出口（按 T 深入）」、exits 为空，T 又必然进下一层——
+// 玩家百图通关进深层之后，再也回不到主线（想刷图鉴、想用难度重打百图都没有入口）。
+// 这里给一条明确的回头路：层数与祝福清空，最深纪录保留。
+export function leaveAbyss() {
+  if (!state) return;
+  const floor = Math.max(0, Number(state.abyssFloor) || 0);
+  if (!floor) return;
+  const back = MAPS[state.abyssReturnMapId] ? state.abyssReturnMapId : MAP_ORDER[MAP_ORDER.length - 1];
+  const target = MAPS[back] || MAPS[MAP_ORDER[0]];
+  state.abyssFloor = 0;
+  state.abyssRun = null;
+  logInfo("abyss", "leave", { floor, best: state.abyssBest || 0, to: target.id });
+  log(`<b>已离开深层</b>：F${floor} 的本趟祝福清空，最深纪录 F${state.abyssBest || 0} 保留。`, "warn");
+  showToast(`已离开深层（最深 F${state.abyssBest || 0} 保留）`);
+  const spawn = { x: target.townRect.x + target.townRect.w / 2, y: target.townRect.y + target.townRect.h / 2 };
+  loadMap(target.id, spawn.x, spawn.y, true);
   persistGame();
   renderAll();
 }

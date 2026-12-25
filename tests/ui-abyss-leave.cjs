@@ -1,0 +1,109 @@
+// 0.11.317 回归：深层必须能回主线。
+// 背景：深层此前是**单向门**——区域导航在深层只写「当前层/下一层/最深纪录」，深层地图 exits 为空、
+// rule.exit 是「无出口（按 T 深入）」，T 又必然进下一层。百图通关进深层后玩家再也回不到主线。
+// 本用例锁三件事：① 深层面板有「离开深层」入口且写明纪录保留；② 第一次点击只进确认态，不改状态；
+// ③ 第二次点击真的回主线：abyssFloor 归 0、祝福清空、最深纪录保留、区域导航回到主线节点。
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("./browser-options.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+const SAVE_KEY = "oneknife999-prototype-save-v4";
+
+function abyssSave() {
+  const save = JSON.parse(readFileSync("saves/taoist-100-complete.json", "utf8"));
+  save.currentMapId = "abyss-F12";
+  save.abyssFloor = 12;
+  save.abyssBest = 27;
+  save.abyssRun = { seed: 20261214, blessings: [] };
+  save.player.x = 480;
+  save.player.y = 780;
+  save.mapProgress = save.mapProgress || {};
+  save.mapProgress["abyss-F12"] = { kills: 5, need: 5, bossDefeated: true, completed: true };
+  return save;
+}
+
+(async () => {
+  const browser = await chromium.launch(browserLaunchOptions());
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+  await context.addInitScript(
+    ({ key, seed }) => {
+      if (sessionStorage.getItem("__abyssLeaveSeeded")) return;
+      localStorage.setItem(key, JSON.stringify(seed));
+      sessionStorage.setItem("__abyssLeaveSeeded", "1");
+    },
+    { key: SAVE_KEY, seed: abyssSave() }
+  );
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === "abyss-F12", null, {
+      timeout: 20000
+    });
+    await page.waitForFunction(() => !!document.querySelector("#regionList [data-abyss-leave]"), null, { timeout: 8000 });
+
+    // A 段：入口存在，且把「最深纪录保留」写在同一格——不能只说「离开」，玩家要知道丢什么、留什么。
+    const node = await page.evaluate(() => {
+      const el = document.querySelector("#regionList [data-abyss-leave]");
+      return { text: el.textContent.replace(/\s+/g, " ").trim(), tag: el.tagName };
+    });
+    assert.equal(node.tag, "BUTTON", "A1 离开深层必须是可点按钮，不能是只读卡片");
+    assert.match(node.text, /最深纪录 F27 保留/, `A2 离开前必须写明纪录保留：${node.text}`);
+    assert.match(node.text, /清空本趟祝福/, `A3 离开前必须写明祝福会清空：${node.text}`);
+
+    // B 段：第一次点击只进确认态，状态不变（层数与祝福都还在）。
+    await page.locator("#regionList [data-abyss-leave]").click();
+    await page.waitForFunction(() => document.querySelector("#regionList [data-abyss-leave]")?.classList.contains("confirming"), null, {
+      timeout: 3000
+    });
+    const armed = await page.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      return { floor: st.abyssFloor, map: st.currentMapId, run: !!st.abyssRun };
+    });
+    assert.equal(armed.floor, 12, "B1 第一次点击不能直接离开（不可逆操作要二次确认）");
+    assert.equal(armed.map, "abyss-F12", "B2 第一次点击后仍应停在原层");
+    assert.equal(armed.run, true, "B3 第一次点击后本趟行程不能丢");
+
+    // C 段：第二次点击真的回主线。
+    await page.locator("#regionList [data-abyss-leave]").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__.testApi.state().abyssFloor === 0, null, { timeout: 8000 });
+    const after = await page.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      return {
+        floor: st.abyssFloor,
+        map: st.currentMapId,
+        best: st.abyssBest,
+        run: st.abyssRun,
+        regionButtons: document.querySelectorAll("#regionList [data-map-id]").length,
+        leaveGone: !document.querySelector("#regionList [data-abyss-leave]"),
+        logs: st.logs.map((entry) => String(entry.message).replace(/<[^>]+>/g, "")).slice(-8)
+      };
+    });
+    assert.equal(after.floor, 0, "C1 离开后 abyssFloor 必须归 0（否则主线会叠上深层倍率）");
+    assert.ok(!String(after.map).startsWith("abyss-F"), `C2 离开后应回到主线地图，实际 ${after.map}`);
+    assert.equal(after.best, 27, "C3 最深纪录必须保留");
+    assert.ok(!after.run, "C4 离开后本趟祝福行程应清空");
+    assert.ok(after.regionButtons > 0, "C5 区域导航必须回到主线节点（否则玩家还是回不去别的地图）");
+    assert.equal(after.leaveGone, true, "C6 回到主线后不该再有「离开深层」入口");
+    assert.ok(
+      after.logs.some((line) => line.includes("已离开深层") && line.includes("F12")),
+      `C7 日志要写清离开的层数与纪录：${JSON.stringify(after.logs)}`
+    );
+
+    // D 段：存档里也落盘了（刷新后仍在主线，不是只改了内存）。
+    const persisted = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}"), SAVE_KEY);
+    assert.equal(Number(persisted.abyssFloor) || 0, 0, "D1 离开深层必须落盘，否则刷新又回深层");
+    assert.equal(Number(persisted.abyssBest) || 0, 27, "D2 落盘后最深纪录仍应是 27");
+
+    assert.deepEqual(errors, [], `页面不应报错：${errors.join("; ")}`);
+    console.log("PASS ui-abyss-leave A1-A3 B1-B3 C1-C7 D1-D2");
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error("FAIL ui-abyss-leave", error.message);
+  process.exit(1);
+});

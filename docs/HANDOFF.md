@@ -1,12 +1,12 @@
 # HANDOFF：一刀999 交接文档
 
-> **0.11.290–0.11.316 部署受阻（2026-12-25 04:20）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
+> **0.11.290–0.11.317 部署受阻（2026-12-25 04:20）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
 > **2026-12-26 01:18 CST**（`cooldownReason=abuse_network_flows`，`swept port 3000 across 7592 destinations`，数据保留），
 > 线上当前 **409**。最后成功部署的是 0.11.289。腾讯云备用通道已不存在（`/var/www/yidao` 与 nginx site 均已删除）。
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-25（0.11.316 轮）
+> 更新时间：2026-12-25（0.11.317 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -14,14 +14,14 @@
 
 | 项           | 值                                                                                                        |
 | ------------ | --------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.316**                                                              |
-| 代码提交     | 见 `git log`（0.11.316 背包筛选空态 + 交接补齐）                            |
-| Tag          | `v0.11.316`（本地 + GitCode + GitHub 镜像同名）                                                           |
+| 当前版本     | **0.11.317**                                                              |
+| 代码提交     | 见 `git log`（0.11.317 离开深层 + 存档守卫漏判）                            |
+| Tag          | `v0.11.317`（本地 + GitCode + GitHub 镜像同名）                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                      |
 | 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.300 部署受阻见顶部通知                                    |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                     |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                                    |
-| 首屏预算     | **76,629B / 77,000B（余 371B）**（0.11.316 实测，6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B） |
+| 首屏预算     | **76,733B / 77,000B（余 267B）**（0.11.317 实测，6 请求 br 合计；`release:e2e` 会 +1 版本、字节抖 ±100B） |
 | 开局三包     | **55,762B br**（6 请求合计，main 36,508B）                                                                |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
@@ -2513,6 +2513,24 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4ce3c07`）· tag `v0.11.289` 双远端已同步。
 - 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
   因为 `loadMap` 这种统一收口一次会做几件事。
+
+## 81. 0.11.317 发布记录（2026-12-25 16:00，离开深层 + 存档守卫漏判；**部署仍受阻**）
+
+- 缺口：深层是**单向门**——`MAP_CLEAR_RULES[...].exit` 为「无出口（按 T 深入）」、`map.exits` 为空、
+  `runTravelAction()` 在 `abyssFloor > 0` 时必然 `enterAbyss()`、区域导航在深层只渲染当前层/下一层/最深纪录。
+  百图通关进深层后没有任何回主线的入口（实测可点节点 0 个），想刷图鉴/换难度重打主线都做不到。
+- 修法：第三格改「离开深层」按钮（`最深纪录 F27 保留` / `回主线 · 清空本趟祝福`）；`leaveAbyss()` 记
+  `abyssReturnMapId`（进层时快照，兜底 `MAP_ORDER` 末图），`abyssFloor = 0`、`abyssRun = null`、
+  `abyssBest` 保留，走既有 `loadMap` + `persistGame` + `renderAll`；接 `createTwoStageConfirm` 两段确认。
+- **真 bug（本轮最有价值的一条）**：`save-score.js` 的 `progressScore` 把可回退的 `abyssFloor` 计入进度，
+  离开深层后本地分数下降 → `save-sync` 写入前守卫判「其他标签更靠前」**拒绝落盘** → 刷新又回深层。
+  修法：评分只按 `abyssBest`（进层一定把 best 抬到同层，不丢判据）；`tests/unit/save-score.test.mjs` 加回归。
+- 用例：新增 `tests/ui-abyss-leave.cjs`（A1–A3 / B1–B3 / C1–C7 / D1–D2）；反证：`leaveAbyss` 不归 0 → C1 超时红；
+  `+ abyssFloor` 加回评分 → 单测两条红。
+- 字节：76,629 → **76,733B（余 267B）**，顺手把 F330 内容尽头长文案压约 50B；
+- 区域导航第三格原带的「里程碑 F20」预告不再重复（清层播报 + 目标卡已有），`ui-abyss-hud-gate` 断言同步改。
+- 数字旁白：单测 701/701、`check` 19/19、UI 用例 **130 条**；**全量 UI 130/130（875s）**。
+- **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上仍是 **0.11.289**，积压 **28 个版本**（0.11.290–0.11.317）。
 
 ## 80. 0.11.316 发布记录（2026-12-25 15:00，背包筛选空态 + 交接补齐；**部署仍受阻**）
 
