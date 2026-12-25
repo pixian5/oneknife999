@@ -199,8 +199,10 @@ export function getCamera(scale = getViewScale()) {
   return ready ? renderModule.getCamera(scale) : { x: 0, y: 0, scale };
 }
 
-export function showToast(message) {
-  if (ready) return renderModule.showToast(message);
+// 0.11.326：front 必须透传给真正的渲染包——早期这里是单参转发，main.js 传的 `true`
+// 被静默丢掉，复活提示依旧排在「继续游戏」后面十秒才出现（UI 用例红的核心原因）。
+export function showToast(message, front = false) {
+  if (ready) return renderModule.showToast(message, front);
   showToastFallback(message);
 }
 

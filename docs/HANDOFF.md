@@ -6,7 +6,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-25（0.11.325 轮）
+> 更新时间：2026-12-25（0.11.326 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -14,14 +14,14 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.325**                                                                         |
-| 代码提交     | 见 `git log`（0.11.325 离开深层本趟回顾卡）                                          |
-| Tag          | `v0.11.325`（本地 + GitCode + GitHub 镜像同名）                                      |
+| 当前版本     | **0.11.326**                                                                         |
+| 代码提交     | 见 `git log`（0.11.326 复活提示插队）                                          |
+| Tag          | `v0.11.326`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.325 部署受阻见顶部通知               |
+| 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.326 部署受阻见顶部通知               |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
-| 首屏预算     | **76,635B / 77,000B（余 365B）**（0.11.324 实测，6 请求 br 合计）                    |
+| 首屏预算     | **76,720B / 77,000B（余 280B）**（0.11.326 实测，6 请求 br 合计）                    |
 | 开局三包     | **55,762B br**（6 请求合计，main 36,508B）                                           |
 
 ## 1.5 0.11.75 → 0.11.120 主线（三分钟版）
@@ -2513,6 +2513,26 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4ce3c07`）· tag `v0.11.289` 双远端已同步。
 - 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
   因为 `loadMap` 这种统一收口一次会做几件事。
+
+## 90. 0.11.326 发布记录（2026-12-25 19:56，复活提示插队；**部署仍受阻**）
+
+- 缺口：`showToast` 是串行队列（上限 5 条、每条 1.8s + 0.2s 间隔）。深层里死亡时队列常压着「深层第 N 层」
+  「本层入场限带 X 瓶药水」「继续游戏」，`die()` 写的「已复活：毒蛛 · 本图连死 6 次 · 按 F 买药」只能排到队尾，
+  玩家看到死因时又已经走回怪堆——日志同步写了，但**看不见就等于没有**。
+- 做法：`render.js` 的 `showToast(message, front = false)`——`front` 时
+  `toastQueue.length = 0` → `clearTimeout(toastTimer)` → `toastTimer = null` → 移除 `.show`，再入队并立刻 `pumpToast()`。
+  清定时器这一步不能省：旧定时器会在 1.8s 后把新提示提前关掉。只有 `die()` 的 `revive()` 传 `true`。
+- **真凶（下次别重走）**：首屏门面 `render-lazy.js` 的 `export function showToast(message)` 是**单参**转发，
+  main.js 传的 `true` 被 JS 静默丢弃 → 懒包永远走普通入队。用例因此必红，且现象具有强误导性：
+  `player.deaths` +1、日志已写「你在野外倒下」，只有 toast 不动。
+  排查反例也要记住：`grep toastQueue game/main.js` 为 0 次**不是证据**（terser 会改名）；有效锚点是
+  `game/chunks/render.js` 里 `classList.remove("show")` 旁的 `be.length=0,clearTimeout(Q)`。
+- 顺带：删掉 `leaveAbyss()` 的「已离开深层（最深 F… 保留）」toast（0.11.325 回顾卡已完整覆盖），首屏 −116B、队列省 1.8s。
+- 用例：新增 `tests/ui-toast-priority.cjs`（`npm run test:ui:toast-priority`）：暂停/恢复 3 次攒 3 条「继续游戏」→
+  `modules.main.die()` → 400ms 内 `#toast` 必须是「已复活…」且不含「继续游戏」。
+- 数字：首屏 **76,720B / 77,000B（余 280B）**（门面透传 +48B）；单测 708/708 · check 19/19 · doc-links PASS ·
+  全量 UI **133/133** · http-check **97/97**。
+- **部署仍受阻**：Instabox 锁至 **2026-12-26 01:18 CST**，线上 **0.11.289**，积压 **38 个版本**（0.11.289→0.11.326）。
 
 ## 89. 0.11.325 发布记录（2026-12-25 20:05，离开深层弹「本趟回顾」；**部署仍受阻**）
 

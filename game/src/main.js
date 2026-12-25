@@ -290,7 +290,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.325";
+const CURRENT_APP_VERSION = "0.11.326";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2657,7 +2657,8 @@ export function die() {
   // 文案一长，被裁掉的正是末尾那句最该看的出口建议（0.11.289 起是「按 F 买药」）。完整死因仍原样进日志行。
   const brief = [recap.killer, recap.poison && `毒 ${recap.poison} 层`, recap.underfoot && "脚下危险区"].filter(Boolean).join(" · ");
   const head = `已复活：${brief}`;
-  const revive = (tip) => showToast(tip ? `${head} · ${tip}` : head);
+  // 第 2 参插队：复活提示要立刻顶掉队列里的旧提示（进层/继续游戏等）。
+  const revive = (tip) => showToast(tip ? `${head} · ${tip}` : head, true);
   // 0.11.288：预算按**整条 toast**算——怪名长（「裂碑领主·反伤」）时前缀自己就吃掉一截，后缀要知道还剩多少字，
   // 否则又回到「靠省略号裁掉动作」的老路；分隔符 ` · ` 的 3 字也计入。
   // 0.11.295：第 5 参传当前地图——买不起药时文案要报「还差几只」（单只金币来自本图怪表）。
@@ -3927,7 +3928,6 @@ export function leaveAbyss() {
   state.abyssRun = null;
   logInfo("abyss", "leave", { floor, best: state.abyssBest || 0, to: target.id });
   log(`<b>已离开深层</b>：F${floor} 的本趟祝福清空，最深纪录 F${state.abyssBest || 0} 保留。`, "warn");
-  showToast(`已离开深层（最深 F${state.abyssBest || 0} 保留）`);
   void import("./abyss-run-recap.js").then((m) => m.showAbyssRunRecap({ run, floor, best: state.abyssBest || 0 })).catch(console.error);
   const spawn = { x: target.townRect.x + target.townRect.w / 2, y: target.townRect.y + target.townRect.h / 2 };
   loadMap(target.id, spawn.x, spawn.y, true);

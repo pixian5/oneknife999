@@ -487,9 +487,17 @@ function pumpToast() {
   }, 1800);
 }
 
-export function showToast(message) {
+// 0.11.326：第二参 = 插队。死因这类「玩家必须马上看到」的提示不能排在旧提示队列后面——
+// 队列 5 条 × 约 2 秒，最长要等 10 秒，复活之后玩家早就看不出自己是怎么死的了。
+export function showToast(message, front = false) {
   const text = String(message ?? "");
   if (!text) return;
+  if (front) {
+    toastQueue.length = 0;
+    clearTimeout(toastTimer);
+    toastTimer = null;
+    $("toast")?.classList.remove("show");
+  }
   if (toastQueue[toastQueue.length - 1] === text) return;
   toastQueue.push(text);
   if (toastQueue.length > 5) toastQueue.shift();
