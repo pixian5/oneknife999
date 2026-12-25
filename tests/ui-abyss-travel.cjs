@@ -103,6 +103,15 @@ const emptySlots = () => ({
   assert.equal(after.map, "abyss-F2", `第 2 层应为程序化深层地图，实际 ${after.map}`);
   assert.notEqual(after.map, before.map, "按 T 后地图必须变化");
 
+  // 0.11.321：深层任务链首句曾写「深入第 N 层」（N=脚下这层），与目标卡的「深入第 N+1 层」同屏打架。
+  // 深层「下一层」只有 abyssFloor+1 一个口径，任务链里不得再出现「深入第 <当前层> 层」。
+  const texts = await page.evaluate(() => ({
+    quest: document.querySelector("#questDescription")?.textContent || "",
+    body: document.body.innerText.replace(/\s+/g, " ")
+  }));
+  assert.match(texts.quest, /深入第 3 层/, `F2 任务链应指向第 3 层：${texts.quest}`);
+  assert.ok(!/深入第\s*2\s*层/.test(texts.body), `F2 全屏不得出现「深入第 2 层」（脚下这层）：${texts.quest}`);
+
   assert.deepEqual(errors, [], `页面异常：${errors.join(" | ")}`);
   process.stdout.write(`ABYSS TRAVEL PASS ${before.map} → ${after.map}（第 2 层确定性地形）\n`);
   await browser.close();

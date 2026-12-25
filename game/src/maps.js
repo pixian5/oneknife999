@@ -72,7 +72,10 @@ function abyssStory(floor, chapter) {
     chapterTitle: `无尽深层 · ${chapter.name}`,
     beatTitle: `深层 F${floor} · ${siteName}`,
     premise: "百图之下是被玄烬余烬反复重熔的深层，地形没有尽头。",
-    objective: `深入第 ${floor} 层，击破${chapter.boss}的回响`,
+    // 0.11.321：这里不再写层号。旧文案是「深入第 ${floor} 层」——玩家正站在第 floor 层，
+    // 任务链拼出来就是「深入第 90 层…；…按 T 深入第 91 层」，同屏两个层号互相打架（目标卡写的是 91）。
+    // 深层「下一层」唯一口径是 abyssFloor + 1（目标卡 / 区域导航 / 任务链尾部同一处），这里只说本层目标。
+    objective: `击破${chapter.boss}的回响`,
     summary: `第 ${floor} 层由${chapter.name}的余烬重熔而成，怪物的强度随深度不断攀升。`,
     speaker: "深层回声",
     dialogue: `「第 ${floor} 层……你比上一次走得更深。」`,
