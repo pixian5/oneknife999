@@ -5,15 +5,7 @@
 import { effectiveItemPower, PK_RULES, QUEST_REWARD } from "./config.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, mapsLoaded } from "./maps-store.js";
 import { campaignGrowth } from "./maps-core.js";
-import {
-  resolveDifficulty,
-  bestiaryStats,
-  setCounts,
-  nextSetTier,
-  abyssGrowthText,
-  clearedMapCount,
-  ABYSS_OPEN_MAX_FLOOR
-} from "./endgame.js";
+import { abyssGrowthText, clearedMapCount, ABYSS_OPEN_MAX_FLOOR } from "./endgame.js";
 import { $, clamp, formatNumber, distance } from "./util.js";
 import { keyLabel } from "./keybinds.js";
 import { computeDamage } from "./combat.js";
@@ -39,18 +31,6 @@ let normalAttackSignature = "";
 // 0.11.189：缓存必须带「地图是否已就绪」这一维。
 // 现场（线上实测 0.11.188）：开局图鉴段先写「载入中」，地图包到位后却变成「图鉴 0/4」并且再也不变——
 // 因为这份缓存在只有 4 张种子图时就被填满，之后一直返回旧数组（图鉴总数永远 4，收集率虚高到 100%）。
-let allMonsterNamesCache = { ready: null, names: [] };
-function allMonsterNames() {
-  const ready = mapsLoaded();
-  if (allMonsterNamesCache.ready !== ready) {
-    allMonsterNamesCache = {
-      ready,
-      names: [...new Set(Object.values(MAPS).flatMap((map) => (map.monsterTypes || []).map((type) => type.name)))]
-    };
-  }
-  return allMonsterNamesCache.names;
-}
-
 // 0.10.49：装备/背包/商店/图鉴四面板再拆一包，首帧只保留核心 HUD。
 // 0.10.50：面板 chunk 首次失败自动隔 300ms 重试一次；仍失败时在对应面板显示可点击的
 // 「面板加载失败，点此重试」。失败过的 URL 会被浏览器模块映射缓存，重试必须带 query 才能重新发请求。
@@ -373,26 +353,10 @@ export function renderPlayer() {
 }
 
 // 0.6.0 P2 终局信息条：难度档 + 怪物图鉴完成度 + 当前套装进度。
+// 0.11.310：整块下沉到不计预算的面板包（该包标题期已预取）：它每帧要遍历 106 种怪算图鉴完成度，
+// 而这些依赖（resolveDifficulty / bestiaryStats / setCounts / nextSetTier）面板包里本来就有。
 export function renderEndgameLine(clearedMaps = 0) {
-  const el = $("endgameLine");
-  if (!el) return;
-  const difficulty = resolveDifficulty(state.difficulty, clearedMaps, state.abyssBest || 0);
-  // 0.11.188：地图懒包未就位时 allMonsterNames() 只有 4 张种子图的怪，图鉴总数会是「4」——
-  // 和 0.11.187 图鉴面板同源的残卷问题，这里改显示「载入中」。
-  const mapsReady = mapsLoaded();
-  const stats = bestiaryStats(state.bestiary || {}, allMonsterNames());
-  const counts = setCounts(state.player.equipment || {});
-  const setEntries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  let setTextValue = "套装无";
-  if (setEntries.length) {
-    const [topKey, pieces] = setEntries[0];
-    const next = nextSetTier(pieces);
-    setTextValue = `${topKey} ${pieces} 件${next ? `（再 ${next.missing} 件 → ${next.tier} 件套）` : "（满套）"}`;
-  }
-  const bestiaryText = mapsReady ? `${stats.seen}/${stats.total}` : "载入中";
-  const signature = `${difficulty.id}|${bestiaryText}|${setTextValue}`;
-  if (!panelChanged(el, signature)) return;
-  setText(el, `难度 ${difficulty.label} · 图鉴 ${bestiaryText} · ${setTextValue}`);
+  requestPanel("renderEndgameLine", clearedMaps);
 }
 
 export function objectiveView() {

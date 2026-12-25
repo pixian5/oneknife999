@@ -958,6 +958,41 @@ export function renderKeybindPanel() {
 }
 
 // 0.10.51：首领情报卡懒加载；内容与 0.10.50 一致。
+// 0.11.310：终局信息条从主包 HUD 下沉到这里（本包不计入首屏预算，标题期已预取）。
+// 每帧要读「难度档 + 图鉴完成度 + 当前套装」，图鉴全集只在 maps 就绪状态变化时重算一次。
+let endgameNamesCache = { ready: null, names: [] };
+function endgameMonsterNames() {
+  const ready = mapsLoaded();
+  if (endgameNamesCache.ready !== ready) {
+    endgameNamesCache = {
+      ready,
+      names: [...new Set(Object.values(MAPS).flatMap((map) => (map.monsterTypes || []).map((type) => type.name)))]
+    };
+  }
+  return endgameNamesCache.names;
+}
+
+export function renderEndgameLine(clearedMaps = 0) {
+  const el = $("endgameLine");
+  if (!el) return;
+  const difficulty = resolveDifficulty(state.difficulty, clearedMaps, state.abyssBest || 0);
+  // 0.11.188：地图懒包未就位时只有 4 张种子图的怪，图鉴总数会是「4」——改显示「载入中」。
+  const mapsReady = mapsLoaded();
+  const stats = bestiaryStats(state.bestiary || {}, endgameMonsterNames());
+  const counts = setCounts(state.player.equipment || {});
+  const setEntries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  let setTextValue = "套装无";
+  if (setEntries.length) {
+    const [topKey, pieces] = setEntries[0];
+    const next = nextSetTier(pieces);
+    setTextValue = `${topKey} ${pieces} 件${next ? `（再 ${next.missing} 件 → ${next.tier} 件套）` : "（满套）"}`;
+  }
+  const bestiaryText = mapsReady ? `${stats.seen}/${stats.total}` : "载入中";
+  const signature = `${difficulty.id}|${bestiaryText}|${setTextValue}`;
+  if (!panelChanged(el, signature)) return;
+  setText(el, `难度 ${difficulty.label} · 图鉴 ${bestiaryText} · ${setTextValue}`);
+}
+
 export function renderBoss() {
   const boss = state.entities.find((entity) => entity.boss);
   const map = activeMap();

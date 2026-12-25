@@ -1,12 +1,12 @@
 # HANDOFF：一刀999 交接文档
 
-> **0.11.290–0.11.309 部署受阻（2026-12-25 04:20）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
+> **0.11.290–0.11.310 部署受阻（2026-12-25 04:20）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
 > **2026-12-26 01:18 CST**（`cooldownReason=abuse_network_flows`，`swept port 3000 across 7592 destinations`，数据保留），
 > 线上当前 **409**。最后成功部署的是 0.11.289。腾讯云备用通道已不存在（`/var/www/yidao` 与 nginx site 均已删除）。
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-25（0.11.309 轮）
+> 更新时间：2026-12-25（0.11.310 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -14,9 +14,9 @@
 
 | 项           | 值                                                                                                        |
 | ------------ | --------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.309**                                                              |
-| 代码提交     | 见 `git log`（0.11.309 详情条补穿戴对比）                                  |
-| Tag          | `v0.11.309`（本地 + GitCode + GitHub 镜像同名）                                                           |
+| 当前版本     | **0.11.310**                                                              |
+| 代码提交     | 见 `git log`（0.11.310 终局条下沉面板包）                                  |
+| Tag          | `v0.11.310`（本地 + GitCode + GitHub 镜像同名）                                                           |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                      |
 | 线上内容版本 | **0.11.289**（部署行见第 53 节）；0.11.290–0.11.300 部署受阻见顶部通知                                    |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                     |
@@ -2513,6 +2513,20 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   · `smoke:online` **3/3** · `THREE-END … drift 0`（三端同为 `4ce3c07`）· tag `v0.11.289` 双远端已同步。
 - 判据：0.11.286 的「提示每步都要能走通」要再往前一格——先问「这步是不是已经自动发生了」，
   因为 `loadMap` 这种统一收口一次会做几件事。
+
+## 74. 0.11.310 发布记录（2026-12-25 11:20，终局信息条下沉面板包；**部署仍受阻**）
+
+- 缺口：0.11.309 吃掉 166B，余量只剩 275B，再加一句主包文案就撞 `minMargin` 200B。
+- 修法：`renderEndgameLine`（每帧由 `renderPlayer` 调用）整体搬进 `render-hud-panels.js`（预算 `excluded`，
+  标题期预取、零请求代价），主包留 `requestPanel("renderEndgameLine", clearedMaps)` 一行；
+  依赖 `resolveDifficulty / bestiaryStats / setCounts / nextSetTier` 面板包本来就有；
+  图鉴全集缓存 `allMonsterNames()` 一起搬走（按 `mapsLoaded()` 状态重算），主包的 `endgame.js` 导入 7 → 3。
+- 字节：76,725B → **76,496B（−229B，余 504B）**。
+- 判据（写进经验）：**承载「该干什么 / 出口在哪」的 HUD 不能下沉**（地图卡 / 目标卡 / 任务链 / 区域条），
+  懒包晚到会让玩家看到空卡片直接卡住操作；状态陈述类（难度 / 图鉴 / 套装）可以晚到。
+- 数字：单测 **702/702**、`check` 19/19、`ui-difficulty-save-count` 复跑 PASS（它正好覆盖终局条
+  「载入中 → 0/106」两段式，是本次下沉最直接的回归）。
+- **部署仍受阻**：Instabox 锁到 **2026-12-26 01:18 CST**，线上仍是 **0.11.289**，积压 **21 个版本**（0.11.290–0.11.310）。
 
 ## 73. 0.11.309 发布记录（2026-12-25 10:45，详情条补「±N」与「装备后三围」；**部署仍受阻**）
 
