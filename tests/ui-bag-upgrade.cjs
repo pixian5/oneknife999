@@ -100,7 +100,8 @@ const tapUpgrade = async (page) => {
       ["黑铁矿石"],
       `换装后筛选状态丢了：${JSON.stringify(afterEquip)}`
     );
-    assert.ok((await countText(page)).includes("更强 0 件"), `换装后计数行没更新：${await countText(page)}`);
+    // 0.11.316：筛到 0 件时不能再写「更强 0 件」——12 格全空会被读成背包坏了，要明确说「是筛掉的」。
+    assert.ok((await countText(page)).includes("暂无更强的装备"), `筛到 0 件时缺空态说明：${await countText(page)}`);
 
     // F：再点一次回到全显示。
     await tapUpgrade(page);

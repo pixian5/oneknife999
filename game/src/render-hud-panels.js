@@ -400,12 +400,10 @@ export function renderInventory() {
   const upgradeLabel = bagOnlyUpgrade ? `只看更强 ${upgradeCount}` : "只看更强";
   const toolsRow = `<div class="bag-tools"><button type="button" class="bag-sort${bagSortMode === "power" ? " on" : ""}" data-bag-sort="${bagSortMode}" title="按有效战力从高到低排（材料仍在最后）；再点回拾取顺序">${sortLabel}</button><button type="button" class="bag-upgrade${bagOnlyUpgrade ? " on" : ""}" data-bag-upgrade="${bagOnlyUpgrade ? 1 : 0}" title="只显示比当前穿戴更强的装备（材料仍保留）；再点显示全部">${upgradeLabel}</button>${weakButton}</div>`;
   if (bagOnlyUpgrade) {
-    setText(
-      $("inventoryCount"),
-      materialKinds
-        ? `更强 ${upgradeCount} 件 · 全 ${gearSlots} 装 · 材料 ${materialKinds} 种`
-        : `更强 ${upgradeCount} 件 · 全 ${gearSlots} 装`
-    );
+    // 0.11.316：筛到 0 件时，12 格全空 + 「更强 0 件」看起来像背包坏了/数据丢了。
+    // 空态要一句话说清「是筛掉的，不是没了」，并顺带把总量写出来。
+    const tail = materialKinds ? ` · 全 ${gearSlots} 装 · 材料 ${materialKinds} 种` : ` · 全 ${gearSlots} 装`;
+    setText($("inventoryCount"), upgradeCount ? `更强 ${upgradeCount} 件${tail}` : `暂无更强的装备${tail}`);
   }
   setHtml(
     $("inventoryGrid"),
