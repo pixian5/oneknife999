@@ -322,6 +322,24 @@ function setHintFor(item) {
   return `套装「${item.setKey}」· 穿上后 ${pieces} 件${next ? `（再 ${next.missing} 件触发 ${next.tier} 件套）` : "（满套）"}`;
 }
 
+// 0.11.306：背包排序（纯 UI 状态，不进存档）。
+// 背包最常回答的问题是「哪件最好是哪件」——12 格按拾取顺序排，强的、弱的混在一起；
+// 战力序把最强的顶到最前，材料仍排在最后（材料不参与比较，混进装备里只会更乱）。
+let bagSortMode = "default";
+let bagToolsBound = false;
+function bindBagTools() {
+  if (bagToolsBound) return;
+  bagToolsBound = true;
+  // 排序只改这一个模块的显示状态，不需要 main / input 参与：
+  // 面板模块自己绑定、自己重渲染，主包一个字节都不花。
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-bag-sort]");
+    if (!button) return;
+    bagSortMode = bagSortMode === "power" ? "default" : "power";
+    renderInventory();
+  });
+}
+
 export function renderInventory() {
   const inventory = state.inventory || [];
   // 签名含 id 与 count：材料堆叠数量变化（count）也触发背包重渲染。
@@ -331,15 +349,20 @@ export function renderInventory() {
     const item = state.player.equipment?.[slotKey];
     return item ? `${item.id}:${item.enhance || 0}:${(item.affixes || []).map((affix) => `${affix.key}${affix.value}`).join("&")}` : "-";
   }).join("|");
-  const signature = `${equippedSignature}||${inventory.map((item) => `${item.id}:${item.count || 1}:${item.enhance || 0}`).join(",")}`;
+  // 0.11.306：排序模式也是渲染输入的一部分——不进签名的话 panelChanged 会早退，
+  // 表现就是「点了排序没反应」（数据没变，只是显示顺序要变）。
+  const signature = `${bagSortMode}||${equippedSignature}||${inventory.map((item) => `${item.id}:${item.count || 1}:${item.enhance || 0}`).join(",")}`;
   if (!panelChanged($("inventoryGrid"), signature)) return;
+  bindBagTools();
   // 0.8.56：材料不占装备容量，但旧渲染仍按原数组取前 12 件——12 种材料会把新装备挤到
   // 不可见的第 13 格。现在先排装备、再排材料，并把计数改为“装备 N/12 · 材料 M 种”。
   const gearSlots = equipmentSlotCount(inventory);
   const materialKinds = inventory.length - gearSlots;
   setText($("inventoryCount"), materialKinds ? `${gearSlots}/12 装 · 材料 ${materialKinds} 种` : `${gearSlots}/12`);
+  const gearEntries = inventory.map((item, index) => ({ item, index })).filter((entry) => entry.item.slot !== "material");
+  if (bagSortMode === "power") gearEntries.sort((a, b) => effectiveItemPower(b.item) - effectiveItemPower(a.item));
   const visibleEntries = [
-    ...inventory.map((item, index) => ({ item, index })).filter((entry) => entry.item.slot !== "material"),
+    ...gearEntries,
     ...inventory.map((item, index) => ({ item, index })).filter((entry) => entry.item.slot === "material")
   ].slice(0, 12);
   // 0.11.305：顺手把「哪些能一起拆」算出来，给背包底下那条「拆弱」按钮用。
@@ -352,6 +375,9 @@ export function renderInventory() {
   const weakButton = weakCount
     ? `<button type="button" class="salvage-weak" data-salvage-weak="${weakCount}" title="拆解这 ${weakCount} 件比当前穿戴更弱的装备（带套装的会跳过）">拆弱</button>`
     : "";
+  // 0.11.306：工具行常驻（排序总能用），拆弱只在真有更弱件时出现。
+  const sortLabel = bagSortMode === "power" ? "排序：战力" : "排序：默认";
+  const toolsRow = `<div class="bag-tools"><button type="button" class="bag-sort${bagSortMode === "power" ? " on" : ""}" data-bag-sort="${bagSortMode}" title="按有效战力从高到低排（材料仍在最后）；再点回拾取顺序">${sortLabel}</button>${weakButton}</div>`;
   setHtml(
     $("inventoryGrid"),
     Array.from({ length: 12 }, (_, slotIndex) => {
@@ -409,7 +435,7 @@ export function renderInventory() {
         ? `<button class="salvage-btn" data-salvage-id="${item.id}" title="拆解：返还 1 黑铁矿石与 10% 价值金币">拆</button>`
         : "";
       return `<div class="inventory-slot" data-item-index="${index}" title="${title}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-${invIcon}.webp" alt="">${item.enhance ? `<span class="enhance">+${item.enhance}</span>` : ""}<span class="slot-power">${powerValue}</span>${deltaBadge}${salvageBtn}</div>`;
-    }).join("") + weakButton
+    }).join("") + toolsRow
   );
 }
 

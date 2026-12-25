@@ -2019,10 +2019,37 @@ body {
 }
 /* 0.11.305：背包最后一行的「拆弱」——把比当前穿戴更弱的装备一次拆掉。
    数量直接读 data-salvage-weak（这个属性 JS 本来就要读，别为显示再造一个只写不读的 data-*）。 */
-.inventory-grid .salvage-weak {
+/* 0.11.306：背包底部工具行——排序常驻，「拆弱」只在真有更弱件时出现。 */
+.inventory-grid .bag-tools {
+  display: flex;
   grid-column: 1 / -1;
-  min-height: 24px;
+  gap: 4px;
   margin-top: 2px;
+}
+
+.inventory-grid .bag-sort {
+  flex: 0 0 auto;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.4;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.inventory-grid .bag-sort.on {
+  border-color: var(--teal);
+  color: var(--teal);
+  background: rgba(98, 213, 198, 0.1);
+}
+
+.inventory-grid .salvage-weak {
+  flex: 1 1 auto;
+  min-height: 24px;
   padding: 2px 6px;
   border: 1px solid rgba(241, 109, 102, 0.32);
   background: rgba(241, 109, 102, 0.07);
@@ -2058,7 +2085,8 @@ body {
 /* 触屏：批量拆是不可逆动作，按 44px 触摸目标给足，别让一格小字承担误触风险
    （真误触也不会立刻生效——两段式还有 5 秒确认窗口兜着）。 */
 @media (pointer: coarse) {
-  .inventory-grid .salvage-weak {
+  .inventory-grid .salvage-weak,
+  .inventory-grid .bag-sort {
     min-height: 44px;
     font-size: 12px;
   }
