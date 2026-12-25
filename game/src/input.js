@@ -711,7 +711,9 @@ export function setupInput() {
     const step = (before, after) => (before === after ? `${after}` : `${before}→${after}`);
     return `装备后：攻击 ${step(preview.before.attack, preview.after.attack)} · 生命 ${step(preview.before.hp, preview.after.hp)} · 防御 ${step(preview.before.defense, preview.after.defense)}`;
   }
-  function openItemSheet(item) {
+  // 0.11.311：`slotNote` 是面板懒包写在格子上的纯文本（套装 / 强化继承 / 深层档位），
+  // 主包只负责转贴——不 import 懒包的任何模块，省字节也不增加首屏依赖。
+  function openItemSheet(item, slotNote = "") {
     if (!item || !itemSheet) return;
     sheetItemId = item.id;
     resetSheetSalvage();
@@ -722,7 +724,12 @@ export function setupInput() {
     const power = effectiveItemPower(item);
     $("itemSheetMeta").textContent = isMaterial ? `材料 ×${item.count || 1}` : `有效战力 ${power}（${sheetCompareText(item, power)}）`;
     const affixText = (item.affixes || []).map((affix) => `${affix.label} +${affix.value}${affix.percent ? "%" : ""}`).join("、");
-    $("itemSheetDesc").textContent = [item.desc || "", affixText ? `词缀：${affixText}` : "", sheetPreviewText(item)]
+    $("itemSheetDesc").textContent = [
+      item.desc || "",
+      affixText ? `词缀：${affixText}` : "",
+      sheetPreviewText(item),
+      String(slotNote || "")
+    ]
       .filter(Boolean)
       .join("　·　");
     // 材料既不能穿戴也不能拆解，按钮直接收起，只留「关闭」；消耗品按钮文案是「使用」。
@@ -770,7 +777,7 @@ export function setupInput() {
       // 让紧随其后的 click 失效，避免「弹条的同一秒又把装备穿上」。
       suppressInventoryClickUntil = performance.now() + 700;
       navigator.vibrate?.(12);
-      openItemSheet(item);
+      openItemSheet(item, slot.dataset.sheetNote);
     }, LONG_PRESS_MS);
   });
   $("inventoryGrid").addEventListener("pointermove", (event) => {

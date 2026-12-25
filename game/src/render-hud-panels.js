@@ -351,7 +351,9 @@ export function renderInventory() {
   }).join("|");
   // 0.11.306：排序模式也是渲染输入的一部分——不进签名的话 panelChanged 会早退，
   // 表现就是「点了排序没反应」（数据没变，只是显示顺序要变）。
-  const signature = `${bagSortMode}||${equippedSignature}||${inventory.map((item) => `${item.id}:${item.count || 1}:${item.enhance || 0}`).join(",")}`;
+  // 0.11.311：层数必须进签名——格内 title / data-sheet-note 里的「深层档位 ×N」按当前层数算，
+  // 深层回百图（abyssFloor 归零）时若不重渲染，玩家会一直看到上一层的倍率（0.11.306 排序漏签名的同款）。
+  const signature = `${bagSortMode}||${state.abyssFloor || 0}||${equippedSignature}||${inventory.map((item) => `${item.id}:${item.count || 1}:${item.enhance || 0}`).join(",")}`;
   if (!panelChanged($("inventoryGrid"), signature)) return;
   bindBagTools();
   // 0.8.56：材料不占装备容量，但旧渲染仍按原数组取前 12 件——12 种材料会把新装备挤到
@@ -434,7 +436,10 @@ export function renderInventory() {
       const salvageBtn = canSalvage
         ? `<button class="salvage-btn" data-salvage-id="${item.id}" title="拆解：返还 1 黑铁矿石与 10% 价值金币">拆</button>`
         : "";
-      return `<div class="inventory-slot" data-item-index="${index}" title="${title}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-${invIcon}.webp" alt="">${item.enhance ? `<span class="enhance">+${item.enhance}</span>` : ""}<span class="slot-power">${powerValue}</span>${deltaBadge}${salvageBtn}</div>`;
+      // 0.11.311：title 里那三段（套装 / 强化继承 / 深层档位）手机上永远读不到（没有悬停）。
+      // 单独给详情条留一份纯文本副本：输入层长按时原样取走，主包不 import 任何新模块（零字节依赖）。
+      const sheetNote = [setHint, inheritHint.trim(), abyssTierHint.trim()].filter(Boolean).join(" · ");
+      return `<div class="inventory-slot" data-item-index="${index}" title="${title}" data-sheet-note="${sheetNote}"><span class="quality-line" style="color:${item.color}"></span><img class="slot-icon" src="assets/equip-${invIcon}.webp" alt="">${item.enhance ? `<span class="enhance">+${item.enhance}</span>` : ""}<span class="slot-power">${powerValue}</span>${deltaBadge}${salvageBtn}</div>`;
     }).join("") + toolsRow
   );
 }

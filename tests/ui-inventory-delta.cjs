@@ -160,6 +160,67 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
     assert.match(downSheet.meta, /比当前穿戴 −20/, `更弱那件的详情条没写差值：${downSheet.meta}`);
     const sameSheet = await longPressSlot("同级的剑");
     assert.match(sameSheet.meta, /与当前穿戴同级/, `同级那件应写「同级」：${sameSheet.meta}`);
+    // E 段（0.11.311）：深层换装的两条决策信息——套装进度与「强化 +N 继承工费」——桌面写在 title 里，
+    // 手机上只能靠详情条；面板包把这段纯文本写在格子 data-sheet-note 上，主包原样转贴。
+    await phone.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.abyssFloor = 40;
+      st.player.gold = 900;
+      st.player.equipment = {
+        weapon: { id: "w-iron", name: "铁剑", slot: "weapon", quality: "blue", color: "#6cb2ff", power: 50, desc: "测试", setKey: "iron" },
+        armor: {
+          id: "a-iron",
+          name: "铁甲",
+          slot: "armor",
+          quality: "blue",
+          color: "#6cb2ff",
+          power: 60,
+          desc: "测试",
+          enhance: 2,
+          setKey: "iron"
+        }
+      };
+      st.inventory = [
+        {
+          id: "i-iron-plate",
+          name: "铁鳞甲",
+          slot: "armor",
+          quality: "blue",
+          color: "#6cb2ff",
+          power: 95,
+          desc: "测试",
+          setKey: "iron"
+        },
+        // 后面的材料段还要用这一格：E/F 段整包换了背包，别把它换丢。
+        { id: "i-mat", name: "黑铁矿石", slot: "material", quality: "white", color: "#cdd6d5", power: 0, desc: "测试", count: 3 }
+      ];
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
+    await phone.waitForFunction(
+      () => (document.querySelector("#inventoryGrid .inventory-slot")?.dataset.sheetNote || "").includes("套装"),
+      null,
+      { timeout: 8000 }
+    );
+    const abyssSheet = await longPressSlot("铁鳞甲");
+    assert.match(abyssSheet.desc, /套装「iron」· 穿上后 3 件/, `详情条没写套装进度：${abyssSheet.desc}`);
+    assert.match(abyssSheet.desc, /强化 \+2 继承（工费 \d+ 金）/, `详情条没写继承工费：${abyssSheet.desc}`);
+    assert.match(abyssSheet.desc, /深层档位 ×\d/, `详情条没写深层档位：${abyssSheet.desc}`);
+
+    // F 段：回到百图（abyssFloor=0）时，这三段深层专属信息不该继续冒出来。
+    await phone.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.abyssFloor = 0;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
+    await phone.waitForFunction(
+      () => !(document.querySelector("#inventoryGrid .inventory-slot")?.dataset.sheetNote || "").includes("深层档位"),
+      null,
+      { timeout: 8000 }
+    );
+    const shallowSheet = await longPressSlot("铁鳞甲");
+    assert.doesNotMatch(shallowSheet.desc, /深层档位|强化 \+2 继承/, `百图不该出现深层专属信息：${shallowSheet.desc}`);
+    assert.match(shallowSheet.desc, /套装「iron」/, `套装进度与层数无关，应该仍在：${shallowSheet.desc}`);
+
     const matSheet = await longPressSlot("黑铁矿石");
     assert.match(matSheet.meta, /材料 ×3/, `材料条应写件数：${matSheet.meta}`);
     assert.doesNotMatch(matSheet.desc, /装备后/, `材料不该出现装备后三围：${matSheet.desc}`);
