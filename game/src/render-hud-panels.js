@@ -528,7 +528,12 @@ export function renderShopPanel() {
       : affordable
         ? ""
         : `还差 ${need} 枚印记 · 首领每次 +${BOSS_MARKS_GAIN}（约再打 ${bossCount} 个首领）`;
-    return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}</small></div><button class="link-button" data-buy-marks="${def.slot}" ${affordable ? "" : "disabled"}${marksTitle ? ` title="${marksTitle}"` : ""}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
+    // 0.11.314：800 印记是全局最贵的一笔支出，而这里只写「战力 210」——玩家没法判断
+    // 「换掉身上这把到底涨多少」。差值口径与背包格内 ±N 完全一致（effectiveItemPower 相减，空位按 0）。
+    const current = state.player.equipment?.[def.slot];
+    const diff = def.power - (current ? effectiveItemPower(current) : 0);
+    const cmp = !current ? " · 该部位空着" : diff > 0 ? ` · 比当前 +${diff}` : diff < 0 ? ` · 比当前 −${-diff}` : " · 与当前同级";
+    return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}${cmp}</small></div><button class="link-button" data-buy-marks="${def.slot}" ${affordable ? "" : "disabled"}${marksTitle ? ` title="${marksTitle}"` : ""}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
   }).join("");
   if (
     !panelChanged(
