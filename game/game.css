@@ -2022,6 +2022,7 @@ body {
 /* 0.11.306：背包底部工具行——排序常驻，「拆弱」只在真有更弱件时出现。 */
 .inventory-grid .bag-tools {
   display: flex;
+  flex-wrap: wrap; /* 0.11.313：手机列宽只有 192px，三颗按钮必须能换行 */
   grid-column: 1 / -1;
   gap: 4px;
   margin-top: 2px;
@@ -2041,6 +2042,27 @@ body {
   touch-action: manipulation;
 }
 
+/* 0.11.313：与「排序」同款的筛选开关（只看比当前穿戴更强的装备）。 */
+.inventory-grid .bag-upgrade {
+  flex: 0 0 auto;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.4;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.inventory-grid .bag-upgrade.on {
+  border-color: var(--teal);
+  color: var(--teal);
+  background: rgba(98, 213, 198, 0.1);
+}
+
 .inventory-grid .bag-sort.on {
   border-color: var(--teal);
   color: var(--teal);
@@ -2048,7 +2070,7 @@ body {
 }
 
 .inventory-grid .salvage-weak {
-  flex: 1 1 auto;
+  flex: 1 1 100%; /* 0.11.313：独占一行，给上面两颗开关腾出位置 */
   min-height: 24px;
   padding: 2px 6px;
   border: 1px solid rgba(241, 109, 102, 0.32);
@@ -2086,6 +2108,7 @@ body {
    （真误触也不会立刻生效——两段式还有 5 秒确认窗口兜着）。 */
 @media (pointer: coarse) {
   .inventory-grid .salvage-weak,
+  .inventory-grid .bag-upgrade,
   .inventory-grid .bag-sort {
     min-height: 44px;
     font-size: 12px;

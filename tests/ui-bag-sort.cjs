@@ -92,7 +92,9 @@ const sortButton = (page) => page.locator("#inventoryGrid .bag-sort");
     const back = await readBag(page);
     assert.deepEqual(names(back), ["磨损短剑", "精铁长剑", "布甲", "黑铁矿石"], `切回默认顺序不对：${names(back).join("/")}`);
 
-    // F：触屏档——排序与拆弱同一行，两颗都要 44px，且不互相压住。
+    // F：触屏档——排序与拆弱都要 44px，且不互相压住。
+    // 0.11.313：工具行加了「只看更强」后，手机列宽 192px 放不下三颗，改为换行布局，
+    // 所以这里不再断言「同一行」，改成两两不重叠（几何意图不变，布局实现变了）。
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const touch = await phone.newPage();
     touch.on("pageerror", (error) => errors.push(error.message));
@@ -104,17 +106,31 @@ const sortButton = (page) => page.locator("#inventoryGrid .bag-sort");
     await touch.evaluate(seed);
     await touch.waitForFunction(() => document.querySelector("#inventoryGrid .bag-sort") !== null, null, { timeout: 8000 });
     const boxes = await touch.evaluate(() => {
-      const sort = document.querySelector("#inventoryGrid .bag-sort").getBoundingClientRect();
-      const weak = document.querySelector("#inventoryGrid .salvage-weak");
+      const rect = (selector) => {
+        const el = document.querySelector(selector);
+        if (!el) return null;
+        const box = el.getBoundingClientRect();
+        return { height: box.height, width: box.width, left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+      };
       return {
-        sort: { height: sort.height, width: sort.width, left: sort.left, right: sort.right },
-        weak: weak ? (({ height, width, left, right }) => ({ height, width, left, right }))(weak.getBoundingClientRect()) : null
+        sort: rect("#inventoryGrid .bag-sort"),
+        upgrade: rect("#inventoryGrid .bag-upgrade"),
+        weak: rect("#inventoryGrid .salvage-weak")
       };
     });
-    assert.ok(boxes.sort.height >= 44, `触屏上排序按钮只有 ${boxes.sort.height}px 高`);
-    if (boxes.weak) {
-      assert.ok(boxes.weak.height >= 44, `触屏上拆弱按钮只有 ${boxes.weak.height}px 高`);
-      assert.ok(boxes.weak.left >= boxes.sort.right - 1, `排序与拆弱重叠了：sort.right=${boxes.sort.right} weak.left=${boxes.weak.left}`);
+    const overlaps = (a, b) => !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1);
+    const measured = [
+      ["sort", boxes.sort],
+      ["upgrade", boxes.upgrade],
+      ["weak", boxes.weak]
+    ].filter(([, box]) => box);
+    for (const [name, box] of measured) {
+      assert.ok(box.height >= 44, `触屏上 ${name} 按钮只有 ${box.height}px 高`);
+    }
+    for (let i = 0; i < measured.length; i += 1) {
+      for (let j = i + 1; j < measured.length; j += 1) {
+        assert.equal(overlaps(measured[i][1], measured[j][1]), false, `触屏上 ${measured[i][0]} 与 ${measured[j][0]} 叠在一起了`);
+      }
     }
     await touch.locator("#inventoryGrid .bag-sort").tap();
     await touch.waitForTimeout(250);

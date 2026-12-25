@@ -326,6 +326,9 @@ function setHintFor(item) {
 // 背包最常回答的问题是「哪件最好是哪件」——12 格按拾取顺序排，强的、弱的混在一起；
 // 战力序把最强的顶到最前，材料仍排在最后（材料不参与比较，混进装备里只会更乱）。
 let bagSortMode = "default";
+// 0.11.313：清包时最常问的是「哪些能直接扔」。排序把强的顶上来，但弱的仍占着后半屏，
+// 还得一格一格看差值——加一个「只看更强」筛选：只留比当前穿戴强的装备，材料仍保留在最后。
+let bagOnlyUpgrade = false;
 let bagToolsBound = false;
 function bindBagTools() {
   if (bagToolsBound) return;
@@ -333,9 +336,15 @@ function bindBagTools() {
   // 排序只改这一个模块的显示状态，不需要 main / input 参与：
   // 面板模块自己绑定、自己重渲染，主包一个字节都不花。
   document.addEventListener("click", (event) => {
-    const button = event.target.closest?.("[data-bag-sort]");
-    if (!button) return;
-    bagSortMode = bagSortMode === "power" ? "default" : "power";
+    const sortButton = event.target.closest?.("[data-bag-sort]");
+    if (sortButton) {
+      bagSortMode = bagSortMode === "power" ? "default" : "power";
+      renderInventory();
+      return;
+    }
+    const upgradeButton = event.target.closest?.("[data-bag-upgrade]");
+    if (!upgradeButton) return;
+    bagOnlyUpgrade = !bagOnlyUpgrade;
     renderInventory();
   });
 }
@@ -353,7 +362,7 @@ export function renderInventory() {
   // 表现就是「点了排序没反应」（数据没变，只是显示顺序要变）。
   // 0.11.311：层数必须进签名——格内 title / data-sheet-note 里的「深层档位 ×N」按当前层数算，
   // 深层回百图（abyssFloor 归零）时若不重渲染，玩家会一直看到上一层的倍率（0.11.306 排序漏签名的同款）。
-  const signature = `${bagSortMode}||${state.abyssFloor || 0}||${equippedSignature}||${inventory.map((item) => `${item.id}:${item.count || 1}:${item.enhance || 0}`).join(",")}`;
+  const signature = `${bagSortMode}||${bagOnlyUpgrade}||${state.abyssFloor || 0}||${equippedSignature}||${inventory.map((item) => `${item.id}:${item.count || 1}:${item.enhance || 0}`).join(",")}`;
   if (!panelChanged($("inventoryGrid"), signature)) return;
   bindBagTools();
   // 0.8.56：材料不占装备容量，但旧渲染仍按原数组取前 12 件——12 种材料会把新装备挤到
@@ -361,7 +370,14 @@ export function renderInventory() {
   const gearSlots = equipmentSlotCount(inventory);
   const materialKinds = inventory.length - gearSlots;
   setText($("inventoryCount"), materialKinds ? `${gearSlots}/12 装 · 材料 ${materialKinds} 种` : `${gearSlots}/12`);
-  const gearEntries = inventory.map((item, index) => ({ item, index })).filter((entry) => entry.item.slot !== "material");
+  // 差值口径与格内 ±N / 拆弱完全一致：effectiveItemPower 相减，空部位按 0。
+  const upgradeDelta = (item) => {
+    const equipped = state.player.equipment?.[item.slot];
+    return effectiveItemPower(item) - (equipped ? effectiveItemPower(equipped) : 0);
+  };
+  const upgradeCount = inventory.filter((item) => EQUIPMENT_SLOT_KEYS.includes(item.slot) && upgradeDelta(item) > 0).length;
+  let gearEntries = inventory.map((item, index) => ({ item, index })).filter((entry) => entry.item.slot !== "material");
+  if (bagOnlyUpgrade) gearEntries = gearEntries.filter((entry) => upgradeDelta(entry.item) > 0);
   if (bagSortMode === "power") gearEntries.sort((a, b) => effectiveItemPower(b.item) - effectiveItemPower(a.item));
   const visibleEntries = [
     ...gearEntries,
@@ -379,7 +395,18 @@ export function renderInventory() {
     : "";
   // 0.11.306：工具行常驻（排序总能用），拆弱只在真有更弱件时出现。
   const sortLabel = bagSortMode === "power" ? "排序：战力" : "排序：默认";
-  const toolsRow = `<div class="bag-tools"><button type="button" class="bag-sort${bagSortMode === "power" ? " on" : ""}" data-bag-sort="${bagSortMode}" title="按有效战力从高到低排（材料仍在最后）；再点回拾取顺序">${sortLabel}</button>${weakButton}</div>`;
+  // 0.11.313：筛选开着时把件数写进计数行——只留强的本来就会少很多格，不写会被当成「背包空了」。
+  // 工具行在手机里只有 192px（装备区右侧那一列），三颗按钮必须换行：排序 + 筛选一行，「拆弱」独占一行。
+  const upgradeLabel = bagOnlyUpgrade ? `只看更强 ${upgradeCount}` : "只看更强";
+  const toolsRow = `<div class="bag-tools"><button type="button" class="bag-sort${bagSortMode === "power" ? " on" : ""}" data-bag-sort="${bagSortMode}" title="按有效战力从高到低排（材料仍在最后）；再点回拾取顺序">${sortLabel}</button><button type="button" class="bag-upgrade${bagOnlyUpgrade ? " on" : ""}" data-bag-upgrade="${bagOnlyUpgrade ? 1 : 0}" title="只显示比当前穿戴更强的装备（材料仍保留）；再点显示全部">${upgradeLabel}</button>${weakButton}</div>`;
+  if (bagOnlyUpgrade) {
+    setText(
+      $("inventoryCount"),
+      materialKinds
+        ? `更强 ${upgradeCount} 件 · 全 ${gearSlots} 装 · 材料 ${materialKinds} 种`
+        : `更强 ${upgradeCount} 件 · 全 ${gearSlots} 装`
+    );
+  }
   setHtml(
     $("inventoryGrid"),
     Array.from({ length: 12 }, (_, slotIndex) => {
