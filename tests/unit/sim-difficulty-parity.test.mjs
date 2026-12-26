@@ -75,7 +75,12 @@ test("怪物与首领的生命/攻击真的乘档位倍率", () => {
 
 test("深层地图按线上口径叠层数成长并封顶首领攻击", () => {
   // 0.11.221：深层（map.abyssFloor 存在）必须复用线上两条函数，不许在模拟器里另写一套。
-  assert.match(sim, /const abyssMult = map\.abyssFloor \? abyssMultipliers\(map\.abyssFloor\) : null;/, "深层要走 abyssMultipliers");
+  // 0.11.350：第二个参数是难度档（深层怪攻击按档放大，与掉落战力成对）。
+  assert.match(
+    sim,
+    /const abyssMult = map\.abyssFloor \? abyssMultipliers\(map\.abyssFloor, DIFFICULTY_ID\) : null;/,
+    "深层要走 abyssMultipliers（且带档位）"
+  );
   assert.match(sim, /capAbyssBossAttack\(map\.abyssFloor \|\| 0, Math\.round\(bossBase\.attack/, "首领攻击必须过封顶");
   assert.match(
     sim,

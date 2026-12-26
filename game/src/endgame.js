@@ -295,6 +295,25 @@ export function capDeepHit(amount, maxHp, abyssFloor) {
   return Math.min(amount, Math.max(1, Math.round(maxHp * DEEP_HIT_CAP)));
 }
 
+// 0.11.350：深层「高难档更肥」的成对实现（战力↑ + 怪物攻击↑）。
+// 为什么必须成对：深层死亡是供给侧临界（见 经验/09），单加战力会直接把灰烬打软——
+// 实测 ashen 1.25 倍战力：战/法/道 4/6/7% → 1/3/1%，等于把「灰烬更难」这条设计意图抹掉。
+// 成对之后的语义是标准 ARPG 的高风险高回报：同一层灰烬掉得更肥，但也打得更痛。
+// 主线（abyssFloor=0）两者都不生效，百图逐字不变。
+export const DEEP_DROP_POWER_BY_TIER = Object.freeze({ normal: 1, ember: 1.06, ashen: 1.2 });
+// 怪物攻击的档位放大要跟战力同步，否则死亡会掉；取值按「战力换算成有效减伤」的经验比例配。
+export const DEEP_MONSTER_ATK_BY_TIER = Object.freeze({ normal: 1, ember: 1.02, ashen: 1.11 });
+
+export function deepDropPowerMult(tierId) {
+  const mult = DEEP_DROP_POWER_BY_TIER[tierId] ?? 1;
+  return mult > 0 ? mult : 1;
+}
+
+export function deepMonsterAtkMult(tierId) {
+  const mult = DEEP_MONSTER_ATK_BY_TIER[tierId] ?? 1;
+  return mult > 0 ? mult : 1;
+}
+
 export function abyssDropPowerMult(floor) {
   const n = Math.max(0, Math.floor(Number(floor) || 0));
   const shallow = 1 + Math.min(n, ABYSS_DROP_POWER_DEEP_FROM) * ABYSS_DROP_POWER_PER_FLOOR;
@@ -306,9 +325,10 @@ export function abyssDropPowerMult(floor) {
 // 没有 power 的掉落（药水/金币/材料/首领印记）原样返回，避免造出「战力 1」的空壳字段。
 // 0.11.242：章节锯齿（每 10 层循环回新手档）改在 maps.js 的掉落表里归一化，
 // 这里只负责「深一层更肥」的连续放大，两者正交、互不重复。
-export function applyAbyssDropPower(item, floor) {
+export function applyAbyssDropPower(item, floor, tierId) {
   if (!item || !item.power) return item;
-  const mult = abyssDropPowerMult(floor);
+  // 0.11.350：层数倍率 × 档位倍率（档位缺省 1，旧调用点行为不变）
+  const mult = abyssDropPowerMult(floor) * deepDropPowerMult(tierId);
   if (mult <= 1) return item;
   item.power = Math.max(1, Math.round(item.power * mult));
   return item;
@@ -328,11 +348,12 @@ export const ABYSS_RULES = {
 };
 
 // 深层第 N 层的怪物与 Boss 数值倍率。
-export function abyssMultipliers(floor) {
+export function abyssMultipliers(floor, tierId) {
   const n = Math.max(0, Math.floor(Number(floor) || 0));
   return {
     hp: 1 + n * ABYSS_RULES.hpGrowthPerFloor,
-    attack: 1 + n * ABYSS_RULES.attackGrowthPerFloor,
+    // 0.11.350：档位也放大深层怪物攻击（与 DEEP_DROP_POWER_BY_TIER 成对，见上方注释）。
+    attack: (1 + n * ABYSS_RULES.attackGrowthPerFloor) * deepMonsterAtkMult(tierId),
     exp: 1 + n * ABYSS_RULES.expGrowthPerFloor
   };
 }

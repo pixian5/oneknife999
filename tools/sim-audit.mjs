@@ -246,11 +246,14 @@ check("档位掉落奖励同源", "endgame.js applyDropQuality / main.js spawnDr
     hint: "模拟器掉落次数没走 rollDropCountFor（灰烬精英至少 1 次掉落会丢）"
   },
   {
-    ok: /if \(state\.abyssFloor > 0\) applyAbyssDropPower\(item, state\.abyssFloor\);/.test(main),
+    // 0.11.350：第三参是难度档（掉落战力按档放大，与怪物攻击档位成对）。
+    ok: /if \(state\.abyssFloor > 0\) applyAbyssDropPower\(item, state\.abyssFloor, difficulty\.id\);/.test(main),
     hint: "线上 spawnDrop 没走 applyAbyssDropPower（深层「越深越肥」会丢）"
   },
   {
-    ok: /if \(map\.abyssFloor > 0 && !NO_ABYSS_POWER\) \{[\s\S]{0,300}?applyAbyssDropPower\(item, map\.abyssFloor\);/.test(sim),
+    ok: /if \(map\.abyssFloor > 0 && !NO_ABYSS_POWER\) \{[\s\S]{0,400}?applyAbyssDropPower\(item, map\.abyssFloor, DIFFICULTY_ID\);/.test(
+      sim
+    ),
     hint: "模拟器没接深层战力系数（ABYSS_POWER=0 对照会失真）"
   },
 
@@ -334,6 +337,28 @@ check("深层近战承伤补偿同源", "endgame.js DEEP_DMG_BY_CLASS / potionRu
   {
     ok: /deepGoldMult\(map\.abyssFloor, DIFFICULTY_ID\)/.test(sim) && /deepGoldMult\(state\.abyssFloor, difficulty\.id\)/.test(main),
     hint: "深层金币系数没有同时接在 balance-sim 与 main.js 上（会出现「模拟器读数涨了、线上不涨」）"
+  },
+  {
+    // 0.11.350：深层掉落战力按档放大（此前三档同层掉落的装备战力完全相同）。
+    ok: /DEEP_DROP_POWER_BY_TIER = Object\.freeze\(\{ normal: 1, ember: 1\.06, ashen: 1\.2 \}\)/.test(endgame),
+    hint: "endgame.js 的 DEEP_DROP_POWER_BY_TIER 取值被改动（0.11.350 标定：常规 1 / 烬火 1.06 / 灰烬 1.2）"
+  },
+  {
+    ok:
+      /applyAbyssDropPower\(item, map\.abyssFloor, DIFFICULTY_ID\)/.test(sim) &&
+      /applyAbyssDropPower\(item, state\.abyssFloor, difficulty\.id\)/.test(main),
+    hint: "深层掉落战力没有同时把档位传给 balance-sim 与 main.js（两边会分裂）"
+  },
+  {
+    // 0.11.350：与战力成对的怪物攻击档位放大——只加战力不加攻击会把灰烬直接打软。
+    ok: /DEEP_MONSTER_ATK_BY_TIER = Object\.freeze\(\{ normal: 1, ember: 1\.02, ashen: 1\.11 \}\)/.test(endgame),
+    hint: "endgame.js 的 DEEP_MONSTER_ATK_BY_TIER 取值被改动（0.11.350 标定：常规 1 / 烬火 1.02 / 灰烬 1.11）"
+  },
+  {
+    ok:
+      /abyssMultipliers\(map\.abyssFloor, DIFFICULTY_ID\)/.test(sim) &&
+      /abyssMultipliers\(state\.abyssFloor, state\.difficulty\)/.test(main),
+    hint: "深层怪物攻击没有同时带档位传给 balance-sim 与 main.js（成对关系会断，灰烬会变软）"
   }
 ]);
 

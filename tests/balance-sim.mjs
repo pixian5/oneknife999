@@ -1189,7 +1189,8 @@ function handleDrops(player, source, map, stats) {
       // 0.11.242：掉落表已在 maps.js 归一化过「章节锯齿」，这里默认沿用；
       // ABYSS_DROP_NORM=0 时反归一化，用来对照「归一化到底值多少」。
       if (NO_ABYSS_DROP_NORM && map.dropPowerMult > 1) item.power = Math.max(1, Math.round(item.power / map.dropPowerMult));
-      applyAbyssDropPower(item, map.abyssFloor);
+      // 0.11.350：档位参与战力放大（与线上第三参同源）。
+      applyAbyssDropPower(item, map.abyssFloor, DIFFICULTY_ID);
     }
     if (item.kind === "gold") {
       player.gold += item.amount || 0;
@@ -1425,7 +1426,8 @@ function simulateMap(player, map, rule, stats, logLine) {
   const hero = player.hero;
   // 0.11.221：深层（abyss-F*）与线上 createEntities 同口径——怪物先乘层数成长，再乘难度档；
   // 首领攻击乘完后过 capAbyssBossAttack（F231+ 上限 1,500）。普通地图 abyssMult 为 null，行为逐字不变。
-  const abyssMult = map.abyssFloor ? abyssMultipliers(map.abyssFloor) : null;
+  // 0.11.350：档位也放大深层怪物攻击（与线上 abyssMultipliers 第二参同源）。
+  const abyssMult = map.abyssFloor ? abyssMultipliers(map.abyssFloor, DIFFICULTY_ID) : null;
   const abyssHp = abyssMult?.hp ?? 1;
   const abyssAtk = abyssMult?.attack ?? 1;
   // 0.11.223：与 main.js 的 fightDifficulty 同源——深层内难度档不再叠怪物生命/攻击。
@@ -1628,6 +1630,9 @@ function simulateMap(player, map, rule, stats, logLine) {
   const goldStart = player.gold;
   const goldIncomeStart = player.goldIncome || 0;
   const levelStart = player.level;
+  // 0.11.350：战力账本——全身装备有效战力（含强化/词缀）的按关快照，
+  // 回答「深层越深越肥」到底让玩家变强了多少（此前只有武器战力，且只在日志里）。
+  const powerStart = playerWeaponPower(player);
   const qStart = { ...(stats.qualityCounts || {}) };
   const stats0 = { ...stats, deaths: 0 };
   const damageStart = { ...player.damageBuckets };
@@ -2180,6 +2185,9 @@ function simulateMap(player, map, rule, stats, logLine) {
     levelGain: player.level - levelStart,
     qDrops: Object.entries(stats.qualityCounts || {}).reduce((sum, [q, n]) => sum + (n - (qStart[q] || 0)), 0),
     qOrange: (stats.qualityCounts?.orange || 0) - (qStart.orange || 0),
+    // 0.11.350：本关全身装备战力增量（可负：换了更弱的装备或重铸掉词缀）。
+    powerGain: Math.round(playerWeaponPower(player) - powerStart),
+    powerNow: Math.round(playerWeaponPower(player)),
     eliteCount,
     damage,
     hits,

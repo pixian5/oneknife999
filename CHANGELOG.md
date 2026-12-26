@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.350 — 2026-12-26
+
+### 深层「高难档更肥」成对实现：掉落战力按档 + 怪物攻击按档（主线不变）
+
+- 缺口：深层 F20 顶橙 ⇒ 品质提档在深层无效；战力倍率 `abyssDropPowerMult(floor)` 只跟层数、与档位无关
+  ⇒ 同一层三档的装备成长完全相同，灰烬等于「多挨打、不多变强」。
+- 只加战力会把灰烬打软（实测 1.25 倍：战/法/道 4/6/7% → 1/3/1%），因此改为**成对**：
+  `DEEP_DROP_POWER_BY_TIER = {1, 1.06, 1.20}` + `DEEP_MONSTER_ATK_BY_TIER = {1, 1.02, 1.11}`。
+- 接入：`applyAbyssDropPower(item, floor, tierId)` 与 `abyssMultipliers(floor, tierId)`，main.js 与 balance-sim 四处同源；
+  主线 `abyssFloor=0` 两条都不生效，生命/经验不吃档位。
+- 九格（F240–F330，8 种子 n=728，全无墙）：常规 4/0/0、烬火 2/3/8、灰烬 3/4/6（战/法/道 %）。
+- 收益：装/层 均值 9.60 → 10.27 → **13.27**（灰烬÷烬火 1.29）；金币读数不二次叠加。
+- 新工具：`balance-sim` 加 `powerGain`/`powerNow`，`abyss-play-sim` 打 `战力：装X/层 期末Y`。
+- 结论留档：hazard 吃承伤系数在当前九格里无效（低难档无系数、灰烬档 hazard 只占 3–6%），不做。
+- 看守：sim-audit 4 条 + `tests/unit/deep-drop-power-by-tier.test.mjs` 7 条；单测 757 → **762**。
+
 ## 0.11.349 — 2026-12-26
 
 ### 腾讯云备用通道脚本收口：一条命令自己发版并验证（不动玩法）

@@ -271,6 +271,9 @@ for (const { classId, result } of runners) {
         maxHp: Math.round(detail.maxHp ?? 0),
         reflect: Math.round(detail.reflect ?? 0),
         dmgTotal: Math.round(dmg.normal ?? 0) + Math.round(dmg.boss ?? 0) + Math.round(dmg.hazard ?? 0) + Math.round(dmg.elite ?? 0),
+        // 0.11.350：全身装备有效战力（本关增量 / 期末值），「越深越肥」有没有落到玩家身上看这两列。
+        powerGain: Math.round(detail.powerGain ?? 0),
+        powerNow: Math.round(detail.powerNow ?? 0),
         // 0.11.338：本关承伤 top3 来源怪（byName 差值）。
         topHitters: detail.topHitters ?? []
       };
@@ -328,6 +331,10 @@ for (const { classId, result } of runners) {
       levelGain: avg(samples.map((item) => item.levelGain ?? 0)),
       qDrops: avg(samples.map((item) => item.qDrops ?? 0)),
       qOrange: avg(samples.map((item) => item.qOrange ?? 0)),
+      // 0.11.350：战力读数（每层装备有效战力增量 / 期末战力）。
+      // 「反馈-战力」这条线是深层唯一的成长感，此前只有武器战力散在日志里，不能按层看。
+      powerGain: avg(samples.map((item) => item.powerGain ?? 0)),
+      powerNow: avg(samples.map((item) => item.powerNow ?? 0)),
       dmgNormal: Math.round(avg(samples.map((item) => item.dmgNormal))),
       dmgBoss: Math.round(avg(samples.map((item) => item.dmgBoss))),
       dmgHazard: Math.round(avg(samples.map((item) => item.dmgHazard))),
@@ -422,6 +429,10 @@ for (const { classId, result } of runners) {
   const dropPerFloor = avgOf("qDrops");
   const orangePerFloor = avgOf("qOrange");
   const deathPerFloor = avgOf("avgDeaths");
+  // 0.11.350：战力读数——每层全身装备战力增量（powerGain）与期末战力（powerNow）。
+  // 回答「深层越深越肥」到底有没有落到玩家身上：增量 ≤0 说明这一层的掉落全被丢掉/替换成更弱的。
+  const powerPerFloor = avgOf("powerGain");
+  const powerLast = rows.length ? (rows[rows.length - 1].powerNow ?? 0) : 0;
   const yieldIndex = goldPerFloor + lvlPerFloor * 3000 + orangePerFloor * 5000;
   // 死为 0 的窗口（深层常见）不做除法：比值会炸成百万级、毫无意义。
   // 只有死亡 ≥0.2%/层 才输出比值，否则打「—」。三档深层死亡率都在 3–4% 附近，
@@ -432,5 +443,6 @@ for (const { classId, result } of runners) {
       `死${deathPerFloor.toFixed(3)}/层 收益指数${Math.round(yieldIndex)} ` +
       `收益÷死${yieldPerDeath === null ? "—(无死亡)" : Math.round(yieldPerDeath)}`
   );
-  writeArtifacts(classId, rows, { rangeProb, yieldIndex, yieldPerDeath });
+  print(`  战力：装${powerPerFloor.toFixed(1)}/层 期末${Math.round(powerLast)}`);
+  writeArtifacts(classId, rows, { rangeProb, yieldIndex, yieldPerDeath, powerPerFloor, powerLast });
 }
