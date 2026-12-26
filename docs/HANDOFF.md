@@ -3435,6 +3435,9 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   只有 `isEquipmentDrop(item)` 才算词缀；0 条不输出；拾取 toast 的既有「含 N 条词缀」保持原样。
 - **看守**：`tests/unit/drop-log-affix-tag.test.mjs` 3 条（只算装备 / 0 条不输出 / 顺序与 toast 口径）。
 - 单测 769 → **772**；check 19/19；首屏 76,280B → **76,393B（余 607B）**；全量 UI **135/135**（870s）；tag `v0.11.352`。
+- **收尾新量出的缺口（下一轮 P1）**：深层装备词缀数值仍按章节等级缩放（F240 攻击词缀≈12、F330≈11），
+  而 power 已被 ×1.37–1.93 放大到数百 ⇒ 词缀对战力贡献仅 2–5%，重铸在深层基本没价值。
+  `applyAbyssDropPower` 从头只改 `item.power`。下一轮先修「词缀数值按层」再谈「条数」，「条数」暂不动（便于归因）。
 - 发布：`bash tools/deploy-tencent.sh --ip-only` → `DEPLOY OK v0.11.352`（备份 `yidao-0.11.351-20261226-104208.tar.gz`），`smoke:online` 3/3、`THREE-END drift 0`。
 
 ## 115. 0.11.351（2026-12-26 10:01）品质提档只作用于装备 + 橙装率口径修正
