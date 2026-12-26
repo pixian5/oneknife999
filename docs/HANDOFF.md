@@ -3436,7 +3436,9 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - **新增公网契约**：公网 `/VERSION` 必须等于目标版本（此前公网只判 200，缓存/回滚会漏）。
 - **看守**：`tests/unit/deploy-tencent-iponly.test.mjs` 6 条（`bash -n` + 五条结构契约），单测 751 → **757**。
 - **实跑**：`bash tools/deploy-tencent.sh --ip-only` → 站点 `yidao-43-142-248-245`、首屏 gzip 15,235B、9 资源 200、公网 VERSION 一致 → `DEPLOY OK v0.11.349`。
-- 首屏 76,172B / 余 828B；check 19/19；doc-links PASS；format PASS；全量 UI 135/135。
+- 首屏 76,172B / 余 828B；check 19/19；doc-links PASS；format PASS；全量 UI **135/135**（874s）。
+- **已实测发版**：`bash tools/deploy-tencent.sh --ip-only --no-build` → `DEPLOY OK v0.11.349`（备份 0.11.348），
+  线上 `/VERSION=0.11.349`、`smoke:online` 3/3、`THREE-END drift 0`（`f741751`）；旧手工站点 `yidao-ip` 已删。
 
 ## 112. 0.11.348（2026-12-26 08:05）毒跳伤接入深层承伤系数 + 灰烬法/道清墙与梯度回正
 
