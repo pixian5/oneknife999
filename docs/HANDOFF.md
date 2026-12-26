@@ -3436,6 +3436,11 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - **顺手收既有倒挂**：`ashen.taoist` 0.60→**0.62**（0.65 出 F249 53% 墙、0.70 三道墙）⇒ 7% 无墙，与烬火 8% 区间重叠。
 - **最终九格（F240–F330，无墙）**：常规 3/0/0、烬火 2/4/8、灰烬 4/6/7（战/法/道 %）。
 - 首屏 76,257B / 余 743B；单测 751/751、check 19/19、doc-links PASS、format PASS。
+- **全量 UI 135/135**（871s）；`THREE-END drift 0`（gitcode/github/local 均 `2e31309`）。
+- **发布通道出问题（重要）**：Instabox `machine_cooldown until 2026-12-27T00:07:45Z`（六次暖机全 409）⇒ 本轮改走
+  **腾讯云 IP 直连 `http://43.142.248.245/`**（`/var/www/yidao` + nginx 站点 `yidao-ip`，`gzip_static`、`/healthz`），
+  VERSION 0.11.348、9 资源 200、首屏 gzip 15,235B、`smoke:online`（ONEKNIFE_URL 指 IP）3/3 档 PASS。
+  **`xbz.app` 整域已解析到 `91.195.240.94` 停放页** ⇒ 原 `tx.xbz.app` HTTPS 入口与证书续期链路失效，需人工决定改 DNS 还是认定 IP 通道。
 
 ## 111. 0.11.347（2026-12-26 07:32）深层收益读数 + 三档深层金币梯度 1 / 1.15 / 1.4
 
