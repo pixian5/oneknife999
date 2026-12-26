@@ -37,13 +37,15 @@ function ensureOverlay() {
   overlay = document.createElement("div");
   overlay.setAttribute("id", "abyssApex");
   overlay.style.cssText =
-    "position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;" +
+    // 0.11.386：同百图庆典卡——align-items:center 遇到高于视口的内容会上下两端都被裁且滚不到，
+    // 改成 flex-start + 卡片 margin:auto（放得下照样居中，放不下可滚动）。
+    "position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;" +
     "background:radial-gradient(circle at 50% 38%,rgba(120,182,236,.18),rgba(5,7,11,.9) 62%);" +
-    "backdrop-filter:blur(2px);padding:24px;";
+    "backdrop-filter:blur(2px);padding:24px;overflow-y:auto;overscroll-behavior:contain;";
 
   const card = document.createElement("div");
   card.style.cssText =
-    "max-width:560px;width:100%;border:1px solid rgba(120,182,236,.55);border-radius:16px;" +
+    "max-width:560px;width:100%;margin:auto;border:1px solid rgba(120,182,236,.55);border-radius:16px;" +
     "background:linear-gradient(180deg,rgba(16,24,32,.98),rgba(10,13,18,.98));" +
     "box-shadow:0 24px 64px rgba(0,0,0,.62),0 0 0 1px rgba(120,182,236,.14) inset;" +
     "padding:26px 28px 22px;color:#dfe7ef;font-size:14px;line-height:1.6;";
@@ -138,22 +140,35 @@ function kdCell(kills, deaths) {
   const d = Math.max(0, Math.round(Number(deaths) || 0));
   const value = d ? `${(k / d).toFixed(1)} : 1` : "零死亡";
   return (
-    `<div style="grid-column:1/-1;display:flex;align-items:baseline;justify-content:center;gap:8px;` +
-    `padding-top:8px;border-top:1px solid rgba(120,182,236,.16)">` +
-    `<span style="color:#7e8fa0;font-size:12px">击杀/死亡比</span>` +
-    `<span style="color:#e8f1f9;font-size:15px;font-weight:600">${value}</span>` +
-    `<span style="color:#6b7a88;font-size:12px">（${group(k)} ÷ ${d}）</span>` +
+    // 0.11.386：窄屏三块加起来 226px > 内容盒，flex 不让换行就各自被压窄内折，读序被打乱。
+    `<div style="grid-column:1/-1;display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;` +
+    `gap:0 6px;row-gap:2px;padding-top:8px;border-top:1px solid rgba(120,182,236,.16)">` +
+    `<span style="color:#7e8fa0;font-size:12px;white-space:nowrap">击杀/死亡比</span>` +
+    `<span style="color:#e8f1f9;font-size:15px;font-weight:600;white-space:nowrap">${value}</span>` +
+    `<span style="color:#6b7a88;font-size:12px;white-space:nowrap">（${group(k)} ÷ ${d}）</span>` +
     `</div>`
   );
 }
 
-function statCell(label, value) {
+function statCell(label, value, px = 16) {
   return (
     `<div style="min-width:0">` +
     `<div style="color:#7e8fa0;font-size:12px">${label}</div>` +
-    `<div style="color:#e8f1f9;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${value}</div>` +
+    `<div style="color:#e8f1f9;font-size:${px}px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${value}</div>` +
     `</div>`
   );
+}
+
+// 0.11.386：与 campaign-clear-panel 同口径（两份都在懒包，各自留一份，不进首屏）。
+// 320 宽内容盒 184px → 三列每格 51px，「241,176」16px 要 58px，会被省略号静默吃掉。
+const MIN_CELL = 60;
+function fitStats(stats) {
+  if (!stats || !stats.clientWidth) return { cols: 3, px: 16 };
+  const content = stats.clientWidth - 32;
+  const cols = content >= MIN_CELL * 3 + 28 ? 3 : 2;
+  stats.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  const cell = (content - (cols - 1) * 14) / cols;
+  return { cols, px: cell >= 70 ? 16 : 15 };
 }
 
 // state：主包运行时状态（只读）。返回 true 表示卡片已挂上。
@@ -172,13 +187,14 @@ export function show(state) {
   }
   const stats = root.querySelector("#abyssApexStats");
   if (stats) {
+    const { px } = fitStats(stats);
     stats.innerHTML = [
-      statCell("最深深层", `F${Math.max(APEX_FLOOR, Number(state.abyssBest) || 0)}`),
-      statCell("里程碑", `${APEX_MILESTONES}/${APEX_MILESTONES}`),
-      statCell("本轮祝福", `${blessingStacks} 张`),
-      statCell("累计死亡", `${Math.max(0, Number(player.deaths) || 0)} 次`),
-      statCell("金币", group(player.gold)),
-      statCell("等级", `Lv.${player.level || 1}`),
+      statCell("最深深层", `F${Math.max(APEX_FLOOR, Number(state.abyssBest) || 0)}`, px),
+      statCell("里程碑", `${APEX_MILESTONES}/${APEX_MILESTONES}`, px),
+      statCell("本轮祝福", `${blessingStacks} 张`, px),
+      statCell("累计死亡", `${Math.max(0, Number(player.deaths) || 0)} 次`, px),
+      statCell("金币", group(player.gold), px),
+      statCell("等级", `Lv.${player.level || 1}`, px),
       kdCell(player.kills, player.deaths)
     ].join("");
   }

@@ -20,13 +20,15 @@ function ensureOverlay() {
   overlay = document.createElement("div");
   overlay.setAttribute("id", "campaignClear");
   overlay.style.cssText =
-    "position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;" +
+    // 0.11.386：align-items:center + 超高内容 = 上下两端被裁且滚不到（320×480 卡片 542px、844×390 418px 都中招）。
+    // 改成 align-items:flex-start + 卡片 margin:auto：内容放得下时照样垂直居中，放不下时可滚动。
+    "position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;" +
     "background:radial-gradient(circle at 50% 40%,rgba(231,179,107,.16),rgba(6,8,12,.88) 62%);" +
-    "backdrop-filter:blur(2px);padding:24px;";
+    "backdrop-filter:blur(2px);padding:24px;overflow-y:auto;overscroll-behavior:contain;";
 
   const card = document.createElement("div");
   card.style.cssText =
-    "max-width:560px;width:100%;border:1px solid rgba(231,179,107,.55);border-radius:16px;" +
+    "max-width:560px;width:100%;margin:auto;border:1px solid rgba(231,179,107,.55);border-radius:16px;" +
     "background:linear-gradient(180deg,rgba(26,22,17,.98),rgba(14,13,12,.98));" +
     "box-shadow:0 24px 64px rgba(0,0,0,.6),0 0 0 1px rgba(231,179,107,.12) inset;" +
     "padding:26px 28px 22px;color:#e8e2d6;font-size:14px;line-height:1.6;";
@@ -98,22 +100,38 @@ function kdCell(kills, deaths) {
   const d = Math.max(0, Math.round(Number(deaths) || 0));
   const value = d ? `${(k / d).toFixed(1)} : 1` : "零死亡";
   return (
-    `<div style="grid-column:1/-1;display:flex;align-items:baseline;justify-content:center;gap:8px;` +
-    `padding-top:8px;border-top:1px solid rgba(231,179,107,.16)">` +
-    `<span style="color:#8d8272;font-size:12px">击杀/死亡比</span>` +
-    `<span style="color:#f0e6d4;font-size:15px;font-weight:600">${value}</span>` +
-    `<span style="color:#7d7364;font-size:12px">（${group(k)} ÷ ${d}）</span>` +
+    // 0.11.386：窄屏（320 宽、内容盒 182px）三块加起来 226px，flex 不让换行就各自被压窄内折，
+    // 读成「击杀/死亡」「比」「10.6 :」「1」「（1,402 ÷」「132）」。改成一整块可换行、每块 nowrap。
+    `<div style="grid-column:1/-1;display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;` +
+    `gap:0 6px;row-gap:2px;padding-top:8px;border-top:1px solid rgba(231,179,107,.16)">` +
+    `<span style="color:#8d8272;font-size:12px;white-space:nowrap">击杀/死亡比</span>` +
+    `<span style="color:#f0e6d4;font-size:15px;font-weight:600;white-space:nowrap">${value}</span>` +
+    `<span style="color:#7d7364;font-size:12px;white-space:nowrap">（${group(k)} ÷ ${d}）</span>` +
     `</div>`
   );
 }
 
-function statCell(label, value) {
+function statCell(label, value, px = 16) {
   return (
     `<div style="min-width:0">` +
     `<div style="color:#8d8272;font-size:12px">${label}</div>` +
-    `<div style="color:#f0e6d4;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${value}</div>` +
+    `<div style="color:#f0e6d4;font-size:${px}px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${value}</div>` +
     `</div>`
   );
+}
+
+// 0.11.386：列数与数值字号按**实测**内容盒宽决定，而不是猜视口。
+// 320 宽时内容盒 184px → 三列每格 51px，而「241,176」在 16px 下要 58px，
+// 被 text-overflow:ellipsis 静默截成「241,...」；900 屏没有这一档，所以只有 320 档中招。
+const MIN_CELL = 60; // 六位带千分位「241,176」在 16px 下 58.3px，留 1.7px 余量
+function fitStats(stats) {
+  if (!stats || !stats.clientWidth) return { cols: 3, px: 16 };
+  const content = stats.clientWidth - 32; // 左右各 16px 内边
+  const cols = content >= MIN_CELL * 3 + 28 ? 3 : 2;
+  stats.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  const cell = (content - (cols - 1) * 14) / cols;
+  // 每格不足 70px 时数值降到 15px：七位带千分位「2,241,176」约 64px，65px 格里也塞得下。
+  return { cols, px: cell >= 70 ? 16 : 15 };
 }
 
 // state：主包的运行时状态（只读使用）。返回 true 表示卡片已挂上。
@@ -128,13 +146,14 @@ export function show(state) {
   }
   const stats = root.querySelector("#campaignClearStats");
   if (stats) {
+    const { px } = fitStats(stats);
     stats.innerHTML = [
-      statCell("最终等级", `Lv.${player.level || 1}`),
-      statCell("累计击杀", group(player.kills)),
-      statCell("累计死亡", `${Math.max(0, Number(player.deaths) || 0)} 次`),
-      statCell("金币", group(player.gold)),
-      statCell("首领印记", group(player.marks)),
-      statCell("最深深层", `${Math.max(0, Number(state.abyssBest) || 0)} 层`),
+      statCell("最终等级", `Lv.${player.level || 1}`, px),
+      statCell("累计击杀", group(player.kills), px),
+      statCell("累计死亡", `${Math.max(0, Number(player.deaths) || 0)} 次`, px),
+      statCell("金币", group(player.gold), px),
+      statCell("首领印记", group(player.marks), px),
+      statCell("最深深层", `${Math.max(0, Number(state.abyssBest) || 0)} 层`, px),
       kdCell(player.kills, player.deaths)
     ].join("");
   }

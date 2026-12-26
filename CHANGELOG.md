@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.11.386 — 2026-12-27
+
+### 通关庆典卡（百图 / 深渊尽头）：数字被省略号吃掉、击杀/死亡比交错折行、超视口上下被裁
+
+- 真实可见缺陷（320×480，100/100 存档载入即弹）：六格里「金币 241,176」显示成「241,...」；
+  通栏「击杀/死亡比 10.6 : 1（1,402 ÷ 132）」被压成三窄列、各自内折成「击杀/死亡」「比」「10.6 :」「1」「（1,402 ÷」「132）」；
+  卡片 542.5px 高于 480 视口且 `align-items:center`，`cardTop -31.3` —— 标题贴边被裁、滚不到。
+  844×390 横屏同族复现（卡 417.7 > 390，`cardTop -13.9`）。
+- 根因：320 宽下 stats 内容盒只剩 184px，`repeat(3,1fr)` 每格 51.3px，而「241,176」16px 要 58.3px，
+  `nowrap + text-overflow:ellipsis` 直接吃掉 7px；通栏 flex 无 `flex-wrap`，三块天然 226px 只能块内断字；
+  遮罩 `display:flex; align-items:center` 遇到超高内容会上下同时溢出且自身不滚动。
+- 改法（`game/src/campaign-clear-panel.js` + `game/src/abyss-apex-panel.js` 两份同步）：
+  遮罩 `align-items:flex-start` + `overflow-y:auto; overscroll-behavior:contain`、卡片 `margin:auto`；
+  新增 `fitStats()` 按实测内容盒宽选列数（`>= 3×60+28` 用 3 列，否则 2 列）并在每格 < 70px 时把数值降到 15px；
+  击杀/死亡比改 `flex-wrap:wrap` + 三块各自 `nowrap`。
+- 实测 5 档（320×480 / 360×640 / 390×844 / 844×390 / 1440×900）两张卡 `trunc []`、`cardTop ≥ 24`、
+  滚到底「继续」`inView true`；320 档 2 列每格 84px。
+- 门禁：单测 792/792、check 19/19、首屏 75,859B / 77,000B（余 1,141B）、deferred 68,245B、全量 UI 135/135。
+
 ## 0.11.385 — 2026-12-27
 
 ### 技能栏：技能名在所有档位都不可见（被 flex 压成 0 高）
