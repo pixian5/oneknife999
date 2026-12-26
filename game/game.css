@@ -2848,8 +2848,13 @@ body {
     height: auto;
     min-height: 0;
   }
+  /* 0.11.374：手机档「当前区域」眉标是 13px 的空占位 —— 它表达的信息与右侧关卡卡片
+     「001 · 异兆 · 灰烬村外」完全重复，却把标题行撑到 43 高（而画布是 flex 兜底）。
+     隐藏后 .map-header 43→28/29，画布统一 +14~15px（360×640 252→267、390×844 426→440、
+     760×700 314→328）。同一条改动顺手把左右 4px 内边距还给标题（+8px）、letter-spacing 归零，
+     360 档「灰烬村外 · 腐烬矿道」9 字不再被省略号吃掉。 */
   .map-header {
-    padding-bottom: 4px;
+    padding: 0 0 4px;
   }
   .map-header > div:first-child {
     flex: 1 1 auto;
@@ -2857,13 +2862,14 @@ body {
   }
   .map-header h1 {
     overflow: hidden;
-    margin-top: 2px;
+    margin-top: 0;
     font-size: 16px;
+    letter-spacing: 0;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
   .map-header .eyebrow {
-    font-size: 9px;
+    display: none;
   }
   /* 0.11.371：手机档 map-pills 由「竖排两行」改「横排单行」。
      这一列 pill（推荐等级 / 安全区）本身只有 53px 高，却是所有 ≥640 高手机档
@@ -5031,10 +5037,12 @@ body.paused .action-bar {
    停靠后卡片成为地图栏（.map-header）右端的单行进度，画布区域零遮挡；
    完成态的「前往出口」按钮搬到画布右下角，保持 44 高命中区。
    选择器特异性均高于对应媒体块里的 `.map-objective` 单类规则，且写在文件末尾。 */
+/* 0.11.374：标题栏一行要同时放「标题 + 目标卡」，两者原来贴在一起（无间隙）。
+   左侧留 8px 呼吸位，代价是标题可用宽 -8，所以配下面两条窄档裁项才够用。 */
 .map-objective.objective-docked {
   position: static;
   margin: 0 0 0 auto;
-  padding: 0;
+  padding: 0 0 0 8px;
   border: 0;
   background: none;
   backdrop-filter: none;
@@ -5080,6 +5088,19 @@ body.paused .action-bar {
 .map-objective.objective-docked.complete {
   border: 0;
   background: none;
+}
+/* 0.11.374：窄档（≤372 宽）标题栏一行要同时放「标题 + 目标卡」。
+   实测停靠卡自然宽 194（标题 strong 60 + gap 6 + 三项进度 128），加上 8px 呼吸位要 202，
+   而 360 视口标题栏只有 344：要么标题被截成「灰烬村外 · 腐烬…」，要么第三项进度被裁掉半字。
+   这里不动目标卡标题（`#mapObjectiveTitle` 是目标语义本体，`ui-compact-portrait` 还断言
+   它与进度行必须并排），只把进度行的第 2、3 项折掉 —— 「○ 裂碑领主」「○ 最终结算」
+   在关卡卡片（「0/8 普通怪 · Boss …未击败」）和完成态的 46×44 出口浮键里都有等价说明，
+   而「当前在打什么 + 0/8」是最不能丢的一项。省下的 68px 让标题 360 拿到 168（自然宽 142）。
+   375 及更宽不裁：375 视口实测标题 151 + 三项 216 = 367 < 359+8 刚好容得下。 */
+@media (max-width: 372px) {
+  .map-objective.objective-docked .objective-checks span:nth-child(n + 2) {
+    display: none;
+  }
 }
 .objective-travel.travel-float {
   position: absolute;
