@@ -2628,7 +2628,16 @@ body {
     min-height: max(200px, 42dvh);
   }
 }
-@media (max-height: 620px) and (max-width: 760px) {
+/* 0.11.371：小屏手机先保画布。两枚 pill（推荐等级 / 安全区）竖排时独占 53px 高，
+   是 ≥640 高手机档 .map-header 的唯一高度决定者；横排后只剩 25px，画布直接多 14px。
+   又窄又矮的机器（≤500 宽 ≤700 高）干脆藏掉，把 25px 宽度也让给标题。 */
+@media (max-width: 500px) and (max-height: 700px) {
+  .map-pills {
+    display: none;
+  }
+}
+/* 宽但矮（760×700 这类窄桌面 / 横屏平板）宽度富余，藏信息不值，保留横排 pill。 */
+@media (min-width: 501px) and (max-width: 760px) and (max-height: 620px) {
   .map-pills {
     display: none;
   }
@@ -2856,10 +2865,15 @@ body {
   .map-header .eyebrow {
     font-size: 9px;
   }
+  /* 0.11.371：手机档 map-pills 由「竖排两行」改「横排单行」。
+     这一列 pill（推荐等级 / 安全区）本身只有 53px 高，却是所有 ≥640 高手机档
+     .map-header 的唯一高度决定者（标题栏 57 = pills 53 + padding 4），而画布是 flex 兜底。
+     单行后 header 57→41，画布直接多 16px；顺带修掉 360 档 h1 被挤到 107px 只能显示半句标题。 */
   .map-pills {
-    flex-direction: column;
+    flex-direction: row;
     flex: 0 0 auto;
-    gap: 3px;
+    flex-wrap: nowrap;
+    gap: 4px;
   }
   .pill {
     padding: 4px 7px;
