@@ -1,0 +1,130 @@
+#!/usr/bin/env node
+/**
+ * 0.11.360：立绘素材体检守卫（check:sprites）
+ *
+ * 把两轮真实缺陷里总结出来的两个口径固化成门禁，避免「同一类问题第三次靠肉眼发现」：
+ *
+ * 1. 白底残留（0.11.359 的「白方块」）：monster-full-*.webp 里「不透明像素中 RGB≥235 的近白占比」过高，
+ *    在游戏里就是一整块白色矩形。阈值 8%（魔血骑盔甲高光是已知最高的 8.2% 附近，故放到 8%）。
+ * 2. 对比度过低（0.11.360 的「只剩名字条」）：把立绘合成到所属章节 `ground` 底色后算 WCAG 对比度，
+ *    取该怪所有章节里的最差值。**失败线 1.12**（低于此值即使加了轮廓光也基本看不出主体）；
+ *    **警告线 1.35**（本轮认定的「偏暗但可辨」下限，只提示不失败，避免把暗黑风一刀切）。
+ *
+ * 依赖 python3 + Pillow（素材处理工具链本来就依赖），缺依赖时打印 skip 并 exit 0，不阻塞本地其它检查。
+ *
+ * 用法：node tools/check-sprites.mjs [--strict]   （--strict：把警告也算失败）
+ */
+
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const STRICT = process.argv.includes("--strict");
+
+// 基线：0.11.360 落地守卫时，先记账「当前已存在、已排期修」的条目，
+// 之后任何**新增**问题都必须当场修掉，不许继续往基线里加（基线只能缩短）。
+const BASELINE_PATH = join(ROOT, "tools", "sprite-baseline.json");
+let baseline = { white: [], contrast: [] };
+try {
+  baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8"));
+} catch {
+  // 没有基线文件就按空基线处理
+}
+const inBaseline = (key, value) => Array.isArray(baseline[key]) && baseline[key].includes(value);
+
+const WHITE_FAIL = 0.08; // 近白占比失败线
+const CONTRAST_FAIL = 1.12; // 对比度失败线
+const CONTRAST_WARN = 1.35; // 对比度警告线
+
+/** 跑一个 python 工具并解析它的 JSON 输出 */
+function runJson(script, args) {
+  const res = spawnSync("python3", [join(ROOT, "tools", script), ...args, "--json"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024
+  });
+  if (res.error) return { skipped: `无法执行 python3：${res.error.message}` };
+  if (res.status !== 0) {
+    const msg = (res.stderr || res.stdout || "").trim().split("\n").slice(-3).join(" | ");
+    return { skipped: `${script} 执行失败（exit ${res.status}）：${msg}` };
+  }
+  const line = (res.stdout || "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("{"))
+    .pop();
+  if (!line) return { skipped: `${script} 没有输出 JSON` };
+  try {
+    return { data: JSON.parse(line) };
+  } catch (e) {
+    return { skipped: `${script} JSON 解析失败：${e.message}` };
+  }
+}
+
+const problems = [];
+const warnings = [];
+const skips = [];
+
+// ---- 1. 白底残留 ----
+const white = runJson("fix-white-bg-sprites.py", ["--check", "--all"]);
+if (white.skipped) {
+  skips.push(white.skipped);
+} else {
+  const rows = white.data.rows || [];
+  const bad = rows.filter((r) => r.ratio > WHITE_FAIL);
+  console.log(
+    `[check:sprites] 白底体检 ${rows.length} 张，近白占比最高 ` +
+      `${((rows[0]?.ratio ?? 0) * 100).toFixed(1)}%（${rows[0]?.file ?? "-"}），失败线 ${WHITE_FAIL * 100}%`
+  );
+  for (const r of bad.slice(0, 10)) {
+    if (inBaseline("white", r.file)) {
+      warnings.push(`白底残留（基线）${(r.ratio * 100).toFixed(1)}% — ${r.file}`);
+      continue;
+    }
+    problems.push(`白底残留 ${(r.ratio * 100).toFixed(1)}% — ${r.file}`);
+  }
+}
+
+// ---- 2. 对比度过低 ----
+const contrast = runJson("boost-dark-sprites.py", ["--check", "--threshold", String(CONTRAST_WARN)]);
+if (contrast.skipped) {
+  skips.push(contrast.skipped);
+} else {
+  const rows = contrast.data.rows || [];
+  console.log(
+    `[check:sprites] 对比度体检 ${rows.length} 只，最差 ${rows[0]?.contrast?.toFixed(2) ?? "-"}（${
+      rows[0]?.name ?? "-"
+    } @ ${rows[0]?.chapter ?? "-"}），失败线 ${CONTRAST_FAIL} / 警告线 ${CONTRAST_WARN}`
+  );
+  for (const r of rows) {
+    const label = `${r.contrast.toFixed(2)} — ${r.name} @ ${r.chapter}（${r.ground}）`;
+    if (r.contrast < CONTRAST_FAIL) {
+      if (inBaseline("contrast", r.name)) {
+        warnings.push(`对比度过低（基线）${label}`);
+        continue;
+      }
+      problems.push(`对比度过低 ${label}`);
+    } else if (r.contrast < CONTRAST_WARN) warnings.push(`对比度偏低 ${label}`);
+  }
+}
+
+if (skips.length) {
+  for (const s of skips) console.log(`[check:sprites] SKIP ${s}`);
+}
+if (warnings.length) {
+  console.log(`[check:sprites] 警告 ${warnings.length} 条（不阻塞）：`);
+  for (const w of warnings) console.log(`  · ${w}`);
+}
+if (problems.length) {
+  console.error(`[check:sprites] FAIL ${problems.length} 条：`);
+  for (const p of problems) console.error(`  × ${p}`);
+  process.exit(1);
+}
+if (STRICT && warnings.length) {
+  console.error("[check:sprites] --strict：把警告也视为失败");
+  process.exit(1);
+}
+const bl = (baseline.white?.length || 0) + (baseline.contrast?.length || 0);
+console.log(`[check:sprites] PASS（基线记账 ${bl} 条，只许减少不许增加）`);

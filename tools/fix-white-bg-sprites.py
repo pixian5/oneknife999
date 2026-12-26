@@ -148,6 +148,9 @@ def process(path: str, backup_dir: str) -> dict:
 
 
 def targets(pattern: str | None) -> list[str]:
+    # "-all" 是内部哨兵：体检全部立绘（守卫用），必须排在自定义 glob 之前判断
+    if pattern == "-all":
+        return sorted(glob(os.path.join(ASSETS, "monster-full-*.webp")))
     if pattern:
         return sorted(glob(os.path.join(ASSETS, pattern)))
     out: list[str] = []
@@ -166,11 +169,26 @@ def main() -> None:
     ap.add_argument("--check", action="store_true", help="只报告白底占比，不改文件")
     ap.add_argument("--apply", action="store_true", help="执行抠白并写回")
     ap.add_argument("--glob", dest="pattern", help="自定义 assets 下的 glob，如 'monster-full-潮骨*'")
+    ap.add_argument("--all", action="store_true", help="体检全部 monster-full-*.webp（守卫用，默认只查 KNOWN 清单）")
+    ap.add_argument("--json", action="store_true", help="以 JSON 输出白底占比表，供 check:sprites 守卫消费")
     args = ap.parse_args()
 
-    files = targets(args.pattern)
+    files = targets("-all" if args.all else args.pattern)
     if not files:
         raise SystemExit("没有匹配到文件")
+    if args.json:
+        import json
+
+        rows = []
+        for path in files:
+            ratio, opaque = white_ratio(Image.open(path))
+            rows.append(
+                {"file": os.path.basename(path), "ratio": round(ratio, 4), "opaque": opaque}
+            )
+        rows.sort(key=lambda r: -r["ratio"])
+        print(json.dumps({"total": len(rows), "rows": rows}, ensure_ascii=False))
+        return
+
     if args.check or not args.apply:
         for path in files:
             ratio, opaque = white_ratio(Image.open(path))

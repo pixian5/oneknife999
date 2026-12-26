@@ -1,0 +1,16 @@
+{
+  "white": [
+    "monster-full-寻宝恶徒-idle.webp",
+    "monster-full-寻宝恶徒-hit.webp",
+    "monster-full-寻宝恶徒-walk.webp",
+    "monster-full-寻宝恶徒-attack.webp",
+    "monster-full-雪原猎手-hit.webp",
+    "monster-full-雪原猎手-idle.webp",
+    "monster-full-雪原猎手-walk.webp",
+    "monster-full-魔血骑-attack.webp",
+    "monster-full-魔血骑-hit.webp",
+    "monster-full-魔血骑-idle.webp",
+    "monster-full-魔血骑-walk.webp"
+  ],
+  "contrast": ["噬魂将军", "迷雾妖鸟"]
+}
