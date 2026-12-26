@@ -1030,7 +1030,8 @@ export function renderEndgameLine(clearedMaps = 0) {
   const stats = bestiaryStats(state.bestiary || {}, endgameMonsterNames());
   const counts = setCounts(state.player.equipment || {});
   const setEntries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  let setTextValue = "套装无";
+  // 0.11.378：与「难度 X · 图鉴 N/M」的空格口径一致，避免连成「套装无」这种假词。
+  let setTextValue = "套装 无";
   if (setEntries.length) {
     const [topKey, pieces] = setEntries[0];
     const next = nextSetTier(pieces);

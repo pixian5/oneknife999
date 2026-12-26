@@ -5256,4 +5256,13 @@ body.paused .action-bar {
   .player-card > .meter-group {
     display: none;
   }
+  /* 0.11.378：112px 高的侧栏卡片里，「当前关卡」正文要 122px——
+     「通关奖励：60 金币 · 8 印记」整行只露出小半截（320×480 / 360×480 实测 122 > 110）。
+     这一档只保左边那行进度（N / M 普通怪 · Boss 未击败），奖励在通关弹窗与商店里另有呈现。 */
+  .quest-card > .quest-meta {
+    margin-top: 4px;
+  }
+  .quest-card > .quest-meta > b {
+    display: none;
+  }
 }
