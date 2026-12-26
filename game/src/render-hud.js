@@ -470,12 +470,20 @@ function renderMapObjective() {
     : isAbyss
       ? { cls: progress.completed ? "current" : "", mark: progress.completed ? "→" : "○", label: abyssNextLabel }
       : { cls: progress.completed ? "done" : "", mark: progress.completed ? "✓" : "○", label: "最终结算" };
+  // 0.11.380：勾选标记单独包一层 <i>，让停靠态（9px 单行）能只隐藏待办「○」。
+  // 原来 ○ 是裸文本，三项之间 gap 只有 9px，圆圈紧贴上一项末尾，读起来像句号：
+  // 「普通怪 0/8 ○ 裂碑领主 ○ 最终结算」看不出哪两个字符是状态位。✓ / → 是完成信号，保留。
+  // 类名写成字面量表而不是模板拼接：`tests/unit/css-unused-selectors.test.mjs` 靠扫源码里的字面量
+  // 判断「CSS 选择器有没有被引用」，`obj-mark-${kind}` 会让 `.obj-mark-todo` 被误判成死规则。
+  const MARK_CLASS = { todo: "obj-mark obj-mark-todo", done: "obj-mark obj-mark-done", next: "obj-mark obj-mark-next" };
+  const markOf = (mark, kind) => `<i class="${MARK_CLASS[kind]}" aria-hidden="true">${mark}</i>`;
+  const exitKind = exitCheck.mark === "✓" ? "done" : exitCheck.mark === "→" ? "next" : "todo";
   setHtml(
     $("mapObjectiveChecks"),
     [
-      `<span class="${killDone ? "done" : "current"}">${killDone ? "✓" : "○"} 普通怪 ${progress.kills}/${progress.need}</span>`,
-      `<span class="${bossClass}">${progress.bossDefeated ? "✓" : "○"} ${rule.boss}</span>`,
-      `<span class="${exitCheck.cls}">${exitCheck.mark} ${exitCheck.label}</span>`
+      `<span class="${killDone ? "done" : "current"}">${markOf(killDone ? "✓" : "○", killDone ? "done" : "todo")} 普通怪 ${progress.kills}/${progress.need}</span>`,
+      `<span class="${bossClass}">${markOf(progress.bossDefeated ? "✓" : "○", progress.bossDefeated ? "done" : "todo")} ${rule.boss}</span>`,
+      `<span class="${exitCheck.cls}">${markOf(exitCheck.mark, exitKind)} ${exitCheck.label}</span>`
     ].join("")
   );
   setText($("questTitle"), `${map.story.beatTitle} · ${map.name}`);

@@ -387,6 +387,10 @@ p {
 .objective-checks .done {
   color: var(--teal);
 }
+/* 0.11.380：勾选标记（○ / ✓ / →）从裸文本改成 <i>，这里只负责压掉 <i> 的斜体默认值。 */
+.objective-checks .obj-mark {
+  font-style: normal;
+}
 .objective-checks .current {
   color: var(--amber);
 }
@@ -5184,6 +5188,19 @@ body.paused .action-bar {
   flex-wrap: nowrap;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* 0.11.380：停靠态隐藏待办「○」。停靠卡只有 9px 单行、三项 gap 9px，4px 的小圆圈紧贴
+   上一项末尾，读起来像夹了两个句号：「普通怪 0/8 ○ 裂碑领主 ○ 最终结算」，看不出是状态位。
+   待办态本来就靠颜色表达（当前=琥珀、未到=灰），✓ 与 → 才是真正的完成信号，保留。 */
+.map-objective.objective-docked .objective-checks .obj-mark-todo {
+  display: none;
+}
+/* 390/412 竖屏目标卡不进停靠位（画布够大），但进度行同样被压到 9px 单行，○ 一样读成句号。
+   420 是关键线：412 仍是竖屏手机，430 起已是折叠屏/小平板，那里的 10px 换行版圆圈当项目符号没问题。 */
+@media (max-width: 420px) and (orientation: portrait) {
+  .map-objective .objective-checks .obj-mark-todo {
+    display: none;
+  }
 }
 .map-objective.objective-docked.complete {
   border: 0;
