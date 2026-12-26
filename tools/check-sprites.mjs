@@ -132,6 +132,28 @@ if (cover.skipped) {
   }
 }
 
+// ---- 4. 首领立绘（0.11.364）----
+// 首领画布 256、屏幕占比最大：一次废图（主体丢失 / 整张照片 / 暗到只剩名字条）在游戏里最刺眼。
+// 用样张工具的机器口径（白底 / 对比度 / 覆盖率）做门禁；边框度 R 只作参考，不入门禁（已证伪抓不住照片块）。
+const boss = runJson("sprite-contact-sheet.py", ["--family", "boss", "--no-sheet", "--json"]);
+if (boss.skipped) {
+  skips.push(boss.skipped);
+} else {
+  const rows = boss.data.rows || [];
+  console.log(
+    `[check:sprites] 首领立绘体检 ${rows.length} 只，白底最高 ${((rows[0]?.white ?? 0) * 100).toFixed(1)}%，` +
+      `对比度最差 ${rows.reduce((m, r) => Math.min(m, r.contrast), 99).toFixed(2)}，覆盖率最高 ${rows
+        .reduce((m, r) => Math.max(m, r.coverage), 0)
+        .toFixed(2)}`
+  );
+  for (const r of rows) {
+    if (r.white > WHITE_FAIL) problems.push(`首领白底残留 ${(r.white * 100).toFixed(1)}% — ${r.name}`);
+    if (r.contrast < CONTRAST_FAIL) problems.push(`首领对比度过低 ${r.contrast.toFixed(2)} — ${r.name} @ ${r.chapter}`);
+    else if (r.contrast < CONTRAST_WARN) warnings.push(`首领对比度偏低 ${r.contrast.toFixed(2)} — ${r.name} @ ${r.chapter}`);
+    if (r.coverage > COVERAGE_FAIL) problems.push(`首领覆盖率过高 ${r.coverage.toFixed(2)} — ${r.name}（疑似带场景背景）`);
+  }
+}
+
 if (skips.length) {
   for (const s of skips) console.log(`[check:sprites] SKIP ${s}`);
 }

@@ -48,6 +48,8 @@ ENV = os.path.expanduser("~/.config/oneknife999/zhipu.env")
 FRAMES = ["idle", "walk", "attack", "hit"]
 
 DEFAULT_NAMES = ["镇国妖师", "虚空影", "潮骨水鬼", "禁区猎杀者", "魔血骑", "堕神卫"]
+# 0.11.364：首领族默认只处理样张扫出的废图（主体丢失/被裁）
+BOSS_DEFAULT_NAMES = ["星陨邪神", "沧海妖皇", "神魔战皇", "焚天魔尊"]
 
 
 def api_key() -> str:
@@ -74,6 +76,47 @@ PROMPT_EXTRA = {
         "a giant corrupted raven king, black feathered humanoid-crow body with charred dark red crest, "
         "hooked black beak, tattered wings half spread, burning embers and ash floating around, "
         "dark fantasy game sprite"
+    ),
+    # 0.11.364：首领立绘族——样张（`npm run sprites:sheet -- --family boss`）扫出 4 张废图：
+    # 星陨邪神只剩一颗紫晶+暗骷髅、沧海妖皇只剩一把镰刃、神魔战皇只剩一颗骷髅球、焚天魔尊只剩半边龙翼。
+    # 这 4 张的主体在源头就丢了/被裁，只能重生成。
+    "星陨邪神": (
+        "a colossal star-fallen evil deity, full body standing figure, obsidian black star-metal armor with cracked plates "
+        "revealing glowing violet cosmic energy inside, jagged amethyst crystal spikes growing from shoulders and back, "
+        "horned skull-like helm with blazing purple eye sockets, tattered dark violet cape, faint starfield aura, "
+        "strong violet rim light along the silhouette, dark fantasy game sprite"
+    ),
+    "沧海妖皇": (
+        "a deep sea dragon emperor, one single solid standing humanoid figure, thick jade-green scaled armor plating, "
+        "dragon head with glowing cyan eyes and coral crown, heavy cape of flowing water, massive clawed hands, arms at sides, "
+        "single connected silhouette, strong cyan rim light, dark fantasy game sprite, isolated on flat white background, "
+        "no weapon, no scenery, full body head to feet"
+    ),
+    "神魔战皇": (
+        "a towering god-demon war emperor, one single solid standing humanoid figure, massive black and gold spiked plate armor "
+        "covering the whole body, horned great helm with a burning skull visage and amber glowing eyes, heavy clawed gauntlets, "
+        "arms at sides, amber molten cracks glowing through the armor seams, dark crimson cape behind, "
+        "single connected silhouette, strong warm amber rim light, dark fantasy game sprite, "
+        "isolated on flat white background, no weapon, no scenery, full body head to feet"
+    ),
+    "焚天魔尊": (
+        "an inferno demon lord, full body standing figure with huge bat wings spread wide, black-red scaled hide, "
+        "crown of curved burning horns, four glowing orange eyes, molten lava cracks running across chest and arms, "
+        "clawed feet planted, embers and fire wisps rising, "
+        "strong orange rim light along the silhouette, dark fantasy game sprite"
+    ),
+    "地宫龙君": (
+        "an underground dragon lord, one single solid standing humanoid figure, heavy bronze and jade scaled plate armor "
+        "over the whole body, dragon-headed helm with curved horns and glowing amber eyes, thick pauldrons, layered scale skirt, "
+        "arms at sides, single connected silhouette, bright golden bronze trim catching the light, "
+        "strong warm amber rim light along the outline, dark fantasy game sprite, "
+        "isolated on flat white background, no weapon, no scenery, full body head to feet"
+    ),
+    "玄烬帝尊": (
+        "an ember emperor, one single solid standing regal humanoid figure, charred black ornate imperial armor with molten gold "
+        "cracks glowing across the chest, tall jagged ember crown, burning amber eyes behind a dark mask, tattered burnt-gold robe, "
+        "arms at sides, single connected silhouette, glowing embers drifting, strong warm gold rim light along the outline, "
+        "dark fantasy game sprite, isolated on flat white background, no weapon, no scenery, full body head to feet"
     ),
     "热浪妖": (
         "a humanoid fire elemental made of living flame, hollow burning eyes, flame hair streaming upward, "
@@ -476,22 +519,22 @@ def cleanup_residual(im: Image.Image) -> Image.Image:
     return im
 
 
-def to_sprite(im: Image.Image) -> Image.Image:
-    """裁透明边 → 高度 152 → 居中贴到 160×160。"""
+def to_sprite(im: Image.Image, canvas: int = 160, body: int = 152) -> Image.Image:
+    """裁透明边 → 高度 body → 居中贴到 canvas×canvas（怪物 160/152，首领 256/244）。"""
     bbox = im.getbbox()
     if not bbox:
         raise SystemExit("抠图后整张透明，判定失败")
     crop = im.crop(bbox)
-    scale = 152 / crop.height
-    crop = crop.resize((max(1, int(crop.width * scale)), 152), Image.LANCZOS)
-    canvas = Image.new("RGBA", (160, 160), (0, 0, 0, 0))
-    canvas.paste(crop, ((160 - crop.width) // 2, 160 - 152), crop)
-    return canvas
+    scale = body / crop.height
+    crop = crop.resize((max(1, int(crop.width * scale)), body), Image.LANCZOS)
+    out = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+    out.paste(crop, ((canvas - crop.width) // 2, canvas - body), crop)
+    return out
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--names", default=",".join(DEFAULT_NAMES))
+    ap.add_argument("--names", default="", help="逗号分隔的名字；留空则用该族默认名单")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--from-raw", action="store_true", help="复用 tmp/monster-raw 里已下载的原图")
     ap.add_argument("--no-clean", action="store_true", help="跳过水印清理（原图已清理过时必须加，否则会误修右下角）")
@@ -500,9 +543,22 @@ def main() -> None:
     ap.add_argument("--degreen", action="store_true", help="对残留绿溢色做去绿（不加洞），用于渐变型绿底")
     ap.add_argument("--white-glow", action="store_true", help="清白底型生成留下的白色光晕/白边条（从四边低阈值中性色 flood）")
     ap.add_argument("--min-cov", type=float, default=0.12, help="抠完覆盖率下限，低于它算「把主体抠没了」，不写回")
+    ap.add_argument("--family", default="monster", choices=["monster", "boss"], help="美术族：monster（160×160，四帧带 -idle） / boss（256×256，idle 无后缀）")
     args = ap.parse_args()
 
-    names = [n.strip() for n in args.names.split(",") if n.strip()]
+    boss = args.family == "boss"
+    # 首领立绘画布 256、主体高 244；怪物沿用 160/152
+    canvas_side, body_h = (256, 244) if boss else (160, 152)
+
+    def sprite_file(n: str, frame: str) -> str:
+        """族内四帧的落盘路径（首领 idle 是 `boss-full-<名>.webp`，无 -idle 后缀）。"""
+        if boss:
+            tail = "" if frame == "idle" else f"-{frame}"
+            return os.path.join(ASSETS, f"boss-full-{n}{tail}.webp")
+        return os.path.join(ASSETS, f"monster-full-{n}-{frame}.webp")
+
+    default_names = BOSS_DEFAULT_NAMES if boss else DEFAULT_NAMES
+    names = [n.strip() for n in (args.names or ",".join(default_names)).split(",") if n.strip()]
     key = "" if args.from_raw else api_key()
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     backup = os.path.join(ROOT, "tmp", f"sprite-backup-{stamp}")
@@ -558,24 +614,26 @@ def main() -> None:
         if cov < args.min_cov:
             print(f"  ✗ 抠完覆盖率 {cov:.2f} < {args.min_cov}，疑似把主体抠没，**不写回**（raw 留在 {raw}）")
             continue
-        sprite = to_sprite(cleanup_residual(cut))
+        sprite = to_sprite(cleanup_residual(cut), canvas_side, body_h)
         # 备份现值
         for frame in FRAMES:
-            src = os.path.join(ASSETS, f"monster-full-{name}-{frame}.webp")
+            src = sprite_file(name, frame)
             if os.path.exists(src):
                 shutil.copy2(src, os.path.join(backup, os.path.basename(src)))
         # 预览图，便于人眼验收
         preview = Image.new("RGBA", sprite.size, (28, 30, 28, 255))
         preview.alpha_composite(sprite)
-        preview_path = os.path.join(ROOT, "tmp", f"preview-{name}.png")
+        preview_path = os.path.join(ROOT, "tmp", f"preview-{'boss-' if boss else ''}{name}.png")
         preview.convert("RGB").resize((320, 320), Image.LANCZOS).save(preview_path)
         if args.dry_run:
             print(f"  [dry-run] 抠底 {cleared}px，预览 {preview_path}")
             continue
         for frame in FRAMES:
-            out = os.path.join(ASSETS, f"monster-full-{name}-{frame}.webp")
-            sprite.save(out, "WEBP", quality=92, method=6)
-        print(f"  完成：抠底 {cleared}px，封闭绿块 {inner}px，去绿 {degreened}px，覆盖率 {cov:.2f}；四帧已写回（16384→{os.path.getsize(os.path.join(ASSETS, f'monster-full-{name}-idle.webp')) / 1024:.1f}KB/帧）")
+            sprite.save(sprite_file(name, frame), "WEBP", quality=92, method=6)
+        print(
+            f"  完成：抠底 {cleared}px，封闭绿块 {inner}px，去绿 {degreened}px，覆盖率 {cov:.2f}；"
+            f"四帧已写回（{os.path.getsize(sprite_file(name, 'idle')) / 1024:.1f}KB/帧）"
+        )
         time.sleep(1.5)
 
     print(f"[regen] 结束，旧图备份 {backup}")

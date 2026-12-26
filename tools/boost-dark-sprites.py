@@ -60,34 +60,67 @@ def contrast(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
-def chapter_grounds() -> list[tuple[str, tuple[int, int, int], list[str]]]:
-    """从 maps.js 抽「章节名 / 地面底色 / 怪物名单」。"""
+def chapter_grounds() -> list[tuple[str, tuple[int, int, int], list[str], str]]:
+    """从 maps.js 抽「章节名 / 地面底色 / 怪物名单 / 首领名」（0.11.364 起也服务首领族）。"""
     src = open(MAPS, encoding="utf-8").read()
     out = []
     for m in re.finditer(
-        r'\{\s*name:\s*"([^"]+)",\s*short:\s*"[^"]+".*?ground:\s*"([^"]+)".*?monsters:\s*\[([^\]]*)\]',
+        r'\{\s*name:\s*"([^"]+)",\s*short:\s*"[^"]+".*?ground:\s*"([^"]+)".*?monsters:\s*\[([^\]]*)\].*?boss:\s*"([^"]+)"',
         src,
         re.S,
     ):
         mons = re.findall(r'"([^"]+)"', m.group(3))
-        out.append((m.group(1), hex_rgb(m.group(2)), mons))
+        out.append((m.group(1), hex_rgb(m.group(2)), mons, m.group(4)))
     return out
 
 
-def sprite_names() -> list[tuple[str, str]]:
+# 族 → (idle 文件 glob, 名字正则, 四帧文件命名)。
+# 首领 idle 是 `boss-full-<名>.webp`（无 -idle 后缀），其余三帧带动作后缀。
+FAMILIES = {
+    "monster": {
+        "glob": "monster-full-*-idle.webp",
+        "re": r"monster-full-(.+)-idle\.webp$",
+    },
+    "boss": {
+        "glob": "boss-full-*.webp",
+        "re": r"boss-full-(.+?)(?:-idle)?\.webp$",
+    },
+}
+
+
+def frame_path(name: str, frame: str, family: str = "monster") -> str:
+    """四帧落盘路径（首领 idle 无 -idle 后缀）。"""
+    if family == "boss":
+        tail = "" if frame == "idle" else f"-{frame}"
+        return os.path.join(ASSETS, f"boss-full-{name}{tail}.webp")
+    return os.path.join(ASSETS, f"monster-full-{name}-{frame}.webp")
+
+
+def sprite_names(family: str = "monster") -> list[tuple[str, str]]:
     """返回 (显示名, 文件基名) —— 文件基名可能是 `精英-xxx`。"""
+    spec = FAMILIES[family]
     rows = []
-    for path in sorted(glob.glob(os.path.join(ASSETS, "monster-full-*-idle.webp"))):
+    for path in sorted(glob.glob(os.path.join(ASSETS, spec["glob"]))):
         base = os.path.basename(path)
-        name = re.match(r"monster-full-(.+)-idle\.webp$", base).group(1)
+        if family == "boss" and re.search(r"-(attack|walk|hit)\.webp$", base):
+            continue
+        name = re.match(spec["re"], base).group(1)
+        if family == "boss":
+            name = re.sub(r"-(attack|walk|hit)$", "", name)
         rows.append((name, name))
     return rows
 
 
-def worst_contrast(path: str, grounds: list[tuple[str, tuple[int, int, int], list[str]]]) -> tuple[float, str, str]:
-    name = re.match(r"monster-full-(.+)-idle\.webp$", os.path.basename(path)).group(1)
-    bare = name.replace("精英-", "")
-    targets = [(cname, g) for cname, g, mons in grounds if any(bare == x or bare in x or x in bare for x in mons)]
+def worst_contrast(path: str, grounds, family: str = "monster") -> tuple[float, str, str]:
+    name = re.match(FAMILIES[family]["re"], os.path.basename(path)).group(1)
+    if family == "boss":
+        name = re.sub(r"-(attack|walk|hit)$", "", name)
+    bare = name.replace("精英-", "").replace("深层-", "")
+    if family == "boss":
+        # 首领按章节 boss 字段双向包含匹配
+        targets = [(cname, g) for cname, g, _mons, bname in grounds if bname and (bare in bname or bname in bare)]
+    else:
+        targets = [(cname, g) for cname, g, mons, _b in grounds if any(bare == x or bare in x or x in bare for x in mons)]
     if not targets:
         return 99.0, "-", "-"
     im = Image.open(path).convert("RGBA")
@@ -164,15 +197,17 @@ def main() -> None:
     # 0.11.363：--apply 原本会把所有低于阈值的怪一起改，容易把「偏暗但有氛围」的一起提亮。
     # 改用 --names 精确点名，做体检-样张-单点修 的闭环。
     ap.add_argument("--names", default="", help="只处理指定怪（逗号分隔）；留空则按阈值全量")
+    ap.add_argument("--family", default="monster", choices=sorted(FAMILIES), help="美术族：monster（默认）/ boss")
     args = ap.parse_args()
 
+    family = args.family
     grounds = chapter_grounds()
     rows = []
-    for name, base in sprite_names():
+    for name, base in sprite_names(family):
         if base.startswith(SKIP_PREFIX):
             continue
-        path = os.path.join(ASSETS, f"monster-full-{base}-idle.webp")
-        c, cname, ghex = worst_contrast(path, grounds)
+        path = frame_path(base, "idle", family)
+        c, cname, ghex = worst_contrast(path, grounds, family)
         rows.append((c, name, cname, ghex))
     rows.sort()
 
@@ -212,7 +247,7 @@ def main() -> None:
     os.makedirs(backup, exist_ok=True)
     for c, name, _cname, _ghex in weak:
         for frame in FRAMES:
-            src = os.path.join(ASSETS, f"monster-full-{name}-{frame}.webp")
+            src = frame_path(name, frame, family)
             if not os.path.exists(src):
                 continue
             shutil.copy2(src, os.path.join(backup, os.path.basename(src)))
@@ -224,7 +259,7 @@ def main() -> None:
     os.makedirs(preview_dir, exist_ok=True)
     for c, name, cname, ghex in weak[:8]:
         bg = hex_rgb(ghex)
-        im = Image.open(os.path.join(ASSETS, f"monster-full-{name}-idle.webp")).convert("RGBA")
+        im = Image.open(frame_path(name, "idle", family)).convert("RGBA")
         canvas = Image.new("RGBA", (240, 240), bg + (255,))
         canvas.alpha_composite(im.resize((200, 200), Image.LANCZOS), (20, 20))
         canvas.convert("RGB").save(os.path.join(preview_dir, f"{name}.png"))

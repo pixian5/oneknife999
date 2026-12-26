@@ -78,17 +78,18 @@ def contrast(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
 
 
 def chapter_grounds():
-    """从 maps.js 抽「章节名 / 地面底色 / 怪物名单」。"""
+    """从 maps.js 抽「章节名 / 地面底色 / 怪物名单 / 首领名」。"""
     src = open(MAPS, encoding="utf-8").read()
     out = []
     for m in re.finditer(
-        r'\{\s*name:\s*"([^"]+)",\s*short:\s*"[^"]+".*?ground:\s*"([^"]+)".*?monsters:\s*\[([^\]]*)\]',
+        r'\{\s*name:\s*"([^"]+)",\s*short:\s*"[^"]+".*?ground:\s*"([^"]+)".*?monsters:\s*\[([^\]]*)\].*?boss:\s*"([^"]+)"',
         src,
         re.S,
     ):
         mons = re.findall(r'"([^"]+)"', m.group(3))
-        out.append((m.group(1), hex_rgb(m.group(2)), mons))
-    return out
+        out.append((m.group(1), hex_rgb(m.group(2)), mons, m.group(4)))
+    # 兼容没有 boss 字段的写法：保底三种长度，调用方按位置取
+    return [row if len(row) == 4 else (row[0], row[1], row[2], "") for row in out]
 
 
 def bbox_of(im: Image.Image):
@@ -97,10 +98,22 @@ def bbox_of(im: Image.Image):
     return alpha.getbbox()
 
 
-def measure(path: str, grounds):
-    """返回单只立绘的全部指标（含最差对比度章节）。"""
-    name = re.match(r"monster-full-(.+)-idle\.webp$", os.path.basename(path)).group(1)
-    bare = name.replace("精英-", "")
+# 每个美术族：文件名正则 + 归属章节的判定方式
+FAMILIES = {
+    # 怪物：`monster-full-<名字>-idle.webp`，归属章节看 CHAPTERS[*].monsters
+    "monster": {"pattern": r"monster-full-(.+)-idle\.webp$", "glob": "monster-full-*-idle.webp", "match": "monster"},
+    # 首领：`boss-full-<名字>.webp`（idle，另有 -attack/-walk/-hit 帧），归属章节看 CHAPTERS[*].boss
+    "boss": {"pattern": r"boss-full-(.+?)(?:-idle)?\.webp$", "glob": "boss-full-*.webp", "match": "boss"},
+}
+
+
+def measure(path: str, grounds, family: str = "monster"):
+    """返回单张立绘的全部指标（含最差对比度章节）。"""
+    spec = FAMILIES[family]
+    name = re.match(spec["pattern"], os.path.basename(path)).group(1)
+    if family == "boss":
+        name = re.sub(r"-(attack|walk|hit)$", "", name)
+    bare = name.replace("精英-", "").replace("深层-", "")
     im = Image.open(path).convert("RGBA")
     px = im.load()
     w, h = im.size
@@ -159,7 +172,15 @@ def measure(path: str, grounds):
     ring = ring_opaque / max(1, ring_total)
 
     # 4) 对比度：合成到所属章节的 ground 上取最差
-    targets = [(cname, g) for cname, g, mons in grounds if any(bare == x or bare in x or x in bare for x in mons)]
+    if family == "boss":
+        # 首领名可能带前缀（如「深层·灰烬霸主」），用双向包含匹配
+        targets = [(cname, g) for cname, g, _mons, bname in grounds if bname and (bare in bname or bname in bare)]
+        if not targets and grounds:
+            # 不在章节首领表里的（手工图首领 `裂碑领主` 属 ash_outskirts，与灰烬边境同 ground #21362a）
+            # 兜底到第一章底色，别让对比度退化成 99（那样守卫与样张都看不出问题）
+            targets = [("灰烬边境（手工图）", grounds[0][1])]
+    else:
+        targets = [(cname, g) for cname, g, mons, _b in grounds if any(bare == x or bare in x or x in bare for x in mons)]
     worst = (99.0, "-", (0, 0, 0))
     for cname, bg in targets:
         vals = []
@@ -208,11 +229,14 @@ def load_font(size: int):
     return ImageFont.load_default()
 
 
-def build_sheet(rows, scale=1.25, cols=6, rows_per_page=6):
-    """按传入顺序（风险降序）拼页，返回生成的文件列表。"""
+def build_sheet(rows, scale=1.25, cols=6, rows_per_page=6, side=160, title="立绘样张", prefix="contacts"):
+    """按传入顺序（风险降序）拼页，返回生成的文件列表。
+
+    `side` 是该族素材的原始边长（怪物 160 / 首领 256），保证放大倍数一致、不拉伸。
+    """
     os.makedirs(OUT_DIR, exist_ok=True)
-    cell_w = int(160 * scale)
-    cell_h = int(160 * scale)
+    cell_w = int(side * scale)
+    cell_h = int(side * scale)
     label_h = 34
     gap = 6
     pad = 10
@@ -230,7 +254,7 @@ def build_sheet(rows, scale=1.25, cols=6, rows_per_page=6):
         d = ImageDraw.Draw(canvas)
         d.text(
             (pad, pad),
-            f"立绘样张 第 {pi}/{len(pages)} 页 · 共 {len(rows)} 只 · 按风险分降序 · 底色=最差章节 ground",
+            f"{title} 第 {pi}/{len(pages)} 页 · 共 {len(rows)} 只 · 按风险分降序 · 底色=最差章节 ground",
             font=f_title,
             fill=(235, 232, 226),
         )
@@ -262,7 +286,7 @@ def build_sheet(rows, scale=1.25, cols=6, rows_per_page=6):
             ):
                 d.text((x, y), text, font=f_metric, fill=color)
                 x += d.textlength(text, font=f_metric) + 8
-        path = os.path.join(OUT_DIR, f"contacts-{pi}.png")
+        path = os.path.join(OUT_DIR, f"{prefix}-{pi}.png")
         canvas.save(path)
         files.append(path)
     return files
@@ -273,14 +297,19 @@ def main() -> int:
     ap.add_argument("--top", type=int, default=0, help="只打印前 N 只")
     ap.add_argument("--no-sheet", action="store_true", help="只算指标不出图")
     ap.add_argument("--json", action="store_true", help="只输出 JSON")
+    ap.add_argument("--family", default="monster", choices=sorted(FAMILIES), help="美术族：monster（默认）/ boss")
     args = ap.parse_args()
 
+    fam = FAMILIES[args.family]
     grounds = chapter_grounds()
-    paths = sorted(glob(os.path.join(ASSETS, "monster-full-*-idle.webp")))
+    paths = sorted(glob(os.path.join(ASSETS, fam["glob"])))
+    if args.family == "boss":
+        # 只取 idle 帧（`boss-full-<名>.webp`），跳过 -attack/-walk/-hit
+        paths = [p for p in paths if not re.search(r"-(attack|walk|hit)\.webp$", os.path.basename(p))]
     if not paths:
-        print("[sheet] 没找到 monster-full-*-idle.webp", file=sys.stderr)
+        print(f"[sheet] 没找到 {fam['glob']}", file=sys.stderr)
         return 2
-    rows = [measure(p, grounds) for p in paths]
+    rows = [measure(p, grounds, args.family) for p in paths]
     rows.sort(key=lambda r: -r["risk"])
 
     n_ring = sum(1 for r in rows if r["ring"] >= RING_WARN)
@@ -315,7 +344,8 @@ def main() -> int:
         "counts": {"white": n_white, "coverage": n_cover, "ring": n_ring, "dark": n_dark, "dim": n_warn},
         "rows": rows,
     }
-    with open(os.path.join(OUT_DIR, "report.json"), "w", encoding="utf-8") as f:
+    report_name = "report.json" if args.family == "monster" else f"report-{args.family}.json"
+    with open(os.path.join(OUT_DIR, report_name), "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=1)
 
     # --json 给守卫消费：只往 stdout 打一行 JSON（check-sprites.mjs 就是这么解析的）
@@ -324,7 +354,14 @@ def main() -> int:
         return 0
 
     if not args.no_sheet:
-        files = build_sheet(rows)
+        # 首领画布 256、怪物 160；文件名前缀按族区分，避免两族互相覆盖
+        is_boss = args.family == "boss"
+        files = build_sheet(
+            rows,
+            side=256 if is_boss else 160,
+            title="首领立绘样张" if is_boss else "立绘样张",
+            prefix="boss" if is_boss else "contacts",
+        )
         print(f"[sheet] 出图 {len(files)} 页 → {OUT_DIR}/")
         for p in files:
             print(f"  {os.path.relpath(p, ROOT)}")
