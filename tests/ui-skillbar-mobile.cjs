@@ -94,7 +94,8 @@ async function main() {
         }
         // 行数不是断言目标：320 折 2 行、360 折 2 行、390 恰好一行放得下（每键仍有 53–62 宽）。
         // 真正的红线是「每键 ≥44 且不出屏」，行数只作为日志留档。
-        assert.ok(bar.barHeight >= 150, `${label}：动作条高度只有 ${bar.barHeight}`);
+        // 0.11.369：窄屏动作条 150 → 143（行距与目标块眉标收窄），红线降为 ≥135；每键 ≥44 另行断言。
+        assert.ok(bar.barHeight >= 135, `${label}：动作条高度只有 ${bar.barHeight}`);
         console.log(`[skillbar] ${label} PASS：6 槽/${bar.rows} 行、条高 ${bar.barHeight}、底边 ${bar.bottom}`);
       } finally {
         await context.close();

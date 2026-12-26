@@ -66,8 +66,10 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
         if (viewport.width <= 360) {
           assert.ok(result.clientHeight >= 24, `宽 ${viewport.width}：窄屏应换成两行，实际高 ${result.clientHeight}`);
         }
+        // 0.11.369：窄屏动作条收窄（栅格行距 4→3、目标块去掉「当前目标」眉标行、怒气 label 行 3→1），
+        // 150 → 143，省下的 7px 给了画布。技能键 ≥44 与提示两行不截断两条红线未动。
         assert.ok(
-          result.actionBarHeight >= 145 && result.actionBarHeight <= 165,
+          result.actionBarHeight >= 138 && result.actionBarHeight <= 165,
           `宽 ${viewport.width}：动作条高度异常 ${result.actionBarHeight}`
         );
         assert.deepEqual(errors, [], `宽 ${viewport.width}：页面异常`);
