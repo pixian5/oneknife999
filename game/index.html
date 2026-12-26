@@ -214,7 +214,7 @@
               </div>
               <div class="power-score"><span>战力</span><b id="powerText">0</b></div>
             </div>
-            <div class="stat-row">
+            <div class="stat-row combat-stats">
               <span>生命 <b id="hpStat">0</b></span
               ><span>攻击 <b id="attackStat">0</b></span
               ><span>防御 <b id="defenseStat">0</b></span>
@@ -240,7 +240,7 @@
               <div class="meter-label"><span id="expLabel">升级进度</span><b id="expText">0 / 120</b></div>
               <div class="meter exp"><span id="expBar"></span></div>
             </div>
-            <div class="stat-row">
+            <div class="stat-row currency-line">
               <span>金币 <b id="goldText">0</b></span
               ><span>首领印记 <b id="markText">0 / 800</b></span
               ><span class="sin-pill hidden" id="sinPill">罪恶 0</span>
@@ -383,16 +383,10 @@
           <div class="skill-bar" id="skillBar"></div>
         </div>
         <button class="potion-button" id="potionBtn" title="使用生命药水">
-          <img
-            loading="lazy"
-            decoding="async"
-            fetchpriority="low"
-            class="potion-icon"
-            data-ui-src="assets/skill-potion.webp"
-            alt=""
-          /><i id="potionLabel">药水</i><span id="potionKey">Q</span><b id="potionCount"
-            >3</b
-          >
+          <img loading="lazy" decoding="async" fetchpriority="low" class="potion-icon" data-ui-src="assets/skill-potion.webp" alt="" /><i
+            id="potionLabel"
+            >药水</i
+          ><span id="potionKey">Q</span><b id="potionCount">3</b>
         </button>
       </footer>
     </main>
@@ -661,8 +655,12 @@
     <div class="class-modal skill-modal hidden" id="difficultyModal" role="dialog" aria-modal="true" aria-label="难度">
       <button class="icon-button modal-close" data-close-difficulty>关闭</button>
       <div class="skill-modal-box">
-        <div class="section-heading"><span><i class="section-icon">◈</i> 难度</span><b id="difficultyModalState">当前：常规</b></div>
-        <p class="skill-modal-tip difficulty-tip-what">难度只影响怪物生命、攻击与掉落品质，不改变任务与地图进程。切换会重开当前地图的战斗。</p>
+        <div class="section-heading">
+          <span><i class="section-icon">◈</i> 难度</span><b id="difficultyModalState">当前：常规</b>
+        </div>
+        <p class="skill-modal-tip difficulty-tip-what">
+          难度只影响怪物生命、攻击与掉落品质，不改变任务与地图进程。切换会重开当前地图的战斗。
+        </p>
         <div class="skill-modal-list" id="difficultyList">
           <button type="button" class="panel-retry" data-panel-retry="renderDifficultyModal" hidden>面板加载失败，点此重试</button>
         </div>
