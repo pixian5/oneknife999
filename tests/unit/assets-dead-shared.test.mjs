@@ -63,7 +63,11 @@ function collectReachableAssets() {
   for (const match of corpus.matchAll(/assets\/([A-Za-z0-9_\-\u4e00-\u9fff]+\.(?:webp|png|jpg))/g)) used.add(match[1]);
 
   // 2) 底图：主线 100 图 + 深层 330 层都走 resolveMapBackgroundName；章节氛围图 chapter-01~10。
-  for (const id of MAP_ORDER) used.add(resolveMapBackgroundName(MAPS[id]));
+  // 0.11.370：手机档 -sm（640×360）与桌面档同源，两个变体都算「被引用」。
+  for (const id of MAP_ORDER) {
+    used.add(resolveMapBackgroundName(MAPS[id]));
+    used.add(resolveMapBackgroundName(MAPS[id], { compact: true }));
+  }
   for (let floor = 1; floor <= 330; floor += 1) used.add(resolveMapBackgroundName(buildAbyssMap(floor)));
   for (let chapter = 1; chapter <= 10; chapter += 1) used.add(`chapter-${String(chapter).padStart(2, "0")}.webp`);
 

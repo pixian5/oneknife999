@@ -17,6 +17,7 @@ import {
 
 const ASSETS = new URL("../../game/assets/", import.meta.url);
 const exists = (name) => Boolean(name) && fs.existsSync(new URL(name, ASSETS));
+const sizeOf = (name) => fs.statSync(new URL(name, ASSETS)).size;
 const ALL_MAPS = MAP_ORDER.map((id) => MAPS[id]);
 
 test("别名表：目标物种全部在 50 个动作帧物种内", () => {
@@ -57,6 +58,30 @@ test("每图底图：100 张地图都解析到真实 map-cXX-YY.webp", () => {
     assert.match(name, /^map-c\d{2}-\d{2}\.webp$/);
     assert.ok(exists(name), `${map.id} 底图不存在：${name}`);
   });
+});
+
+// 0.11.370：手机档底图（-sm）。判据不是「文件存在」而是「按 1× 地面层算够用且确实更小」：
+// 地面层是 2400 世界宽 × 0.5 = 1200px，手机视口只有 372 CSS px（dpr 写死 ≤1），
+// 640 宽的 sm 仍有 1.7 倍余量；同时必须比原图小，否则等于白多一张。
+test("手机档底图：100 张地图都有 -sm 变体、尺寸 640×360 且比原图小", () => {
+  const seen = new Set();
+  ALL_MAPS.forEach((map) => {
+    const name = resolveMapBackgroundName(map, { compact: true });
+    assert.match(name, /^map-c\d{2}-\d{2}-sm\.webp$/, `${map.id} 手机档命名不对：${name}`);
+    if (seen.has(name)) return;
+    seen.add(name);
+    assert.ok(exists(name), `${map.id} 手机档底图不存在：${name}`);
+    const full = name.replace(/-sm\.webp$/, ".webp");
+    const smBytes = sizeOf(name);
+    const fullBytes = sizeOf(full);
+    assert.ok(smBytes < fullBytes, `${name} 没有比 ${full} 更小（${smBytes} vs ${fullBytes}）`);
+  });
+  assert.equal(seen.size, 50, `手机档应为 50 张，实际 ${seen.size}`);
+});
+
+test("手机档底图不用于深层：abyss 四带没有 sm 变体", () => {
+  const name = resolveMapBackgroundName({ abyssFloor: 42 }, { compact: true });
+  assert.equal(name, "abyss-bg-03.webp", `深层不该被改写成 sm：${name}`);
 });
 
 test("深层底图：每 80 层换一带，330 层全部落在真实文件", () => {

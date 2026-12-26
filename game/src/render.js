@@ -640,9 +640,17 @@ function buildGroundLayer(map, bgKey, bg) {
   return { mapId: map.id, scale: GROUND_LAYER_SCALE, canvas: layer, bgKey };
 }
 
+// 0.11.370：手机档底图开关。只按视口宽判（不是 dpr），因为地面层始终 1×：
+// 手机画布 372 CSS 宽只需要 640 宽的底图（-sm），桌面 1046 宽仍要 1280 原图。
+function compactBackdrop() {
+  if (typeof window === "undefined") return false;
+  const width = Number(window.innerWidth) || 0;
+  return width > 0 && width <= 760;
+}
+
 function getGroundLayer(map) {
   // 按 1× 绘制静态层；0.8.5：优先每图底图 map-cXX-YY，加载前回退章节氛围图。
-  const mapBgName = resolveMapBackgroundName(map);
+  const mapBgName = resolveMapBackgroundName(map, { compact: compactBackdrop() });
   const mapBg = loadSprite(`map-bg-${mapBgName}`, `assets/${mapBgName}`);
   const chapterBg = loadSprite(`chapter-bg-${map.chapter}`, `assets/chapter-${String(map.chapter).padStart(2, "0")}.webp`);
   const bgKey = spriteReady(mapBg) ? mapBgName : spriteReady(chapterBg) ? `chapter-${map.chapter}` : "none";

@@ -19,8 +19,12 @@ function idle(callback, timeout = 5000) {
   else setTimeout(callback, 1200);
 }
 
+// 0.11.370：底图手机档。清单里写的是 `map-cXX-YY.webp`（桌面档），
+// 手机端预取时换成 `-sm.webp`（640×360），不然「提前帮下一章下载」下的是用不上的 1280 大图。
+const MAP_BG_RE = /(map-c\d{2}-\d{2})\.webp$/;
+
 // 预取下一章的章节图与 5 张地图底图；命中 SW/HTTP 缓存后离线可用。
-export function prefetchNextChapter(currentChapter) {
+export function prefetchNextChapter(currentChapter, options = {}) {
   if (typeof window === "undefined" || typeof fetch !== "function") return;
   if (!navigator.onLine || currentChapter >= 10) return;
   const next = currentChapter + 1;
@@ -31,7 +35,10 @@ export function prefetchNextChapter(currentChapter) {
     idle(() => {
       loadAssetPacks().then((packs) => {
         const list = packs?.chapters?.[String(next)] || [];
-        for (const url of list) fetch(url, { cache: "force-cache" }).catch(() => {});
+        for (const url of list) {
+          const target = options.compact ? url.replace(MAP_BG_RE, "$1-sm.webp") : url;
+          fetch(target, { cache: "force-cache" }).catch(() => {});
+        }
       });
     });
   }, 3000);

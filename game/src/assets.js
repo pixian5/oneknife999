@@ -342,7 +342,10 @@ export function resolveBossUiPortrait(map) {
 }
 
 // 每图底图：50 张 map-cXX-YY（每章 5 张，按关卡序号循环）。
-export function resolveMapBackgroundName(map) {
+// 0.11.370：手机档（-sm 640×360）。底图只被画进 1200px 宽的地面层（GROUND_LAYER_SCALE=0.5），
+// 而手机画布 372 CSS 宽、dpr 又被写死 ≤1，屏幕最终只有 372 个像素在采样 —— 1280 是 3.4 倍冗余，
+// 每进一个新关卡还要多下 ~95KB。compact 由调用方显式传（渲染层按视口宽、预取按设备），本函数保持纯函数。
+export function resolveMapBackgroundName(map, options = {}) {
   // 0.8.40 深层专属底图：abyss 层不再轮换百图章节氛围图。
   // 0.11.66：从「按层在 2 张程序化调色图之间交替」改为「每 80 层换一带专属场景」——
   // F1-80 幽紫地宫 / F81-160 青铜祭坛 / F161-240 血月荒原 / F241-330 虚空神殿，
@@ -354,7 +357,8 @@ export function resolveMapBackgroundName(map) {
   }
   const chapter = Math.max(1, Math.min(10, map?.chapter || 1));
   const stage = Math.max(1, map?.stageNumber || 1);
-  return `map-c${String(chapter).padStart(2, "0")}-${String(((stage - 1) % 5) + 1).padStart(2, "0")}.webp`;
+  const base = `map-c${String(chapter).padStart(2, "0")}-${String(((stage - 1) % 5) + 1).padStart(2, "0")}.webp`;
+  return options.compact ? base.replace(/\.webp$/, "-sm.webp") : base;
 }
 
 // ============ 0.8.29 技能特效贴图与地图物件（豆包 11-06 批次接入） ============

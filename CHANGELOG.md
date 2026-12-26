@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.370 — 2026-12-26
+
+### 手机端地图底图分档（50 张 -sm：4.80MB → 1.52MB，−68%）
+
+- 底图 1280×720 只被画进 1200px 宽的地面层（`GROUND_LAYER_SCALE=0.5`），画布 dpr 恒为 1 —— 手机 372 CSS 宽视口 3.4 倍冗余。
+  新增 `tools/gen-map-sm.py` 生成 640×360 / q80 的 `-sm.webp`（「只有更小才落盘」+ `--check` 三类判红）。
+- 接线四处：`assets.js` `resolveMapBackgroundName(map,{compact})`、`render.js` `compactBackdrop()`（判 `innerWidth≤760`，**不用 dpr**）、
+  `asset-packs.js` 预取换 sm、`main.js` 传参。深层 `abyss-bg-*` 不走该链路，刻意不换档。
+- 守卫：`assets-dead-shared` 登记 50 张 sm 为可达；`check-asset-packs` 新增「每张底图都有 sm 且更小、共 50 张」。
+- 实测：360×640 全走 sm（含下一章预取），1440×900 全走原图；按真实绘制链 PSNR 中位 34.4dB / 最差 31.8dB。
+- 收益：手机每进新关卡底图 ≈98KB → ≈31KB（−67KB），跨章 ≈589KB → ≈187KB（−402KB）；桌面零变化。
+- 验证：单测 789、`check` 19/19、首屏 75,707B/77,000B、全量 UI 135/135。
+
+
 ## 0.11.369 — 2026-12-26
 
 ### 极矮/窄屏竖向空间回收（320×480 画布 117 → 150，360×640 233 → 240）
