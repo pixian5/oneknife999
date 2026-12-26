@@ -1033,7 +1033,10 @@ p {
   justify-content: flex-end;
   width: 62px;
   height: 56px;
-  padding: 30px 6px 7px;
+  /* 0.11.385：30/7 的上内边只留 19px 内容高，而「技能名 + 法力」两行要 31px，
+     带 overflow:hidden 的 strong 被 flex 压成 0 —— 技能名在所有档位都完全不可见。
+     收到 26/6（图标 top 3 + 23px 正好占到 26），两行按 11+1+11 = 23 排进 24。 */
+  padding: 26px 6px 6px;
   border: 1px solid var(--line);
   background: #17272d;
   text-align: left;
@@ -1066,18 +1069,22 @@ p {
   font-size: 10px;
 }
 .skill-button strong {
+  flex: 0 0 auto;
   max-width: 100%;
   overflow: hidden;
   color: var(--ink);
   font-size: 10px;
   font-weight: 600;
+  line-height: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .skill-button small {
-  margin-top: 2px;
+  flex: 0 0 auto;
+  margin-top: 1px;
   color: var(--muted);
   font-size: 10px;
+  line-height: 11px;
 }
 .skill-button .cooldown {
   position: absolute;
@@ -2618,6 +2625,11 @@ body {
     height: 42px;
     padding-top: 22px;
   }
+  /* 0.11.385：42px 高只有 13px 内容高，放不进「技能名 + 法力」两行；
+     这里保留技能名（身份信息，图标相近时靠它分辨），法力改看动作条上的资源条与长按提示。 */
+  .skill-button small {
+    display: none;
+  }
   .action-resource {
     width: min(240px, 100%);
   }
@@ -3046,7 +3058,9 @@ body {
     width: auto;
     max-width: 74px;
     height: 46px;
-    padding: 26px 5px 5px;
+    /* 0.11.385：原来 26px 上内边只留 15px 内容高，两行 13px 被 flex 压成 0 ——
+       手机上技能名整行不可见（只剩「14 法力」）。收到 20/3，两行按 11+1+10 = 22 精确排进 23。 */
+    padding: 20px 5px 3px;
   }
   .skill-button .skill-icon {
     width: 18px;
@@ -3055,6 +3069,13 @@ body {
   .skill-button strong,
   .skill-button small {
     font-size: 9px;
+    line-height: 10px;
+  }
+  .skill-button strong {
+    line-height: 11px;
+  }
+  .skill-button small {
+    margin-top: 1px;
   }
   .action-resource {
     width: 100%;
