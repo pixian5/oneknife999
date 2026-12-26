@@ -345,20 +345,26 @@ export function applyAbyssDropPower(item, floor, tierId) {
 // 玩家完全感觉不到「深层词缀更值钱」。这里再乘一个固定基数，把词缀抬到「值得为它重铸」的量级。
 export const ABYSS_AFFIX_DEEP_BONUS = 2;
 
+// 单条词缀的深层放大（纯函数）。掉落与**重铸**必须走同一个入口，否则会分裂成两套数值：
+// 重铸按玩家等级滚词缀、掉落按层放大，深层越深「捡的比铸的好」，重铸变废功能。
+export function scaleAbyssAffixValue(affix, floor, tierId) {
+  if (!affix) return affix;
+  // 主线（floor ≤ 0）必须逐字不变：基数额外放大是深层的补偿，不能漏到百图。
+  if (!(Number(floor) > 0)) return affix;
+  if (affix.percent) return affix; // 比率型词缀不参与，避免变成隐藏乘区
+  // 生命词缀同样不放大：hp 按层放大等于直接抬高生命池，把深层死亡整体压掉（实测把九格梯度抹平），
+  // 而玩家体感不到「掉得更肥」。攻击 / 防御才是「词缀值钱」的主体。
+  if (affix.key === "hp") return affix;
+  const mult = abyssDropPowerMult(floor) * deepDropPowerMult(tierId) * ABYSS_AFFIX_DEEP_BONUS;
+  if (mult <= 1) return affix;
+  return { ...affix, value: Math.max(1, Math.round((Number(affix.value) || 0) * mult)) };
+}
+
 export function applyAbyssAffixValue(item, floor, tierId) {
   if (!item || !Array.isArray(item.affixes) || !item.affixes.length) return item;
   // 主线（floor ≤ 0）必须逐字不变：基数额外放大是深层的补偿，不能漏到百图。
   if (!(Number(floor) > 0)) return item;
-  const mult = abyssDropPowerMult(floor) * deepDropPowerMult(tierId) * ABYSS_AFFIX_DEEP_BONUS;
-  if (mult <= 1) return item;
-  item.affixes = item.affixes.map((affix) => {
-    if (affix.percent) return affix; // 比率型词缀不参与，避免变成隐藏乘区
-    // 生命词缀同样不放大：hp 按层放大等于直接抬高生命池，把深层死亡整体压掉（实测把九格梯度抹平），
-    // 而玩家体感不到「掉得更肥」。攻击 / 防御才是「词缀值钱」的主体。
-    if (affix.key === "hp") return affix;
-    const value = Math.max(1, Math.round((Number(affix.value) || 0) * mult));
-    return { ...affix, value };
-  });
+  item.affixes = item.affixes.map((affix) => scaleAbyssAffixValue(affix, floor, tierId));
   return item;
 }
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.354 — 2026-12-26
+
+### 深层重铸词缀与掉落同源放大
+
+- 背景：0.11.353 只把掉落接进按层放大，`shop.js` 的 `reforgeAffix` 仍按玩家等级滚原值 ⇒ 深层越深「捡的比铸的好」，重铸白花金币与卷轴。
+- 改动：`endgame.js` 抽出单条纯函数 `scaleAbyssAffixValue`，`applyAbyssAffixValue` 复用；`shop-ui.js` 重铸落地后对 `result.newAffix` 调一次（带 `abyssFloor > 0` 守卫），
+  并把放大后的对象写回装备与日志 / toast / 飘字。主线逐字不变。
+- 看守：`deep-affix-value.test.mjs` +2 条（单条 ≡ 批量、shop-ui 同源）；单测 778 → **780**；首屏 **76,501B（余 499B）**；全量 UI **135/135**。
+
 ## 0.11.353 — 2026-12-26
 
 ### 深层词缀数值按层放大

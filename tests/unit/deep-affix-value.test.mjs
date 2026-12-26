@@ -4,11 +4,17 @@
 // 深层重铸（花金币换一条 attack 词缀）等于没价值。本版把词缀也接进同一套层数/档位倍率，再乘一个固定基数。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { ABYSS_AFFIX_DEEP_BONUS, applyAbyssAffixValue, abyssDropPowerMult, deepDropPowerMult } from "../../game/src/endgame.js";
+import { readFileSync } from "node:fs";
+import {
+  ABYSS_AFFIX_DEEP_BONUS,
+  applyAbyssAffixValue,
+  scaleAbyssAffixValue,
+  abyssDropPowerMult,
+  deepDropPowerMult
+} from "../../game/src/endgame.js";
 
-const main = await readFile(new URL("../../game/src/main.js", import.meta.url), "utf8");
-const sim = await readFile(new URL("../balance-sim.mjs", import.meta.url), "utf8");
+const main = readFileSync(new URL("../../game/src/main.js", import.meta.url), "utf8");
+const sim = readFileSync(new URL("../balance-sim.mjs", import.meta.url), "utf8");
 
 const mk = () => ({
   name: "斩骨刀",
@@ -70,4 +76,20 @@ test("线上与模拟器同源：两处都在深层分支里调用", () => {
   assert.match(sim, /applyAbyssAffixValue\(item, map\.abyssFloor, DIFFICULTY_ID\)/);
   // 与战力放大相邻，谁也不能只做一半（0.11.350 的成对原则）。
   assert.match(main, /applyAbyssDropPower\(item, state\.abyssFloor, difficulty\.id\);\s*\n\s*\/\/ 0\.11\.353/);
+});
+
+test("单条放大（重铸路径）与批量放大（掉落路径）逐字同源", () => {
+  const single = scaleAbyssAffixValue({ key: "attack", label: "攻击", value: 12 }, 300, "ashen");
+  const item = mk();
+  applyAbyssAffixValue(item, 300, "ashen");
+  assert.equal(single.value, item.affixes[0].value, "同一层同一档，单条与批量必须给出同一个数");
+  assert.equal(scaleAbyssAffixValue({ key: "attack", value: 12 }, 0, "ashen").value, 12, "主线单条也不动");
+  assert.equal(scaleAbyssAffixValue({ key: "hp", value: 40 }, 330, "ashen").value, 40, "hp 单条同样不放大");
+  assert.equal(scaleAbyssAffixValue({ key: "regen", value: 3, percent: true }, 330, "ashen").value, 3, "percent 单条同样不放大");
+});
+
+test("深层重铸走同源放大（shop-ui 的重铸落地不能只滚原值）", () => {
+  const src = readFileSync(new URL("../../game/src/shop-ui.js", import.meta.url), "utf8");
+  assert.match(src, /scaleAbyssAffixValue\(result\.newAffix, state\.abyssFloor, state\.difficulty\)/, "重铸后必须调 scaleAbyssAffixValue");
+  assert.match(src, /state\.abyssFloor > 0/, "必须带深层守卫，主线重铸逐字不变");
 });

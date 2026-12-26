@@ -3,6 +3,7 @@
 import { BASIC_MATERIAL, SKILL_UPGRADE, enhanceQuote, effectiveItemPower, ENHANCE_RULES, EQUIPMENT_SLOT_KEYS } from "./config.js";
 import { stackMaterial, equipmentSlotCount, salvageReward } from "./drops.js";
 import { buyShopItem, reforgeQuote, reforgeAffix, buyMarksSetItem, MARKS_SET_ID } from "./shop.js";
+import { scaleAbyssAffixValue } from "./endgame.js";
 
 // 每次调用把当前 state 与 main 注入的依赖绑定到模块级临时变量，避免 7 个函数重复解构。
 let state, nearTown, showToast, renderAll, logDebug, logInfo, logWarn, log, persistGame, sfx, textAt, floatYAbovePlayer, activeHero;
@@ -181,6 +182,15 @@ export function reforgeEquipped(ctx, slotKey) {
   if (state.reforgeLocks) delete state.reforgeLocks[slotKey];
   state.player.gold -= quote.cost;
   state.player.reforgeScroll = Math.max(0, (state.player.reforgeScroll || 0) - quote.scrollNeeded);
+  // 0.11.354：深层重铸的新词缀同样按层放大（与掉落同源）。
+  // 不做的话：掉落按层 ×3 放大、重铸却按玩家等级滚原值 ⇒ 越深「捡的比铸的好」，重铸等于白花金币与卷轴。
+  if (result.newAffix && state.abyssFloor > 0) {
+    const scaled = scaleAbyssAffixValue(result.newAffix, state.abyssFloor, state.difficulty);
+    if (scaled !== result.newAffix) {
+      result.item = { ...result.item, affixes: result.item.affixes.map((affix) => (affix === result.newAffix ? scaled : affix)) };
+      result.newAffix = scaled; // 日志 / toast / 飘字都读放大后的值，玩家看到的与实际生效一致
+    }
+  }
   state.player.equipment[slotKey] = result.item;
   // 0.4.0：记录重铸部位，商店面板对应行高亮 2 秒（瞬态，不写存档）。
   state.reforgePulse = { slotKey, until: performance.now() + 2000 };
