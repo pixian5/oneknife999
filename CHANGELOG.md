@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.357 — 2026-12-26
+
+### 首屏腾挪：地图静态装饰搬懒包
+
+- 新增懒包 `game/src/render-ground-extras.js`：`drawRouteGuides` + `drawSiteDetails`（合计 139 行）从 `chunks/render.js` 搬出。
+  两者唯一调用点在 `paintGroundLayer`，只画进离屏静态地面层（每图构建一次），不是每帧热路径。
+- `render.js` 改 `drawGroundExtras` 单点调度：首次调用动态 import，加载完成后 `groundLayer = null` 触发一次重建补齐装饰；失败只降级。
+- 顺手删掉 `render.js` 已无人使用的 `routePoint` import。
+- 首屏 **76,495B → 75,645B（余 505B → 1,355B，WARN 解除）**；`chunks/render.js` br −874B、main +24B、新懒包 1,338B 不入预算。
+- 单测 **788/788（+5）**；`sim:audit` 19/19；全量 UI 135/135。
+
 ## 0.11.356 — 2026-12-26
 
 ### 首屏余量提前预警 + 烬火道士死率归因
