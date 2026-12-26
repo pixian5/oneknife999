@@ -4351,6 +4351,17 @@ body.paused .action-bar {
     flex-wrap: wrap;
     row-gap: 2px;
   }
+  /* 0.11.384：任务卡的「进度 / 奖励」两段是 flex + space-between，窄卡里两段同时各自内部折行，
+     左边第 2 行「未击败」和右边第 2 行「8 印记」并排出现，读成「Boss 未击败 通关奖励：」/「未击败 8 印记」。
+     改成两段整块换行（`nowrap`）+ 8px 最小缝：390/412 恢复单行，360 以下整段落第二行。 */
+  .quest-card .quest-meta {
+    gap: 0 8px;
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .quest-card .quest-meta > span {
+    white-space: nowrap;
+  }
 }
 @media (max-width: 760px) and (max-height: 660px) and (orientation: portrait) {
   .game-layout {
@@ -4412,6 +4423,17 @@ body.paused .action-bar {
   .player-card .currency-line:has(> .sin-pill:not(.hidden)) {
     flex-wrap: wrap;
     row-gap: 2px;
+  }
+  /* 0.11.384：任务卡的「进度 / 奖励」两段是 flex + space-between，窄卡里两段同时各自内部折行，
+     左边第 2 行「未击败」和右边第 2 行「8 印记」并排出现，读成「Boss 未击败 通关奖励：」/「未击败 8 印记」。
+     改成两段整块换行（`nowrap`）+ 8px 最小缝：390/412 恢复单行，360 以下整段落第二行。 */
+  .quest-card .quest-meta {
+    gap: 0 8px;
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .quest-card .quest-meta > span {
+    white-space: nowrap;
   }
 }
 @media (max-width: 360px) and (max-height: 600px) and (orientation: portrait) {
