@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.349 — 2026-12-26
+
+### 腾讯云备用通道脚本收口：一条命令自己发版并验证（不动玩法）
+
+- `tools/deploy-tencent.sh`：远端用 `install -d -m 755 -o $USER_NAME` 建站点目录（此前裸 `mkdir` 在全新机器上 Permission denied）；
+  nginx 站点由脚本 heredoc 生成并幂等安装（`install` → `ln -sf` → `nginx -t` → `systemctl reload nginx`，含 `/healthz` 与 `gzip_static on`）。
+- 新增 `--ip-only` / `YIDAO_IP_ONLY=1`：域名已不在本机时只跳过「域名 301 + 证书 ≥14 天」，公网 200 与 `/VERSION` 一致性照判，日志显式写明跳过了什么。
+- 远端自检统一带 `-H 'Host: $SERVER_NAME'`（此前 `curl 127.0.0.1` 会命中 `default_server`，200 也可能量的是别人站点）；禁用对数字 IP 无效的 `--resolve`。
+- 新增契约：公网 `/VERSION` 必须等于目标版本（此前公网只判 200）。
+- 看守：`tests/unit/deploy-tencent-iponly.test.mjs` 6 条（含 `bash -n`）。单测 751 → **757**。
+
 ## 0.11.348 — 2026-12-26
 
 ### 中毒跳伤接入深层按职业承伤系数 + 灰烬法/道清墙与梯度回正
