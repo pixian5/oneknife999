@@ -3977,6 +3977,10 @@ body.paused .action-bar {
   .side-panel > .player-card > .meter-group .meter.exp {
     height: 5px;
     margin: 0;
+    /* 0.11.377：空经验条与右侧血条空槽同色时会被读成「血没满」，给经验槽铺一层淡琥珀底 + 内描边，
+       即使 0% 也能一眼看出这是「另一条」。 */
+    background: rgba(226, 168, 78, 0.12);
+    box-shadow: inset 0 0 0 1px rgba(226, 168, 78, 0.22);
   }
   /* 0.11.375：宽横屏第二行右侧还空着几百 px，把「击杀/死亡/通关」右对齐补进去。
      「难度/图鉴/套装」文本长度不定（套装会带「（再 N 件 → M 件套）」），只在 ≥760 宽才加，
