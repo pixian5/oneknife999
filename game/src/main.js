@@ -308,7 +308,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.347";
+const CURRENT_APP_VERSION = "0.11.348";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2553,7 +2553,11 @@ export function playerDamage(dt) {
     state.player.poisonTimer = (state.player.poisonTimer || 0) - dt;
     if (state.player.poisonTimer <= 0) {
       state.player.poisonTimer = 1.2;
-      const amount = state.player.poison * 4;
+      // 0.11.348：中毒跳伤也吃「深层按职业承伤系数」（state.incomingMult）。
+      // 改前它是唯一完全绕开该系数的伤害来源：法师 F255 死因 100% 是中毒、死药恒 0，
+      // 而 0.35 的承伤补偿对毒一跳都不生效 —— 等于深层给法师的补偿被毒吃掉一截。
+      // 非深层 incomingMult === 1，主线逐字不变。
+      const amount = Math.round(state.player.poison * 4 * (state.incomingMult || 1));
       state.player.hp = Math.max(0, state.player.hp - amount);
       recordDamage("poison", amount);
 

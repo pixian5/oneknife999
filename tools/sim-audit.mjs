@@ -90,9 +90,16 @@ check("深层药水规则回落", "endgame.js potionRules(…, abyssFloor)", [
 // 5. 中毒节奏：线上 1.2 秒一跳、每跳 poison × 4。
 check("中毒节奏 1.2s / poison×4", "main.js:2380 起", [
   { ok: /state\.player\.poisonTimer = 1\.2;/.test(main), hint: "线上中毒间隔不再是 1.2s" },
-  { ok: /const amount = state\.player\.poison \* 4;/.test(main), hint: "线上中毒单跳不再是 poison×4" },
+  // 0.11.348：单跳从「poison×4」变成「poison×4×深层按职业承伤系数」（非深层系数为 1，主线不变）。
+  {
+    ok: /const amount = Math\.round\(state\.player\.poison \* 4 \* \(state\.incomingMult \|\| 1\)\);/.test(main),
+    hint: "线上中毒单跳不再是 poison×4×incomingMult"
+  },
   { ok: /player\.poisonTimer = 1\.2;/.test(sim), hint: "模拟器中毒间隔与线上不一致" },
-  { ok: /player\.poison \* 4/.test(sim), hint: "模拟器中毒单跳与线上不一致" }
+  {
+    ok: /Math\.round\(player\.poison \* 4 \* \(player\.incomingMult \|\| 1\)\)/.test(sim),
+    hint: "模拟器中毒单跳与线上不一致（必须同样是 poison×4×incomingMult）"
+  }
 ]);
 
 // 6. 深层每层清怪数：buildAbyssMap 写死 5 只，模拟器默认也必须是 5。
@@ -202,7 +209,7 @@ check("深层药水预算同源", "endgame.js potionRules(abyssFloor) / balance-
     ),
     hint: "线上深层分支没有再读 deepCapByClass（或被挪到 capFrom 早退之后）"
   },
-  { ok: /deepCapByClass: \{ mage: 3, taoist: 2 \}/.test(endgame), hint: "烬火档深层上限不是 法师3/道士2" },
+  { ok: /deepCapByClass: \{ mage: 4, taoist: 2 \}/.test(endgame), hint: "烬火档深层上限不是 法师4/道士2（0.11.348 法师 3→4 修梯度倒挂）" },
   { ok: /const tierCap = tierRulesFor\(player, stageNo\)\.cap;/.test(sim), hint: "模拟器上限没走整份档位规则（深层拿不到 cap）" },
   // 0.11.344：深层药水回复 32% → 34%，只许改这一个常量，模拟器必须继续读 potionRules 而不是自带一套数字。
   { ok: /const DEEP_HEAL_MULT = 1\.0625;/.test(endgame), hint: "深层药水回复倍率不是 34%（1.0625）" },
@@ -303,7 +310,7 @@ check("深层近战承伤补偿同源", "endgame.js DEEP_DMG_BY_CLASS / potionRu
     ok:
       /normal: \{ warrior: 0\.45 \}/.test(endgame) &&
       /ember: \{ warrior: 0\.36 \}/.test(endgame) &&
-      /ashen: \{ warrior: 0\.45, mage: 0\.35, taoist: 0\.6 \}/.test(endgame),
+      /ashen: \{ warrior: 0\.45, mage: 0\.3, taoist: 0\.62 \}/.test(endgame),
     hint: "endgame.js 的 DEEP_DMG_BY_CLASS 三档取值被改动（常规/烬火/灰烬 各职业）"
   },
   {
@@ -313,6 +320,12 @@ check("深层近战承伤补偿同源", "endgame.js DEEP_DMG_BY_CLASS / potionRu
   {
     ok: /tierPotionRules\(DIFFICULTY_ID/.test(sim),
     hint: "balance-sim 没有走 potionRules 取深层系数（会把校准和线上拆成两套）"
+  },
+  {
+    // 0.11.348：中毒跳伤必须吃深层按职业承伤系数（线上与模拟同源）。
+    // 改前它是唯一完全绕开 incomingMult 的伤害来源，灰烬法师 F255 死因 100% 是毒。
+    ok: /poison \* 4 \* \(state\.incomingMult \|\| 1\)/.test(main) && /poison \* 4 \* \(player\.incomingMult \|\| 1\)/.test(sim),
+    hint: "毒跳伤没同时接上 main.js / balance-sim 的深层承伤系数（两边会分裂成两套口径）"
   },
   {
     ok: /ashen: 1\.4 \}/.test(endgame) && /ember: 1\.15/.test(endgame),

@@ -1,8 +1,8 @@
 // 0.11.329 回归：药水携带上限必须在药水格上一直可见。
-// 背景：上限有两个来源——灰烬档主线第 51 关起（每瓶回复减半，最多带 1 瓶）与烬火档深层（法师/道士最多 3 瓶）。
+// 背景：上限有两个来源——灰烬档主线第 51 关起（每瓶回复减半，最多带 1 瓶）与烬火档深层（法师最多 4 瓶、道士最多 2 瓶；0.11.348 起法师由 3 提到 4）。
 // 过去玩家只在「被削瓶那一下」的 toast 里看到原因，几秒后信息消失，中途想知道还能带几瓶只能翻日志。
 // 断言：
-//  A. 烬火法师 F5（9 瓶进场被削到 3）：药水格显示「3/3」，按钮不再是「药水 3/3」的四字排布（窄屏装不下）；
+//  A. 烬火法师 F5（9 瓶进场被削到 4）：药水格显示「4/4」，按钮不再是「药水 4/4」的四字排布（窄屏装不下）；
 //  B. 同页 loadMap 回常规主线：上限消失，药水格回到纯数字、「药水」字样回来；
 //  C. 灰烬战士第 60 关（capFrom=51）：药水格显示「1/1」——这是主线玩家第一次能看见「每关只带 1 瓶」。
 // 另外在 320×480 极窄视口核对：药水按钮内容不得溢出（overflow:hidden 会把「/3」吃掉）。
@@ -101,7 +101,7 @@ const read = (page) =>
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
   // 先用常规桌面视口跑流程（320px 下职业卡本身要滚动，点选不稳），
-  // A 段断言前再缩到 320×480——窄屏才是「药水 3/3」放不下的那个场景。
+  // A 段断言前再缩到 320×480——窄屏才是「药水 N/N」放不下的那个场景。
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -114,7 +114,7 @@ const read = (page) =>
   await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
   const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
 
-  // A. 烬火法师 F5：9 瓶被削到 3，药水格必须是「3/3」。
+  // A. 烬火法师 F5：9 瓶被削到 4（0.11.348 起上限 3→4），药水格必须是「4/4」。
   const ember = buildSave({ classId: "mage", difficulty: "ember", mapId: "abyss-F5", abyssFloor: 5, potion: 9, catalog });
   await seedAndReload(page, ember);
   await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === "abyss-F5", null, {
@@ -130,10 +130,10 @@ const read = (page) =>
   const capped = await read(page);
   // 同一条文案在窄屏不得溢出（overflow:hidden 会把「/3」吃掉）。
   assert.ok(capped.overflow <= 1, `药水格文案在 320px 不得被裁掉，实际溢出 ${capped.overflow}px`);
-  assert.equal(capped.count, "3/3", `烬火法师深层药水格应为「3/3」，实际「${capped.count}」`);
+  assert.equal(capped.count, "4/4", `烬火法师深层药水格应为「4/4」，实际「${capped.count}」`);
   assert.equal(capped.cappedClass, true, "有上限时药水按钮要带上 capped 类（窄屏靠它隐藏「药水」二字）");
-  assert.equal(capped.labelShown, false, "有上限时「药水」文案要让位给「3/3」，320px 下不能同时排");
-  assert.equal(capped.potion, 3, `削瓶后实际携带应为 3 瓶，实际 ${capped.potion}`);
+  assert.equal(capped.labelShown, false, "有上限时「药水」文案要让位给「4/4」，320px 下不能同时排");
+  assert.equal(capped.potion, 4, `削瓶后实际携带应为 4 瓶（0.11.348 起上限 3→4），实际 ${capped.potion}`);
 
   // B. 回常规主线：上限消失，药水格恢复「药水 N」。
   await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.loadMap("stage_005", 480, 780, true));

@@ -1,6 +1,6 @@
-// 0.11.236：深层药水预算（烬火档按职业收携带量）线上回归。
+// 0.11.236：深层药水预算（烬火档按职业收携带量）线上回归。0.11.348 起法师上限 3 → 4。
 // 契约三点：
-//   1) 法师带 9 瓶进 F311 → 入场被削到 3 瓶，并写一条「深层药水预算」日志；
+//   1) 法师带 9 瓶进 F311 → 入场被削到 4 瓶（0.11.348 起），并写一条「深层药水预算」日志；
 //   2) 战士带 9 瓶进同一层 → 一瓶不动（近战靠药水硬撑，收它会直接把战士打到 4.3 死/层）；
 //   3) 灰烬档同一层也不动（0.11.223 的深层放开口径保持原样，避免把已在上沿的灰烬档再推高）。
 const assert = require("node:assert/strict");
@@ -47,16 +47,16 @@ async function enterDeep(page, save) {
   const browser = await chromium.launch(browserLaunchOptions());
   const errors = [];
   try {
-    // 一、烬火档法师：9 → 3（deepCapByClass.mage = 3）。
+    // 一、烬火档法师：9 → 4（deepCapByClass.mage = 4，0.11.348 修梯度倒挂时从 3 提到 4）。
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     page.on("pageerror", (error) => errors.push(error.message));
     try {
       const mage = await enterDeep(page, buildSave("mage", "ember", 9));
-      // 9 瓶 + 深层入口补给 1 瓶 = 10 → 削到 3（削瓶排在补给之后，玩家看到的最终数就是上限）。
-      assert.equal(mage.potion, 3, `烬火法师深层入场应削到 3 瓶，实际 ${mage.potion}`);
+      // 9 瓶 + 深层入口补给 1 瓶 = 10 → 削到 4（削瓶排在补给之后，玩家看到的最终数就是上限）。
+      assert.equal(mage.potion, 4, `烬火法师深层入场应削到 4 瓶，实际 ${mage.potion}`);
       assert.ok(mage.log.includes("深层药水预算"), "深层削瓶必须写一条「深层药水预算」日志（不能复用灰烬档文案）");
-      console.log("CAP PASS：烬火法师 9 瓶 → 3 瓶");
+      console.log("CAP PASS：烬火法师 9 瓶 → 4 瓶");
     } finally {
       await context.close();
     }

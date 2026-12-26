@@ -39,7 +39,7 @@ const emptySlots = () => ({
   for (const entry of catalog)
     cleared[entry.id] = { kills: entry.need, need: entry.need, bossDefeated: true, completed: true, rewardClaimed: true };
 
-  // 烬火档：法师深层携带上限 3 瓶（endgame.js 的 deepCapByClass）。带 9 瓶进 F5 必然触发削瓶。
+  // 烬火档：法师深层携带上限 4 瓶（endgame.js 的 deepCapByClass，0.11.348 起由 3 提到 4）。带 9 瓶进 F5 必然触发削瓶。
   const save = {
     saveVersion: 4,
     classId: "mage",
@@ -105,7 +105,7 @@ const emptySlots = () => ({
   assert.ok(!st.title.includes("无尽深层"), `地图标题不得再出现「无尽深层」，实际「${st.title}」`);
   assert.match(st.title, /^深层·.+ · 第 5 层$/, `地图标题应为「深层·XX · 第 5 层」，实际「${st.title}」`);
   assert.equal(st.level, "推荐 Lv.41", `固定等级图不得印「Lv.41-41」，实际「${st.level}」`);
-  assert.equal(st.potion, 3, `烬火深层削瓶后实际携带应为 3 瓶，实际 ${st.potion}`);
+  assert.equal(st.potion, 4, `烬火深层削瓶后实际携带应为 4 瓶（0.11.348 起上限 3→4），实际 ${st.potion}`);
 
   // 0.11.328：烬火深层削瓶（9 → 3）过去只有日志，玩家看到药水无声消失。
   // 现在由「深层第 N 层」这条一定会播的 toast 说明原因，这里按真实入口（按 T 深入）验。
@@ -125,8 +125,8 @@ const emptySlots = () => ({
     timeout: 8000
   });
   const descended = await read();
-  assert.equal(descended.toast, "深层第 6 层 · 限带 3 瓶", `深入提示要说明削瓶原因，实际「${descended.toast}」`);
-  assert.equal(descended.potion, 3, `削瓶后实际携带应为 3 瓶，实际 ${descended.potion}`);
+  assert.equal(descended.toast, "深层第 6 层 · 限带 4 瓶", `深入提示要说明削瓶原因，实际「${descended.toast}」`);
+  assert.equal(descended.potion, 4, `削瓶后实际携带应为 4 瓶，实际 ${descended.potion}`);
 
   console.log(`ABYSS MAP TEXT PASS：${st.title} ｜ ${st.level}`);
   assert.deepEqual(errors, [], `不应有页面错误：${errors.join(" | ")}`);

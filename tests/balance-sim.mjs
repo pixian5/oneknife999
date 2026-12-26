@@ -902,7 +902,9 @@ function tickPoison(player, dt) {
     player.poisonTimer = 1.2;
     const before = player.hp;
     const cap = POISON_CAP_RATIO > 0 ? Math.max(1, Math.round(maxHp(player) * POISON_CAP_RATIO)) : Infinity;
-    player.hp = Math.max(0, player.hp - Math.min(player.poison * 4, cap));
+    // 0.11.348：毒跳伤乘以深层按职业承伤系数（与 main.js 同源；非深层 incomingMult = 1）。
+    const poisonRaw = Math.round(player.poison * 4 * (player.incomingMult || 1));
+    player.hp = Math.max(0, player.hp - Math.min(poisonRaw, cap));
     const actual = Math.max(0, before - player.hp);
     if (actual > 0) {
       const bucket = player.poisonSource || "normal";

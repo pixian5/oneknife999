@@ -38,7 +38,7 @@ export const DIFFICULTY_TIERS = [
     // 取值（F311–F330 / 6 种子 / 死每层）：法师 不限→0.0、3 瓶→0.9；道士 不限→0.0、3 瓶→0.4、
     // 2 瓶→1.0、1 瓶→1.1（2 瓶已饱和，1 瓶不再增益）；战士 不限→2.3、3 瓶→4.3（不能收）。
     // 取法师 3 / 道士 2：远程从「零死亡」进到 0.9–1.0，与战士 2.3 的差距从 3 倍量级收到 2.3 倍。
-    deepCapByClass: { mage: 3, taoist: 2 },
+    deepCapByClass: { mage: 4, taoist: 2 },
     desc: "生命 +35% / 攻击 +25%，经验 +25%，品质 +1 档"
   },
   {
@@ -153,7 +153,7 @@ export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
 export const DEEP_DMG_BY_CLASS = {
   normal: { warrior: 0.45 },
   ember: { warrior: 0.36 },
-  ashen: { warrior: 0.45, mage: 0.35, taoist: 0.6 }
+  ashen: { warrior: 0.45, mage: 0.3, taoist: 0.62 }
 };
 
 // 0.11.347：深层难度档金币系数（只对 abyssFloor>0 生效，主线不动）。
