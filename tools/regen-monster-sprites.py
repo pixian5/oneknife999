@@ -67,14 +67,17 @@ def prompt_for(name: str) -> str:
     body = m.group(1).strip() if m else f"{name}, dark fantasy monster"
     return (
         body
-        + ", full body single character, centered, solid bright green background #00FF00, "
+        + ", single character isolated cutout, centered, full body from head to feet, "
+        + "flat solid pure green chroma-key background #00FF00 filling the whole frame, "
+        + "no scenery, no landscape, no ground, no shadow under feet, no frame, no border, "
         + "dark fantasy MMORPG sprite style, highly detailed, no text, no watermark"
     )
 
 
 def generate(name: str, key: str) -> str:
     os.makedirs(RAW, exist_ok=True)
-    out = os.path.join(RAW, f"{name}-raw.png")
+    # 每次生成先落 -cand.png，由 main 挑出绿幕最好的一张再复制成 -raw.png
+    out = os.path.join(RAW, f"{name}-cand.png")
     req = urllib.request.Request(
         "https://open.bigmodel.cn/api/paas/v4/images/generations",
         data=json.dumps({"model": "cogview-3-flash", "prompt": prompt_for(name), "size": "1024x1024"}).encode(),
@@ -203,6 +206,118 @@ def cut_background(im: Image.Image, tol: int = 58) -> tuple[Image.Image, int]:
     return im, cleared
 
 
+def green_score(im: Image.Image) -> float:
+    """绿幕质量：边框上「明显偏绿」像素的占比。
+
+    CogView 经常不完全听话——有时画成雪原、冰原、暗绿林间。边框绿占比低就说明背景不纯，
+    这种图硬抠要么抠不干净（残留色块），要么把浅色主体一起吃掉（雪原猎手 cov 0.04 那次事故）。
+    """
+    im = im.convert("RGB")
+    w, h = im.size
+    px = im.load()
+    edge = []
+    for x in range(0, w, 2):
+        edge.append(px[x, 0])
+        edge.append(px[x, h - 1])
+    for y in range(0, h, 2):
+        edge.append(px[0, y])
+        edge.append(px[w - 1, y])
+    hit = sum(1 for r, g, b in edge if g - max(r, b) > 55 and g > 120)
+    return hit / len(edge)
+
+
+def coverage(im: Image.Image) -> float:
+    """不透明像素占 bbox 比例（抠好后一般 0.2–0.75；<0.12 基本是把主体抠没了）。"""
+    bb = im.getbbox()
+    if not bb:
+        return 0.0
+    crop = im.crop(bb)
+    data = list(crop.split()[3].getdata())
+    return sum(1 for v in data if v > 40) / len(data)
+
+
+def remove_enclosed_green(
+    im: Image.Image, tol: float = 64.0, min_area: int = 150, flat_std: float = 18.0
+) -> tuple[Image.Image, int]:
+    """删掉**被主体包住**的平色绿块（边框 flood fill 到不了的地方）。
+
+    典型来源：人物背后还留着一块绿幕（禁区猎杀者两次生成都这样），抠完只见角色背后一块亮绿。
+    只删「面积够大 + 颜色很平（std 低）」的绿连通块，保留有渐变的绿色能量光效。
+    返回（处理后图像, 清除像素数）——注意 mode 已是 RGBA 时**不**调 convert，否则改动落在副本上。
+    """
+    from collections import deque
+
+    if im.mode != "RGBA":
+        im = im.convert("RGBA")
+    w, h = im.size
+    px = im.load()
+    mask = bytearray(w * h)
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            if g - max(r, b) > 55 and g > 120:
+                mask[y * w + x] = 1
+    seen = bytearray(w * h)
+    removed = 0
+    for y0 in range(h):
+        for x0 in range(w):
+            i0 = y0 * w + x0
+            if not mask[i0] or seen[i0]:
+                continue
+            q = deque([(x0, y0)])
+            seen[i0] = 1
+            cells = []
+            while q:
+                x, y = q.popleft()
+                cells.append((x, y))
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < w and 0 <= ny < h:
+                        ni = ny * w + nx
+                        if mask[ni] and not seen[ni]:
+                            seen[ni] = 1
+                            q.append((nx, ny))
+            if len(cells) < min_area:
+                continue
+            vals_g = [px[x, y][1] for x, y in cells]
+            mean = sum(vals_g) / len(vals_g)
+            var = sum((v - mean) ** 2 for v in vals_g) / len(vals_g)
+            if var**0.5 > flat_std:
+                continue  # 有渐变，判为光效
+            for x, y in cells:
+                r, g, b, _a = px[x, y]
+                px[x, y] = (r, g, b, 0)
+            removed += len(cells)
+    return im, removed
+
+
+def neutralize_green(im: Image.Image, thresh: int = 18, keep: int = 8) -> tuple[Image.Image, int]:
+    """把残留的绿色溢色「去绿」而不是直接删除，避免在人身上抠出洞。
+
+    做法：凡是 `g` 明显压过 `r`/`b` 的像素，把 g 拉回到 max(r,b)+keep，保留亮度和形状。
+    用于绿幕背景带渐变的场景（如狼脚下的草地、猎人脚下的雪地反光）——
+    这类绿块因为不是平色，`remove_enclosed_green` 会跳过，但直接留着会在暗地图上发光。
+    返回（处理后图像, 去绿像素数）。
+    """
+    if im.mode != "RGBA":
+        im = im.convert("RGBA")
+    px = im.load()
+    w, h = im.size
+    n = 0
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            mx = max(r, b)
+            if g - mx > thresh and g > 60:
+                px[x, y] = (r, min(g, mx + keep), b, a)
+                n += 1
+    return im, n
+
+
 def cleanup_residual(im: Image.Image) -> Image.Image:
     """清掉两类抠底残留，避免深层地图上出现「白斑 / 孤立亮块」。
 
@@ -278,6 +393,10 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--from-raw", action="store_true", help="复用 tmp/monster-raw 里已下载的原图")
     ap.add_argument("--no-clean", action="store_true", help="跳过水印清理（原图已清理过时必须加，否则会误修右下角）")
+    ap.add_argument("--tries", type=int, default=4, help="绿幕不达标时的最多生成次数（取边框绿占比最高的一张）")
+    ap.add_argument("--min-green", type=float, default=0.6, help="边框绿占比门槛，低于它算「模型没画绿幕」")
+    ap.add_argument("--degreen", action="store_true", help="对残留绿溢色做去绿（不加洞），用于渐变型绿底")
+    ap.add_argument("--min-cov", type=float, default=0.12, help="抠完覆盖率下限，低于它算「把主体抠没了」，不写回")
     args = ap.parse_args()
 
     names = [n.strip() for n in args.names.split(",") if n.strip()]
@@ -290,16 +409,28 @@ def main() -> None:
         print(f"[{name}] 生成中…")
         raw = os.path.join(RAW, f"{name}-raw.png")
         if not args.from_raw:
-            for attempt in range(3):
+            best = (-1.0, "")
+            for attempt in range(max(1, args.tries)):
                 try:
-                    raw = generate(name, key)
-                    break
+                    cand = generate(name, key)
                 except Exception as exc:  # noqa: BLE001
                     print(f"  重试 {attempt + 1}: {str(exc)[:100]}")
                     time.sleep(4 * (attempt + 1))
-            else:
+                    continue
+                score = green_score(Image.open(cand))
+                print(f"  第 {attempt + 1} 张：边框绿占比 {score:.2f}")
+                if score > best[0]:
+                    keep = os.path.join(RAW, f"{name}-raw.png")
+                    shutil.copy2(cand, keep)
+                    best = (score, keep)
+                if score >= args.min_green:
+                    break
+            if best[0] < 0:
                 print(f"  跳过（生成失败）: {name}")
                 continue
+            raw = best[1]
+            if best[0] < args.min_green:
+                print(f"  ⚠ 绿幕仍不达标（{best[0]:.2f} < {args.min_green}），用最好的一张，抠底后人工复核")
         if not os.path.exists(raw):
             print(f"  跳过（缺少 raw）: {name}")
             continue
@@ -310,6 +441,15 @@ def main() -> None:
                 print(f"  [水印] 清理失败，继续：{str(exc)[:80]}")
         im = Image.open(raw)
         cut, cleared = cut_background(im)
+        cut, inner = remove_enclosed_green(cut)
+        if args.degreen:
+            cut, degreened = neutralize_green(cut)
+        else:
+            degreened = 0
+        cov = coverage(cut)
+        if cov < args.min_cov:
+            print(f"  ✗ 抠完覆盖率 {cov:.2f} < {args.min_cov}，疑似把主体抠没，**不写回**（raw 留在 {raw}）")
+            continue
         sprite = to_sprite(cleanup_residual(cut))
         # 备份现值
         for frame in FRAMES:
@@ -327,7 +467,7 @@ def main() -> None:
         for frame in FRAMES:
             out = os.path.join(ASSETS, f"monster-full-{name}-{frame}.webp")
             sprite.save(out, "WEBP", quality=92, method=6)
-        print(f"  完成：抠底 {cleared}px，四帧已写回（16384→{os.path.getsize(os.path.join(ASSETS, f'monster-full-{name}-idle.webp')) / 1024:.1f}KB/帧）")
+        print(f"  完成：抠底 {cleared}px，封闭绿块 {inner}px，去绿 {degreened}px，覆盖率 {cov:.2f}；四帧已写回（16384→{os.path.getsize(os.path.join(ASSETS, f'monster-full-{name}-idle.webp')) / 1024:.1f}KB/帧）")
         time.sleep(1.5)
 
     print(f"[regen] 结束，旧图备份 {backup}")

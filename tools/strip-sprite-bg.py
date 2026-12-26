@@ -207,6 +207,7 @@ def main() -> None:
     ap.add_argument("--tol", type=float, default=42.0, help="背景色欧氏距离容差")
     ap.add_argument("--despill", type=float, default=0.85, help="边缘去溢色强度 0~1")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--json", action="store_true", help="以 JSON 输出覆盖率表，供 check:sprites 守卫消费")
     args = ap.parse_args()
 
     names = sprite_names()
@@ -216,6 +217,17 @@ def main() -> None:
         im = Image.open(path).convert("RGBA")
         rows.append((coverage(im), name))
     rows.sort(reverse=True)
+
+    if args.json:
+        import json
+
+        print(
+            json.dumps(
+                {"total": len(rows), "rows": [{"coverage": round(c, 3), "name": n} for c, n in rows]},
+                ensure_ascii=False,
+            )
+        )
+        return
 
     if args.names:
         targets = [r for r in rows if r[1] in set(args.names)]

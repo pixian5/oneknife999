@@ -37,6 +37,7 @@ const inBaseline = (key, value) => Array.isArray(baseline[key]) && baseline[key]
 const WHITE_FAIL = 0.08; // 近白占比失败线
 const CONTRAST_FAIL = 1.12; // 对比度失败线
 const CONTRAST_WARN = 1.35; // 对比度警告线
+const COVERAGE_FAIL = 0.9; // 覆盖率失败线：立绘几乎整张不透明 = 生成时的场景背景没被抠掉（0.11.361）
 
 /** 跑一个 python 工具并解析它的 JSON 输出 */
 function runJson(script, args) {
@@ -107,6 +108,27 @@ if (contrast.skipped) {
       }
       problems.push(`对比度过低 ${label}`);
     } else if (r.contrast < CONTRAST_WARN) warnings.push(`对比度偏低 ${label}`);
+  }
+}
+
+// ---- 3. 覆盖率（场景背景残留）----
+const cover = runJson("strip-sprite-bg.py", ["--check", "--json"]);
+if (cover.skipped) {
+  skips.push(cover.skipped);
+} else {
+  const rows = cover.data.rows || [];
+  console.log(
+    `[check:sprites] 覆盖率体检 ${rows.length} 只，最高 ${rows[0]?.coverage?.toFixed(2) ?? "-"}（${
+      rows[0]?.name ?? "-"
+    }），失败线 ${COVERAGE_FAIL}`
+  );
+  for (const r of rows) {
+    if (r.coverage <= COVERAGE_FAIL) continue;
+    if (inBaseline("coverage", r.name)) {
+      warnings.push(`覆盖率过高（基线）${r.coverage.toFixed(2)} — ${r.name}`);
+      continue;
+    }
+    problems.push(`覆盖率过高 ${r.coverage.toFixed(2)} — ${r.name}（立绘带场景背景）`);
   }
 }
 
