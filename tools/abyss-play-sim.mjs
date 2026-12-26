@@ -274,6 +274,11 @@ for (const { classId, result } of runners) {
         // 0.11.350：全身装备有效战力（本关增量 / 期末值），「越深越肥」有没有落到玩家身上看这两列。
         powerGain: Math.round(detail.powerGain ?? 0),
         powerNow: Math.round(detail.powerNow ?? 0),
+        // 0.11.351：本关装备掉落件数 / 词缀条数合计，比值 = 每件装备平均词缀条数。
+        equipDrops: detail.equipDrops ?? 0,
+        // 0.11.351：真装备件数（样本必须手抄一份，否则 rows 侧静默读 0）。
+        qEquip: detail.qEquip ?? 0,
+        affixSum: detail.affixSum ?? 0,
         // 0.11.338：本关承伤 top3 来源怪（byName 差值）。
         topHitters: detail.topHitters ?? []
       };
@@ -330,11 +335,16 @@ for (const { classId, result } of runners) {
       goldEarn: avg(samples.map((item) => item.goldEarn ?? 0)),
       levelGain: avg(samples.map((item) => item.levelGain ?? 0)),
       qDrops: avg(samples.map((item) => item.qDrops ?? 0)),
+      // 0.11.351：真装备件数（旧 qDrops 含金币袋/药水，不能当「新装件」用）。
+      qEquip: avg(samples.map((item) => item.qEquip ?? 0)),
       qOrange: avg(samples.map((item) => item.qOrange ?? 0)),
       // 0.11.350：战力读数（每层装备有效战力增量 / 期末战力）。
       // 「反馈-战力」这条线是深层唯一的成长感，此前只有武器战力散在日志里，不能按层看。
       powerGain: avg(samples.map((item) => item.powerGain ?? 0)),
       powerNow: avg(samples.map((item) => item.powerNow ?? 0)),
+      // 0.11.351：每层装备件数与词缀条数（用来算「每件平均几条词缀」）。
+      equipDrops: avg(samples.map((item) => item.equipDrops ?? 0)),
+      affixSum: avg(samples.map((item) => item.affixSum ?? 0)),
       dmgNormal: Math.round(avg(samples.map((item) => item.dmgNormal))),
       dmgBoss: Math.round(avg(samples.map((item) => item.dmgBoss))),
       dmgHazard: Math.round(avg(samples.map((item) => item.dmgHazard))),
@@ -426,7 +436,9 @@ for (const { classId, result } of runners) {
   const avgOf = (key) => rows.reduce((sum, row) => sum + (row[key] ?? 0), 0) / (rows.length || 1);
   const goldPerFloor = avgOf("goldEarn");
   const lvlPerFloor = avgOf("levelGain");
-  const dropPerFloor = avgOf("qDrops");
+  // 0.11.351：`新装件/层` 改用真装备件数（qEquip）；`qDrops` 只作「品质掉落物」参考数。
+  const dropPerFloor = avgOf("qEquip");
+  const qualityDropPerFloor = avgOf("qDrops");
   const orangePerFloor = avgOf("qOrange");
   const deathPerFloor = avgOf("avgDeaths");
   // 0.11.350：战力读数——每层全身装备战力增量（powerGain）与期末战力（powerNow）。
@@ -440,9 +452,15 @@ for (const { classId, result } of runners) {
   const yieldPerDeath = deathPerFloor >= 0.002 ? yieldIndex / deathPerFloor : null;
   print(
     `  收益：金${Math.round(goldPerFloor)}/层 升级${lvlPerFloor.toFixed(2)}/层 新装${dropPerFloor.toFixed(2)}件/层(橙${orangePerFloor.toFixed(2)}) ` +
+      `品质物${qualityDropPerFloor.toFixed(2)}/层 ` +
       `死${deathPerFloor.toFixed(3)}/层 收益指数${Math.round(yieldIndex)} ` +
       `收益÷死${yieldPerDeath === null ? "—(无死亡)" : Math.round(yieldPerDeath)}`
   );
   print(`  战力：装${powerPerFloor.toFixed(1)}/层 期末${Math.round(powerLast)}`);
-  writeArtifacts(classId, rows, { rangeProb, yieldIndex, yieldPerDeath, powerPerFloor, powerLast });
+  // 0.11.351：词缀读数——深层装备与百图同词缀规则，这条用来判「品质轴最后一段（词缀条数）还有多少余量」。
+  const equipPerFloor = avgOf("equipDrops");
+  const affixPerFloor = avgOf("affixSum");
+  const affixPerItem = equipPerFloor > 0 ? affixPerFloor / equipPerFloor : 0;
+  print(`  词缀：装${equipPerFloor.toFixed(2)}件/层 合计${affixPerFloor.toFixed(2)}条/层 → 平均${affixPerItem.toFixed(2)}条/件`);
+  writeArtifacts(classId, rows, { rangeProb, yieldIndex, yieldPerDeath, powerPerFloor, powerLast, affixPerItem });
 }

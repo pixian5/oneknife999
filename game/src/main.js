@@ -308,7 +308,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.350";
+const CURRENT_APP_VERSION = "0.11.351";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1963,7 +1963,10 @@ export function spawnDrop(source, roll = 0, forceEquipment = false) {
   });
   // 0.6.0 P2 难度模式：烬火 / 灰烬难度掉落的品质整体提档（docs/03 高品质地面表现随之变化）。
   // 0.11.238：品质提档 + 战力按档位放大（统一入口，模拟器同源）。
-  if (item.quality) {
+  // 0.11.351：**只对装备提档**——金币袋（white）与药水也带 quality 字段，深层 F20+ 的品质加成会把它们
+  // 一路提成橙：玩家追着「橙光」跑过去只捡到一袋金币，同时让「橙装件/层」读数虚高（深层实测 4.92 件，
+  // 真实装备只有 0.84 件/层，高估近 5 倍，收益判断全建立在这个错数上）。
+  if (item.quality && isEquipmentDrop(item)) {
     const abyssBonus = state.abyssFloor > 0 ? abyssQualityBonus(state.abyssFloor) : 0;
     applyDropQuality(item, difficulty.qBonus + abyssBonus);
   }

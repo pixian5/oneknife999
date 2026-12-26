@@ -52,7 +52,7 @@ import {
   resolveLethalSave,
   rollPassive
 } from "../game/src/monster-abilities.js";
-import { rollAffixes, rollDropItem, rollDropCount, rollDropCountFor } from "../game/src/drops.js";
+import { isEquipmentDrop, rollAffixes, rollDropItem, rollDropCount, rollDropCountFor } from "../game/src/drops.js";
 // 0.11.238：灰烬档「专属词缀池」——此前模拟器没接，等于把灰烬的掉落奖励当成常规档来测。
 import { ASHEN_AFFIX_POOL } from "../game/src/config.js";
 import { buyShopItem, reforgeQuote, reforgeAffix } from "../game/src/shop.js";
@@ -1176,12 +1176,26 @@ function handleDrops(player, source, map, stats) {
       affixExtraPool: DIFFICULTY_ID === "ashen" ? ASHEN_AFFIX_POOL : [],
       guaranteeExtraAffix: DIFFICULTY_ID === "ashen" && Boolean(source?.elite)
     });
+    // 0.11.351：装备词缀条数读数——深层装备的词缀规则与百图完全相同（35% 概率有词缀、其中 30% 是 2 条、
+    // 同组最多 1 条），所以「深层品质轴」的最后一段余量就在这里。累加到 player 账本，样本按关求差。
+    if (isEquipmentDrop(item)) {
+      player.equipDrops = (player.equipDrops || 0) + 1;
+      player.affixSum = (player.affixSum || 0) + (item.affixes?.length || 0);
+    }
     if (item.quality) {
       // 0.11.238：品质提档 + 战力按档放大（与线上 applyDropQuality 同源）。Q_POWER_SCALE=0 可复现旧口径。
-      const bonus = NO_Q_SCALE ? 0 : (tier?.qBonus || 0) + (map.abyssFloor > 0 ? abyssQualityBonus(map.abyssFloor) : 0);
-      if (bonus > 0) applyDropQuality(item, bonus);
+      // 0.11.351：与线上同源——**只对装备提档**，金币袋/药水不再被提成橙（线上 0.11.351 同改）。
+      if (isEquipmentDrop(item)) {
+        const bonus = NO_Q_SCALE ? 0 : (tier?.qBonus || 0) + (map.abyssFloor > 0 ? abyssQualityBonus(map.abyssFloor) : 0);
+        if (bonus > 0) applyDropQuality(item, bonus);
+      }
+      // 提档之后再统计，否则「橙装」永远记成提档前的颜色。
       stats.qualityCounts = stats.qualityCounts || {};
       stats.qualityCounts[item.quality] = (stats.qualityCounts[item.quality] || 0) + 1;
+      if (isEquipmentDrop(item)) {
+        stats.equipQuality = stats.equipQuality || {};
+        stats.equipQuality[item.quality] = (stats.equipQuality[item.quality] || 0) + 1;
+      }
     }
     // 0.11.241：深层「越深越肥」——装备战力随层数放大（与线上 applyAbyssDropPower 同源）。
     // ABYSS_POWER=0 复现 0.11.240 之前的口径，供配对 A/B 用。
@@ -1633,7 +1647,12 @@ function simulateMap(player, map, rule, stats, logLine) {
   // 0.11.350：战力账本——全身装备有效战力（含强化/词缀）的按关快照，
   // 回答「深层越深越肥」到底让玩家变强了多少（此前只有武器战力，且只在日志里）。
   const powerStart = playerWeaponPower(player);
+  // 0.11.351：词缀条数账本同口径按关快照（跨层累计会污染成噪声）。
+  const equipStart = player.equipDrops || 0;
+  const affixStart = player.affixSum || 0;
   const qStart = { ...(stats.qualityCounts || {}) };
+  // 0.11.351：装备品质单独按关快照——`qualityCounts` 含金币袋/药水，不能用来算「橙装率」。
+  const eqQStart = { ...(stats.equipQuality || {}) };
   const stats0 = { ...stats, deaths: 0 };
   const damageStart = { ...player.damageBuckets };
   // 0.11.195：反伤单列。reflected 目前已经并进 normal/elite/boss 桶（保证三列和=真实承伤），
@@ -2183,11 +2202,19 @@ function simulateMap(player, map, rule, stats, logLine) {
     goldGain: Math.round(player.gold - goldStart),
     goldEarn: Math.round((player.goldIncome || 0) - goldIncomeStart),
     levelGain: player.level - levelStart,
+    // 0.11.351：口径修正——`qualityCounts` 统计的是「带品质字段的掉落物」，金币袋（white）与药水也有品质，
+    // 所以旧 `qDrops` 被标成「新装件/层」是错的（深层实测 4.05 件/层，真实装备只有 0.8 件/层，高估 5 倍）。
+    // 现在拆成两列：`qDrops`（带品质掉落物，含金币/药水，只作参考）与 `qEquip`（真装备件数，收益判断用它）。
     qDrops: Object.entries(stats.qualityCounts || {}).reduce((sum, [q, n]) => sum + (n - (qStart[q] || 0)), 0),
-    qOrange: (stats.qualityCounts?.orange || 0) - (qStart.orange || 0),
+    qEquip: (player.equipDrops || 0) - equipStart,
+    // 0.11.351：橙装数改用装备账本（旧口径把橙品质金币袋也算成橙装）。
+    qOrange: (stats.equipQuality?.orange || 0) - (eqQStart.orange || 0),
     // 0.11.350：本关全身装备战力增量（可负：换了更弱的装备或重铸掉词缀）。
     powerGain: Math.round(playerWeaponPower(player) - powerStart),
     powerNow: Math.round(playerWeaponPower(player)),
+    // 0.11.351：本关装备掉落件数与词缀条数合计（比值 = 每件装备平均词缀条数）。
+    equipDrops: (player.equipDrops || 0) - equipStart,
+    affixSum: (player.affixSum || 0) - affixStart,
     eliteCount,
     damage,
     hits,
