@@ -61,10 +61,31 @@ def api_key() -> str:
     raise SystemExit("缺少 GLM_API_KEY（环境变量或 ~/.config/oneknife999/zhipu.env）")
 
 
+# 0.11.363：规格书（docs/20261122-0240-46怪原画生成规格书-GLM.md）只覆盖最早的 46 只，
+# 后续补进来的怪查不到 PROMPT 时，原来的兜底是把中文名直接丢给模型（`f"{name}, dark fantasy monster"`），
+# 出来的东西和现有立绘毫无关系。这里给需要重生成的怪补英文描述（按现有立绘外观写，保证换图后风格延续）。
+PROMPT_EXTRA = {
+    "沙魂亡灵": (
+        "an ancient desert warlord mummy, skeletal skull face with golden glowing eye sockets, "
+        "body wrapped in tattered sand-colored bandages and ragged cloth streamers, holding a gnarled bone staff, "
+        "golden sand dust aura swirling around the body, dark fantasy game sprite"
+    ),
+    "焦土鸦王": (
+        "a giant corrupted raven king, black feathered humanoid-crow body with charred dark red crest, "
+        "hooked black beak, tattered wings half spread, burning embers and ash floating around, "
+        "dark fantasy game sprite"
+    ),
+    "热浪妖": (
+        "a humanoid fire elemental made of living flame, hollow burning eyes, flame hair streaming upward, "
+        "arms of molten fire, lower body dissolving into fire, dark fantasy game sprite"
+    ),
+}
+
+
 def prompt_for(name: str) -> str:
     spec = open(SPEC, encoding="utf-8").read()
     m = re.search(rf"\d+\. \*\*{re.escape(name)}\*\* — PROMPT: (.+)", spec)
-    body = m.group(1).strip() if m else f"{name}, dark fantasy monster"
+    body = m.group(1).strip() if m else PROMPT_EXTRA.get(name) or f"{name}, dark fantasy monster"
     return (
         body
         + ", single character isolated cutout, centered, full body from head to feet, "
@@ -318,6 +339,87 @@ def neutralize_green(im: Image.Image, thresh: int = 18, keep: int = 8) -> tuple[
     return im, n
 
 
+def strip_white_bg(im: Image.Image) -> tuple[Image.Image, int]:
+    """0.11.363：白底型生成的「白色光晕 + 白边条」清理。
+
+    CogView 有时完全不画绿幕（实测 8 次生成边框绿占比全是 0.00），改画白底，
+    而且会在角色周围留一圈**柔和白色光晕**：`cut_background` 的近白 pass（min≥228）只能吃掉
+    硬白主体周围，光晕（min 200–228 的过渡带）会整圈留下 —— 在深色地图上就是一圈发光白边；
+    若沙尘/地面把光晕围住，四边 flood 也进不去，还会在底部留一条直角白条。
+
+    做法：从四边做**两遍**低阈值中性色 flood（min≥196/sat≤20 → min≥176/sat≤26），
+    只吃「连通到画外」的中性亮区，米色绷带（sat≈45）和角色内部的白眼珠都不会被吃掉。
+    返回（处理后图像, 清除像素数）。
+    """
+    if im.mode != "RGBA":
+        im = im.convert("RGBA")
+    w, h = im.size
+    px = im.load()
+    total = 0
+    for th, st in ((196, 20), (176, 26)):
+        seen = bytearray(w * h)
+        q: deque[tuple[int, int]] = deque()
+
+        def push(x: int, y: int) -> None:
+            i = y * w + x
+            if seen[i]:
+                return
+            r, g, b, a = px[x, y]
+            if a == 0:  # 已透明像素只当「通行证」，让 flood 能穿过上一轮抠出的空腔继续扩散
+                seen[i] = 1
+                q.append((x, y))
+                return
+            if min(r, g, b) < th or max(r, g, b) - min(r, g, b) > st:
+                return
+            seen[i] = 1
+            q.append((x, y))
+
+        for x in range(w):
+            push(x, 0)
+            push(x, h - 1)
+        for y in range(h):
+            push(0, y)
+            push(w - 1, y)
+        # 已透明像素当作种子，让 flood 从上一轮抠出的空腔继续往里走
+        for y in range(h):
+            for x in range(w):
+                if px[x, y][3] == 0:
+                    push(x, y)
+        while q:
+            x, y = q.popleft()
+            r, g, b, _a = px[x, y]
+            px[x, y] = (r, g, b, 0)
+            total += 1
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= nx < w and 0 <= ny < h:
+                    push(nx, ny)
+    return im, total
+
+
+def fade_neutral_white(im: Image.Image, th: int = 205, st: int = 20) -> tuple[Image.Image, int]:
+    """0.11.363：把**被主体围住**的中性白（白底生成残留在身体与手臂之间的白色云团）直接镂空。
+
+    `strip_white_bg` 的四边 flood 只能吃连通画外的部分；白底型生成常在角色与手臂/武器之间留一团
+    白色，四周被米色绷带和沙尘包住，flood 进不去，在深色地图上就是一坨发光白斑。
+    `cleanup_residual` 也不能删（它和主体连通）。
+    这里按「很亮 + 几乎无彩度」直接置透明：米色绷带 sat≈40+、沙尘 sat≈50+，不会被误伤。
+    """
+    if im.mode != "RGBA":
+        im = im.convert("RGBA")
+    px = im.load()
+    w, h = im.size
+    n = 0
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            if min(r, g, b) >= th and max(r, g, b) - min(r, g, b) <= st:
+                px[x, y] = (r, g, b, 0)
+                n += 1
+    return im, n
+
+
 def cleanup_residual(im: Image.Image) -> Image.Image:
     """清掉两类抠底残留，避免深层地图上出现「白斑 / 孤立亮块」。
 
@@ -396,6 +498,7 @@ def main() -> None:
     ap.add_argument("--tries", type=int, default=4, help="绿幕不达标时的最多生成次数（取边框绿占比最高的一张）")
     ap.add_argument("--min-green", type=float, default=0.6, help="边框绿占比门槛，低于它算「模型没画绿幕」")
     ap.add_argument("--degreen", action="store_true", help="对残留绿溢色做去绿（不加洞），用于渐变型绿底")
+    ap.add_argument("--white-glow", action="store_true", help="清白底型生成留下的白色光晕/白边条（从四边低阈值中性色 flood）")
     ap.add_argument("--min-cov", type=float, default=0.12, help="抠完覆盖率下限，低于它算「把主体抠没了」，不写回")
     args = ap.parse_args()
 
@@ -441,6 +544,11 @@ def main() -> None:
                 print(f"  [水印] 清理失败，继续：{str(exc)[:80]}")
         im = Image.open(raw)
         cut, cleared = cut_background(im)
+        if args.white_glow:
+            cut, glow = strip_white_bg(cut)
+            cut, faded = fade_neutral_white(cut)
+            cleared += glow
+            print(f"  [白底] 边缘 flood {glow}px、主体内镂空 {faded}px")
         cut, inner = remove_enclosed_green(cut)
         if args.degreen:
             cut, degreened = neutralize_green(cut)

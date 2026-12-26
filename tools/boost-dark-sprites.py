@@ -161,6 +161,9 @@ def main() -> None:
     ap.add_argument("--floor", type=int, default=30)
     ap.add_argument("--rim-mix", type=float, default=0.34)
     ap.add_argument("--json", action="store_true", help="以 JSON 输出对比度表，供 check:sprites 守卫消费")
+    # 0.11.363：--apply 原本会把所有低于阈值的怪一起改，容易把「偏暗但有氛围」的一起提亮。
+    # 改用 --names 精确点名，做体检-样张-单点修 的闭环。
+    ap.add_argument("--names", default="", help="只处理指定怪（逗号分隔）；留空则按阈值全量")
     args = ap.parse_args()
 
     grounds = chapter_grounds()
@@ -191,7 +194,11 @@ def main() -> None:
         )
         return
 
-    weak = [r for r in rows if r[0] < args.threshold]
+    if args.names:
+        wanted = {x.strip() for x in args.names.split(",") if x.strip()}
+        weak = [r for r in rows if r[1] in wanted]
+    else:
+        weak = [r for r in rows if r[0] < args.threshold]
     print(f"[boost] 共 {len(rows)} 只；对比度低于 {args.threshold} 的 {len(weak)} 只：")
     for c, name, cname, ghex in weak:
         print(f"  {c:.2f}  {name:12s} {cname:6s} {ghex}")
