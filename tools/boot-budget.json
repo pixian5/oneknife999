@@ -11,5 +11,6 @@
   "render": 12023,
   "render-hud": 7355
  },
- "minMarginBytes": 200
+ "minMarginBytes": 200,
+ "warnMarginBytes": 600
 }

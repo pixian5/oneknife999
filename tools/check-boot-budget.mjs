@@ -91,4 +91,11 @@ if (margin < CONFIG.minMarginBytes) {
   process.exit(1);
 }
 
-console.log(`[boot-budget] PASS（余量下限 ${CONFIG.minMarginBytes}B）`);
+// 预警不阻断：余量已够发布，但下一两次业务改动就可能顶穿。
+if (margin < CONFIG.warnMarginBytes) {
+  console.warn(
+    `[boot-budget] WARN：余量 ${marginText} 低于预警线 ${CONFIG.warnMarginBytes}B（硬下限 ${CONFIG.minMarginBytes}B）——` +
+      "下一次首屏改动前先腾挪：把低频功能移出 main（面板/图鉴/强化类逻辑走懒包），不要抬 limitBytes。"
+  );
+}
+console.log(`[boot-budget] PASS（余量下限 ${CONFIG.minMarginBytes}B / 预警线 ${CONFIG.warnMarginBytes}B）`);
