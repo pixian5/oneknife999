@@ -817,6 +817,9 @@ p {
 .event-entry b {
   color: var(--teal);
   font-weight: 500;
+  /* 0.11.379：日志行宽只有 ~176px，`<b>` 里 5 个汉字的词（如「普通怪清剿」）
+     会在中间断开只剩 1 个字掉到下一行。keep-all 让整个词不再被劈开。 */
+  word-break: keep-all;
 }
 .event-entry.loot b {
   color: var(--amber);
@@ -1165,6 +1168,10 @@ p {
   margin-top: 2px;
   color: var(--muted);
   font-size: 10px;
+  /* 0.11.379：手机上这枚按钮只有 48–54px 宽，「100% 攻击」在汉字之间换行会被切成
+     「100% 攻」/「击」——一个字单独成行，读起来像渲染坏了。keep-all 禁止汉字之间断行，
+     只在空格处断，于是变成「100%」/「攻击」两行；桌面 74px 宽仍是一行。 */
+  word-break: keep-all;
 }
 .skill-stack {
   display: flex;
