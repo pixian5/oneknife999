@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 0.10.53：把构建产物的四个动态 chunk 文件名注入 index.html 的标题预取清单。
+// 0.10.53：把构建产物的动态 chunk 文件名注入 index.html 的标题预取清单。
 //
 // 为什么不在源码里写死 chunk 名：
 // - monster-data / render-hud 带 hash，源码写死会在下一次构建后 404；
@@ -41,7 +41,12 @@ const wanted = [
   // 浏览器会把「动态 import 失败」按 URL 记进 module map，同一次页面生命周期里再 import 同一 URL
   // 不会重新发请求（实测只发 1 次），所以进镇按 F 才第一次拉这个包时，一次网络抖动就等于
   // 「这一局商店永远打不开」。提前在标题 idle 预取，把失败窗口压到几乎为零。
-  pick("shop-ui", /^chunks\/shop-ui(-[^/]+)?\.js$/)
+  pick("shop-ui", /^chunks\/shop-ui(-[^/]+)?\.js$/),
+  // 0.11.358：地面静态装饰懒包（render-ground-extras）也进 idle 预取。
+  // 它只在进图第一次 paintGroundLayer 时才被 import ⇒ 未预热的首个访客会看到「首帧缺引导线 / 战区装饰」，
+  // 等一次往返 + 一次地面层重建才补上。预取后 import 立即 resolve，重建落在 1–2 帧内，视觉无感。
+  // 注意：它必须留在首屏 6 请求预算之外（只走 idle modulepreload），否则等于没搬出首屏。
+  pick("ground-extras", /^chunks\/render-ground-extras-[^/]+\.js$/)
 ];
 
 const html = readFileSync(INDEX, "utf8");

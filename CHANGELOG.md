@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.358 — 2026-12-26
+
+### 地面装饰懒包进 idle 预取
+
+- `tools/inject-prefetch.mjs` 的 `wanted` 清单加 `ground-extras`：构建期从 `bundle-report` 取真实 hash 名注入
+  `game/index.html` 内联 `__ONEKNIFE_PREFETCH_CHUNKS__`，boot-ready 后 `requestIdleCallback` 发低优先级 `modulepreload`。
+- 目的：消掉 0.11.357 的副作用——懒包只在进图第一次 `paintGroundLayer` 才 `import()`，首个访客首帧缺引导线 / 战区装饰。
+- 与 `render-hud-panels`、`shop-ui` 同级，**不进首屏 6 请求预算**（`requestCount` 仍 6）。
+- 首屏 **75,683B（余 1,317B）**；idle 预取 3 → 4 项；单测 **789/789（+1）**；`sim:audit` 19/19；全量 UI 135/135。
+- 附：`main.js` br +38B 经逐字节比对确认是 brotli 对版本号替换的抖动（未压缩长度 113,266B 不变）。
+
 ## 0.11.357 — 2026-12-26
 
 ### 首屏腾挪：地图静态装饰搬懒包

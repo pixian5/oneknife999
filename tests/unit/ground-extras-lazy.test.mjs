@@ -45,3 +45,14 @@ test("懒包不反向静态依赖 render.js（避免循环与把首屏包拖进�
   assert.equal(/from\s+"\.\/render\.js"/.test(extrasSrc), false);
   assert.match(extrasSrc, /from\s+"\.\/geometry\.js"/);
 });
+
+test("懒包在标题 idle 预取清单里（否则首个访客进图首帧缺引导线）", () => {
+  // 0.11.358：懒包只在进图第一次 paintGroundLayer 才被 import，未预热时会有一次往返的「首帧缺装饰」。
+  // 同时必须守住：预取只走 idle modulepreload，不得进首屏 6 请求预算（否则等于没搬出首屏）。
+  const prefetch = readFileSync(new URL("../../tools/inject-prefetch.mjs", import.meta.url), "utf8");
+  assert.match(prefetch, /pick\("ground-extras", \/\^chunks\\\/render-ground-extras-\[\^\/\]\+\\\.js\$\//);
+  const budget = JSON.parse(readFileSync(new URL("../../tools/boot-budget.json", import.meta.url), "utf8"));
+  assert.equal(budget.requestCount, 6);
+  const requestSet = readFileSync(new URL("../../tools/boot-request-set.mjs", import.meta.url), "utf8");
+  assert.equal(/render-ground-extras/.test(requestSet), false, "懒包不得进首屏 6 请求集合");
+});
