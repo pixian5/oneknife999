@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.373 — 2026-12-26
+
+### 章节回退图分档（10 张 chapter-XX：1.08MB → 345KB）+ flaky 修复
+
+- `chapter-XX.webp` 是底图未就绪时的回退图，与底图走同一个 1200px 地面层，手机端 3.4 倍冗余。
+  新增 10 张 `-sm`：手机首帧先下 31KB 而非 90KB。
+- `render.js`：`compact` 提到函数顶部，`chapterName` 按档拼名，`bgKey` 改用 `chapterName`（避免 sm 与原图共用 key）；
+  `asset-packs.js` 加 `CHAPTER_RE`，预取也换 sm。
+- 守卫：`assets-dead-shared` 登记 10 张 chapter sm；`check-asset-packs` 断言 chapter sm（手机档=64）。
+- 三族底图合计 64 张：**6,299KB → 1,988KB（−68%）**；PSNR 最差 31.64dB（chapter-04，且仅短暂回退用）。
+- 修 `ui-summon-rune` 的 `summonLife <= 10` 浮点边界 flaky（实测 10.0029 每轮偶发重试）→ `<= 10.2`，下界 8s 与符力断言不动。
+- 验证：单测 791、`check` 19/19、首屏 75,720B/77,000B、全量 UI 135/135。
+
+
+## 0.11.372 — 待发布
+
 ## 0.11.371 — 2026-12-26
 
 ### 手机档标题栏瘦身（画布统一 +14px）

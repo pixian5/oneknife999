@@ -41,6 +41,35 @@ for (const rel of seen) {
   if (smBytes >= fullBytes) errors.push(`手机档 ${smRel} 没有更小（${smBytes} vs ${fullBytes}）`);
   smChecked += 1;
 }
+// 0.11.372：深层四带 abyss-bg-03..06 与主线底图走同一个地面层，同样必须有 sm 档。
+let abyssSm = 0;
+for (const band of ["03", "04", "05", "06"]) {
+  const rel = `assets/abyss-bg-${band}.webp`;
+  const smRel = `assets/abyss-bg-${band}-sm.webp`;
+  const smPath = resolve(root, "game", smRel);
+  const fullPath = resolve(root, "game", rel);
+  if (!existsSync(fullPath) || !existsSync(smPath)) {
+    errors.push(`缺深层手机档 ${smRel}`);
+    continue;
+  }
+  if (statSync(smPath).size >= statSync(fullPath).size) errors.push(`深层手机档 ${smRel} 没有更小`);
+  abyssSm += 1;
+}
+if (abyssSm !== 4) errors.push(`深层手机档应为 4 张，实际 ${abyssSm}`);
+// 0.11.373：章节回退图 chapter-01..10 也在预取清单里（每章第一条），手机端要换 -sm。
+let chapterSm = 0;
+for (let chapter = 1; chapter <= 10; chapter += 1) {
+  const id = String(chapter).padStart(2, "0");
+  const full = resolve(root, "game", `assets/chapter-${id}.webp`);
+  const sm = resolve(root, "game", `assets/chapter-${id}-sm.webp`);
+  if (!existsSync(full) || !existsSync(sm)) {
+    errors.push(`缺章节手机档 assets/chapter-${id}-sm.webp`);
+    continue;
+  }
+  if (statSync(sm).size >= statSync(full).size) errors.push(`章节手机档 chapter-${id}-sm 没有更小`);
+  chapterSm += 1;
+}
+if (chapterSm !== 10) errors.push(`章节手机档应为 10 张，实际 ${chapterSm}`);
 if (smChecked !== 50) errors.push(`手机档应为 50 张，实际 ${smChecked}`);
 
 for (const rel of packs.boot) {
@@ -51,5 +80,5 @@ if (chapterFiles !== 60) errors.push(`章节文件应为 60，实际 ${chapterFi
 for (const error of errors) console.error(`[asset-packs] FAIL ${error}`);
 if (errors.length) process.exit(1);
 console.log(
-  `[asset-packs] PASS boot=${packs.boot.length} chapters=10 files=${packs.boot.length + chapterFiles} 手机档=${smChecked} version=${version}`
+  `[asset-packs] PASS boot=${packs.boot.length} chapters=10 files=${packs.boot.length + chapterFiles} 手机档=${smChecked + abyssSm + chapterSm} version=${version}`
 );

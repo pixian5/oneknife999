@@ -68,8 +68,17 @@ function collectReachableAssets() {
     used.add(resolveMapBackgroundName(MAPS[id]));
     used.add(resolveMapBackgroundName(MAPS[id], { compact: true }));
   }
-  for (let floor = 1; floor <= 330; floor += 1) used.add(resolveMapBackgroundName(buildAbyssMap(floor)));
-  for (let chapter = 1; chapter <= 10; chapter += 1) used.add(`chapter-${String(chapter).padStart(2, "0")}.webp`);
+  for (let floor = 1; floor <= 330; floor += 1) {
+    used.add(resolveMapBackgroundName(buildAbyssMap(floor)));
+    // 0.11.372：深层底图与主线底图走同一个地面层，同样有 -sm 档。
+    used.add(resolveMapBackgroundName(buildAbyssMap(floor), { compact: true }));
+  }
+  for (let chapter = 1; chapter <= 10; chapter += 1) {
+    const name = `chapter-${String(chapter).padStart(2, "0")}`;
+    used.add(`${name}.webp`);
+    // 0.11.373：章节回退图同样画进地面层，手机端有 -sm 档。
+    used.add(`${name}-sm.webp`);
+  }
 
   // 3) 首领情报头像（boss-xxx.webp）。
   for (const id of MAP_ORDER) used.add(resolveBossUiPortrait(MAPS[id]));

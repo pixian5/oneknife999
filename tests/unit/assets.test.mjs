@@ -79,9 +79,31 @@ test("手机档底图：100 张地图都有 -sm 变体、尺寸 640×360 且比�
   assert.equal(seen.size, 50, `手机档应为 50 张，实际 ${seen.size}`);
 });
 
-test("手机档底图不用于深层：abyss 四带没有 sm 变体", () => {
-  const name = resolveMapBackgroundName({ abyssFloor: 42 }, { compact: true });
-  assert.equal(name, "abyss-bg-03.webp", `深层不该被改写成 sm：${name}`);
+// 0.11.372：0.11.370 曾判断「深层 abyss-bg-* 不走地面层链路、不该换档」——这是错的。
+// 深层底图由 resolveMapBackgroundName 的 abyss 分支返回，同样喂给 getGroundLayer 画进 1200px 地面层，
+// 手机端与主线底图一样是 3.4 倍冗余，所以四带也必须换 sm 档。
+// 0.11.373：章节回退图 chapter-01..10 与底图同一条地面层，手机端同样要有 -sm。
+test("手机档章节图：10 张 chapter-XX 都有 -sm 变体且比原图小", () => {
+  for (let chapter = 1; chapter <= 10; chapter += 1) {
+    const id = String(chapter).padStart(2, "0");
+    const full = `chapter-${id}.webp`;
+    const sm = `chapter-${id}-sm.webp`;
+    assert.ok(exists(full), `章节图不存在：${full}`);
+    assert.ok(exists(sm), `章节手机档不存在：${sm}`);
+    assert.ok(sizeOf(sm) < sizeOf(full), `${sm} 没有比 ${full} 更小`);
+  }
+});
+
+test("手机档底图覆盖深层：abyss 四带都有 -sm 变体且比原图小", () => {
+  for (let floor = 1; floor <= 330; floor += 1) {
+    const name = resolveMapBackgroundName({ abyssFloor: floor }, { compact: true });
+    assert.match(name, /^abyss-bg-0[3-6]-sm\.webp$/, `F${floor} 深层档命名不对：${name}`);
+    assert.ok(exists(name), `F${floor} 深层手机档不存在：${name}`);
+    const full = name.replace(/-sm\.webp$/, ".webp");
+    assert.ok(sizeOf(name) < sizeOf(full), `${name} 没有比 ${full} 更小`);
+  }
+  const abyss = resolveMapBackgroundName({ abyssFloor: 42 }, { compact: true });
+  assert.equal(abyss, "abyss-bg-03-sm.webp", `F42 应落第三带 sm`);
 });
 
 test("深层底图：每 80 层换一带，330 层全部落在真实文件", () => {

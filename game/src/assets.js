@@ -345,6 +345,8 @@ export function resolveBossUiPortrait(map) {
 // 0.11.370：手机档（-sm 640×360）。底图只被画进 1200px 宽的地面层（GROUND_LAYER_SCALE=0.5），
 // 而手机画布 372 CSS 宽、dpr 又被写死 ≤1，屏幕最终只有 372 个像素在采样 —— 1280 是 3.4 倍冗余，
 // 每进一个新关卡还要多下 ~95KB。compact 由调用方显式传（渲染层按视口宽、预取按设备），本函数保持纯函数。
+// 0.11.372：深层 abyss-bg-* 走的是同一个 getGroundLayer（不是另一条整屏背景链路），
+// 因此同样吃 -sm 档；0.11.370 当时判断「深层不换档」是错的，已纠正。
 export function resolveMapBackgroundName(map, options = {}) {
   // 0.8.40 深层专属底图：abyss 层不再轮换百图章节氛围图。
   // 0.11.66：从「按层在 2 张程序化调色图之间交替」改为「每 80 层换一带专属场景」——
@@ -353,7 +355,8 @@ export function resolveMapBackgroundName(map, options = {}) {
   if (map?.abyssFloor > 0) {
     const floor = Math.max(1, Number(map.abyssFloor) || 1);
     const band = Math.min(3, Math.floor((floor - 1) / 80));
-    return `abyss-bg-${String(band + 3).padStart(2, "0")}.webp`;
+    const abyssBase = `abyss-bg-${String(band + 3).padStart(2, "0")}.webp`;
+    return options.compact ? abyssBase.replace(/\.webp$/, "-sm.webp") : abyssBase;
   }
   const chapter = Math.max(1, Math.min(10, map?.chapter || 1));
   const stage = Math.max(1, map?.stageNumber || 1);

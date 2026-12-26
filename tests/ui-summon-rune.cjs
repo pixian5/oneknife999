@@ -86,7 +86,9 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
   assert.notEqual(result.guards[0].x, result.guards[1].x, "两只骨卫应分列左右");
   for (const guard of result.guards) {
     assert.equal(guard.ratio, 0.22, `双弱每只应为 22% 伤害，实际 ${guard.ratio}`);
-    assert.ok(guard.summonLife > 8 && guard.summonLife <= 10, `双弱存活应约 10 秒，实际 ${guard.summonLife}`);
+    // 0.11.373：原写 `<= 10`，实测经常落在 10.00x（定时器/浮点抖动），全套重试一次才过。
+    // 「约 10 秒」的语义不需要 1ms 精度，给 0.2s 容差，避免每轮偶发 flaky。
+    assert.ok(guard.summonLife > 8 && guard.summonLife <= 10.2, `双弱存活应约 10 秒，实际 ${guard.summonLife}`);
   }
   assert.ok(result.resource < before, "召唤应扣除符力");
   assert.ok(

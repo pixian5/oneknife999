@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""0.11.370：地图底图手机档（map-cXX-YY-sm.webp）。
+"""地图底图手机档（-sm 640×360）：map-cXX-YY 与 abyss-bg-XX 两族。
 
 为什么需要：
-  `map-cXX-YY.webp` 是 1280×720，进关卡时画进「地面层」（`render.js` 的 GROUND_LAYER_SCALE=0.5，
-  2400 世界宽 → 1200 像素的地面层）。桌面 1046 CSS 宽的视口正好吃得下 1280 这一档；
+  三族底图（map-cXX-YY / abyss-bg-XX / chapter-XX）都是 1280×720，且**都画进同一个「地面层」**（`render.js` 的 GROUND_LAYER_SCALE=0.5，
+  2400 世界宽 → 1200 像素地面层；`resolveMapBackgroundName` 的深层分支返回的也是 abyss-bg-XX，
+  走的是同一个 `getGroundLayer`）。桌面 1046 CSS 宽的视口正好吃得下 1280 这一档；
   但手机画布只有 372 CSS 宽、且 `dpr` 被写死 ≤1，屏幕最终只有 372 个像素采样 —— 1280 是 3.4 倍冗余。
-  50 张合计 4.9MB，手机每进一个新关卡都要重新下 ~95KB 底图。
+  0.11.370 先做了 50 张主线底图（4.9MB → 1.6MB）；0.11.372 补上 4 张深层底图（315KB → 86KB）；
+  0.11.373 补上 10 张章节回退图 chapter-XX（1.08MB → 340KB）。
 
 做法：
   等比缩到 640×360（仍是屏幕需求 372 的 1.7 倍，留缩放/相机余量），WEBP q80。
-  命名在原文件名后加 `-sm`：`map-c03-04.webp` → `map-c03-04-sm.webp`。
+  命名在原文件名后加 `-sm`：`map-c03-04.webp` → `map-c03-04-sm.webp`、`abyss-bg-04.webp` → `abyss-bg-04-sm.webp`。
   与 `shrink-icons.py` 同一条保护：**只有更小才落盘**，且默认只写不删。
 
 用法：
@@ -27,8 +29,15 @@ MAX_W, MAX_H = 640, 360
 QUALITY = 80
 
 
+# 两族底图共用同一档：都属于「画进 1200px 地面层」的背景，屏幕需求一致。
+PATTERNS = ("map-c*-*.webp", "abyss-bg-*.webp", "chapter-*.webp")
+
+
 def targets():
-    return sorted(p for p in ASSETS.glob("map-c*-*.webp") if not p.stem.endswith("-sm"))
+    found = []
+    for pattern in PATTERNS:
+        found.extend(p for p in ASSETS.glob(pattern) if not p.stem.endswith("-sm"))
+    return sorted(found)
 
 
 def sm_path(src: Path) -> Path:
@@ -85,7 +94,7 @@ def main():
 
     files = targets()
     if not files:
-        print("[map-sm] FAIL 没找到任何 map-c*.webp")
+        print("[map-sm] FAIL 没找到任何底图（map-c* / abyss-bg-* / chapter-*）")
         return 1
 
     report = []

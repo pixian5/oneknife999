@@ -650,10 +650,13 @@ function compactBackdrop() {
 
 function getGroundLayer(map) {
   // 按 1× 绘制静态层；0.8.5：优先每图底图 map-cXX-YY，加载前回退章节氛围图。
-  const mapBgName = resolveMapBackgroundName(map, { compact: compactBackdrop() });
+  const compact = compactBackdrop();
+  const mapBgName = resolveMapBackgroundName(map, { compact });
   const mapBg = loadSprite(`map-bg-${mapBgName}`, `assets/${mapBgName}`);
-  const chapterBg = loadSprite(`chapter-bg-${map.chapter}`, `assets/chapter-${String(map.chapter).padStart(2, "0")}.webp`);
-  const bgKey = spriteReady(mapBg) ? mapBgName : spriteReady(chapterBg) ? `chapter-${map.chapter}` : "none";
+  // 0.11.373：章节图是「底图未就绪时的回退」，同样画进 1200px 地面层，手机端也要 -sm。
+  const chapterName = `chapter-${String(map.chapter).padStart(2, "0")}${compact ? "-sm" : ""}.webp`;
+  const chapterBg = loadSprite(`chapter-bg-${chapterName}`, `assets/${chapterName}`);
+  const bgKey = spriteReady(mapBg) ? mapBgName : spriteReady(chapterBg) ? chapterName : "none";
   const cacheKey = `${bgKey}|${GROUND_LAYER_SCALE}`;
   if (groundLayer?.mapId === map.id && groundLayer?.bgKey === cacheKey) {
     return groundLayer.canvas;
