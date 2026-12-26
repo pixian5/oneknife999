@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.353 — 2026-12-26
+
+### 深层词缀数值按层放大
+
+- 背景：深层装备词缀数值只按**章节等级**缩放（F240 攻击词缀≈12 点，而 power 已放大到数百）⇒ 词缀只占战力 2–5%，重铸等于没价值。
+- 改动：`endgame.js` 新增 `ABYSS_AFFIX_DEEP_BONUS = 2` 与 `applyAbyssAffixValue(item, floor, tierId)`，在 `applyAbyssDropPower` 之后同分支调用（main.js / balance-sim 同源）。
+  跳过 `percent`（防隐藏乘区）与 `hp`（会直接抬生命池、抹平难度梯度）；`floor ≤ 0` 直接返回，主线逐字不变；词缀条数不动。
+- 配平：`DEEP_MONSTER_ATK_BY_TIER` ember 1.02→**1.05**、ashen **1.11**；`DEEP_DMG_BY_CLASS.ashen.mage` 0.30→**0.28**；`bossTuning241to270[249].attack` 0.3→**0.26**。
+  九格（F240–F330、8 种子、n=728）常规 **3/0/0**、烬火 **2/2/6**、灰烬 **2/2/3**，全无墙；词缀占战力 56–81‰。
+- 读数：`abyss-play-sim` 新增 `affixShare`，打印 `词缀：… 占战力N‰`。
+- 看守：新增 `tests/unit/deep-affix-value.test.mjs` 6 条；单测 772 → **778**；首屏 **76,451B（余 549B）**；全量 UI **135/135**（905s）。
+
 ## 0.11.352 — 2026-12-26
 
 ### 装备掉落文案补「词缀 N 条」
