@@ -308,7 +308,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.351";
+const CURRENT_APP_VERSION = "0.11.352";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1992,8 +1992,12 @@ export function spawnDrop(source, roll = 0, forceEquipment = false) {
   // 0.11.246：深层掉落卡片标出档位倍率。此前玩家只看到「深层掉的装备和百图差不多」，
   // 「越深越肥」这条设计在掉落侧完全不可感知（背包装备 tooltip 已有一份，这里补掉落瞬间）。
   const tier = state.abyssFloor > 0 && isEquipmentDrop(item) ? `（深层档位 ×${abyssDropPowerMult(state.abyssFloor).toFixed(2)}）` : "";
+  // 0.11.351：装备掉落瞬间补上「词缀 N 条」——0.11.351 实测深层装备平均只有 0.46 条词缀（灰烬 0.7 条），
+  // 而深层全部是橙、颜色已经不带信息；玩家要判断「这件值不值得按 F」，词缀条数比颜色有用。
+  const affixCount = isEquipmentDrop(item) ? item.affixes?.length || 0 : 0;
+  const affixTag = affixCount ? `（词缀 ${affixCount} 条）` : "";
   log(
-    `${source.name} 掉落 <b style="color:${item.color}">${item.name}</b>${tier}，${isEquipmentDrop(item) ? "按 F 拾取" : "走近自动拾取"}。`,
+    `${source.name} 掉落 <b style="color:${item.color}">${item.name}</b>${tier}${affixTag}，${isEquipmentDrop(item) ? "按 F 拾取" : "走近自动拾取"}。`,
     "loot"
   );
 }
