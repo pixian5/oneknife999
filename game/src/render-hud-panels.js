@@ -43,6 +43,26 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
   }
 }
 
+// 0.11.382 SIDE_STRIP_FADE：手机档侧栏是横滑卡片条（见 game.css 同名注释），滚动条被隐掉，
+// 贴边那张卡的文字会被屏幕沿硬切。CSS 默认给右沿渐隐，这里只在「滑到中间 / 滑到底」时切换类名，
+// 让提示始终指向还有内容的那一侧。纯视觉，不改几何、不改玩法。
+if (typeof document !== "undefined" && typeof window !== "undefined") {
+  const stripFade = () => {
+    const strip = document.querySelector(".side-panel");
+    if (!strip) return;
+    const max = strip.scrollWidth - strip.clientWidth;
+    const x = strip.scrollLeft;
+    // 不可横滑（桌面分栏，scrollWidth == clientWidth）时两个类都不加，避免遮住正常内容。
+    const scrollable = max > 4;
+    strip.classList.toggle("sp-mid", scrollable && x > 2 && x < max - 2);
+    strip.classList.toggle("sp-at-end", scrollable && x >= max - 2);
+  };
+  document.addEventListener("scroll", stripFade, { capture: true, passive: true });
+  window.addEventListener("resize", stripFade);
+  window.addEventListener("orientationchange", stripFade);
+  stripFade();
+}
+
 // 0.11.261：护体徽标懒创建。复用既有 .status-chip 圆形规格（32px）与右上角 em 徽标位，
 // 圆形里放一个字「护」代替其他状态图标的 webp（不新增图片请求），秒数走既有 em 样式。
 // 内联样式只作用于这一个徽标，不改 game-deferred.css，避免影响其它 chip 的布局契约。

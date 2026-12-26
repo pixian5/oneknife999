@@ -2633,6 +2633,9 @@ body {
     overflow-x: auto;
     overflow-y: hidden;
     scroll-snap-type: x proximity;
+    /* 0.11.382：横滑卡片条默认给右沿加渐隐（见 SIDE_STRIP_FADE 注释）。 */
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
   }
   .side-panel > section {
     flex: 0 0 210px;
@@ -2918,6 +2921,8 @@ body {
     overflow-y: hidden;
     scrollbar-width: none;
     scroll-snap-type: x proximity;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
   }
   .side-panel::-webkit-scrollbar {
     display: none;
@@ -2927,6 +2932,20 @@ body {
     width: 214px;
     overflow: hidden;
     scroll-snap-align: start;
+  }
+
+  /* 0.11.382 SIDE_STRIP_FADE：手机竖屏侧栏是横滑卡片条（7 张 214px 卡，容器 374 只容得下 1.7 张），
+   滚动条又被 `scrollbar-width:none` 隐掉——未滚动时第二张卡的文字正好被屏幕右沿硬切一刀，
+   读起来像布局坏了（0.11.204 对区域导航也下过同一条判断：半张卡比不露更像坏了）。
+   这里给卡条加「贴边渐隐」当滑动提示：默认只右侧渐隐，滑到中间两侧都渐隐，到底只左侧渐隐。
+   类名由 render-hud-panels.js 在 scroll / resize 时切换，纯视觉，不改几何。 */
+  .side-panel.sp-mid {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+  }
+  .side-panel.sp-at-end {
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(to left, #000 calc(100% - 22px), transparent);
   }
   /* 动作条两行网格：上排 摇杆 / 目标 / 普攻 / 药水，下排 怒气条 + 四个技能。
      原先一行 flex 在 390px 下把普攻压到 36px 并与技能条重叠。 */
@@ -4396,6 +4415,11 @@ body.paused .action-bar {
   @media (orientation: portrait) {
     .side-panel:has(> section.shop-card:not(.hidden)) {
       contain: none;
+      /* 0.11.382：贴边渐隐用的 mask 同样会给 fixed 后代造包含块（与 contain:paint 同一类坑），
+         商店浮层是 `position: fixed` 的子元素，遮罩在时会退化成定位到侧栏盒子、压到顶栏上
+         （实测「关闭」按钮被顶栏「音效」拦截）。商店打开期间一并撤掉遮罩。 */
+      -webkit-mask-image: none;
+      mask-image: none;
     }
   }
   @media (orientation: portrait) {
