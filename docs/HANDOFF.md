@@ -21,7 +21,7 @@
 | 代码提交     | 见 `git log`（0.11.352 掉落文案；0.11.351 品质口径在其前）                           |
 | Tag          | `v0.11.352`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.351**（腾讯云 IP 通道 `http://43.142.248.245/`；Instabox 冷却未上线）         |
+| 线上内容版本 | **0.11.352**（腾讯云 IP 通道 `http://43.142.248.245/`；Instabox 冷却未上线）         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
 | 首屏预算     | **76,393B / 77,000B（余 607B）**（0.11.352 实测，6 请求 br 合计）                    |
@@ -3434,7 +3434,8 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   `普通怪 掉落 斩骨刀（深层档位 ×1.19）（词缀 2 条），按 F 拾取。`
   只有 `isEquipmentDrop(item)` 才算词缀；0 条不输出；拾取 toast 的既有「含 N 条词缀」保持原样。
 - **看守**：`tests/unit/drop-log-affix-tag.test.mjs` 3 条（只算装备 / 0 条不输出 / 顺序与 toast 口径）。
-- 单测 769 → **772**；check 19/19；首屏 76,280B → **76,393B（余 607B）**。
+- 单测 769 → **772**；check 19/19；首屏 76,280B → **76,393B（余 607B）**；全量 UI **135/135**（870s）；tag `v0.11.352`。
+- 发布：`bash tools/deploy-tencent.sh --ip-only` → `DEPLOY OK v0.11.352`（备份 `yidao-0.11.351-20261226-104208.tar.gz`），`smoke:online` 3/3、`THREE-END drift 0`。
 
 ## 115. 0.11.351（2026-12-26 10:01）品质提档只作用于装备 + 橙装率口径修正
 
