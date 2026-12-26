@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""0.11.359：用 GLM/CogView 重新生成「白底/黑剪影」怪物立绘，并派生四帧。
+
+背景（真实可见缺陷）
+- 深层 6 只怪（镇国妖师 / 虚空影 / 潮骨水鬼 / 禁区猎杀者 / 魔血骑 / 堕神卫）的 24 张立绘
+  在源头就是「整块白底 + 黑剪影」：透明像素只抠掉了四角，主体周围是实心白。
+  渲染层直接 drawImage，玩家在深层看到的是**白方块**（实测 F240/F300 截图可见）。
+- 这 6 只的图都来自 2026-12-02 的 WebP 批次，源 PNG 同样白底，不能靠格式转换救。
+- 单纯的「白底 → 透明」对黑剪影型（镇国妖师 / 虚空影）无效：抠完只剩一团纯黑，在深色地图上不可见。
+  因此改用项目既有的 CogView 管线重新生成（用户要求：美术素材只用 GLM/CogView Key，禁用内置 image_gen）。
+
+流程
+1. 按 `docs/20261122-0240-46怪原画生成规格书-GLM.md` 的 PROMPT 调 `cogview-3-flash`（绿底 #00FF00）；
+2. `tools/cogview_clean.py` 清掉右下角「AI生成」水印；
+3. 从四边 flood fill「深绿背景」并置透明（保留主体上的亮绿能量光效，只吃掉脏绿底）；
+4. 边缘 despill 压绿，避免残绿边；
+5. 裁透明边 → 高度缩到 152 → 160×160 底板；
+6. 同一张图写入 idle / walk / attack / hit 四帧。
+
+为什么四帧共用一张：既有 `drawEntity` 已有程序化动作（呼吸浮动 / 前摇压低 / 出手前扑 / 受击抖动 + 前倾），
+而 AI 逐帧独立生成会让同一个怪在 attack 帧「换脸」，比程序化变换更伤观感。
+
+用法
+- `python3 tools/regen-monster-sprites.py --names 镇国妖师,虚空影`（默认 6 只全做）
+- `--dry-run` 只生成到 tmp 不写回；`--from-raw` 复用 tmp/monster-raw 里已下载的原图。
+原图先备份到 `tmp/sprite-backup-<时间戳>/`。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import time
+import urllib.request
+from collections import deque
+from datetime import datetime
+
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASSETS = os.path.join(ROOT, "game", "assets")
+RAW = os.path.join(ROOT, "tmp", "monster-raw")
+SPEC = os.path.join(ROOT, "docs", "20261122-0240-46怪原画生成规格书-GLM.md")
+ENV = os.path.expanduser("~/.config/oneknife999/zhipu.env")
+FRAMES = ["idle", "walk", "attack", "hit"]
+
+DEFAULT_NAMES = ["镇国妖师", "虚空影", "潮骨水鬼", "禁区猎杀者", "魔血骑", "堕神卫"]
+
+
+def api_key() -> str:
+    key = os.environ.get("GLM_API_KEY") or os.environ.get("ZHIPU_API_KEY")
+    if key:
+        return key
+    if os.path.exists(ENV):
+        for line in open(ENV, encoding="utf-8"):
+            if "=" in line and line.strip().upper().startswith(("GLM_API_KEY", "ZHIPU_API_KEY")):
+                return line.split("=", 1)[1].strip().strip('"').strip("'")
+    raise SystemExit("缺少 GLM_API_KEY（环境变量或 ~/.config/oneknife999/zhipu.env）")
+
+
+def prompt_for(name: str) -> str:
+    spec = open(SPEC, encoding="utf-8").read()
+    m = re.search(rf"\d+\. \*\*{re.escape(name)}\*\* — PROMPT: (.+)", spec)
+    body = m.group(1).strip() if m else f"{name}, dark fantasy monster"
+    return (
+        body
+        + ", full body single character, centered, solid bright green background #00FF00, "
+        + "dark fantasy MMORPG sprite style, highly detailed, no text, no watermark"
+    )
+
+
+def generate(name: str, key: str) -> str:
+    os.makedirs(RAW, exist_ok=True)
+    out = os.path.join(RAW, f"{name}-raw.png")
+    req = urllib.request.Request(
+        "https://open.bigmodel.cn/api/paas/v4/images/generations",
+        data=json.dumps({"model": "cogview-3-flash", "prompt": prompt_for(name), "size": "1024x1024"}).encode(),
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        url = json.load(resp)["data"][0]["url"]
+    urllib.request.urlretrieve(url, out)
+    return out
+
+
+def clean_watermark(path: str) -> None:
+    """复用 tools/cogview_clean.py 的清理流程（同目录导入，避免复制逻辑）。"""
+    import sys
+
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import cogview_clean  # noqa: PLC0415
+
+    info = cogview_clean.clean_image(__import__("pathlib").Path(path), None, 95, fallback=True)
+    print(f"  [水印] detected={info['detected']} method={info['method']} std {info['band_std_before']}→{info['band_std_after']}")
+
+
+def cut_background(im: Image.Image, tol: int = 58) -> tuple[Image.Image, int]:
+    """按「四角背景色」容差 flood fill 抠底，并做边缘 despill。
+
+    CogView 出来的底色不可控：实测同一批里有深绿(11,40,18)、亮绿(102,170,123)、
+    纯白(255,255,255)、浅灰(199,198,196) 四种。硬编码白/绿判定必然漏，
+    所以改为以四角 24×24 均值作为背景种子色，用欧氏距离容差判定。
+    """
+    im = im.convert("RGBA")
+    w, h = im.size
+    px = im.load()
+
+    def corner_mean(x0: int, y0: int) -> tuple[int, int, int]:
+        acc = [0, 0, 0]
+        n = 0
+        for y in range(y0, y0 + 24):
+            for x in range(x0, x0 + 24):
+                r, g, b, _a = px[x, y]
+                acc[0] += r
+                acc[1] += g
+                acc[2] += b
+                n += 1
+        return (acc[0] // n, acc[1] // n, acc[2] // n)
+
+    seeds = [
+        corner_mean(0, 0),
+        corner_mean(w - 24, 0),
+        corner_mean(0, h - 24),
+        corner_mean(w - 24, h - 24),
+    ]
+
+    def dist2(c: tuple[int, int, int], s: tuple[int, int, int]) -> int:
+        return (c[0] - s[0]) ** 2 + (c[1] - s[1]) ** 2 + (c[2] - s[2]) ** 2
+
+    limit = tol * tol
+
+    seen = bytearray(w * h)
+    cleared = 0
+
+    def sat(c: tuple[int, int, int]) -> int:
+        return max(c) - min(c)
+
+    def flood(is_bg_fn) -> None:
+        nonlocal cleared
+        queue: deque[tuple[int, int]] = deque()
+
+        def push(x: int, y: int) -> None:
+            idx = y * w + x
+            if seen[idx] or not is_bg_fn(x, y):
+                return
+            seen[idx] = 1
+            queue.append((x, y))
+
+        for x in range(w):
+            push(x, 0)
+            push(x, h - 1)
+        for y in range(h):
+            push(0, y)
+            push(w - 1, y)
+        # 已透明的像素也是「种子」，好让后一轮从上一轮抠出的空腔继续扩散
+        for y in range(h):
+            for x in range(w):
+                if px[x, y][3] == 0:
+                    push(x, y)
+        while queue:
+            x, y = queue.popleft()
+            r, g, b, _a = px[x, y]
+            px[x, y] = (r, g, b, 0)
+            seen[y * w + x] = 1
+            cleared += 1
+            if x > 0:
+                push(x - 1, y)
+            if x + 1 < w:
+                push(x + 1, y)
+            if y > 0:
+                push(x, y - 1)
+            if y + 1 < h:
+                push(x, y + 1)
+
+    def by_seed(x: int, y: int) -> bool:
+        r, g, b, _a = px[x, y]
+        return min(dist2((r, g, b), s0) for s0 in seeds) <= limit
+
+    def near_white(x: int, y: int, th: int, st: int) -> bool:
+        r, g, b, _a = px[x, y]
+        c = (r, g, b)
+        return min(c) >= th and sat(c) <= st
+
+    # pass1：四角背景色；pass2/3：被背景色包住的白底（模型常画白色地面光斑）
+    flood(by_seed)
+    flood(lambda x, y: near_white(x, y, 228, 24))
+    flood(lambda x, y: near_white(x, y, 212, 30))
+
+    # despill：紧邻透明区的绿色边缘像素压绿，消掉残绿边
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0 or g <= max(r, b):
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < w and 0 <= ny < h and px[nx, ny][3] == 0:
+                    px[x, y] = (r, (r + b) // 2, b, a)
+                    break
+    return im, cleared
+
+
+def cleanup_residual(im: Image.Image) -> Image.Image:
+    """清掉两类抠底残留，避免深层地图上出现「白斑 / 孤立亮块」。
+
+    只删「不与主体连通的小碎块」（如主体旁的孤立亮斑）。
+    注意：不做整图纯白清除——虚空影的眼睛就是纯白，会被一起抹掉。
+    """
+    im = im.convert("RGBA")
+    w, h = im.size
+    px = im.load()
+
+    # 连通域标记：保留最大块，删除 < 最大块 3% 且 < 全图 0.6% 的碎块
+    label = [-1] * (w * h)
+    sizes: list[int] = []
+    boxes: list[tuple[int, int, int, int]] = []
+    for y0 in range(h):
+        base = y0 * w
+        for x0 in range(w):
+            if px[x0, y0][3] == 0 or label[base + x0] != -1:
+                continue
+            idx = len(sizes)
+            stack = [(x0, y0)]
+            label[base + x0] = idx
+            n = 0
+            minx = maxx = x0
+            miny = maxy = y0
+            while stack:
+                x, y = stack.pop()
+                n += 1
+                minx = min(minx, x)
+                maxx = max(maxx, x)
+                miny = min(miny, y)
+                maxy = max(maxy, y)
+                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if 0 <= nx < w and 0 <= ny < h:
+                        i2 = ny * w + nx
+                        if label[i2] == -1 and px[nx, ny][3] > 0:
+                            label[i2] = idx
+                            stack.append((nx, ny))
+            sizes.append(n)
+            boxes.append((minx, miny, maxx, maxy))
+
+    if sizes:
+        biggest = max(sizes)
+        limit = max(biggest * 0.03, w * h * 0.006)
+        for idx, n in enumerate(sizes):
+            if n >= limit or n == biggest:
+                continue
+            minx, miny, maxx, maxy = boxes[idx]
+            for y in range(miny, maxy + 1):
+                for x in range(minx, maxx + 1):
+                    if label[y * w + x] == idx:
+                        r, g, b, _a = px[x, y]
+                        px[x, y] = (r, g, b, 0)
+    return im
+
+
+def to_sprite(im: Image.Image) -> Image.Image:
+    """裁透明边 → 高度 152 → 居中贴到 160×160。"""
+    bbox = im.getbbox()
+    if not bbox:
+        raise SystemExit("抠图后整张透明，判定失败")
+    crop = im.crop(bbox)
+    scale = 152 / crop.height
+    crop = crop.resize((max(1, int(crop.width * scale)), 152), Image.LANCZOS)
+    canvas = Image.new("RGBA", (160, 160), (0, 0, 0, 0))
+    canvas.paste(crop, ((160 - crop.width) // 2, 160 - 152), crop)
+    return canvas
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--names", default=",".join(DEFAULT_NAMES))
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--from-raw", action="store_true", help="复用 tmp/monster-raw 里已下载的原图")
+    ap.add_argument("--no-clean", action="store_true", help="跳过水印清理（原图已清理过时必须加，否则会误修右下角）")
+    args = ap.parse_args()
+
+    names = [n.strip() for n in args.names.split(",") if n.strip()]
+    key = "" if args.from_raw else api_key()
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = os.path.join(ROOT, "tmp", f"sprite-backup-{stamp}")
+    os.makedirs(backup, exist_ok=True)
+
+    for name in names:
+        print(f"[{name}] 生成中…")
+        raw = os.path.join(RAW, f"{name}-raw.png")
+        if not args.from_raw:
+            for attempt in range(3):
+                try:
+                    raw = generate(name, key)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    print(f"  重试 {attempt + 1}: {str(exc)[:100]}")
+                    time.sleep(4 * (attempt + 1))
+            else:
+                print(f"  跳过（生成失败）: {name}")
+                continue
+        if not os.path.exists(raw):
+            print(f"  跳过（缺少 raw）: {name}")
+            continue
+        if not args.no_clean:
+            try:
+                clean_watermark(raw)
+            except Exception as exc:  # noqa: BLE001
+                print(f"  [水印] 清理失败，继续：{str(exc)[:80]}")
+        im = Image.open(raw)
+        cut, cleared = cut_background(im)
+        sprite = to_sprite(cleanup_residual(cut))
+        # 备份现值
+        for frame in FRAMES:
+            src = os.path.join(ASSETS, f"monster-full-{name}-{frame}.webp")
+            if os.path.exists(src):
+                shutil.copy2(src, os.path.join(backup, os.path.basename(src)))
+        # 预览图，便于人眼验收
+        preview = Image.new("RGBA", sprite.size, (28, 30, 28, 255))
+        preview.alpha_composite(sprite)
+        preview_path = os.path.join(ROOT, "tmp", f"preview-{name}.png")
+        preview.convert("RGB").resize((320, 320), Image.LANCZOS).save(preview_path)
+        if args.dry_run:
+            print(f"  [dry-run] 抠底 {cleared}px，预览 {preview_path}")
+            continue
+        for frame in FRAMES:
+            out = os.path.join(ASSETS, f"monster-full-{name}-{frame}.webp")
+            sprite.save(out, "WEBP", quality=92, method=6)
+        print(f"  完成：抠底 {cleared}px，四帧已写回（16384→{os.path.getsize(os.path.join(ASSETS, f'monster-full-{name}-idle.webp')) / 1024:.1f}KB/帧）")
+        time.sleep(1.5)
+
+    print(f"[regen] 结束，旧图备份 {backup}")
+
+
+if __name__ == "__main__":
+    main()
