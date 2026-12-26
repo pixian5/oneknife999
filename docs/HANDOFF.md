@@ -21,7 +21,7 @@
 | 代码提交     | 见 `git log`（0.11.351 品质口径；0.11.350 深层战力/攻击按档在其前）                  |
 | Tag          | `v0.11.351`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.350**（腾讯云 IP 通道 `http://43.142.248.245/`；Instabox 冷却未上线）         |
+| 线上内容版本 | **0.11.351**（腾讯云 IP 通道 `http://43.142.248.245/`；Instabox 冷却未上线）         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
 | 首屏预算     | **76,280B / 77,000B（余 720B）**（0.11.351 实测，6 请求 br 合计）                    |
@@ -3438,7 +3438,8 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - **实测**（F240–F330，8 种子，无墙）：新装 0.77–0.79 / 0.76–0.77 / 0.84–0.93 件·层；词缀 0.44–0.48 / 0.40–0.48 / 0.67–0.71 条·件。
 - **结论**：深层装备 100% 橙（提档后全顶橙）⇒ 品质轴在深层零差异；平衡端这次改动零影响（只改品质字段与视觉）。
 - **断代**：收益指数绝对值（灰烬战士 27481 → 7082），排序不变；跨版本比收益请以本版口径为基线。
-- 看守 `tests/unit/drop-quality-equipment-only.test.mjs` 5 条；单测 762 → **767**；check 19/19；首屏 76,280B/余 720B。
+- 看守 `tests/unit/drop-quality-equipment-only.test.mjs` 5 条；单测 **769/769**；check 19/19；首屏 76,280B/余 720B；全量 UI **135/135**（870s）；tag `v0.11.351`。
+- 发布：Instabox 冷却至 27 日 08:07 ⇒ `bash tools/deploy-tencent.sh --ip-only` 上线 `http://43.142.248.245/`（备份 `yidao-0.11.350-20261226-101942.tar.gz`），`smoke:online` 3/3、`THREE-END drift 0`。
 
 ## 114. 0.11.350（2026-12-26 17:45）深层「高难档更肥」成对实现：掉落战力按档 + 怪物攻击按档
 
