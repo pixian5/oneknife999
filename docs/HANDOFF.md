@@ -8,7 +8,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-26（0.11.365 轮）
+> 更新时间：2026-12-26（0.11.366 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -16,12 +16,12 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.365**                                                                         |
+| 当前版本     | **0.11.366**                                                                         |
 | 本轮主题     | 图标族接入样张/体检 + 5 张白底图标收口                                               |
 | 代码提交     | 见 `git log`（0.11.360 暗怪提亮；0.11.359 立绘重生成在其前）                         |
-| Tag          | `v0.11.365`（本地 + GitCode + GitHub 镜像同名）                                      |
+| Tag          | `v0.11.366`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.365**（腾讯云 IP 通道 `http://43.142.248.245/`；Instabox 冷却未上线）         |
+| 线上内容版本 | **0.11.366**（腾讯云 IP 通道 `http://43.142.248.245/`；Instabox 冷却未上线）         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
 | 首屏预算     | **75,635B / 77,000B（余 1,365B）**（0.11.363 实测，6 请求 br 合计）                  |
@@ -3438,6 +3438,15 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   （先建只读预算工具 → 定「≤35s 且该段需药 ≤5 瓶」→ 逐层反推 `bossTuning[f].hp` → 重钉 39 条断言 → 禁止再引入全局系数）。
 - 验证：定向契约 **9/9**（+2）· 全量单测 **722/722** · check 19/19 · 全量 UI **135/135（873s）** · http-check **97/97** · 首屏 **76,636B（余 364B）**。
 - **部署仍受阻**：Instabox 锁至 2026-12-26 01:18 CST，线上仍 **0.11.289**，积压 **47 版**。
+
+## 130. 0.11.366（2026-12-26 18:10）图标族尺寸收敛：13 张 equip 256→128 + 尺寸门禁
+
+- **动机**：0.11.365 修掉 5 张白底图标后发现格子图标原图仍是 256×256，但 UI 里最大只画 44 CSS px（`.equipment-slot .slot-icon` 是 `width:100%`，格子本身 44px；`shop-good-ico` 28px、`status-chip` 32px、`skill-icon` 23px）。256 的像素 84% 永远看不见，却每次开面板都要下载：13 张 `equip-*` 合计 368KB。
+- **新建 `tools/shrink-icons.py`**（`npm run icons:shrink`）：`--check/--apply/--json/--max 128/--names`，只覆盖格子图标族（skill/status/equip/goods/panel/prop/currency/btn，64 张），LANCZOS 缩放 + WEBP q90，原图先备份到 `tmp/icon-shrink-backup-<ts>/`。
+- **执行结果**：`--apply` 后 13 张 `equip-*` 全部 256→128，合计 **368KB → 52KB（省 316KB，−86%）**；其余 51 张本来就 ≤128（btn 96 / skill·status·goods·panel·prop 128 / currency 128），未动。
+- **`check:sprites` 增第 6 段「图标尺寸体检」**：调 `shrink-icons.py --check --json`，超 128px 判红，基线键 `iconSize`（当前 0 条）。现 5 段变 6 段，体检基线仍 6 条只许减少。
+- **实测**：`npm run check` 全绿（图标尺寸 64 张 426.7KB，超限 0 张）；单测 789 全绿；首屏预算 75,656B / 77,000B。
+- **踩坑**：tail 里 `check:sprites` 第 6 段要放在 `if (skips.length)` 之前，否则 skip 分支会堆叠；`package.json` 的 scripts 用 json 读写会更稳（直接文本插会踩到末项无逗号）。
 
 ## 129. 0.11.365（2026-12-26 17:30）图标族接入样张/体检 + 5 张白底图标收口
 

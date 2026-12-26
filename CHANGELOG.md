@@ -1,6 +1,26 @@
 # Changelog
 
-## 0.11.365 — 待发布
+## 0.11.366 — 2026-12-26
+
+### 图标族尺寸收敛：13 张 equip 256→128 + 尺寸门禁
+
+- 13 张 `equip-*.webp` 从 256×256 缩到 128×128（LANCZOS + WEBP q90），合计 **368KB → 52KB（−86%）**。
+  依据：格子图标 UI 最大只画 44 CSS px（`.equipment-slot .slot-icon` 100% 随格子；`shop-good-ico` 28px、
+  `status-chip` 32/26px、`skill-icon` 23px），256 的像素 84% 永远看不见却每次开面板都要下载。
+- 新建 `tools/shrink-icons.py`（`npm run icons:shrink`）：`--check/--apply/--json/--max 128/--names`，
+  只覆盖格子图标族 64 张，原图先备份到 `tmp/icon-shrink-backup-<ts>/`。
+- `check:sprites` 从 5 段扩到 6 段：新增「图标尺寸体检」（超 128px 判红，基线键 `iconSize`，当前 0 条）。
+  现状：64 张 426.7KB，超限 0 张。
+
+## 0.11.365 — 2026-12-26
+
+### 图标族接入样张与体检 + 5 张白底图标收口
+
+- `npm run sprites:sheet -- --family icons` 两页看全 103 张图标，合成到 UI 面板底色 `#1b1a20`；
+  `check:sprites` 增第 5 段「图标浅底体检」（四边 8 采样点平均亮度 ≥ 200 判浅底）。
+- 新建 `tools/fix-icon-bg.py`（`npm run icons:bg`）：抠浅底后合成「径向暗棕 → 近黑边 + 淡金辉光」的族底。
+- 5 张白底图标收口：`panel-chain` 254→17、`equip-boots` 250→16、`equip-helmet` 250→16、
+  `skill-warrior-2` 250→17、`equip-belt` 232→16；实测装备栏「头盔/腰带/靴子」与战士技能条第 3 格由白瓦片变暗金格。
 
 ## 0.11.364 — 2026-12-26
 

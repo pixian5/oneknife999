@@ -176,6 +176,25 @@ if (icons.skipped) {
   }
 }
 
+// ---- 6. 图标尺寸（0.11.366）----
+// 格子图标在 UI 里最大显示 44 CSS px（2x 屏 88px），128 已足够；256 的像素 84% 永远看不见，
+// 但每次开面板都要下载（13 张 equip 256 曾合计 368KB）。超过 128 判红，基线键 `iconSize`。
+const shrink = runJson("shrink-icons.py", ["--check"]);
+if (shrink.skipped) {
+  skips.push(shrink.skipped);
+} else {
+  const d = shrink.data;
+  const over = d.oversize || [];
+  console.log(`[check:sprites] 图标尺寸体检 ${d.total} 张 · 合计 ${d.totalKb}KB，超 ${d.max}px 的 ${over.length} 张（${d.oversizeKb}KB）`);
+  for (const name of over) {
+    if (inBaseline("iconSize", name)) {
+      warnings.push(`图标尺寸超限（基线）${name}`);
+      continue;
+    }
+    problems.push(`图标尺寸超限（>${d.max}px）${name}`);
+  }
+}
+
 if (skips.length) {
   for (const s of skips) console.log(`[check:sprites] SKIP ${s}`);
 }
