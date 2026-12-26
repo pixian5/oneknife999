@@ -1086,7 +1086,11 @@ p {
 .potion-button {
   display: flex;
   align-items: center;
-  gap: 7px;
+  /* 0.11.381：82px 装不下「图标 + 药水 + Q + 数字」四件时，浏览器会按默认 min-width
+     去压图标（横屏实测被压成 12px，object-fit: cover 把瓶身裁成一个红块）。
+     这里把间距 7→4、内边 6→5，给图标留出固定位置，四件正好落在客户区内（两侧各 5px 呼吸位）。 */
+  gap: 4px;
+  padding: 1px 5px;
   width: 82px;
   height: 50px;
   justify-content: center;
@@ -1099,8 +1103,10 @@ p {
   overflow: hidden;
 }
 .potion-button .potion-icon {
-  width: 22px;
-  height: 22px;
+  /* 0.11.381：flex: 0 0 20px —— 声明多少就是多少，不再被同行文本挤扁。 */
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
   border-radius: 4px;
   object-fit: cover;
   box-shadow: 0 0 8px rgba(241, 109, 102, 0.35);
@@ -2979,13 +2985,20 @@ body {
     position: static;
     width: 54px;
     height: 34px;
-    gap: 4px;
+    /* 0.11.381：gap 4→2、内边 6→3、文案 11→9.5px。54px 里原来内容 52px 挤进 40px 客户区，
+       「3」距右边框只剩 1px；改后「图标 16 + 2 + 药水 19 + 2 + 数字 6 = 45 ≤ 内容 46」，两侧各 3–4px。 */
+    gap: 2px;
+    padding: 1px 3px;
     overflow: hidden;
     white-space: nowrap;
   }
   .potion-button .potion-icon {
     width: 16px;
     height: 16px;
+    flex: 0 0 16px;
+  }
+  .potion-button i {
+    font-size: 9.5px;
   }
   .potion-button b {
     font-size: 11px;
@@ -4090,20 +4103,25 @@ body.paused .action-bar {
     font-size: 8px;
     line-height: 10px;
   }
-  /* 0.11.53：48px 宽装不下「图标 14 + 药水 22 + Q + 数量 6 + 间距 6 + 内边 6 + 边框 2」，
-     内容 43px 撑到 scrollWidth 49，最右侧数量被裁 3px（0.11.48 起存在，肉眼几乎看不出）。
-     触摸下限 48 不能缩，图标 14 是识别主体也不缩：只把内边 3→1，内容 43 + 内边 2 = 45 ≤ 46。 */
+  /* 0.11.53：48px 宽装不下「图标 + 药水 + Q + 数量 + 间距 + 内边 + 边框」，最右侧数量被裁。
+     0.11.381：Q 早已在窄档隐藏（0.11.329），原来的 12px 图标其实是被 flex 挤出来的尺寸，
+     不是设计值（object-fit: cover 会把瓶身裁成红块）。这里钉死 16px 图标、内边 1px、
+     文案 9.5px：「图标 16 + 间距 1 + 药水 19 + 间距 1 + 数字 6 = 43 ≤ 内容 44」，图标不再被压。 */
   .potion-button {
     grid-area: 1 / 4;
     position: static;
     width: 48px;
     height: 34px;
     gap: 1px;
-    padding: 0 2px;
+    padding: 0 1px;
   }
   .potion-button .potion-icon {
-    width: 12px;
-    height: 12px;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+  }
+  .potion-button i {
+    font-size: 9.5px;
   }
   .potion-button b {
     font-size: 10px;
