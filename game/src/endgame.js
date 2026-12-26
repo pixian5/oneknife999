@@ -153,7 +153,7 @@ export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
 export const DEEP_DMG_BY_CLASS = {
   normal: { warrior: 0.45 },
   ember: { warrior: 0.36 },
-  ashen: { warrior: 0.45, mage: 0.3, taoist: 0.62 }
+  ashen: { warrior: 0.45, mage: 0.28, taoist: 0.62 }
 };
 
 // 0.11.347：深层难度档金币系数（只对 abyssFloor>0 生效，主线不动）。
@@ -302,7 +302,7 @@ export function capDeepHit(amount, maxHp, abyssFloor) {
 // 主线（abyssFloor=0）两者都不生效，百图逐字不变。
 export const DEEP_DROP_POWER_BY_TIER = Object.freeze({ normal: 1, ember: 1.06, ashen: 1.2 });
 // 怪物攻击的档位放大要跟战力同步，否则死亡会掉；取值按「战力换算成有效减伤」的经验比例配。
-export const DEEP_MONSTER_ATK_BY_TIER = Object.freeze({ normal: 1, ember: 1.02, ashen: 1.11 });
+export const DEEP_MONSTER_ATK_BY_TIER = Object.freeze({ normal: 1, ember: 1.05, ashen: 1.11 });
 
 export function deepDropPowerMult(tierId) {
   const mult = DEEP_DROP_POWER_BY_TIER[tierId] ?? 1;
@@ -331,6 +331,34 @@ export function applyAbyssDropPower(item, floor, tierId) {
   const mult = abyssDropPowerMult(floor) * deepDropPowerMult(tierId);
   if (mult <= 1) return item;
   item.power = Math.max(1, Math.round(item.power * mult));
+  return item;
+}
+
+// 0.11.353：深层词缀数值也要随层放大——0.11.352 收尾实测的缺口：
+// `applyAbyssDropPower` 从一开始只改 `item.power`，**从来没有碰过词缀数值**。深层复用的仍是百图章节图
+// （levelMin/levelMax 只有 21–41），所以 F240 的攻击词缀≈12 点、F330≈11 点，而装备 power 已被 ×1.37–1.93
+// 放大到数百 ⇒ 词缀对战力贡献只有 2–5%，深层重铸（花金币换一条 attack 词缀 +12）基本没有价值，
+// 玩家看到「词缀 N 条」也感觉不到收益。
+// 口径与 `applyAbyssDropPower` 完全同源（层数倍率 × 档位倍率），只放大绝对值词缀；
+// **百分比词缀（regen 恢复 %）不放大**——它是比率型数值，跟着战力一起涨会变成隐藏乘区。
+// 深层词缀基数额外放大：只跟 power 同倍率（×1.37–1.93）时，实测词缀仍只占有效战力 30–39‰（3–4%），
+// 玩家完全感觉不到「深层词缀更值钱」。这里再乘一个固定基数，把词缀抬到「值得为它重铸」的量级。
+export const ABYSS_AFFIX_DEEP_BONUS = 2;
+
+export function applyAbyssAffixValue(item, floor, tierId) {
+  if (!item || !Array.isArray(item.affixes) || !item.affixes.length) return item;
+  // 主线（floor ≤ 0）必须逐字不变：基数额外放大是深层的补偿，不能漏到百图。
+  if (!(Number(floor) > 0)) return item;
+  const mult = abyssDropPowerMult(floor) * deepDropPowerMult(tierId) * ABYSS_AFFIX_DEEP_BONUS;
+  if (mult <= 1) return item;
+  item.affixes = item.affixes.map((affix) => {
+    if (affix.percent) return affix; // 比率型词缀不参与，避免变成隐藏乘区
+    // 生命词缀同样不放大：hp 按层放大等于直接抬高生命池，把深层死亡整体压掉（实测把九格梯度抹平），
+    // 而玩家体感不到「掉得更肥」。攻击 / 防御才是「词缀值钱」的主体。
+    if (affix.key === "hp") return affix;
+    const value = Math.max(1, Math.round((Number(affix.value) || 0) * mult));
+    return { ...affix, value };
+  });
   return item;
 }
 

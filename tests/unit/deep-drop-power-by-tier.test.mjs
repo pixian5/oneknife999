@@ -19,8 +19,10 @@ test("深层掉落战力档位：三档为 1 / 1.06 / 1.2（0.11.350 标定值�
   assert.deepEqual({ ...DEEP_DROP_POWER_BY_TIER }, { normal: 1, ember: 1.06, ashen: 1.2 });
 });
 
-test("深层怪物攻击档位：三档为 1 / 1.02 / 1.11（与战力成对，配对值不许单独改）", () => {
-  assert.deepEqual({ ...DEEP_MONSTER_ATK_BY_TIER }, { normal: 1, ember: 1.02, ashen: 1.11 });
+test("深层怪物攻击档位：三档为 1 / 1.05 / 1.11（与战力成对，配对值不许单独改）", () => {
+  // 0.11.353：烬火 1.02 → 1.05（词缀数值按层放大后供给侧变强，攻击要跟着抬）；
+  // 灰烬仍 1.11——1.15 会出 F249 68% 墙、1.20 出 F249 53% 双墙（实测），这是硬上界。
+  assert.deepEqual({ ...DEEP_MONSTER_ATK_BY_TIER }, { normal: 1, ember: 1.05, ashen: 1.11 });
 });
 
 test("查表：常规档恒 1，未知档位回退 1（老存档 / 缺字段不能让数值飞掉）", () => {

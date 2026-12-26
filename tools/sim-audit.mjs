@@ -313,8 +313,8 @@ check("深层近战承伤补偿同源", "endgame.js DEEP_DMG_BY_CLASS / potionRu
     ok:
       /normal: \{ warrior: 0\.45 \}/.test(endgame) &&
       /ember: \{ warrior: 0\.36 \}/.test(endgame) &&
-      /ashen: \{ warrior: 0\.45, mage: 0\.3, taoist: 0\.62 \}/.test(endgame),
-    hint: "endgame.js 的 DEEP_DMG_BY_CLASS 三档取值被改动（常规/烬火/灰烬 各职业）"
+      /ashen: \{ warrior: 0\.45, mage: 0\.28, taoist: 0\.62 \}/.test(endgame),
+    hint: "endgame.js 的 DEEP_DMG_BY_CLASS 三档取值被改动（0.11.353：灰烬法师 0.28，其余沿用）"
   },
   {
     ok: /dmg: DEEP_DMG_BY_CLASS\[tier\.id\]\?\.\[classId\]/.test(endgame),
@@ -351,8 +351,8 @@ check("深层近战承伤补偿同源", "endgame.js DEEP_DMG_BY_CLASS / potionRu
   },
   {
     // 0.11.350：与战力成对的怪物攻击档位放大——只加战力不加攻击会把灰烬直接打软。
-    ok: /DEEP_MONSTER_ATK_BY_TIER = Object\.freeze\(\{ normal: 1, ember: 1\.02, ashen: 1\.11 \}\)/.test(endgame),
-    hint: "endgame.js 的 DEEP_MONSTER_ATK_BY_TIER 取值被改动（0.11.350 标定：常规 1 / 烬火 1.02 / 灰烬 1.11）"
+    ok: /DEEP_MONSTER_ATK_BY_TIER = Object\.freeze\(\{ normal: 1, ember: 1\.05, ashen: 1\.11 \}\)/.test(endgame),
+    hint: "endgame.js 的 DEEP_MONSTER_ATK_BY_TIER 取值被改动（0.11.353 标定：常规 1 / 烬火 1.05 / 灰烬 1.11）"
   },
   {
     ok:

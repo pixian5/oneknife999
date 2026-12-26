@@ -23,7 +23,7 @@ import {
   equipmentHpBonus,
   equipmentDefenseBonus
 } from "../game/src/config.js";
-import { capDeepHit } from "../game/src/endgame.js";
+import { applyAbyssAffixValue, capDeepHit } from "../game/src/endgame.js";
 import { enhanceInheritQuote } from "../game/src/enhance-inherit.js";
 import { CLASSES } from "../game/src/class-data.js";
 import { addBlessing, drawBlessingChoices, summarizeBlessings, BASE_BLESSING_STATS } from "../game/src/abyss-blessings.js";
@@ -1205,6 +1205,8 @@ function handleDrops(player, source, map, stats) {
       if (NO_ABYSS_DROP_NORM && map.dropPowerMult > 1) item.power = Math.max(1, Math.round(item.power / map.dropPowerMult));
       // 0.11.350：档位参与战力放大（与线上第三参同源）。
       applyAbyssDropPower(item, map.abyssFloor, DIFFICULTY_ID);
+      // 0.11.353：词缀数值同倍率放大（与线上 applyAbyssAffixValue 同源）。
+      applyAbyssAffixValue(item, map.abyssFloor, DIFFICULTY_ID);
     }
     if (item.kind === "gold") {
       player.gold += item.amount || 0;
@@ -2212,6 +2214,17 @@ function simulateMap(player, map, rule, stats, logLine) {
     // 0.11.350：本关全身装备战力增量（可负：换了更弱的装备或重铸掉词缀）。
     powerGain: Math.round(playerWeaponPower(player) - powerStart),
     powerNow: Math.round(playerWeaponPower(player)),
+    // 0.11.353：全身 attack 词缀占有效战力比（‰）——判「词缀到底值不值钱」的唯一读数。
+    affixShare: (() => {
+      let affixSum = 0;
+      for (const slot of Object.keys(EQUIPMENT_SLOTS)) {
+        const equipped = player.equipment?.[slot];
+        if (!equipped?.affixes) continue;
+        affixSum += equipped.affixes.filter((row) => row.key === "attack").reduce((sum, row) => sum + (Number(row.value) || 0), 0);
+      }
+      const power = playerWeaponPower(player) || 1;
+      return Math.round((affixSum / power) * 1000);
+    })(),
     // 0.11.351：本关装备掉落件数与词缀条数合计（比值 = 每件装备平均词缀条数）。
     equipDrops: (player.equipDrops || 0) - equipStart,
     affixSum: (player.affixSum || 0) - affixStart,

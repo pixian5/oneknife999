@@ -30,9 +30,10 @@ test("深层上限不看 stageNo：F311 与 F330 一致（capFrom 早退不能�
 });
 
 test("灰烬 / 常规档深层的药水与追击口径不变（承伤系数另由 deep-dmg-by-class 看守）", () => {
-  // 0.11.249：灰烬深层加了按职业承伤系数（法 0.4 / 道 0.65 / 战 0.45），
+  // 0.11.249：灰烬深层加了按职业承伤系数（法 / 道 / 战），
   // 但 cap 仍是不限、chase 仍是 1.15 —— 药水口径这一层必须逐字不动。
-  assert.deepEqual(potionRules("ashen", 100, 10, 320, "mage", 320), { healMult: 1.0625, cap: -1, chase: 1.15, dmg: 0.3 });
+  // 0.11.353：法师 0.3 → 0.28（F248 回响段首池 3.4、法师被贴 89% 秒数是主因）。
+  assert.deepEqual(potionRules("ashen", 100, 10, 320, "mage", 320), { healMult: 1.0625, cap: -1, chase: 1.15, dmg: 0.28 });
   assert.deepEqual(potionRules("ashen", 100, 10, 320, "taoist", 320), {
     healMult: 1.0625,
     cap: -1,

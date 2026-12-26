@@ -151,6 +151,7 @@ import {
 import {
   resolveDifficulty,
   scaleForDifficulty,
+  applyAbyssAffixValue,
   applyDropQuality,
   applyAbyssDropPower,
   capDeepHit,
@@ -308,7 +309,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.352";
+const CURRENT_APP_VERSION = "0.11.353";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1973,6 +1974,8 @@ export function spawnDrop(source, roll = 0, forceEquipment = false) {
   // 0.11.241：深层「越深越肥」——装备基础战力随层数线性放大（与模拟器 applyAbyssDropPower 同源）。
   // 0.11.350：档位参与战力放大（与怪物攻击的档位放大成对）。
   if (state.abyssFloor > 0) applyAbyssDropPower(item, state.abyssFloor, difficulty.id);
+  // 0.11.353：词缀数值同倍率放大（此前只放大 item.power，深层词缀一直是百图水平 = 装饰）。
+  if (state.abyssFloor > 0) applyAbyssAffixValue(item, state.abyssFloor, difficulty.id);
   // 0.8.31：普通怪与首领可无限刷新，装备又必须手动拾取；不设上限时同图长刷会让 drops 无界增长，
   // 每帧绘制与渐变创建成本线性上升。这里只保留最近 200 件（旧掉落优先淘汰）。
   const MAX_GROUND_DROPS = 200;
