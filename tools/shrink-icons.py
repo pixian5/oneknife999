@@ -56,13 +56,26 @@ ICON_PATTERNS = [
 PORTRAIT_PATTERNS = ["boss-*.webp"]
 PORTRAIT_EXCLUDE = ("boss-full-",)
 
-# 每族的默认上限（CSS 显示尺寸 × 2，再留余量）
-DEFAULT_MAX = {"icons": 128, "portraits": 192}
+# 0.11.368：画布/背景类「大图」族。判据和图片族不同——`render.js` 强制 `dpr=1`，
+# 画布就是 1x 像素，超采样没有收益，只留 cover 裁切余量（工具 `tools/asset-size-audit.mjs` 会复核）。
+#   abyssbg：深层底图（1600×900），画布桌面实测 1046×603 → 1280 长边已留 22% 余量；
+#   skies  ：全屏页背景 `background-size:cover`（bg-battlefield 2730×1536），桌面视口 1440 → 1920 留 33%。
+ABYSS_PATTERNS = ["abyss-bg-*.webp"]
+SKY_PATTERNS = ["bg-*.webp"]
+
+# 每族的默认上限（图片族 = CSS 显示尺寸 × 2 再留余量；画布族 = 画布长边 × 裁切余量）
+DEFAULT_MAX = {"icons": 128, "portraits": 192, "abyssbg": 1280, "skies": 1920}
+# 大图重编码的坑（0.11.368 实测）：原图本来就编得省，直接 q90 重存反而更大
+# （abyss-bg-04 179KB → 221KB）。画布大图一律 q82，并且「只有更小才落盘」。
+DEFAULT_QUALITY = {"icons": 90, "portraits": 90, "abyssbg": 82, "skies": 82}
+
+
+FAMILY_PATTERNS = {"icons": ICON_PATTERNS, "portraits": PORTRAIT_PATTERNS, "abyssbg": ABYSS_PATTERNS, "skies": SKY_PATTERNS}
 
 
 def collect(family: str) -> list[str]:
     """按族收集待检文件；`portraits` 排除 boss-full-*。"""
-    patterns = ICON_PATTERNS if family == "icons" else PORTRAIT_PATTERNS
+    patterns = FAMILY_PATTERNS[family]
     out: list[str] = []
     for pat in patterns:
         for path in sorted(glob.glob(os.path.join(ASSETS, pat))):
@@ -80,19 +93,21 @@ def icon_files() -> list[str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--family", default="icons", choices=["icons", "portraits", "all"], help="素材族")
+    ap.add_argument("--family", default="icons", choices=["icons", "portraits", "abyssbg", "skies", "all"], help="素材族")
     ap.add_argument("--max", type=int, default=None, help="目标边长上限（默认 icons 128 / portraits 192）")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--quality", type=int, default=None, help="WEBP 质量（默认 icons/portraits 90，画布大图 82）")
     args = ap.parse_args()
 
-    families = ["icons", "portraits"] if args.family == "all" else [args.family]
+    families = list(FAMILY_PATTERNS) if args.family == "all" else [args.family]
     if args.json and len(families) > 1:
         print(json.dumps({"error": "--json 一次只能查一族，请分别调用"}, ensure_ascii=False))
         raise SystemExit(2)
     family = families[0]
     limit = args.max if args.max is not None else DEFAULT_MAX[family]
+    quality = args.quality if args.quality is not None else DEFAULT_QUALITY[family]
 
     rows = []
     for path in collect(family):
@@ -128,7 +143,7 @@ def main() -> None:
         )
         return
 
-    label = "图标" if family == "icons" else "首领头像"
+    label = {"icons": "图标", "portraits": "首领头像", "abyssbg": "深层底图", "skies": "页背景"}[family]
     print(f"[shrink] {label} {len(rows)} 张 · 合计 {total_kb:.0f}KB；边长 > {limit} 的 {len(big)} 张（{big_kb:.0f}KB）：")
     for r in big:
         print(f"  {r['name']:24s} {r['w']}×{r['h']}  {r['kb']:.0f}KB")
@@ -139,6 +154,7 @@ def main() -> None:
     backup = os.path.join(ROOT, "tmp", f"asset-shrink-backup-{stamp}")
     os.makedirs(backup, exist_ok=True)
     saved = 0.0
+    kept = 0
     for r in big:
         path = r["path"]
         before = os.path.getsize(path) / 1024
@@ -147,11 +163,19 @@ def main() -> None:
         w, h = im.size
         scale = limit / max(w, h)
         size = (max(1, round(w * scale)), max(1, round(h * scale)))
-        im.resize(size, Image.LANCZOS).save(path, "WEBP", quality=90, method=6)
-        after = os.path.getsize(path) / 1024
+        tmp_path = path + ".new"
+        im.resize(size, Image.LANCZOS).save(tmp_path, "WEBP", quality=quality, method=6)
+        after = os.path.getsize(tmp_path) / 1024
+        if after >= before:
+            # 缩了反而更大：保留原图（原编码更省），只在超过尺寸上限时报告，由人决定
+            os.remove(tmp_path)
+            kept += 1
+            print(f"  {r['name']:24s} {w}×{h} 跳过：q{quality} 重存 {after:.0f}KB ≥ 原图 {before:.0f}KB（保留原图）")
+            continue
+        os.replace(tmp_path, path)
         saved += before - after
         print(f"  {r['name']:24s} {w}×{h} → {size[0]}×{size[1]}  {before:.0f}KB → {after:.0f}KB")
-    print(f"[shrink] 合计省 {saved:.0f}KB；旧图备份 {backup}")
+    print(f"[shrink] 合计省 {saved:.0f}KB（跳过 {kept} 张）；旧图备份 {backup}")
 
 
 if __name__ == "__main__":

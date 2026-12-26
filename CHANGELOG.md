@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.368 — 2026-12-26
+
+### 素材尺寸审计工具 + 深层底图/页背景收敛（省 186KB）
+
+- 新建 `tools/asset-size-audit.mjs`（`npm run assets:audit`）：按族输出「体积 / 素材长边 / CSS 显示尺寸 / 上限 / 判定」，
+  判据 `素材长边 ≤ 显示长边 × dpr × slack`；img 素材 dpr=2，画布/背景 dpr=1（`render.js` 写死 `dpr = min(dpr, 1)`）。
+- `abyss-bg-03..06` 1600×900 → 1280×720（416KB → 308KB）；`bg-battlefield` 2730×1536 → 1920×1080（204KB → 127KB）。
+- `tools/shrink-icons.py` 新增 `abyssbg`（上限 1280）与 `skies`（上限 1920）两族。
+- **坑**：大图沿用 q90 缩会「越缩越大」（179→221KB）。改为按族给质量（画布 q82）+ 只有比原图小才落盘。
+- `check:sprites` 第 6 段从 2 族扩到 4 族（`iconSize`/`portraitSize`/`abyssBgSize`/`skySize`）。
+
 ## 0.11.367 — 2026-12-26
 
 ### 首领情报头像 1024→192（省 1.77MB）+ 大图重编码证伪

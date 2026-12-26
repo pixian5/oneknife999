@@ -181,9 +181,12 @@ if (icons.skipped) {
 // - 图标族：显示 ≤44 CSS px（格子），上限 128；13 张 equip 256 曾合计 368KB。
 // - 首领头像族：`.boss-portrait` 写明 44×44 px，`boss-<名>.webp` 却是 1024×1024（12 张 1.9MB，23 倍冗余），上限 192。
 // 两族基线键分别为 `iconSize` / `portraitSize`，只许减少不许增加。
+// 0.11.368：加「画布/背景大图」两族——判据不是 2x 屏，而是画布 1x 像素 + cover 裁切余量。
 for (const [family, label, baseKey] of [
   ["icons", "图标", "iconSize"],
-  ["portraits", "首领头像", "portraitSize"]
+  ["portraits", "首领头像", "portraitSize"],
+  ["abyssbg", "深层底图", "abyssBgSize"],
+  ["skies", "页背景", "skySize"]
 ]) {
   const res = runJson("shrink-icons.py", ["--family", family, "--check"]);
   if (res.skipped) {
