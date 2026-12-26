@@ -176,22 +176,31 @@ if (icons.skipped) {
   }
 }
 
-// ---- 6. 图标尺寸（0.11.366）----
-// 格子图标在 UI 里最大显示 44 CSS px（2x 屏 88px），128 已足够；256 的像素 84% 永远看不见，
-// 但每次开面板都要下载（13 张 equip 256 曾合计 368KB）。超过 128 判红，基线键 `iconSize`。
-const shrink = runJson("shrink-icons.py", ["--check"]);
-if (shrink.skipped) {
-  skips.push(shrink.skipped);
-} else {
-  const d = shrink.data;
+// ---- 6. 尺寸体检（0.11.366 图标 / 0.11.367 首领头像）----
+// 判据只有一个：**素材边长 ≤ CSS 显示尺寸 × 2 再留余量**，否则那份像素永远看不见却要下载。
+// - 图标族：显示 ≤44 CSS px（格子），上限 128；13 张 equip 256 曾合计 368KB。
+// - 首领头像族：`.boss-portrait` 写明 44×44 px，`boss-<名>.webp` 却是 1024×1024（12 张 1.9MB，23 倍冗余），上限 192。
+// 两族基线键分别为 `iconSize` / `portraitSize`，只许减少不许增加。
+for (const [family, label, baseKey] of [
+  ["icons", "图标", "iconSize"],
+  ["portraits", "首领头像", "portraitSize"]
+]) {
+  const res = runJson("shrink-icons.py", ["--family", family, "--check"]);
+  if (res.skipped) {
+    skips.push(res.skipped);
+    continue;
+  }
+  const d = res.data;
   const over = d.oversize || [];
-  console.log(`[check:sprites] 图标尺寸体检 ${d.total} 张 · 合计 ${d.totalKb}KB，超 ${d.max}px 的 ${over.length} 张（${d.oversizeKb}KB）`);
+  console.log(
+    `[check:sprites] ${label}尺寸体检 ${d.total} 张 · 合计 ${d.totalKb}KB，超 ${d.max}px 的 ${over.length} 张（${d.oversizeKb}KB）`
+  );
   for (const name of over) {
-    if (inBaseline("iconSize", name)) {
-      warnings.push(`图标尺寸超限（基线）${name}`);
+    if (inBaseline(baseKey, name)) {
+      warnings.push(`${label}尺寸超限（基线）${name}`);
       continue;
     }
-    problems.push(`图标尺寸超限（>${d.max}px）${name}`);
+    problems.push(`${label}尺寸超限（>${d.max}px）${name}`);
   }
 }
 
