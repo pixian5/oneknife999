@@ -105,6 +105,14 @@ server {
     root $REMOTE_WWW;
     index index.html;
 
+    # 与本机其它站点共用同一个 Host 时，必须把各自子路径显式让出去：
+    # 下面的 location / { try_files ... /index.html; } 会把任何未命中的路径回退成本站首页，
+    # 于是别人的子路径（例：分支校园 /forklove/）被吞成「一刀999」。
+    # 2026-12-26 真事故：IP 直连通道上线后，分支校园网页版入口整块返回本站页面，
+    # 其线上体检 5 项判据一起红（表现为「页面里没有当前版本串」，很容易被误判成没部署）。
+    # 用通配 include：snippet 不存在时 nginx 静默跳过，不产生跨项目硬依赖。
+    include /etc/nginx/snippets/forklove*.conf;
+
     # 构建产物自带 .br/.gz 预压缩，直接吐预压缩文件，省 CPU
     gzip_static on;
     gzip on;
