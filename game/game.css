@@ -3955,7 +3955,28 @@ body.paused .action-bar {
   }
   .side-panel > .player-card > .meter.hp {
     grid-area: 3 / 1 / 4 / -1;
+    /* 让出右侧 26% 给经验条，中间留 4px 固定缝（两档宽度都用 100% 以外的算法对齐） */
+    width: calc(74% - 4px);
+    justify-self: start;
     margin-top: 0;
+  }
+  /* 0.11.376：横屏 58px 已无余量，但「升级进度」原来整条被藏掉，玩家横屏完全看不到成长节奏。
+     复用第 3 行同一 5px 高度：血条让出右侧 26%，经验条右对齐补进去（两条同色系但色相不同：
+     血条红、经验条琥珀），不增加任何高度。 */
+  .side-panel > .player-card > .meter-group {
+    display: block;
+    grid-area: 3 / 1 / 4 / -1;
+    width: 26%;
+    justify-self: end;
+    margin: 0;
+    align-self: stretch;
+  }
+  .side-panel > .player-card > .meter-group .meter-label {
+    display: none;
+  }
+  .side-panel > .player-card > .meter-group .meter.exp {
+    height: 5px;
+    margin: 0;
   }
   /* 0.11.375：宽横屏第二行右侧还空着几百 px，把「击杀/死亡/通关」右对齐补进去。
      「难度/图鉴/套装」文本长度不定（套装会带「（再 N 件 → M 件套）」），只在 ≥760 宽才加，

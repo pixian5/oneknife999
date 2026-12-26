@@ -302,6 +302,13 @@ export function renderPlayer() {
   setText($("expLabel"), `升级进度 · 本关最高 Lv.${levelCap}`);
   setText($("expText"), `${state.player.exp} / ${state.player.nextExp}`);
   setStyle($("expBar"), "width", `${clamp((state.player.exp / state.player.nextExp) * 100, 0, 100)}%`);
+  // 0.11.376：横屏档把经验条压成血条右侧的一段（58px 里没有文字位，`.meter-label` 被藏），
+  // 用 title 补回「这截琥珀条是什么 + 具体进度」，且只在文本变化时写，避免每帧改 DOM。
+  const expGroup = $("expBar")?.parentElement?.parentElement;
+  if (expGroup) {
+    const expTip = `升级进度 ${state.player.exp} / ${state.player.nextExp} · 本关最高 Lv.${levelCap}`;
+    if (expGroup.title !== expTip) expGroup.title = expTip;
+  }
   setText($("potionKey"), keyLabel("potion"));
   // 0.4.8 金币/首领印记前加货币美术图标
   setHtml($("goldText"), `<img class="currency-ico" src="assets/currency-gold.webp" alt=""> ${formatNumber(state.player.gold)}`);
