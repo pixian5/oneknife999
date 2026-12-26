@@ -2225,6 +2225,19 @@ function simulateMap(player, map, rule, stats, logLine) {
       const power = playerWeaponPower(player) || 1;
       return Math.round((affixSum / power) * 1000);
     })(),
+    // 0.11.355：全身 hp 词缀占最大生命比（‰）——判「生存词缀在深层是不是陷阱属性」的唯一读数。
+    // 0.11.353 起 hp 词缀刻意不参与按层放大（放大等于直接抬生命池、抹平难度梯度），
+    // 于是它相对 attack 词缀的性价比取决于这个比值：低于 attack 的 1/3 就等于「重铸到 hp 是亏」。
+    hpAffixShare: (() => {
+      let hpSum = 0;
+      for (const slot of Object.keys(EQUIPMENT_SLOTS)) {
+        const equipped = player.equipment?.[slot];
+        if (!equipped?.affixes) continue;
+        hpSum += equipped.affixes.filter((row) => row.key === "hp").reduce((sum, row) => sum + (Number(row.value) || 0), 0);
+      }
+      const pool = maxHp(player) || 1;
+      return Math.round((hpSum / pool) * 1000);
+    })(),
     // 0.11.351：本关装备掉落件数与词缀条数合计（比值 = 每件装备平均词缀条数）。
     equipDrops: (player.equipDrops || 0) - equipStart,
     affixSum: (player.affixSum || 0) - affixStart,

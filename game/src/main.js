@@ -12,6 +12,7 @@ import {
   STORAGE_KEY,
   EQUIPMENT_SLOT_KEYS,
   effectiveItemPower,
+  dropPowerCompare,
   SKILL_UPGRADE,
   PK_RULES,
   QUEST_REWARD,
@@ -309,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.354";
+const CURRENT_APP_VERSION = "0.11.355";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1999,8 +2000,11 @@ export function spawnDrop(source, roll = 0, forceEquipment = false) {
   // 而深层全部是橙、颜色已经不带信息；玩家要判断「这件值不值得按 F」，词缀条数比颜色有用。
   const affixCount = isEquipmentDrop(item) ? item.affixes?.length || 0 : 0;
   const affixTag = affixCount ? `（词缀 ${affixCount} 条）` : "";
+  // 0.11.355：再补一条「比当前 ±M」——深层全橙、平均 0.46 条词缀，颜色与条数都不足以判断值不值得捡，
+  // 战力差才是玩家真正要的答案（背包格里的 ±N 必须捡起来才看得到）。
+  const powerTag = isEquipmentDrop(item) ? dropPowerCompare(item, state.player.equipment?.[item.slot]) : "";
   log(
-    `${source.name} 掉落 <b style="color:${item.color}">${item.name}</b>${tier}${affixTag}，${isEquipmentDrop(item) ? "按 F 拾取" : "走近自动拾取"}。`,
+    `${source.name} 掉落 <b style="color:${item.color}">${item.name}</b>${tier}${affixTag}${powerTag}，${isEquipmentDrop(item) ? "按 F 拾取" : "走近自动拾取"}。`,
     "loot"
   );
 }

@@ -280,6 +280,7 @@ for (const { classId, result } of runners) {
         qEquip: detail.qEquip ?? 0,
         // 0.11.353：全身 attack 词缀占有效战力比（‰）。
         affixShare: detail.affixShare ?? 0,
+        hpAffixShare: detail.hpAffixShare ?? 0,
         affixSum: detail.affixSum ?? 0,
         // 0.11.338：本关承伤 top3 来源怪（byName 差值）。
         topHitters: detail.topHitters ?? []
@@ -340,6 +341,7 @@ for (const { classId, result } of runners) {
       // 0.11.351：真装备件数（旧 qDrops 含金币袋/药水，不能当「新装件」用）。
       qEquip: avg(samples.map((item) => item.qEquip ?? 0)),
       affixShare: avg(samples.map((item) => item.affixShare ?? 0)),
+      hpAffixShare: avg(samples.map((item) => item.hpAffixShare ?? 0)),
       qOrange: avg(samples.map((item) => item.qOrange ?? 0)),
       // 0.11.350：战力读数（每层装备有效战力增量 / 期末战力）。
       // 「反馈-战力」这条线是深层唯一的成长感，此前只有武器战力散在日志里，不能按层看。
@@ -466,9 +468,11 @@ for (const { classId, result } of runners) {
   const affixPerItem = equipPerFloor > 0 ? affixPerFloor / equipPerFloor : 0;
   // 0.11.353：词缀占战力比——「词缀值不值钱」的直接读数（0.11.352 时深层只有 2–5%）。
   const affixShareAvg = avgOf("affixShare");
+  // 0.11.355：hp 词缀占最大生命的比（‰）——与上一行的攻击占比对照，判 hp 词缀是不是「陷阱属性」。
+  const hpAffixShareAvg = avgOf("hpAffixShare");
   print(
     `  词缀：装${equipPerFloor.toFixed(2)}件/层 合计${affixPerFloor.toFixed(2)}条/层 → 平均${affixPerItem.toFixed(2)}条/件 ` +
-      `占战力${affixShareAvg.toFixed(0)}‰`
+      `占战力${affixShareAvg.toFixed(0)}‰ 生命占比${hpAffixShareAvg.toFixed(0)}‰`
   );
   writeArtifacts(classId, rows, { rangeProb, yieldIndex, yieldPerDeath, powerPerFloor, powerLast, affixPerItem });
 }

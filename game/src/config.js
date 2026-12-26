@@ -214,6 +214,19 @@ export function effectiveItemPower(item) {
   return Math.round((item.power || 0) * (1 + ENHANCE_RULES.powerStep * enhance) + affixAttack);
 }
 
+// 0.11.355：地面掉落日志里的「比当前」战力差文案。
+// 为什么需要：深层装备 100% 是橙（颜色零信息）、平均 0.46 条词缀（条数信息也弱），
+// 玩家在地面上判断「值不值得跑过去按 F」只剩战力这一条硬指标，而背包格里的 ±N 要捡起来才看得到。
+// 只对装备（有 slot 与 power）生效；空位给「该部位空着」，同级给「与当前同级」，避免日志里出现 +0。
+export function dropPowerCompare(item, current) {
+  if (!item || !item.slot || typeof item.power !== "number") return "";
+  if (!current) return "，该部位空着";
+  const diff = effectiveItemPower(item) - effectiveItemPower(current);
+  if (diff > 0) return `，比当前 +${diff}`;
+  if (diff < 0) return `，比当前 −${-diff}`;
+  return "，与当前同级";
+}
+
 // 装备提供的生命加成：部位固定值 + 生命词缀（强化不放大生命）。
 export function equipmentHpBonus(item, slotKey) {
   if (!item) return 0;
