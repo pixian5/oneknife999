@@ -104,12 +104,33 @@ FAMILIES = {
     "monster": {"pattern": r"monster-full-(.+)-idle\.webp$", "glob": "monster-full-*-idle.webp", "match": "monster"},
     # 首领：`boss-full-<名字>.webp`（idle，另有 -attack/-walk/-hit 帧），归属章节看 CHAPTERS[*].boss
     "boss": {"pattern": r"boss-full-(.+?)(?:-idle)?\.webp$", "glob": "boss-full-*.webp", "match": "boss"},
+    # 图标/道具/角色立绘：不挂章节，统一合成到 UI 面板底色（玩家在技能槽、背包、商店里看到的底）
+    # 0.11.365：这一族此前同样零体检；白底 / 整块照片背景 在图标上就是一个白方块/小照片。
+    "icons": {
+        "pattern": r"(.+)\.(?:webp|png)$",
+        "glob": [
+            "skill-*.webp",
+            "status-*.webp",
+            "equip-*.webp",
+            "goods-*.webp",
+            "panel-*.webp",
+            "prop-*.webp",
+            "currency-*.webp",
+            "btn-*.webp",
+            "hero-*.webp",
+            "player-*.webp",
+        ],
+        "match": "fixed",
+        "bg": "#1b1a20",  # UI 面板/格子底色
+        "cell": 128,
+    },
 }
 
 
 def measure(path: str, grounds, family: str = "monster"):
     """返回单张立绘的全部指标（含最差对比度章节）。"""
     spec = FAMILIES[family]
+    fixed_bg = hex_rgb(spec["bg"]) if spec.get("bg") else None
     name = re.match(spec["pattern"], os.path.basename(path)).group(1)
     if family == "boss":
         name = re.sub(r"-(attack|walk|hit)$", "", name)
@@ -171,8 +192,10 @@ def measure(path: str, grounds, family: str = "monster"):
                 ring_opaque += 1
     ring = ring_opaque / max(1, ring_total)
 
-    # 4) 对比度：合成到所属章节的 ground 上取最差
-    if family == "boss":
+    # 4) 对比度：合成到所属章节的 ground 上取最差（icons 族用固定 UI 面板底色）
+    if fixed_bg is not None:
+        targets = [("UI 面板", fixed_bg)]
+    elif family == "boss":
         # 首领名可能带前缀（如「深层·灰烬霸主」），用双向包含匹配
         targets = [(cname, g) for cname, g, _mons, bname in grounds if bname and (bare in bname or bname in bare)]
         if not targets and grounds:
@@ -302,7 +325,9 @@ def main() -> int:
 
     fam = FAMILIES[args.family]
     grounds = chapter_grounds()
-    paths = sorted(glob(os.path.join(ASSETS, fam["glob"])))
+    # glob 允许是字符串或字符串列表（icons 族由多类前缀组成）
+    patterns = fam["glob"] if isinstance(fam["glob"], list) else [fam["glob"]]
+    paths = sorted({p for pat in patterns for p in glob(os.path.join(ASSETS, pat))})
     if args.family == "boss":
         # 只取 idle 帧（`boss-full-<名>.webp`），跳过 -attack/-walk/-hit
         paths = [p for p in paths if not re.search(r"-(attack|walk|hit)\.webp$", os.path.basename(p))]
@@ -356,11 +381,15 @@ def main() -> int:
     if not args.no_sheet:
         # 首领画布 256、怪物 160；文件名前缀按族区分，避免两族互相覆盖
         is_boss = args.family == "boss"
+        is_icons = args.family == "icons"
         files = build_sheet(
             rows,
-            side=256 if is_boss else 160,
-            title="首领立绘样张" if is_boss else "立绘样张",
-            prefix="boss" if is_boss else "contacts",
+            side=fam.get("cell", 256 if is_boss else 160),
+            cols=8 if is_icons else 6,
+            rows_per_page=8 if is_icons else 6,
+            scale=1.0 if is_icons else 1.25,
+            title="图标/角色立绘样张" if is_icons else ("首领立绘样张" if is_boss else "立绘样张"),
+            prefix="icons" if is_icons else ("boss" if is_boss else "contacts"),
         )
         print(f"[sheet] 出图 {len(files)} 页 → {OUT_DIR}/")
         for p in files:

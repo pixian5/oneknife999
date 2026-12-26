@@ -154,6 +154,28 @@ if (boss.skipped) {
   }
 }
 
+// ---- 5. 图标浅底（0.11.365）----
+// 装备/技能图标是 `<img>` 直接铺在深色格子里：整块白底商品图在装备栏里就是一块「白瓦片」，
+// 与同类「近黑底 + 金色辉光」完全不是一个画风。判据取「四边 8 个采样点平均亮度 ≥ 200」——
+// 它只抓浅底，不会误伤本来就亮的按钮字形（那类四角是暗的）。
+const icons = runJson("fix-icon-bg.py", ["--check"]);
+if (icons.skipped) {
+  skips.push(icons.skipped);
+} else {
+  const rows = icons.data.rows || [];
+  const light = icons.data.light || [];
+  console.log(
+    `[check:sprites] 图标浅底体检 ${rows.length} 张，四角最亮 ${rows[0]?.corner?.toFixed?.(0) ?? "-"}（${rows[0]?.name ?? "-"}），浅底 ${light.length} 张`
+  );
+  for (const name of light) {
+    if (inBaseline("iconLight", name)) {
+      warnings.push(`图标浅底（基线）${name}`);
+      continue;
+    }
+    problems.push(`图标浅底（深色格子里会是白瓦片）${name}`);
+  }
+}
+
 if (skips.length) {
   for (const s of skips) console.log(`[check:sprites] SKIP ${s}`);
 }

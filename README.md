@@ -1,3 +1,16 @@
+### 0.11.365 当前开发进度（2026-12-26 17:30）
+
+- **图标族接入样张与门禁**：`npm run sprites:sheet -- --family icons` 一屏两页看全 103 张（skill / status / equip /
+  goods / panel / prop / currency / btn / hero / player），统一合成到 UI 面板底色；`check:sprites` 新增第 5 段「图标浅底体检」。
+- 新建 `tools/fix-icon-bg.py`（`npm run icons:bg`）：判据「四边 8 点平均亮度 ≥ 200」抓浅底图标，抠掉浅底后合成到
+  「径向暗棕 → 近黑边 + 淡金辉光」的族底。
+- **5 张白底图标收口**：`panel-chain` 254→17、`equip-boots` 250→16、`equip-helmet` 250→16、`skill-warrior-2` 250→17、
+  `equip-belt` 232→16（四角亮度）。装备栏「头盔/腰带/靴子」与战士技能条第 3 格从白瓦片变成暗金格。
+- 图标体检现状：64 张，浅底 **0 张**（四角最亮 156 = `btn-export`）。
+- 详情：[轮次文档](docs/2026-12-26-1730-图标族接入样张与五张白底瓦片收口-豆包.md) ·
+  [当前开发进度](docs/2026-12-26-1730-当前开发进度-豆包.md) ·
+  [下一步待实现](docs/2026-12-26-1730-下一步待实现-豆包.md)
+
 ### 0.11.364 当前开发进度（2026-12-26 16:50）
 
 - **首领立绘族接入机器体检**：`npm run sprites:sheet -- --family boss` 一页看全 11 只首领（256 画布、合成到各自章节 ground）；
