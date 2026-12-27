@@ -44,7 +44,10 @@ const SAVE = path.join(__dirname, "..", "saves", "warrior-100-complete.json");
           // 站到首领身边（承伤半径 = 双方半径 + 70），并保持血量充足，只为看它是否点亮形态。
           const waitStrike = async () => {
             const startHp = st.player.hp;
-            for (let i = 0; i < 200; i += 1) {
+            // 0.11.389：200×50ms=10s 太紧——实测灰烬形态在第 10 秒（t≈12989）才点亮，
+            // 单跑能过、连续跑/套件里就偶发红（0.11.388 复跑 134/135 的唯一一条）。
+            // 放宽到 400 次（20s）：断言内容不变，只给首领的攻击节奏留余量。
+            for (let i = 0; i < 400; i += 1) {
               st.player.hp = st.player.maxHp;
               st.player.x = boss.x + 10;
               st.player.y = boss.y;
