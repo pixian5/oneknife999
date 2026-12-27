@@ -9,7 +9,11 @@
 //   ② 难度切换：存档 difficulty 变成新档，面板「当前：」与顶栏按钮文案同步；
 //   ③ 图鉴展开：章节 aria-expanded 翻转，条目数 0 ↔ N 真的跟着变；
 //   ④ 改键：进入捕获态 → 按键 → 键位文本变成新键（再改回原键，不污染后续用例）；
-//   ⑤ 穿戴：点背包强件 → 装备槽 weapon.id 变新件，背包件数 -1。
+//   ⑤ 穿戴：点背包强件 → 装备槽 weapon.id 变新件，旧武器回到背包；
+//   ⑥ 拆解两段式：第一下只进确认态（背包件数不变），第二下才真的消失（材料 +1、金币增加）；
+//   ⑦ 重铸锁定：点词缀芯片 → chip 变 locked、重铸报价 ×1.8 并带 🔒；再点解锁 → 报价回到原值。
+//
+// 手机档：`VIEWPORT=mobile` 切 390×844（技能/难度/图鉴/穿戴/拆解照做；设置与旅行在手机 HUD 上不出现，自动跳过）。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -17,6 +21,12 @@ const { enterGame, ensureDeferredCss } = require("./game-entry.cjs");
 const payload = require("../saves/mage-100-complete.json");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+const MOBILE = (process.env.VIEWPORT || "desktop") === "mobile";
+// 只跑部分用例（调试用）：CASES=拆解,重铸 node tests/ui-panel-expectations.cjs
+const ONLY = (process.env.CASES || "")
+  .split(",")
+  .map((item) => item.trim())
+  .filter(Boolean);
 const SAVE_KEY = "oneknife999-prototype-save-v4";
 
 // 夹具要点：
@@ -30,6 +40,10 @@ function makeSave() {
   save.difficulty = "normal";
   save.player.skillPoints = 3;
   save.player.skillLevels = [2, 10, 10, 10];
+  // 站进灰烬村外的城里（townRect 150,950,360×300；nearTown 收 28px 内边距）：
+  // 商店只认 nearTown()，按 F 才开得出来 —— 重铸锁定必须在店里点。
+  save.player.x = 300;
+  save.player.y = 1080;
   const clone = Object.assign(JSON.parse(JSON.stringify(save.equipment.weapon)), {
     id: "expect-strong",
     name: "期望表·长剑甲",
@@ -53,7 +67,9 @@ const waitText = (page, selector, needle, timeout = 4000) =>
 
 async function boot(browser) {
   const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
+    viewport: MOBILE ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    hasTouch: MOBILE,
+    isMobile: MOBILE,
     serviceWorkers: "block"
   });
   await context.addInitScript(({ key, seed }) => localStorage.setItem(key, JSON.stringify(seed)), { key: SAVE_KEY, seed: makeSave() });
@@ -102,6 +118,41 @@ async function closePanel(page, domId) {
 }
 
 // ① 技能升级：等级 +1、点数 -1、行内文案同步
+// 手机档（≤760px）的侧栏是一条横向滚动长条：背包区整块在视口右侧之外（x≈1339），
+// `locator.click({force:true})` 不做任何滚动，坐标落在屏外就会静默失败（0.11.406 首跑手机档就是这么红的）。
+// 统一先 scrollIntoViewIfNeeded 让祖先横向条滚到位，再按真实几何点击/长按。
+async function slotBox(locator, what) {
+  await locator.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => {});
+  const box = await locator.boundingBox();
+  assert.ok(box, `${what}没有可用几何（未滚动到视口内？）`);
+  return box;
+}
+
+async function clickSlot(page, locator, what) {
+  // 优先走 locator.click()：它自己会滚祖先、算命中点；手机档 `page.mouse.click(几何坐标)` 会静默点空
+  // （坐标算对了但 pointer 事件没落到格子上，实测装备没换、也不报错）。失败再退回几何点击。
+  const clicked = await locator
+    .click({ timeout: 4000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!clicked) {
+    const box = await slotBox(locator, what);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
+  return slotBox(locator, what).catch(() => null);
+}
+
+// 长按开详情条：必须先 hover 让指针真正停在格子上（只 move 到几何中心在手机档同样不生效）。
+async function longPressSlot(page, locator, what) {
+  await locator.scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => {});
+  await locator.hover({ timeout: 4000 }).catch(() => {});
+  const box = await slotBox(locator, what);
+  await page.mouse.down();
+  await page.waitForTimeout(620);
+  await page.mouse.up();
+  return box;
+}
+
 async function checkSkillUpgrade(page) {
   const before = await snapshot(page);
   await openPanel(page, "skillBtn", "skillModal");
@@ -233,7 +284,7 @@ async function checkEquip(page) {
 
   const slot = page.locator('.inventory-slot[data-item-index="0"]');
   assert.ok((await slot.count()) > 0, "背包第一格不存在");
-  await slot.click({ force: true });
+  await clickSlot(page, slot, "背包第一格");
   await waitSnapshot(page, 's.equipmentIds.weapon === "expect-strong"');
 
   const after = await snapshot(page);
@@ -246,6 +297,93 @@ async function checkEquip(page) {
   if (backInBag !== "skip") assert.equal(backInBag, "yes", "换下来的旧武器没回到背包（静默丢装备）");
 }
 
+// ⑥ 拆解两段式：长按背包格开详情条 → 点「拆解」只进确认态 → 再点才真的拆掉
+async function checkSalvageTwoStage(page) {
+  // 拆「背包第一格」：此时它可能是换下来的旧武器（穿戴用例之后），也可能是夹具强件，都属装备可拆。
+  const before = await snapshot(page);
+  // 只挑「有拆按钮」的格子（=装备）；材料格长按时详情条会把拆解按钮收起来。
+  const slot = page.locator(".inventory-slot:has(.salvage-btn)").first();
+  assert.ok((await slot.count()) > 0, "背包里没有可拆解的装备格");
+
+  // 长按 480ms 打开底部详情条（与真人操作一致；直接点会去穿戴）。
+  // 背包会往下溢出视口，必须先滚进视野，否则 mouse 坐标落在视口外，pointerdown 根本不触发。
+  await longPressSlot(page, slot, "可拆解装备格");
+  await waitFor(page, () => document.getElementById("itemSheet")?.style.display === "flex", null, 5000);
+  const sheetOpen = await page.evaluate(() => document.getElementById("itemSheet")?.style.display === "flex");
+  assert.ok(sheetOpen, "长按背包格没有打开底部详情条");
+
+  const salvage = page.locator("#itemSheetSalvage");
+  assert.ok((await salvage.count()) > 0, "详情条没有拆解按钮");
+  const idleLabel = (await salvage.innerText()).trim();
+  assert.ok(idleLabel.includes("拆解"), `拆解按钮初始文案异常（${idleLabel}）`);
+
+  await salvage.click({ force: true });
+  await waitText(page, "#itemSheetSalvage", "确认");
+  const armedLabel = (await salvage.innerText()).trim();
+  assert.ok(armedLabel.includes("确认"), `第一下没有进入确认态（${armedLabel}）`);
+  const midSnapshot = await snapshot(page);
+  assert.equal(
+    midSnapshot.inventoryCount,
+    before.inventoryCount,
+    `第一下就把装备拆掉了（件数 ${before.inventoryCount} → ${midSnapshot.inventoryCount}）`
+  );
+
+  await salvage.click({ force: true });
+  await waitSnapshot(page, `s.inventoryCount === ${before.inventoryCount - 1}`);
+  const after = await snapshot(page);
+  assert.equal(after.inventoryCount, before.inventoryCount - 1, `第二下没拆掉（件数 ${before.inventoryCount} → ${after.inventoryCount}）`);
+  assert.ok(after.materialKinds >= before.materialKinds, "拆解后材料种类反而减少");
+  assert.ok(after.player.gold > before.player.gold, `拆解没返还金币（${before.player.gold} → ${after.player.gold}）`);
+}
+
+// ⑦ 重铸锁定：芯片锁定 → 报价 ×1.8 且带 🔒；解锁 → 报价回到原值
+async function checkReforgeLock(page) {
+  // 商店只认 nearTown()（夹具已把玩家放进城里）；F = 拾取 / 交互，城里按 F 开商店
+  await page.keyboard.press("f");
+  await waitFor(page, () => !document.getElementById("shopCard")?.classList.contains("hidden"), null, 6000);
+  const shopOpen = await page.evaluate(() => !document.getElementById("shopCard")?.classList.contains("hidden"));
+  assert.ok(shopOpen, "按 F 没能开出商店（玩家不在城里 / 商店卡被隐藏）");
+
+  const chip = page.locator('[data-reforge-lock="weapon:0"]');
+  await chip.waitFor({ state: "visible", timeout: 6000 }).catch(() => {});
+  assert.ok((await chip.count()) > 0, "重铸行没有词缀锁定芯片（武器词缀 < 2 条？）");
+
+  const costOf = async () => {
+    const text = await page.locator('button[data-reforge="weapon"]').innerText();
+    const match = text.match(/(\d[\d,]*)\s*金/);
+    return match ? Number(match[1].replace(/,/g, "")) : NaN;
+  };
+  const baseCost = await costOf();
+  assert.ok(Number.isFinite(baseCost) && baseCost > 0, `重铸报价读不出来（${baseCost}）`);
+
+  await chip.click({ force: true });
+  await waitFor(page, () => document.querySelector('[data-reforge-lock="weapon:0"]')?.classList.contains("locked"), null, 4000);
+  const locked = await page.evaluate(() => document.querySelector('[data-reforge-lock="weapon:0"]')?.classList.contains("locked"));
+  assert.equal(locked, true, "点芯片后没有变成锁定态");
+  const lockedCost = await costOf();
+  assert.ok(lockedCost > baseCost, `锁定后报价没变贵（${baseCost} → ${lockedCost}）`);
+  const lockedText = await page.locator('button[data-reforge="weapon"]').innerText();
+  assert.ok(lockedText.includes("🔒"), `锁定后按钮没有 🔒 标记（${lockedText}）`);
+
+  // 解锁：报价必须回到原值（否则「能锁不能解」会让玩家白花 1.8 倍）
+  await chip.click({ force: true });
+  await waitFor(
+    page,
+    (base) => {
+      const text = document.querySelector('button[data-reforge="weapon"]')?.innerText || "";
+      const match = text.match(/(\d[\d,]*)\s*金/);
+      const cost = match ? Number(match[1].replace(/,/g, "")) : NaN;
+      return cost === base && !document.querySelector('[data-reforge-lock="weapon:0"]')?.classList.contains("locked");
+    },
+    baseCost,
+    4000
+  );
+  const unlockedCost = await costOf();
+  assert.equal(unlockedCost, baseCost, `解锁后报价没回到原值（${baseCost} → ${unlockedCost}）`);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+}
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -256,15 +394,18 @@ async function run() {
       ["难度切换", checkDifficultySwitch],
       ["图鉴展开", checkBestiaryToggle],
       ["改键", checkKeybind],
-      ["穿戴", checkEquip]
+      ["穿戴", checkEquip],
+      ["拆解两段式", checkSalvageTwoStage],
+      ["重铸锁定", checkReforgeLock]
     ];
-    for (const [name, fn] of cases) {
+    const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
+    for (const [name, fn] of selected) {
       const started = Date.now();
       await fn(page);
       results.push(`${name} ${((Date.now() - started) / 1000).toFixed(1)}s`);
     }
     assert.deepEqual(pageErrors, [], "上述语义操作期间出现 pageerror");
-    console.log(`PASS 面板期望表：${results.join(" / ")}；pageerror 0`);
+    console.log(`PASS 面板期望表（${MOBILE ? "mobile 390×844" : "desktop 1440×900"}）：${results.join(" / ")}；pageerror 0`);
     await context.close();
   } finally {
     await browser.close();
