@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.11.401 — 2026-12-27
+
+### 新增守卫：每个可见按钮「点下去必须有反应」（`ui-click-coverage`）
+
+- 0.11.400 的缺陷（回调里调用未导入的 `showToast`）属于**静默失败**：构建不报错、单测碰不到，
+  线上只在点击时抛 `ReferenceError`，玩家只看到「点了没反应」。本轮把它做成常驻用例。
+- `tests/ui-click-coverage.cjs`：两档视口（1440×900 / 390×844），对每个「可见且未 disabled」按钮做真实点击，
+  350ms 后判定「DOM 变更（`MutationObserver` 计数）/ toast 文案 / 确认态」三选一，全不满足记 `silent` 判失败；
+  末尾断言 `pageerror` 0。派生存档里塞两件未穿戴武器（`power:300,enhance:3` 与 `power:120`）覆盖「对比当前穿戴」分支。
+- 现状：desktop 41 个按钮（toast 9 / 确认态 10 / 纯 DOM 22）、mobile 35 个（toast 8 / 6 / 21），`pageerror` 0。
+- 反向验证：把缺陷注回代码后本用例 **FAIL**、`ui-region-cards` 也 **FAIL**；恢复后两者 **PASS** —— 不再假绿。
+- 两个坑记进文档：① 在 `evaluate` 里 `dispatchEvent` 派发点击会把处理函数异常变成 evaluate 报错并被 catch 吞掉，
+  必须用 `locator.click({force:true})`；②「清 toast」本身产生 DOM 变更，必须先清 toast 再清零计数。
+- 首屏无变化：75,950B / 77,000B（余 1,050B），开局三包 56,267B br / 3 请求。
+
 ## 0.11.400 — 2026-12-27
 
 ### 区域导航点击「没反应」：`showToast` 未导入（ReferenceError）
