@@ -3454,6 +3454,9 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   再 `mouse.down()`，只 `mouse.move(几何中心)` 不生效。
 - 反向验证：报价断言 `>` 改 `<` → 红 `锁定后报价没变贵（240 → 432）`；拆解期望 -1 改 -2 → 红 `0 !== -1`。
 - 套件 139 → **140 条**（`tools/ui-suite.mjs` 自动发现 `test:ui:*`）。首屏 75,994B / 余 1,006B。
+- 门禁与发布：单测 796/796 · `check` 19/19 · UI **140/140（1017s，无重试）**；提交 `702d9755` / tag `v0.11.406`
+  → 腾讯云 `DEPLOY OK`（备份 `yidao-0.11.405-20261228-011658.tar.gz`）+ Instabox `DEPLOY PASS`（`files=100 ok=100`）
+  → 两侧 smoke 3/3 → `check-three-end` drift 0。
 
 ## 168. 0.11.405 面板期望表第二层：断言「反应对不对」
 
