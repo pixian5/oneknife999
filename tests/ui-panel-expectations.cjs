@@ -11,7 +11,9 @@
 //   ④ 改键：进入捕获态 → 按键 → 键位文本变成新键（再改回原键，不污染后续用例）；
 //   ⑤ 穿戴：点背包强件 → 装备槽 weapon.id 变新件，旧武器回到背包；
 //   ⑥ 拆解两段式：第一下只进确认态（背包件数不变），第二下才真的消失（材料 +1、金币增加）；
-//   ⑦ 重铸锁定：点词缀芯片 → chip 变 locked、重铸报价 ×1.8 并带 🔒；再点解锁 → 报价回到原值。
+//   ⑦ 重铸锁定：点词缀芯片 → chip 变 locked、重铸报价 ×1.8 并带 🔒；再点解锁 → 报价回到原值；
+//   ⑧ 商店购买：买黑铁矿石「金币恰少 60 / 同堆叠 +1 / 背包格数不变」，买药水「金币恰少 90 / 药水 +1」，
+//      再把金币压到 30 → 买不起的按钮必须 disabled 且点不动（钱不够不能硬买）。
 //
 // 手机档：`VIEWPORT=mobile` 切 390×844（技能/难度/图鉴/穿戴/拆解照做；设置与旅行在手机 HUD 上不出现，自动跳过）。
 const assert = require("node:assert/strict");
@@ -384,6 +386,91 @@ async function checkReforgeLock(page) {
   await page.waitForTimeout(200);
 }
 
+// 商店只认 nearTown()：按 F 开店（夹具已把玩家放进 ash_outskirts 的 townRect）。
+async function openShop(page) {
+  await page.keyboard.press("f");
+  await waitFor(page, () => !document.getElementById("shopCard")?.classList.contains("hidden"), null, 6000);
+  const open = await page.evaluate(() => !document.getElementById("shopCard")?.classList.contains("hidden"));
+  assert.ok(open, "按 F 没能开出商店（玩家不在城里 / 商店卡被隐藏）");
+}
+
+// ⑧ 商店购买：逐件精确核对「扣钱」与「到货」，并守住「买不起点不动」
+async function checkShopBuy(page) {
+  await openShop(page);
+  const before = await snapshot(page);
+  const beforeBag = await page.evaluate(() => {
+    const slots = [...document.querySelectorAll(".inventory-slot[data-item-index]")];
+    const ore = slots.find((el) => (el.getAttribute("title") || "").includes("黑铁矿石"));
+    const m = (ore?.getAttribute("title") || "").match(/持有\s*×\s*(\d+)/);
+    return { slots: slots.length, ore: m ? Number(m[1]) : 0 };
+  });
+  assert.ok(beforeBag.ore >= 1, `夹具背包里没有黑铁矿石堆叠（${JSON.stringify(beforeBag)}），无法验证合并`);
+
+  // —— 买材料：价格与文案同源，读按钮上的真实价签，不写死 60 ——
+  const oreBtn = page.locator('#shopGoods [data-buy="material"]').first();
+  const oreLabel = (await oreBtn.innerText()).trim();
+  const orePrice = Number((oreLabel.match(/(\d+)\s*金币/) || [])[1]);
+  assert.ok(Number.isFinite(orePrice) && orePrice > 0, `材料价签读不出来（${oreLabel}）`);
+
+  await oreBtn.click({ force: true });
+  await waitSnapshot(page, `s.player.gold === ${before.player.gold - orePrice}`);
+  const afterOre = await snapshot(page);
+  assert.equal(
+    afterOre.player.gold,
+    before.player.gold - orePrice,
+    `买材料金币没有恰好 -${orePrice}（${before.player.gold} → ${afterOre.player.gold}）`
+  );
+
+  const afterBag = await page.evaluate(() => {
+    const slots = [...document.querySelectorAll(".inventory-slot[data-item-index]")];
+    const ore = slots.find((el) => (el.getAttribute("title") || "").includes("黑铁矿石"));
+    const m = (ore?.getAttribute("title") || "").match(/持有\s*×\s*(\d+)/);
+    return { slots: slots.length, ore: m ? Number(m[1]) : 0 };
+  });
+  assert.equal(afterBag.slots, beforeBag.slots, `买材料多占了背包格（${beforeBag.slots} → ${afterBag.slots}，应同名堆叠）`);
+  assert.equal(afterBag.ore, beforeBag.ore + 1, `买材料没有 +1 堆叠（${beforeBag.ore} → ${afterBag.ore}）`);
+
+  // —— 买药水：金币恰少价签值，药水恰 +1 ——
+  const potionBtn = page.locator('#shopGoods [data-buy="potion"]').first();
+  const potionPrice = Number(((await potionBtn.innerText()).trim().match(/(\d+)\s*金币/) || [])[1]);
+  const mid = await snapshot(page);
+  await potionBtn.click({ force: true });
+  await waitSnapshot(page, `s.player.potion === ${mid.player.potion + 1}`);
+  const afterPotion = await snapshot(page);
+  assert.equal(afterPotion.player.potion, mid.player.potion + 1, `买药水没加药（${mid.player.potion} → ${afterPotion.player.potion}）`);
+  assert.equal(
+    afterPotion.player.gold,
+    mid.player.gold - potionPrice,
+    `买药水金币没有恰好 -${potionPrice}（${mid.player.gold} → ${afterPotion.player.gold}）`
+  );
+
+  // —— 买不起：把金币压到 30（低于药水 90），按钮必须 disabled 且点了不掉药也不扣钱 ——
+  const restoreGold = afterPotion.player.gold;
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    api.testApi.state().player.gold = 30;
+    api.testApi.renderAll();
+  });
+  await waitSnapshot(page, "s.player.gold === 30");
+  const poorBtn = page.locator('#shopGoods [data-buy="potion"]').first();
+  assert.equal(await poorBtn.isDisabled(), true, "金币 30 时药水按钮还是可点（应 disabled）");
+  await poorBtn.click({ force: true }).catch(() => {});
+  await page.waitForTimeout(160);
+  const poor = await snapshot(page);
+  assert.equal(poor.player.gold, 30, `买不起仍扣了钱（30 → ${poor.player.gold}）`);
+  assert.equal(poor.player.potion, afterPotion.player.potion, `买不起仍给了药（${afterPotion.player.potion} → ${poor.player.potion}）`);
+
+  // 还原金币，避免污染后续用例（存档键一致，后面的重铸要读到足够余额）
+  await page.evaluate((gold) => {
+    const api = window.__ONEKNIFE_E2E__;
+    api.testApi.state().player.gold = gold;
+    api.testApi.renderAll();
+  }, restoreGold);
+  await waitSnapshot(page, `s.player.gold === ${restoreGold}`);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(160);
+}
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -396,7 +483,8 @@ async function run() {
       ["改键", checkKeybind],
       ["穿戴", checkEquip],
       ["拆解两段式", checkSalvageTwoStage],
-      ["重铸锁定", checkReforgeLock]
+      ["重铸锁定", checkReforgeLock],
+      ["商店购买", checkShopBuy]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {
