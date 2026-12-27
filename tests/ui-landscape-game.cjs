@@ -110,10 +110,22 @@ function readLayout(page) {
       sidePanel: rect(document.querySelector(".side-panel")),
       actionBar: rect(document.querySelector(".action-bar")),
       joystick: { ...rect(document.querySelector(".joystick")), centerHits: hit(document.querySelector(".joystick")) },
-      normalAttack: {
-        ...rect(document.querySelector("#normalAttackBtn")),
-        centerHits: hit(document.querySelector("#normalAttackBtn"))
-      },
+      normalAttack: (() => {
+        const node = document.querySelector("#normalAttackBtn");
+        const nameEl = node?.querySelector("strong");
+        const descEl = node?.querySelector("small");
+        return {
+          ...rect(node),
+          centerHits: hit(node),
+          // 0.11.393：「100% 攻击」原来 8px 且被 keep-all 折成两行（加「普攻」共三行）。
+          // 现在按钮 48 → 58px、文案 9px、nowrap 单行；这里把字号与「不折行 / 不裁切」一起钉住。
+          nameFs: nameEl ? parseFloat(getComputedStyle(nameEl).fontSize) : null,
+          descFs: descEl ? parseFloat(getComputedStyle(descEl).fontSize) : null,
+          descLines: descEl ? Math.round(descEl.getBoundingClientRect().height / parseFloat(getComputedStyle(descEl).lineHeight)) : null,
+          descOverflow: descEl ? descEl.scrollWidth - descEl.clientWidth : 0,
+          boxOverflow: node ? node.scrollHeight - node.clientHeight : 0
+        };
+      })(),
       potion: {
         ...rect(document.querySelector("#potionBtn")),
         centerHits: hit(document.querySelector("#potionBtn")),
@@ -242,6 +254,12 @@ function readToast(page) {
       assert.ok(inViewport(layout.canvas), `${tag} canvas 超出视口：${JSON.stringify(layout.canvas)}`);
       assert.ok(inViewport(layout.joystick) && layout.joystick.centerHits, `${tag} 摇杆不可点`);
       assert.ok(inViewport(layout.normalAttack) && layout.normalAttack.centerHits, `${tag} 普攻不可点`);
+      // 0.11.393：普攻键文案 9px、单行、不裁字（此前 8px + 折两行，手机上读不清）。
+      assert.ok(layout.normalAttack.nameFs >= 9, `${tag} 普攻名称 ${layout.normalAttack.nameFs}px < 9px`);
+      assert.ok(layout.normalAttack.descFs >= 9, `${tag} 普攻「100% 攻击」 ${layout.normalAttack.descFs}px < 9px`);
+      assert.equal(layout.normalAttack.descLines, 1, `${tag} 普攻「100% 攻击」折成 ${layout.normalAttack.descLines} 行`);
+      assert.ok(layout.normalAttack.descOverflow <= 1, `${tag} 普攻文案被裁 ${layout.normalAttack.descOverflow}px`);
+      assert.ok(layout.normalAttack.boxOverflow <= 1, `${tag} 普攻内容溢出按钮 ${layout.normalAttack.boxOverflow}px`);
       assert.ok(inViewport(layout.potion) && layout.potion.centerHits, `${tag} 药水不可点`);
       // 0.11.57：顶栏每个按钮的右缘内 2px 必须命中自己（不能压到右邻居）。
       for (const button of layout.topButtons) {
