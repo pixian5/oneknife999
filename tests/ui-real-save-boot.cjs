@@ -31,7 +31,20 @@ const REAL_SAVE = "saves/real-player-progress.json";
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === "abyss-F90", null, {
       timeout: 20000
     });
-    await page.waitForTimeout(900);
+    // 0.11.388：三选一面板走懒 chunk（render-hud-panels → abyss-blessing-panel），本机实测冷启动
+    // 2.0–2.3s 才弹；原来这里固定等 900ms，全量 UI 里必然踩空（0.11.388 唯一一条红）。
+    // 断言针对的是「已清层未选卡要补弹」，不是「多快弹」，所以改成等条件出现而不是等时钟。
+    await page
+      .waitForFunction(
+        () => {
+          const modal = document.querySelector("#abyssBlessingModal");
+          return Boolean(modal && !modal.classList.contains("hidden"));
+        },
+        null,
+        { timeout: 15000 }
+      )
+      .catch(() => {});
+    await page.waitForTimeout(120);
 
     const hud = await page.evaluate(() => {
       const st = window.__ONEKNIFE_E2E__.testApi.state();
