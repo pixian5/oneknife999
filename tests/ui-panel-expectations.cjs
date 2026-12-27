@@ -17,7 +17,9 @@
 //   ⑨ 商店满包兑换：12 格装备全满时点「印记兑换」必须拒绝（印记不减、包不变、有 toast 提示），
 //      但买材料仍应成功（材料同名堆叠，不占格）；
 //   ⑩ 商店购买：买黑铁矿石「金币恰少 60 / 同堆叠 +1 / 背包格数不变」，买药水「金币恰少 90 / 药水 +1」，
-//      再把金币压到 30 → 买不起的按钮必须 disabled 且点不动（钱不够不能硬买）。
+//      再把金币压到 30 → 买不起的按钮必须 disabled 且点不动（钱不够不能硬买）；
+//   ⑪ 祝福面板提示：深层三选一的面板盖着时（世界暂停）按 T 必须提示「先选一张深层祝福」，
+//      且不许换图 —— 面板没有关闭键、Esc 也被它捕获，旧提示「点画布 / 按 Esc」两条都是死路。
 //
 // 手机档：`VIEWPORT=mobile` 切 390×844（技能/难度/图鉴/穿戴/拆解照做；设置与旅行在手机 HUD 上不出现，自动跳过）。
 const assert = require("node:assert/strict");
@@ -714,6 +716,39 @@ async function checkEnhanceBlessingUi(page) {
   });
 }
 
+// ⑪ 深层祝福面板挡着时的按键提示（0.11.412）
+// 真实成因：深层每 5 层清层必弹「三选一」，它复用了暂停按钮（reason=manual），且面板没有关闭键、
+// Esc 也被它捕获 —— 玩家此刻按 T 只会被告知「点一下画布或按 Esc」，两条路都不成立，
+// 看起来就是「按 T 没反应」。这条用例守的是提示口径，不是面板内容（面板由深层链路自己测）。
+async function checkBlessingHint(page) {
+  // 面板由懒包注入，这里只把「面板开着 + 世界暂停」这两件事摆出来（与 offer() 的调用顺序一致）。
+  const opened = await page.evaluate(() => {
+    const modal = document.getElementById("abyssBlessingModal");
+    if (!modal) return { ok: false, reason: "没有 #abyssBlessingModal" };
+    modal.classList.remove("hidden");
+    if (!document.body.classList.contains("paused")) document.getElementById("pauseBtn").click();
+    return { ok: true, paused: document.body.classList.contains("paused") };
+  });
+  assert.equal(opened.ok, true, opened.reason || "祝福面板节点缺失");
+  assert.equal(opened.paused, true, "点暂停键后世界应处于暂停态（祝福面板就是靠这一条挡住输入）");
+
+  await waitToastIdle(page);
+  const before = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
+  await page.keyboard.press("KeyT");
+  await page.waitForTimeout(500);
+  const toast = await page.evaluate(() => document.getElementById("toast")?.innerText || "");
+  assert.match(toast, /先选一张深层祝福：点卡片或按 1–3/, `祝福面板挡着时按 T 的提示应为「先选一张深层祝福…」，实际「${toast}」`);
+  const after = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
+  assert.equal(after, before, `祝福面板未选时按 T 不该换图（${before} → ${after}）`);
+
+  // 善后：收起面板并恢复世界，避免影响后续用例
+  await page.evaluate(() => {
+    document.getElementById("abyssBlessingModal").classList.add("hidden");
+    if (document.body.classList.contains("paused")) document.getElementById("pauseOverlay").click();
+  });
+  await page.waitForTimeout(300);
+}
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -730,7 +765,8 @@ async function run() {
       ["重铸执行", checkReforgeRun],
       ["商店购买", checkShopBuy],
       ["满包兑换", checkShopFullBag],
-      ["强化祝福链", checkEnhanceBlessingUi]
+      ["强化祝福链", checkEnhanceBlessingUi],
+      ["祝福面板提示", checkBlessingHint]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {

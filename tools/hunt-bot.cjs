@@ -97,15 +97,42 @@ const snapshot = (page) =>
       deaths: s.player.deaths || 0,
       map: s.currentMapId,
       travelPrompt: Boolean(s.travelPrompt),
+      // 目标图 id：确认层点「仍要进入」后本该换到这张图，没换就是在原地打转。
+      travelTarget: s.travelPrompt || null,
+      // 0.11.412：深层每 5 层清层弹「三选一」，面板未选时世界一直是暂停态（reason=manual），
+      // 机器人不点就会在已清层上永久按 T 空转——F10 一轮刷出「按T 65 次 / 换图 0」。
+      blessingOpen: !document.getElementById("abyssBlessingModal")?.classList.contains("hidden"),
       aliveCount: alive.length,
       kills: progress.kills || 0,
       need: progress.need || 0,
       // 累计击杀（所有图求和）：换图后单看当前图的 kills 会「0→0」误判原地空转
       totalKills: Object.values(s.progress || {}).reduce((sum, entry) => sum + ((entry && entry.kills) || 0), 0),
       bossDefeated: Boolean(progress.bossDefeated),
+      // 0.11.412：地上没捡的掉落件数（含装备）——深层收入全靠掉落，机器人不捡会让「材料 +0」被误读。
+      dropsCount: (s.drops || []).length,
       nearest: near || null
     };
   });
+
+// 收益侧对账（0.11.412）：深层「花了多少药 / 赚回多少」此前完全没有量过。
+// 直接读 testApi.state() 而不是 snapshot()——品质分布与材料张数只有 state 里有。
+async function economyOf(page) {
+  return page.evaluate(() => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    const inv = st.inventory || [];
+    const quality = {};
+    for (const item of inv) quality[item.quality || "?"] = (quality[item.quality || "?"] || 0) + 1;
+    return {
+      gold: st.player.gold || 0,
+      level: st.player.level || 1,
+      exp: st.player.exp || 0,
+      potion: st.player.potion || 0,
+      equipCount: inv.filter((item) => item.slot !== "material").length,
+      matTotal: inv.filter((item) => item.slot === "material").reduce((sum, item) => sum + (item.count || 1), 0),
+      quality
+    };
+  });
+}
 
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
@@ -146,19 +173,45 @@ async function main() {
   await page.waitForTimeout(500);
 
   const first = await snapshot(page);
+  const econStart = await economyOf(page);
   const maps = new Set([first.map]);
   let maxLevel = first.level;
   let attacks = 0;
   let potions = 0;
   let steps = 0;
+  // 0.11.412：换图只数「真的换了图」。此前按「点了确认 / 按了 T」计数，深层未通关时
+  // enterAbyss 会 gateLocked 拦下（原地不动），却仍然 +1 —— F30 一轮刷出「换图 82 次、地图只有 1 张」。
   let travels = 0;
+  let travelTries = 0;
+  let confirmTries = 0;
+  let tTries = 0;
+  let blessings = 0;
+  // 按了 T 却没换层时，真正的原因往往只在 toast 里（锁层/暂停/未开出口），
+  // 日志里看不出来；这里顺手把 toast 原文收一份，卡住时一起打出来。
+  const tToasts = new Set();
+  let lastMap = first.map;
   const t0 = Date.now();
 
   while (Date.now() - t0 < SECS * 1000) {
     const s = await snapshot(page);
     maps.add(s.map);
+    if (s.map !== lastMap) {
+      travels += 1;
+      lastMap = s.map;
+    }
     maxLevel = Math.max(maxLevel, s.level);
 
+    // 深层清层后的三选一：不选世界一直是暂停态，先选第一张再继续打（证据轮要能连续深入）。
+    if (s.blessingOpen) {
+      await page
+        .locator("[data-blessing-choice]")
+        .first()
+        .click({ force: true })
+        .catch(() => {});
+      blessings += 1;
+      await page.waitForTimeout(600);
+      continue;
+    }
     if (s.hp / s.maxHp < 0.5 && s.potion > 0) {
       await page
         .locator("#potionBtn")
@@ -172,7 +225,8 @@ async function main() {
         .locator("[data-travel-ok]")
         .click({ force: true })
         .catch(() => {});
-      travels += 1;
+      travelTries += 1;
+      confirmTries += 1;
       await page.waitForTimeout(700);
       continue;
     }
@@ -181,8 +235,25 @@ async function main() {
       // 没打满则向右侧走继续找残留怪（首领区常在地图右侧）。
       if (s.kills >= s.need && s.bossDefeated) {
         await page.keyboard.press("KeyT");
-        travels += 1;
-        await page.waitForTimeout(700);
+        travelTries += 1;
+        tTries += 1;
+        await page.waitForTimeout(250);
+        // 卡住时最需要的是「那一刻到底被谁挡住」：暂停位 + 最近一条 pause 日志的 reason + toast 原文。
+        const probe = await page
+          .evaluate(() => {
+            const api = window.__ONEKNIFE_E2E__;
+            const pauseRows = (api.logs() || []).filter((e) => e.cat === "pause");
+            const last = pauseRows[pauseRows.length - 1];
+            return {
+              paused: Boolean(api.meta?.().paused),
+              reason: last ? `${last.event}:${JSON.stringify(last.data || {})}` : "-",
+              toast: document.getElementById("toast")?.innerText || ""
+            };
+          })
+          .catch(() => ({}));
+        if (probe.toast || probe.paused)
+          tToasts.add(`paused=${probe.paused ? 1 : 0} ${probe.reason} 「${(probe.toast || "-").slice(0, 40)}」`);
+        await page.waitForTimeout(450);
         continue;
       }
       await page.keyboard.down("KeyD");
@@ -214,14 +285,43 @@ async function main() {
   }
 
   const end = await snapshot(page);
+  const econEnd = await economyOf(page);
+  // 按 T 却一层没换：把 travel / abyss 的日志尾巴带出来，省得下次又靠猜（0.11.412）。
+  const stuckLogs =
+    tTries > 0 && travels === 0
+      ? await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          const rows = (api.logs() || []).filter((e) => e.cat === "travel" || e.cat === "abyss");
+          return rows.slice(-4).map((e) => `${e.cat}.${e.event}|${JSON.stringify(e.data || {})}`);
+        })
+      : [];
   await context.close();
   await browser.close();
 
   const mapList = [...maps].join(",");
+  if (stuckLogs.length) console.log(`[hunt-bot] 换图卡住：${stuckLogs.join(" ｜ ")}`);
+  if (travels === 0 && tToasts.size) console.log(`[hunt-bot] 按T 时的 toast：${[...tToasts].join(" ｜ ")}`);
   const line =
-    `[hunt-bot] ${VIEWPORT.tag} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 换图 ${travels} | ` +
-    `等级 ${first.level}→${maxLevel} 地图 ${mapList} | 当前 ${end.map} 击杀 ${end.kills}/${end.need}（累计 ${first.totalKills}→${end.totalKills}）活怪 ${end.aliveCount} ` +
-    `hp ${end.hp}/${end.maxHp} 新增死亡 ${end.deaths - first.deaths} | pageerror ${pageErrors.length} consoleError ${consoleErrors.length}`;
+    `[hunt-bot] ${VIEWPORT.tag} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 换图 ${travels}（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
+    `等级 ${first.level}→${maxLevel} 地图 ${mapList} | 当前 ${end.map} 击杀 ${end.kills}/${end.need}${end.bossDefeated ? " 首领已破" : " 首领未破"}（累计 ${first.totalKills}→${end.totalKills}）活怪 ${end.aliveCount} 目标 ${end.travelTarget || "-"} ` +
+    `hp ${end.hp}/${end.maxHp} 新增死亡 ${end.deaths - first.deaths} 地面未捡 ${end.dropsCount} | pageerror ${pageErrors.length} consoleError ${consoleErrors.length}`;
+
+  // 收益行：金币 / 经验 / 材料张数 / 装备件数 的净变化 + 药水净耗 + 品质分布
+  const gainedExp = econEnd.level === econStart.level ? econEnd.exp - econStart.exp : `${econStart.level}级→${econEnd.level}级`;
+  // 品质只打「有变化」的档位（a→b），全量分布对判断收益没用，只占字节。
+  const quals = new Set([...Object.keys(econStart.quality), ...Object.keys(econEnd.quality)]);
+  const quaLines =
+    [...quals]
+      .sort()
+      .map((q) => `${q}:${econStart.quality[q] || 0}→${econEnd.quality[q] || 0}`)
+      .join(" ") || "无";
+  const perMin = (value) => Math.round((value / SECS) * 60);
+  const econLine =
+    `[hunt-bot] 收益 ${SECS}s | 金币 ${econEnd.gold - econStart.gold >= 0 ? "+" : ""}${econEnd.gold - econStart.gold} ` +
+    `经验 +${gainedExp} 材料 ${econEnd.matTotal - econStart.matTotal >= 0 ? "+" : ""}${econEnd.matTotal - econStart.matTotal} 张 ` +
+    `装备 ${econStart.equipCount}→${econEnd.equipCount} 药水 ${econStart.potion}→${econEnd.potion}（净 ${econEnd.potion - econStart.potion}）` +
+    ` | 折算/分钟 金币 ${perMin(econEnd.gold - econStart.gold)} 材料 ${perMin(econEnd.matTotal - econStart.matTotal)} 张` +
+    ` | 背包品质 ${quaLines}`;
 
   const failures = [];
   if (pageErrors.length) failures.push(`pageerror ${pageErrors.length} 条：${[...new Set(pageErrors)].slice(0, 4).join(" | ")}`);
@@ -235,6 +335,7 @@ async function main() {
     );
 
   DONE = true;
+  console.log(econLine);
   if (failures.length) {
     console.error(`${line}\n[hunt-bot] FAIL ${failures.join("；")}`);
     process.exitCode = 1;

@@ -310,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.411";
+const CURRENT_APP_VERSION = "0.11.412";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3533,6 +3533,10 @@ const PAUSE_OVERLAY_SUPPRESSED_REASONS = new Set(["settings", "panel", "shop", "
 // 0.11.175：input.js 的拒绝提示也改用它（而不是 pauseState.reason）——浮层叠着时
 // reason 可能停在下面那一层，提示就会写错「怎么退」。
 export function coveredPauseReason() {
+  // 0.11.412：深层每 5 层清层必弹「三选一」，它靠点暂停按钮实现暂停（reason=manual）。
+  // 面板没有关闭/跳过，玩家此时按 T 只会看到「游戏已暂停：点一下画布或按 Esc」——
+  // 那两条退路对这个面板都不成立（Esc 被面板捕获、画布被面板盖住），提示必须改口。
+  if (!$("abyssBlessingModal")?.classList.contains("hidden")) return "blessing";
   if (!$("settingsModal")?.classList.contains("hidden")) return "settings";
   if (
     !$("skillModal")?.classList.contains("hidden") ||
