@@ -3266,6 +3266,10 @@ body {
 .side-panel .region-node {
   flex: 0 0 calc((100% - 10px) / 3);
   min-width: 0;
+  /* 0.11.395：320/360/1024 三档区域卡只有 86px，原来左右内边各 7px → 名字可用 70px，
+     而「001 · 灰烬村外」11px 实测 72px，被 ellipsis 吃掉 2px（末字糊掉一截）。
+     收到 4px 后可用 76px，六个区域名（最长 72px）留 4px 余量；桌面 1440 本来 83px 不受影响。 */
+  padding-inline: 4px;
 }
 .side-panel .region-node .region-name {
   overflow: hidden;

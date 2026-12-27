@@ -29,7 +29,16 @@ const readCards = (page) =>
       clientWidth: list.clientWidth,
       nodes: [...list.querySelectorAll(".region-node")].map((node) => {
         const r = node.getBoundingClientRect();
-        return { l: +r.left.toFixed(1), r: +r.right.toFixed(1), w: +r.width.toFixed(1) };
+        // 0.11.395：卡片只有 86px，名字原来可用 70px 而「001 · 灰烬村外」需 72px，
+        // 被 ellipsis 吃掉 2px（末字糊掉一截）——这里把「名字不得被截」钉死。
+        const name = node.querySelector(".region-name");
+        return {
+          l: +r.left.toFixed(1),
+          r: +r.right.toFixed(1),
+          w: +r.width.toFixed(1),
+          name: name ? name.textContent : "",
+          nameOverflow: name ? name.scrollWidth - name.clientWidth : 0
+        };
       })
     };
   });
@@ -66,6 +75,14 @@ const readCards = (page) =>
 
       const fullyVisible = cards.nodes.filter((n) => n.l >= cards.listLeft - 0.5 && n.r <= cards.listRight + 0.5);
       assert.ok(fullyVisible.length >= 1, `${viewport.name}：区域卡至少要有一张完整可见，实际 ${JSON.stringify(cards.nodes)}`);
+
+      // 0.11.395：区域名不得被 ellipsis 截断（86px 卡片里「001 · 灰烬村外」曾差 2px）。
+      const truncated = cards.nodes.filter((node) => node.nameOverflow > 1);
+      assert.deepEqual(
+        truncated.map((node) => `${node.name}+${node.nameOverflow}px`),
+        [],
+        `${viewport.name}：区域名被省略号截断 ${JSON.stringify(truncated)}`
+      );
 
       assert.ok(
         cards.scrollWidth > cards.clientWidth,
