@@ -321,6 +321,10 @@ export function renderPlayer() {
   const potionCap = state.potionCap ?? -1;
   setText($("potionCount"), potionCap < 0 ? state.player.potion : `${state.player.potion}/${potionCap}`);
   setClass($("potionBtn"), "capped", potionCap >= 0);
+  // 0.11.394：无上限但药水到两位数（10–99）时，窄档 48/54px 按钮装不下「图标 16 + 药水 19 + 12.3」，
+  // 实测数字右缘越过按钮边框 0.08–1.36px（溢出 2–3px）。两位数时给按钮加 num2，
+  // 由窄档媒体查询隐藏「药水」二字（图标本身就是药瓶，不会歧义），一位数仍保留文案。
+  setClass($("potionBtn"), "num2", potionCap < 0 && String(state.player.potion).length >= 2);
   // 战斗统计与罪恶值：PK 状态一眼可见（红名用红色胶囊）。
   // 0.4.2 伤害估算（P1-7）：复用 computeDamage 对「本区中位防御怪」的普攻期望（方差取 1.0），
   // 让强化 / 重铸 / 换装的攻击收益直接可读；破甲期一并提供对照。

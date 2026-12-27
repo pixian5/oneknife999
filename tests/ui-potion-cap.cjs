@@ -6,6 +6,8 @@
 //  B. 同页 loadMap 回常规主线：上限消失，药水格回到纯数字、「药水」字样回来；
 //  C. 灰烬战士第 60 关（capFrom=51）：药水格显示「1/1」——这是主线玩家第一次能看见「每关只带 1 瓶」。
 // 另外在 320×480 极窄视口核对：药水按钮内容不得溢出（overflow:hidden 会把「/3」吃掉）。
+//  D. 0.11.394：无上限但两位数（20 瓶）时，48/54px 按钮原本溢出 2–3px、数字右缘越框 0.08–1.36px；
+//     现在按钮带 num2 类隐藏「药水」二字，要求竖屏 320 与横屏 844×390 都零溢出、数字距右边框 ≥4px。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -94,6 +96,11 @@ const read = (page) =>
       cappedClass: btn?.classList.contains("capped") ?? null,
       // overflow:hidden 会把超出部分直接吃掉，所以既看 scrollWidth 也看实际文案。
       overflow: btn ? btn.scrollWidth - btn.clientWidth : 0,
+      // 0.11.394：两位数药水（10–99）时数字右缘距按钮右边框的实际距离（负数＝数字压出边框）。
+      num2Class: btn?.classList.contains("num2") ?? null,
+      gapRight: btn
+        ? +(btn.getBoundingClientRect().right - document.getElementById("potionCount").getBoundingClientRect().right).toFixed(2)
+        : null,
       potion: window.__ONEKNIFE_E2E__.testApi.state().player.potion
     };
   });
@@ -170,7 +177,34 @@ const read = (page) =>
   assert.equal(late.count, "1/1", `灰烬后段战士药水格应为「1/1」，实际「${late.count}」`);
   assert.equal(late.potion, 1, `灰烬第 60 关应削到 1 瓶，实际 ${late.potion}`);
 
-  console.log(`POTION CAP PASS：深层 ${capped.count} ｜ 主线 ${free.count} ｜ 灰烬后段 ${late.count}`);
+  // D. 无上限 + 两位数药水（20 瓶）：窄档按钮装不下「图标 + 药水 + 两位数字」。
+  const many = buildSave({ classId: "mage", difficulty: "normal", mapId: "stage_010", abyssFloor: 0, potion: 20, catalog });
+  await seedAndReload(page, many);
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === "stage_010", null, {
+    timeout: 20000
+  });
+  await page.waitForFunction(() => (document.getElementById("potionCount")?.textContent || "").trim() === "20", null, {
+    timeout: 8000
+  });
+  await page.setViewportSize({ width: 320, height: 480 });
+  await ensureDeferredCss(page);
+  const twoDigitPortrait = await read(page);
+  assert.equal(twoDigitPortrait.num2Class, true, "两位数药水时按钮要带 num2 类（窄档靠它隐藏「药水」二字）");
+  assert.equal(twoDigitPortrait.labelShown, false, "两位数药水时「药水」二字必须让位（320px 装不下）");
+  assert.ok(twoDigitPortrait.overflow <= 1, `320px 两位数药水不得被裁，实际溢出 ${twoDigitPortrait.overflow}px`);
+  assert.ok(twoDigitPortrait.gapRight >= 4, `320px 两位数药水数字距右边框应 ≥4px，实际 ${twoDigitPortrait.gapRight}px`);
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await ensureDeferredCss(page);
+  const twoDigitLandscape = await read(page);
+  assert.equal(twoDigitLandscape.labelShown, false, "横屏两位数药水同样隐藏「药水」二字");
+  assert.ok(twoDigitLandscape.overflow <= 1, `横屏两位数药水不得被裁，实际溢出 ${twoDigitLandscape.overflow}px`);
+  assert.ok(twoDigitLandscape.gapRight >= 4, `横屏两位数药水数字距右边框应 ≥4px，实际 ${twoDigitLandscape.gapRight}px`);
+
+  console.log(
+    `POTION CAP PASS：深层 ${capped.count} ｜ 主线 ${free.count} ｜ 灰烬后段 ${late.count} ｜ ` +
+      `两位数竖屏 ${twoDigitPortrait.count}（距右 ${twoDigitPortrait.gapRight}px）｜ 横屏 ${twoDigitLandscape.count}（距右 ${twoDigitLandscape.gapRight}px）`
+  );
   assert.deepEqual(errors, [], `不应有页面错误：${errors.join(" | ")}`);
   await browser.close();
 })().catch((error) => {

@@ -3059,6 +3059,10 @@ body {
   .potion-button i {
     font-size: 9.5px;
   }
+  /* 0.11.394：同横屏——54px 按钮里两位数药水会溢出 3px、数字右缘只剩 1.36px，隐藏「药水」二字。 */
+  .potion-button.num2 i {
+    display: none;
+  }
   .potion-button b {
     font-size: 11px;
   }
@@ -4232,6 +4236,11 @@ body.paused .action-bar {
   }
   .potion-button i {
     font-size: 9.5px;
+  }
+  /* 0.11.394：两位数药水（10–99）时 48px 按钮装不下「图标 16 + 药水 19 + 数字 12.3」，
+     实测溢出 2px、数字右缘越框 0.08px；隐藏「药水」二字给数字腾位（一位数仍显示）。 */
+  .potion-button.num2 i {
+    display: none;
   }
   .potion-button b {
     font-size: 10px;
