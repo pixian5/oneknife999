@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.11.387 — 2026-12-27
+
+### 竖屏 172px 侧栏档：任务链内容 132px 硬切、标题词内断字
+
+- 真实可见缺陷（390×844 / 412×915 / 600×960，满级存档）：`.quest-chain-card` 高 172px、内容 302px 且 `overflow-y:hidden`
+  —— 10 个任务链节点 + 承接文案里 **132px 永远看不到也滚不到**；玩家卡同样差 8px。
+  标题「第10章 · 帝陵终境 · 任务链」被右侧「10/10 完成」挤成两行，从「任 / 务链」处断字。
+- 根因：`@media (max-width:760px) and (min-height:661px) and (orientation:portrait)` 只给
+  `.side-panel > section` 定了 `height:172px`，没定 overflow → 继承基础 `.panel-block{overflow:hidden}`；
+  矮屏档（≤660）写的是 `overflow-y:auto`，更高的手机反而看不全。
+- 改法：该档补 `overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain`；
+  任务链标题 11px + `nowrap`、进度 10px、标题行 `flex-wrap:wrap`（标题永远一行，进度独自落第二行）。
+- 实测 390/412/600 `scrollTop 0→132`、最后节点可见、七张卡全部可达；卡高仍 172，320×480 档不变。
+- 门禁：单测 792/792、check 19/19、首屏 75,986B / 77,000B（余 1,014B）、deferred 68,573B、全量 UI 135/135。
+
 ## 0.11.386 — 2026-12-27
 
 ### 通关庆典卡（百图 / 深渊尽头）：数字被省略号吃掉、击杀/死亡比交错折行、超视口上下被裁

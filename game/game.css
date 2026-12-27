@@ -4304,6 +4304,27 @@ body.paused .action-bar {
   }
   .side-panel > section {
     height: 172px;
+    /* 0.11.387：这一档只定了高、没定 overflow —— 于是继承基础 `.panel-block { overflow: hidden }`，
+       内容高于 172px 就被硬切且滚不到。任务链卡在 390×844 需要 302px（标题 + 奖励行 + 10 个节点
+       + 承接文案），实测 132px 永远看不到；玩家卡也差 8px。矮屏档（≤660）一直是 auto，这里补齐同口径。 */
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* 0.11.387：任务链卡的标题「第10章 · 帝陵终境 · 任务链」+ 右侧「10/10 完成」在 194px 里挤成两行，
+     而且是从「任 / 务链」处断字（截图上读作「… · 任」换行「务链」）。标题压到 11px、进度 10px，
+     并允许两者整块换行：标题永远保持一行，进度不够位就独自落到第二行。 */
+  .side-panel > section.quest-chain-card .section-heading {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    font-size: 11px;
+  }
+  .side-panel > section.quest-chain-card .section-heading > span:first-child {
+    white-space: nowrap;
+  }
+  .side-panel > section.quest-chain-card .quest-chain-tip {
+    font-size: 10px;
   }
 
   /* 0.11.206：390×844 / 412×915 / 430×932 / 600×960 这四档画布够大，目标卡一直留着完整四段
