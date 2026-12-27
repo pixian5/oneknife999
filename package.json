@@ -133,7 +133,7 @@
     "test:ui:objective-dock": "node tests/ui-objective-dock.cjs",
     "test:ui:canvas-keys": "node tests/ui-canvas-keys.cjs",
     "test:ui:region-cards": "node tests/ui-region-cards.cjs",
-    "test:ui:click-coverage": "node tests/ui-click-coverage.cjs",
+    "test:ui:click-coverage": "CLICK_VIEWPORTS=desktop node tests/ui-click-coverage.cjs",
     "test:ui:guide-complete": "node tests/ui-guide-complete.cjs",
     "test:ui:boss-tooltip": "node tests/ui-boss-tooltip.cjs",
     "test:ui:nameplate-beam": "node tests/ui-nameplate-beam.cjs",
@@ -207,7 +207,8 @@
     "icons:shrink": "python3 tools/shrink-icons.py",
     "portraits:shrink": "python3 tools/shrink-icons.py --family portraits",
     "assets:audit": "node tools/asset-size-audit.mjs",
-    "backdrop:shrink": "python3 tools/shrink-icons.py --family abyssbg"
+    "backdrop:shrink": "python3 tools/shrink-icons.py --family abyssbg",
+    "test:ui:click-coverage-mobile": "CLICK_VIEWPORTS=mobile node tests/ui-click-coverage.cjs"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",

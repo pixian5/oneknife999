@@ -22,10 +22,18 @@ const payload = require("../saves/mage-100-complete.json");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
-const VIEWPORTS = [
+// 0.11.402：整条跑完约 480s，会撞套件单条 240s 上限（0.11.402 实测 SIGKILL）。
+// 拆成 desktop / mobile 两条 npm script（CLICK_VIEWPORTS 选择），并把每步等待压到刚好够用。
+const ALL_VIEWPORTS = [
   { name: "desktop", width: 1440, height: 900 },
   { name: "mobile", width: 390, height: 844 }
 ];
+const WANTED = (process.env.CLICK_VIEWPORTS || "desktop")
+  .split(",")
+  .map((item) => item.trim())
+  .filter(Boolean);
+const VIEWPORTS = ALL_VIEWPORTS.filter((viewport) => WANTED.includes(viewport.name));
+if (!VIEWPORTS.length) throw new Error(`CLICK_VIEWPORTS 无效：${process.env.CLICK_VIEWPORTS}`);
 
 // 造两件未穿戴武器，让背包格同时有「更强 / 更弱」两种角标与提示（点击路径最全）。
 function makeSave() {
@@ -133,17 +141,24 @@ async function sweep(page, pageErrors, scopeLabel, { skipIds = [], reopen = null
     const errorsBefore = pageErrors.length;
     // 先清 toast（这一步本身会产生 DOM 变更），**等一拍后再清零计数**，
     // 否则「清 toast」的变更会被算成按钮的反应，所有按钮都假绿。
-    await page.evaluate(() => {
-      const toast = document.getElementById("toast");
-      if (toast) {
-        toast.classList.remove("show");
-        toast.textContent = "";
-      }
-    });
-    await page.waitForTimeout(60);
-    await page.evaluate(() => {
-      window.__CLICK_MUT = 0;
-    });
+    // 清 toast 与清零计数放在同一次 evaluate 里，并等两帧：MutationObserver 的回调是异步派发的，
+    // 等清 toast 的记录都投递完再清零，既不会把「清 toast」算成反馈，也不用额外一次往返（省 60ms/按钮）。
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const toast = document.getElementById("toast");
+          if (toast) {
+            toast.classList.remove("show");
+            toast.textContent = "";
+          }
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              window.__CLICK_MUT = 0;
+              resolve();
+            })
+          );
+        })
+    );
     const target = page.locator("button").nth(button.index);
     if (!(await target.isVisible().catch(() => false))) {
       if (!reopen) continue;
@@ -155,7 +170,7 @@ async function sweep(page, pageErrors, scopeLabel, { skipIds = [], reopen = null
       .then(() => true)
       .catch(() => false);
     if (!clicked) continue;
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(220);
     const after = await page.evaluate((index) => {
       const el = document.querySelectorAll("button")[index];
       const toast = document.getElementById("toast");
@@ -170,7 +185,7 @@ async function sweep(page, pageErrors, scopeLabel, { skipIds = [], reopen = null
     if (!after.mutations && !after.toast && !after.confirming) silent.push(`${scopeLabel} → ${label}`);
     // 关掉浮层 / 退出确认态，避免影响下一个按钮
     await page.keyboard.press("Escape").catch(() => {});
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(40);
   }
   return { rows, silent };
 }
