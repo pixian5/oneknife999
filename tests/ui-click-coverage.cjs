@@ -66,6 +66,20 @@ async function boot(browser, viewport) {
   // 必须显式等 deferred CSS 到位：本用例会读按钮几何做点击，靠固定 sleep 猜样式到没到，
   // deferred 体积一变就会假红（单测 ui-deferred-wait 也把这条锁死了）。
   await ensureDeferredCss(page);
+  // 等 HUD 真正铺满再开始点数：只等 snapshot().player 时，侧栏后 3 个面板（含区域卡、装备格）
+  // 还没渲染完，可见按钮数会在 26 / 41 之间跳 —— 少算的那 15 个等于白漏。
+  await page
+    .waitForFunction(
+      () =>
+        document.querySelectorAll(".side-panel > section").length >= 6 &&
+        (document.getElementById("regionList")?.children.length || 0) > 0 &&
+        // 背包格与装备格来自懒包 render-hud-panels：只等侧栏 section 会跑在它前面，
+        // 少这 24 个格子就少覆盖 15 个按钮（实测基础屏数量在 26 / 41 之间跳）。
+        document.querySelectorAll(".inventory-slot").length >= 12 &&
+        document.querySelectorAll(".equipment-slot").length >= 12,
+      { timeout: 20000 }
+    )
+    .catch(() => {});
   await page.waitForTimeout(300);
   await page.evaluate(() => {
     window.__CLICK_MUT = 0;
@@ -108,68 +122,112 @@ const clickByIndex = (page, index) =>
     .then(() => true)
     .catch(() => false);
 
+// 单次普查：对「当前可见且未 disabled」的按钮逐个真实点击。
+// reopen：点完被 Esc 关掉面板后用来重新打开（面板内按钮需要，基础屏不需要）。
+async function sweep(page, pageErrors, scopeLabel, { skipIds = [], reopen = null, minCount = 8 } = {}) {
+  const buttons = (await listButtons(page)).filter((b) => !skipIds.includes(b.id));
+  assert.ok(buttons.length >= minCount, `${scopeLabel}：可见按钮只有 ${buttons.length} 个（期望 ≥ ${minCount}），面板可能没打开`);
+  const rows = [];
+  const silent = [];
+  for (const button of buttons) {
+    const errorsBefore = pageErrors.length;
+    // 先清 toast（这一步本身会产生 DOM 变更），**等一拍后再清零计数**，
+    // 否则「清 toast」的变更会被算成按钮的反应，所有按钮都假绿。
+    await page.evaluate(() => {
+      const toast = document.getElementById("toast");
+      if (toast) {
+        toast.classList.remove("show");
+        toast.textContent = "";
+      }
+    });
+    await page.waitForTimeout(60);
+    await page.evaluate(() => {
+      window.__CLICK_MUT = 0;
+    });
+    const target = page.locator("button").nth(button.index);
+    if (!(await target.isVisible().catch(() => false))) {
+      if (!reopen) continue;
+      await reopen();
+      if (!(await target.isVisible().catch(() => false))) continue;
+    }
+    const clicked = await target
+      .click({ force: true, timeout: 4000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!clicked) continue;
+    await page.waitForTimeout(350);
+    const after = await page.evaluate((index) => {
+      const el = document.querySelectorAll("button")[index];
+      const toast = document.getElementById("toast");
+      return {
+        mutations: window.__CLICK_MUT,
+        toast: toast && toast.classList.contains("show") ? toast.textContent.trim() : "",
+        confirming: Boolean(el && (el.classList.contains("confirming") || el.dataset.confirm))
+      };
+    }, button.index);
+    const label = button.id || `${button.cls}/${button.text}`;
+    rows.push({ label, ...after, errors: pageErrors.slice(errorsBefore) });
+    if (!after.mutations && !after.toast && !after.confirming) silent.push(`${scopeLabel} → ${label}`);
+    // 关掉浮层 / 退出确认态，避免影响下一个按钮
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(120);
+  }
+  return { rows, silent };
+}
+
+// 面板阶段：点开每个顶栏面板，把面板里的按钮也逐个点一遍。
+// 0.11.401 之前「可见按钮」只覆盖进游戏那一屏（26 个）；面板里有 200 来个按钮，
+// 它们同样是「回调里写错名字 → 静默失败」的高发区，只是要先把面板打开。
+const PANELS = [
+  { id: "skillBtn", name: "技能", desktop: true, mobile: true },
+  { id: "difficultyBtn", name: "难度", desktop: true, mobile: true },
+  { id: "bestiaryBtn", name: "图鉴", desktop: true, mobile: true },
+  { id: "settingsBtn", name: "设置", desktop: true, mobile: false },
+  { id: "travelBtn", name: "旅行", desktop: true, mobile: false }
+];
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
     for (const viewport of VIEWPORTS) {
       const { context, page, pageErrors } = await boot(browser, viewport);
-      const buttons = await listButtons(page);
-      assert.ok(buttons.length >= 15, `${viewport.name}：可见按钮只有 ${buttons.length} 个，页面可能没进游戏`);
+      const mobile = viewport.width < 1000;
 
-      const silent = [];
-      const rows = [];
-      for (const button of buttons) {
-        const errorsBefore = pageErrors.length;
-        // 先清 toast（这一步本身会产生 DOM 变更），**清完之后再清零计数**，
-        // 否则「清 toast」的变更会被算成按钮的反应，所有按钮都假绿。
-        await page.evaluate(() => {
-          const toast = document.getElementById("toast");
-          if (toast) {
-            toast.classList.remove("show");
-            toast.textContent = "";
-          }
+      const base = await sweep(page, pageErrors, viewport.name, { minCount: 15 });
+      const silent = [...base.silent];
+      let rows = base.rows.length;
+
+      // —— 面板阶段 ——
+      const panelStats = [];
+      for (const panel of PANELS) {
+        if (mobile ? !panel.mobile : !panel.desktop) continue;
+        const opener = page.locator(`#${panel.id}`);
+        if (!(await opener.count()) || !(await opener.isVisible().catch(() => false))) continue;
+        const open = async () => {
+          await opener.click({ force: true }).catch(() => {});
+          await page.waitForTimeout(420);
+        };
+        await open();
+        const result = await sweep(page, pageErrors, `${viewport.name}·${panel.name}`, {
+          skipIds: PANELS.map((item) => item.id),
+          reopen: open,
+          minCount: panel.id === "travelBtn" ? 4 : 8
         });
-        await page.waitForTimeout(60);
-        await page.evaluate(() => {
-          window.__CLICK_MUT = 0;
-        });
-        const clicked = await clickByIndex(page, button.index).catch(() => false);
-        if (!clicked) continue;
-        await page.waitForTimeout(350);
-        const after = await page.evaluate((index) => {
-          const el = document.querySelectorAll("button")[index];
-          const toast = document.getElementById("toast");
-          return {
-            mutations: window.__CLICK_MUT,
-            toast: toast && toast.classList.contains("show") ? toast.textContent.trim() : "",
-            confirming: Boolean(el && (el.classList.contains("confirming") || el.dataset.confirm))
-          };
-        }, button.index);
-        const newErrors = pageErrors.slice(errorsBefore);
-        const label = button.id || `${button.cls}/${button.text}`;
-        rows.push({ label, ...after, errors: newErrors });
-        if (!after.mutations && !after.toast && !after.confirming) silent.push(label);
-        // 关掉浮层 / 退出确认态，避免影响下一个按钮
+        silent.push(...result.silent);
+        rows += result.rows.length;
+        panelStats.push(`${panel.name} ${result.rows.length}`);
         await page.keyboard.press("Escape").catch(() => {});
-        await page.waitForTimeout(120);
+        await page.waitForTimeout(200);
       }
 
-      const crashing = rows.filter((row) => row.errors.length);
-      assert.deepEqual(
-        crashing.map((row) => `${row.label}: ${row.errors.join(" | ")}`),
-        [],
-        `${viewport.name}：点击后有 pageerror（处理函数里调用了不存在的东西？）`
-      );
+      const crashing = [];
+      for (const error of pageErrors) crashing.push(error);
+      assert.deepEqual(crashing, [], `${viewport.name}：点击后有 pageerror（处理函数里调用了不存在的东西？）`);
       assert.deepEqual(silent, [], `${viewport.name}：以下按钮点了完全没有反应（无 DOM 变更 / 无 toast / 无确认态）`);
 
-      const withToast = rows.filter((row) => row.toast).length;
-      const withConfirm = rows.filter((row) => row.confirming).length;
       console.log(
-        `PASS ${viewport.name}：${rows.length} 个可见按钮全部有反馈（toast ${withToast} · 确认态 ${withConfirm} · 纯 DOM 变更 ${
-          rows.length - withToast - withConfirm
-        }），pageerror 0`
+        `PASS ${viewport.name}：${rows} 个按钮全部有反馈（基础屏 ${base.rows.length} · 面板 ${panelStats.join(" / ") || "无"}），pageerror ${pageErrors.length}`
       );
-      assert.deepEqual(pageErrors, [], `${viewport.name}：整轮出现 pageerror ${pageErrors.join(" | ")}`);
       await context.close();
     }
   } finally {
