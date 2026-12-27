@@ -410,6 +410,20 @@ async function waitToastIdle(page, timeout = 14000) {
   throw new Error(`toast 队列 ${timeout}ms 内没有排空`);
 }
 
+// 商店按钮偶发「点空」：`renderAll` 会把 #shopGoods / #shopReforge 的节点整段换掉，
+// 点击若正好落在替换瞬间，事件会派发到已脱离文档的旧节点——状态一点没变（不是产品错）。
+// 这里只做「钱没动就补点一次」；只要金币变了就立刻停手，金额对不对仍交给后面的精确断言，不会掩盖错价。
+async function clickShopSpend(page, click, beforeGold, timeout = 1500) {
+  for (let i = 0; i < 2; i += 1) {
+    await click();
+    const moved = await page
+      .waitForFunction((gold) => window.__ONEKNIFE_E2E__.snapshot().player.gold < gold, beforeGold, { timeout })
+      .then(() => true)
+      .catch(() => false);
+    if (moved) return;
+  }
+}
+
 async function openShop(page) {
   await page.keyboard.press("f");
   await waitFor(page, () => !document.getElementById("shopCard")?.classList.contains("hidden"), null, 6000);
@@ -489,7 +503,7 @@ async function checkShopBuy(page) {
   const orePrice = Number((oreLabel.match(/(\d+)\s*金币/) || [])[1]);
   assert.ok(Number.isFinite(orePrice) && orePrice > 0, `材料价签读不出来（${oreLabel}）`);
 
-  await oreBtn.click({ force: true });
+  await clickShopSpend(page, () => oreBtn.click({ force: true }), before.player.gold);
   await waitSnapshot(page, `s.player.gold === ${before.player.gold - orePrice}`);
   const afterOre = await snapshot(page);
   assert.equal(
@@ -511,7 +525,7 @@ async function checkShopBuy(page) {
   const potionBtn = page.locator('#shopGoods [data-buy="potion"]').first();
   const potionPrice = Number(((await potionBtn.innerText()).trim().match(/(\d+)\s*金币/) || [])[1]);
   const mid = await snapshot(page);
-  await potionBtn.click({ force: true });
+  await clickShopSpend(page, () => potionBtn.click({ force: true }), mid.player.gold);
   await waitSnapshot(page, `s.player.potion === ${mid.player.potion + 1}`);
   const afterPotion = await snapshot(page);
   assert.equal(afterPotion.player.potion, mid.player.potion + 1, `买药水没加药（${mid.player.potion} → ${afterPotion.player.potion}）`);
@@ -593,7 +607,7 @@ async function checkShopFullBag(page) {
   const oreBtn = page.locator('#shopGoods [data-buy="material"]').first();
   const orePrice = Number(((await oreBtn.innerText()).match(/(\d+)\s*金币/) || [])[1]);
   const beforeBuy = await snapshot(page);
-  await oreBtn.click({ force: true });
+  await clickShopSpend(page, () => oreBtn.click({ force: true }), beforeBuy.player.gold);
   await waitSnapshot(page, `s.player.gold === ${beforeBuy.player.gold - orePrice}`);
   const afterBuy = await snapshot(page);
   assert.equal(afterBuy.player.gold, beforeBuy.player.gold - orePrice, `满包时买材料金币没有恰好 -${orePrice}`);
