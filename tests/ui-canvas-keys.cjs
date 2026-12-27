@@ -106,6 +106,15 @@ function readKeys(page) {
       guideRect: guideVisible ? rect(guide) : null,
       travelRect: travelVisible ? rect(travel) : null,
       pauseInteract: overlap(pause, interact),
+      // 0.11.396：两键的标签原来在 320×480 被压到 8px（约 1.75mm），抬到 9px；顺手钉住不溢出。
+      pauseLabelFs: (() => {
+        const el = document.querySelector("#pauseBtn span");
+        return el ? parseFloat(getComputedStyle(el).fontSize) : 0;
+      })(),
+      interactLabelFs: (() => {
+        const el = document.querySelector("#interactBtn span");
+        return el ? parseFloat(getComputedStyle(el).fontSize) : 0;
+      })(),
       pauseGuide: overlap(pause, guideVisible ? rect(guide) : null),
       interactGuide: overlap(interact, guideVisible ? rect(guide) : null),
       pauseTravel: overlap(pause, travelVisible ? rect(travel) : null),
@@ -131,6 +140,9 @@ function assertKeys(layout, label) {
     `${label}：交互键 ${layout.interact.width}×${layout.interact.height} 太小`
   );
   assert.equal(layout.pauseInteract, 0, `${label}：暂停键与交互键重叠 ${layout.pauseInteract}px²`);
+  // 0.11.396：极矮档「暂停」「交互」标签 ≥9px，否则手机上看不出是什么键。
+  assert.ok(layout.pauseLabelFs >= 9, `${label}：暂停键标签 ${layout.pauseLabelFs}px < 9px`);
+  assert.ok(layout.interactLabelFs >= 9, `${label}：交互键标签 ${layout.interactLabelFs}px < 9px`);
   // 0.11.391：视觉盒子可以小（画布只有 69 高），但真实能点中的尺寸必须 ≥40（宽松触摸线）、交互键守 44。
   assert.ok(
     layout.pauseHit && Math.min(layout.pauseHit.width, layout.pauseHit.height) >= 40,

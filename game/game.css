@@ -3165,10 +3165,13 @@ body {
    装备图只剩 5px。窄档把槽名压到 7px/8px、战力 9px/10px，合计 18px，图中上部仍留 8px 可辨；
    文字横向均不重叠（实测 12 个格子 0 相交、0 越界）。桌面 ≥761 保持 8px + 9.5px。 */
 @media (max-width: 760px) {
+  /* 0.11.396：7px 的汉字在 320/360 上已糊成一团（约 1.75mm）。抬到 8px/9px 后
+     文字块 19px（槽 26px），装备图顶部仍有 6px；实测 12 格三字槽名（左/右手镯、左/右戒指）
+     零横向溢出、槽名与战力零相交。 */
   .equipment-slot .slot-name {
     bottom: 10px;
-    font-size: 7px;
-    line-height: 8px;
+    font-size: 8px;
+    line-height: 9px;
   }
   .equipment-slot .slot-power {
     font-size: 9px;
@@ -3755,8 +3758,9 @@ body.paused .action-bar {
   .canvas-wrap .canvas-pause b {
     font-size: 13px;
   }
+  /* 0.11.396：8px「暂停」在 34×30 的键上读不出，抬到 9px（内容高 13 + 9 = 22 ≤ 30 − 2）。 */
   .canvas-wrap .canvas-pause span {
-    font-size: 8px;
+    font-size: 9px;
     line-height: 1;
   }
   .canvas-wrap .canvas-interact {
@@ -3770,8 +3774,9 @@ body.paused .action-bar {
   .canvas-wrap .canvas-interact b {
     font-size: 14px;
   }
+  /* 0.11.396：同上，「交互」8→9px（44×44 的键里内容高 14 + 9 = 23）。 */
   .canvas-wrap .canvas-interact span {
-    font-size: 8px;
+    font-size: 9px;
     line-height: 1;
   }
 }

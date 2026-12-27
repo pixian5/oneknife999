@@ -99,6 +99,25 @@ async function audit(browser, viewport) {
       slotCount: slots.length,
       slotsVisible: slots.filter((rect) => rect.width > 0 && rect.height >= 22).length,
       slotMinHeight: Math.min(...slots.map((rect) => rect.height)),
+      // 0.11.396：槽名7px 在手机上糊成一团，抬到 8px；顺手把「槽名 × 战力」纵向相交钉住
+      // （0.11.390 之前两者同处 bottom:2px，横向重叠 12.4px 读作「武238」）。
+      slotNameFs: (() => {
+        const name = document.querySelector(".equipment-slot .slot-name");
+        return name ? parseFloat(getComputedStyle(name).fontSize) : 0;
+      })(),
+      slotNameOverlap: [...document.querySelectorAll(".equipment-slot")].filter((slot) => {
+        const name = slot.querySelector(".slot-name");
+        const power = slot.querySelector(".slot-power");
+        if (!name || !power) return false;
+        const n = name.getBoundingClientRect();
+        const p = power.getBoundingClientRect();
+        return (
+          n.width > 0 &&
+          p.width > 0 &&
+          Math.min(n.right, p.right) - Math.max(n.left, p.left) > 0.5 &&
+          Math.min(n.bottom, p.bottom) - Math.max(n.top, p.top) > 0.5
+        );
+      }).length,
       // 0.11.98：画布内四块绝对定位浮层——引导条不许压住目标卡 / 首领告警 / 底部操作提示。
       overlays: (() => {
         const box = (selector) => {
@@ -220,6 +239,10 @@ async function audit(browser, viewport) {
     12,
     `${tag} 装备格有 ${12 - data.slotsVisible} 个不可见或矮于 ${minSlot}px（最小 ${Math.round(data.slotMinHeight)}px）`
   );
+
+  // 3.1 0.11.396：装备槽名 ≥8px（7px 中文在 320/360 上不可读），且与战力数字不得相交。
+  assert.ok(data.slotNameFs >= 8, `${tag} 装备槽名 ${data.slotNameFs}px < 8px`);
+  assert.equal(data.slotNameOverlap, 0, `${tag} 有 ${data.slotNameOverlap} 个装备格的槽名与战力数字相交`);
 
   // 4. 画布可玩面积
   assert.ok(data.canvas.width > 260, `${tag} 画布宽度不足：${Math.round(data.canvas.width)}px`);
