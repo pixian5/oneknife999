@@ -2032,12 +2032,16 @@ body {
 }
 /* 0.11.390：祝福百分比原来贴 bottom:11px，正好压进新的槽名行；26px 格子里没有第三行位置，
    改到顶部居中（MAX 在左上、+N 在右上，三者同现极少且互不重叠）。 */
+/* 0.11.399：上面「三者同现极少且互不重叠」的假设被实测推翻——同现一点都不少，而且必然压字：
+   1440 档 47.7px 格子 MAX×祝福压 26.5px²、祝福×+N 压 4.5px²；1024 档 41.3px 压 48.7 / 23.5px²；
+   手机档 26–28.7px 三枚互相压 57–98px²，还压到槽名。改成「分列两端」：默认贴左，
+   满强化时贴右（那时左侧是 MAX，+N 已按下方规则隐藏）。 */
 .equipment-slot .slot-bless {
   position: absolute;
   top: 1px;
   bottom: auto;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 3px;
+  transform: none;
   color: var(--teal);
   font-size: 7px;
 }
@@ -2049,6 +2053,15 @@ body {
   font-size: 7px;
   font-weight: 700;
   letter-spacing: 0.05em;
+}
+/* 0.11.399：满强化时「+15」与「MAX」完全同义（maxed 的定义就是 enhance >= 15），只留 MAX，
+   把右上角让给祝福百分比——两枚 16.6 + 14px 在 47.7px 格子里并列才不压字。 */
+.equipment-slot.maxed .slot-enhance {
+  display: none;
+}
+.equipment-slot.maxed .slot-bless {
+  left: auto;
+  right: 3px;
 }
 /* +15 满强化视觉反馈：金色发光边框 + 内辉（docs/03 强化上限提示）。 */
 .equipment-slot.maxed {
@@ -3182,6 +3195,21 @@ body {
     font-size: 9px;
     line-height: 10px;
   }
+  /* 0.11.399：≤760 档格子只有 26–28.7px，两枚角标并排最省也要 2+14+2+13.6+3 = 34.6px，物理放不下。
+     按信息稀有度排优先级：祝福百分比最稀有（洗练产物），独占顶部；MAX 靠 `.maxed` 的金边与内辉
+     仍然一眼可知上限，+N 等级在 title 与详情条里都有，窄档不再重复占用像素。 */
+  .equipment-slot:has(.slot-bless) .slot-enhance,
+  .equipment-slot:has(.slot-bless) .slot-max {
+    display: none;
+  }
+  .equipment-slot:has(.slot-bless) .slot-bless {
+    left: 3px;
+    right: auto;
+  }
+  /* 顶到 0：390 档实测祝福块 577–584 与槽名 583.67 起只差 0.33px，抬到 0 才有 1px 缝。 */
+  .equipment-slot .slot-bless {
+    top: 0;
+  }
 }
 @media (max-width: 400px) {
   .top-actions .icon-button {
@@ -3194,6 +3222,23 @@ body {
 }
 /* ≤360：品牌文字让位给按钮行，顶栏必须保持一行，否则 320×568 的画布只剩 190px。 */
 @media (max-width: 360px) {
+  /* 0.11.399：26px 格子里顶部只剩 6px 空带（槽名 232 起、战力 242 起），7px 的祝福块要占 7px，
+     实测压槽名 3px（截图读作「12%武器」糊在一起）。6px/6px 正好嵌进 6px 空带，纯数字百分比
+     不适用汉字 8px 底线；数值本身在 title 与详情条里都有完整写法。 */
+  .equipment-slot .slot-bless {
+    font-size: 6px;
+    line-height: 6px;
+    left: 2px;
+  }
+  /* 6px 块占 227–233，槽名原来 232 起，仍压 1px。要让位就得把下面两行整体下移 1px：
+     槽名 233 起（bottom 10 → 9），战力行高 10 → 9（243 起、贴底不动）——
+     只挪槽名不压战力行高的话，槽名底 243 会正好压进战力行顶部（实测 24px²）。 */
+  .equipment-slot .slot-name {
+    bottom: 9px;
+  }
+  .equipment-slot .slot-power {
+    line-height: 9px;
+  }
   .brand-mark {
     width: 30px;
     height: 30px;
