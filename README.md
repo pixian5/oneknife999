@@ -1,3 +1,19 @@
+### 0.11.400 当前开发进度（2026-12-27 17:05）
+
+- **修真实缺陷：区域导航点击「没反应」**。`game/src/render-hud.js` 的区域卡点击回调调用 `showToast(...)`，
+  但该模块从未 import 它 → 线上点任何**非当前**地图卡都抛 `ReferenceError: showToast is not defined`：
+  toast 不出现、地图不切、控制台外零痕迹（1440 / 390 两档各 5 条 pageerror）。
+- 改法：不能直接 import（`render-lazy.js` 被 main 与 render-hud 共享，Rollup 会提成新 chunk，
+  构建断言「main 静态依赖应为 vendor + start-map」立刻红、首屏请求 3 → 4）。改为**事件解耦**：
+  HUD 侧 `hudToast()` 派发 `oneknife:toast`，`render.js` 注册唯一监听转发给 toast 队列，模块图与首屏三包零变化。
+- 实测：5 张非当前图分别给出「尚未通关：普通怪 0/8，裂碑领主未击败」与四条「<图名> 不相邻，需要先走到相邻地图」，
+  `pageerror` 5 → **0**。
+- 回归守卫：`ui-region-cards` 新增「真实鼠标点 3 张非当前图必须出解释 toast」（两档）；
+  新增单测 `hud-toast-boundary`（3 条：禁裸 `showToast(`、禁 `render.js`/`render-lazy.js` 静态 import、必须有监听）。
+- 顺带核查（无缺陷）：背包格 `.slot-delta`（8px）与 `.slot-power`（9px）竖向间距六档零相交、留 3px。
+- 详细：`docs/2026-12-27-1705-区域导航点击静默失败-豆包.md`
+- 进度：`docs/2026-12-27-1705-当前开发进度-豆包.md` ｜ 下一步：`docs/2026-12-27-1705-下一步待实现-豆包.md`
+
 ### 0.11.399 当前开发进度（2026-12-27 16:00）
 
 - **修真实缺陷：装备格三枚角标互相压字**。满强化（MAX）+ 洗练祝福（%）+ 强化等级（+N）同现时，

@@ -33,6 +33,8 @@ const readCards = (page) =>
         // 被 ellipsis 吃掉 2px（末字糊掉一截）——这里把「名字不得被截」钉死。
         const name = node.querySelector(".region-name");
         return {
+          id: node.dataset.mapId,
+          current: node.classList.contains("current"),
           l: +r.left.toFixed(1),
           r: +r.right.toFixed(1),
           w: +r.width.toFixed(1),
@@ -89,9 +91,38 @@ const readCards = (page) =>
         `${viewport.name}：区域列表应仍可横向滚动（后续关卡可达），实际 scrollWidth=${cards.scrollWidth} clientWidth=${cards.clientWidth}`
       );
 
+      // 0.11.400：点区域卡必须有解释（不相邻 / 尚未通关 / 走到发光出口）。
+      // 这条路径此前直接调用未导入的 showToast，线上每次点击都抛
+      // `ReferenceError: showToast is not defined`——静默失败，玩家只看到「点了没反应」。
+      // 这里用真实鼠标逐张点非当前图，断言 toast 真的出现且文案对得上。
+      const nonCurrent = cards.nodes.filter((node) => !node.current).slice(0, 3);
+      for (const node of nonCurrent) {
+        await page.click(`#regionList .region-node[data-map-id="${node.id}"]`, { timeout: 5000 });
+        const toastText = await page
+          .waitForFunction(
+            () => {
+              const toast = document.getElementById("toast");
+              return toast && toast.classList.contains("show") ? toast.textContent : null;
+            },
+            null,
+            { timeout: 4000 }
+          )
+          .then((handle) => handle.jsonValue())
+          .catch(() => "");
+        assert.match(
+          toastText || "",
+          /不相邻|尚未通关|发光出口/,
+          `${viewport.name}：点区域卡「${node.name}」没有给出解释 toast（实际「${toastText}」）`
+        );
+        await page.waitForFunction(() => !document.getElementById("toast").classList.contains("show"), null, {
+          timeout: 4000
+        });
+      }
+
       assert.deepEqual(errors, [], `${viewport.name}：页面异常 ${errors.join(" | ")}`);
       console.log(
-        `PASS ${viewport.name}：容器 ${Math.round(cards.clientWidth)}px 内完整显示 ${fullyVisible.length} 张（每张 ${fullyVisible[0].w}px），无半张卡，列表可横滑`
+        `PASS ${viewport.name}：容器 ${Math.round(cards.clientWidth)}px 内完整显示 ${fullyVisible.length} 张（每张 ${fullyVisible[0].w}px），无半张卡，` +
+          `列表可横滑，点 ${nonCurrent.length} 张非当前图均有解释 toast`
       );
       await context.close();
     }

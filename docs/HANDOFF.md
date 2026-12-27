@@ -16,10 +16,10 @@
 
 | 项           | 值                                                                                       |
 | ------------ | ---------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.399**                                                                             |
+| 当前版本     | **0.11.400**                                                                             |
 | 本轮主题     | 静音键图标被 textContent 抹掉（顶栏 4 图标 + 1 纯文字、宽度差 21px）已修，只替换文本节点 |
 | 代码提交     | 见 `git log`（0.11.360 暗怪提亮；0.11.359 立绘重生成在其前）                             |
-| Tag          | `v0.11.399`（本地 + GitCode + GitHub 镜像同名）                                          |
+| Tag          | `v0.11.400`（本地 + GitCode + GitHub 镜像同名）                                          |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）     |
 | 线上内容版本 | **0.11.398**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）                   |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                    |
@@ -3438,6 +3438,31 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   （先建只读预算工具 → 定「≤35s 且该段需药 ≤5 瓶」→ 逐层反推 `bossTuning[f].hp` → 重钉 39 条断言 → 禁止再引入全局系数）。
 - 验证：定向契约 **9/9**（+2）· 全量单测 **722/722** · check 19/19 · 全量 UI **135/135（873s）** · http-check **97/97** · 首屏 **76,636B（余 364B）**。
 - **部署仍受阻**：Instabox 锁至 2026-12-26 01:18 CST，线上仍 **0.11.289**，积压 **47 版**。
+
+## 163. 0.11.400 区域导航点击「没反应」：`showToast` 未导入
+
+- 缺陷：`game/src/render-hud.js` 的区域导航事件委托里三处 `showToast(...)`，但该模块从未 import 它。
+  三处都在点击回调里，构建不报错、单测碰不到；线上点任何**非当前**地图卡都抛
+  `ReferenceError: showToast is not defined`（实测 1440 / 390 各 5 条 pageerror）：
+  toast 不出、地图不切，玩家体感「点了没反应」。比崩溃更难查——崩溃有红字，静默失败只像卡了。
+- 发现方法：给 `body` 挂 `MutationObserver` 统计点击后 DOM 变更数（找零变更），并保留 `pageerror` 监听；
+  抓栈定位到 `chunks/render-hud-*.js` 回调。上一版「全按钮普查 0 pageerror」是采集时机不对（点击后立刻比对快照）。
+- 改法（第一次尝试作废）：`import { showToast } from "./render-lazy.js"` 会让 Rollup 把 render-lazy 提成共享 chunk，
+  main 多一个静态依赖 → `npm run build` 直接红：`main.js 静态依赖应为 vendor + start-map：["vendor.js","chunks/main-XXXX.js","chunks/start-map.js"]`，
+  首屏请求 3 → 4。**首屏三包断言不能为一行 toast 破掉。**
+- 最终改法（事件解耦，零模块图变更）：`render-hud.js` 内 `hudToast(msg)` 派发
+  `window.dispatchEvent(new CustomEvent("oneknife:toast",{detail:msg}))`，三处调用改用它；
+  `render.js` 顶层 `window.addEventListener("oneknife:toast", e => showToast(e.detail))`。
+  首屏：菜单 12,459B br / 开局三包 56,348B / 3 请求，与改前一致。
+- 实测（1440×900、390×844）：点「002 雾松林」→「尚未通关：普通怪 0/8，裂碑领主未击败」；
+  点 003/004/005/006 → 各自「<图名> 不相邻，需要先走到相邻地图」；点当前图仍提前 return。`pageerror` 5 → **0**。
+- 守卫：① `tests/ui-region-cards.cjs` 新增真实鼠标逐张点前 3 张非当前图，断言 toast 文案匹配
+  `/不相邻|尚未通关|发光出口/` 并等其自然消失（两档 PASS）；② 新增单测 `tests/unit/hud-toast-boundary.test.mjs` 3 条：
+  render-hud 禁裸 `showToast(`、禁静态 import `render.js`/`render-lazy.js`（附首屏原因）、render.js 必须有监听。
+- 顺带核查（无缺陷，记账）：背包格 `.slot-delta`(8px) 与 `.slot-power`(9px) 六档（1440/1024/800/390/375/320）零相交、
+  竖向留 3px，`+162` 宽 18.03px ≤ 格宽 26.8px——不需要抬字号。
+- 门禁：单测 795/795 · check 19/19 · 首屏 76,031B / 77,000B（余 969B）· 全量 UI 见下。
+- 轮次文档：`docs/2026-12-27-1705-区域导航点击静默失败-豆包.md`。
 
 ## 162. 0.11.399 装备格三枚角标（MAX / 祝福 % / +N）互相压字
 

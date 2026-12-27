@@ -601,6 +601,18 @@ function renderMapHeader() {
   setHtml($("mapDynamics"), dynamics.join(""));
 }
 
+// 0.11.400：区域导航点击要 toast 解释「为什么不能去」，但本模块此前直接调用了未导入的 showToast——
+// 构建不报错（调用在回调里）、单测碰不到，线上点一下就是 ReferenceError: showToast is not defined，
+// 区域导航「点了没反应」，玩家只会以为卡了。
+// 不能 `import { showToast } from "./render-lazy.js"`：那会让 main 多出一个静态依赖 chunk
+// （构建断言 `main.js 静态依赖应为 vendor + start-map` 立刻红，首屏请求数 3 → 4）。
+// 这里改用事件解耦：本模块只发 `oneknife:toast`，由持有 toast 队列的 render 侧监听转发。
+function hudToast(message) {
+  const text = String(message ?? "");
+  if (!text) return;
+  window.dispatchEvent(new CustomEvent("oneknife:toast", { detail: text }));
+}
+
 // 区域导航点击使用事件委托，只在模块加载时绑定一次，避免随列表重建反复绑定监听器。
 $("regionList").addEventListener("click", (event) => {
   const button = event.target.closest("[data-map-id]");
@@ -611,16 +623,16 @@ $("regionList").addEventListener("click", (event) => {
   const target = MAPS[id];
   const exit = map.exits.find((e) => e.target === id);
   if (!exit) {
-    showToast(`${target.name} 不相邻，需要先走到相邻地图`);
+    hudToast(`${target.name} 不相邻，需要先走到相邻地图`);
     return;
   }
   if (isForwardExit(exit) && !mapProgress().completed) {
     const progress = mapProgress();
     const rule = MAP_CLEAR_RULES[map.id];
-    showToast(`尚未通关：普通怪 ${progress.kills}/${progress.need}，${rule.boss}${progress.bossDefeated ? "已击败" : "未击败"}`);
+    hudToast(`尚未通关：普通怪 ${progress.kills}/${progress.need}，${rule.boss}${progress.bossDefeated ? "已击败" : "未击败"}`);
     return;
   }
-  showToast(`${target.name} 在场景边缘的发光出口处，请走到出口触发切换`);
+  hudToast(`${target.name} 在场景边缘的发光出口处，请走到出口触发切换`);
 });
 
 function renderRegion() {

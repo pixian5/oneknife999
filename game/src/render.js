@@ -488,6 +488,13 @@ function pumpToast() {
 
 // 0.11.326：第二参 = 插队。死因这类「玩家必须马上看到」的提示不能排在旧提示队列后面——
 // 队列 5 条 × 约 2 秒，最长要等 10 秒，复活之后玩家早就看不出自己是怎么死的了。
+// 0.11.400：HUD 侧（render-hud chunk）要弹 toast 但不能 import 本模块（会把大包拖进它的静态依赖），
+// 约定用 `oneknife:toast` 事件解耦；这里是唯一的监听点，收到就转给队列。
+window.addEventListener("oneknife:toast", (event) => {
+  const text = String(event?.detail ?? "");
+  if (text) showToast(text);
+});
+
 export function showToast(message, front = false) {
   const text = String(message ?? "");
   if (!text) return;

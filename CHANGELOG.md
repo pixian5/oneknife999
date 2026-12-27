@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.400 — 2026-12-27
+
+### 区域导航点击「没反应」：`showToast` 未导入（ReferenceError）
+
+- 缺陷：`game/src/render-hud.js` 的区域导航点击回调里三处 `showToast(...)`，但该模块从未 import 它。
+  调用在事件回调里，构建不报错、单测碰不到；线上点任何非当前地图卡都抛
+  `ReferenceError: showToast is not defined` —— toast 不出、地图不切，玩家只看到「点了没反应」。
+  1440×900 与 390×844 各 5 条 pageerror。
+- 改法（第一次尝试作废）：`import { showToast } from "./render-lazy.js"` 会让 Rollup 把 render-lazy 提成共享 chunk，
+  main 多一个静态依赖 → 构建断言 `main.js 静态依赖应为 vendor + start-map` 红、首屏请求 3 → 4。
+  最终改为**事件解耦**：HUD 侧 `hudToast()` 派发 `oneknife:toast`，`render.js` 顶层注册唯一监听转发给 toast 队列，
+  模块图与首屏三包（56,348B / 3 请求）零变化。
+- 实测：改后 5 张非当前图分别给出「尚未通关…」与四条「…不相邻，需要先走到相邻地图」，`pageerror` 0。
+- 守卫：`ui-region-cards` 新增真实鼠标点击断言（两档）；新增单测 `hud-toast-boundary`（3 条结构约束）。
+- 顺带核查：背包格 `.slot-delta`(8px) 与 `.slot-power`(9px) 竖向间距六档零相交、留 3px，无需调整。
+
 ## 0.11.399 — 2026-12-27
 
 ### 装备格三枚角标（MAX / 祝福 % / +N）互相压字
