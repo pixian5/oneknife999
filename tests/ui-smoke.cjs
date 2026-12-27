@@ -55,6 +55,22 @@ async function verifyViewport(browser, viewport) {
           return el === button || (el && button.contains(el));
         }),
       // 顶栏按钮文字一律单行：过去 761-900px 区间被压成「技/能」竖排单字。
+      // 0.11.398：静音键的图标曾被 refreshMuteLabel 的 textContent 赋值抹掉，
+      // 顶栏于是 4 个带图标按钮 + 1 个纯文字按钮（412 档 57/57/57/57/36），文案还可能被写成「音效音效」。
+      // 这里钉住：文案只能是「音效 / 静音中」二选一，且同排其它按钮带图标时静音键也必须带图标。
+      muteButton: (() => {
+        const mute = document.querySelector("#muteBtn");
+        if (!mute) return null;
+        const siblings = [...document.querySelectorAll(".top-actions .icon-button")].filter(
+          (button) => button !== mute && button.getBoundingClientRect().width > 0
+        );
+        return {
+          text: mute.textContent.trim(),
+          hasIcon: !!mute.querySelector("img.btn-ico"),
+          siblingIcons: siblings.filter((button) => button.querySelector("img.btn-ico")).length,
+          width: Math.round(mute.getBoundingClientRect().width)
+        };
+      })(),
       topButtonsSingleLine: [...document.querySelectorAll(".top-actions .icon-button")]
         .filter((button) => button.getBoundingClientRect().width > 0)
         .every((button) => button.getBoundingClientRect().height <= 40)
@@ -64,6 +80,12 @@ async function verifyViewport(browser, viewport) {
   assert.deepEqual(layout.topButtonsOutside, [], `${viewport.name} 顶栏按钮溢出视口：${JSON.stringify(layout.topButtonsOutside)}`);
   assert.ok(layout.topButtonsHit, `${viewport.name} 顶栏按钮中心点不可命中`);
   assert.ok(layout.topButtonsSingleLine, `${viewport.name} 顶栏按钮被压成多行`);
+  if (layout.muteButton) {
+    assert.ok(["音效", "静音中"].includes(layout.muteButton.text), `${viewport.name} 静音键文案异常「${layout.muteButton.text}」`);
+    if (layout.muteButton.siblingIcons > 0) {
+      assert.ok(layout.muteButton.hasIcon, `${viewport.name} 静音键丢了图标（同排其它按钮都有）`);
+    }
+  }
 
   // 0.8.14：窄屏把存档入口移进设置面板，入口必须真的可点开、四个操作都在。
   const archiveInTopbar = await page.evaluate(

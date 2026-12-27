@@ -180,7 +180,23 @@ function setupJoystick() {
 }
 
 function refreshMuteLabel() {
-  $("muteBtn").textContent = isMuted() ? "静音中" : "音效";
+  // 0.11.398：原来直接写 textContent，会把按钮里的 <img class="btn-ico">（音效图标）一起抹掉，
+  // 顶栏于是变成「四个带图标按钮 + 一个纯文字按钮」——412/430 档实测 57/57/57/57/36，
+  // 375/390 档 53/53/53/53/44，静音键明显窄一截且没有图标。改成只改文本节点，图标原位保留；
+  // 同时把开关状态暴露给读屏（aria-pressed）。
+  const muteBtn = $("muteBtn");
+  if (!muteBtn) return;
+  const label = isMuted() ? "静音中" : "音效";
+  // 必须挑「非空文本节点」：按钮内部是 `\n  <img …/>音效\n`，首个文本节点是缩进空白，
+  // 改它会变成「音效(前) + 音效(后)」两段重复。
+  const textNodes = [...muteBtn.childNodes].filter((node) => node.nodeType === 3);
+  const labelNode = textNodes.find((node) => node.textContent.trim());
+  if (labelNode) labelNode.textContent = label;
+  else {
+    textNodes.forEach((node) => node.remove());
+    muteBtn.appendChild(document.createTextNode(label));
+  }
+  muteBtn.setAttribute("aria-pressed", String(isMuted()));
 }
 
 // 0.8.45：设置面板的缩放按钮高亮当前档位（localStorage 记住选择）。
