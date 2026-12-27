@@ -11,6 +11,9 @@
 - 两个坑：① 在 `evaluate` 里派发点击会把处理函数异常变成 evaluate 报错被 catch 吞掉 → 必须 `locator.click({force:true})`；
   ②「清 toast」本身产生 DOM 变更 → 必须先清 toast 再清零计数。
 - 首屏无变化：**75,950B / 77,000B（余 1,050B）**，开局三包 56,267B br / 3 请求。
+- 配套静态守卫 `tests/unit/free-identifier.test.mjs`：acorn 解析 `game/src/*.js`，扫「引用了但没声明」的标识符
+  （import/声明/参数/解构/浏览器全局之外），命中即红。口径宁可漏报不误报，现状 0 命中；
+  反向验证时精确报出 `render-hud.js:626/632/635 showToast`。单测 795 → **796**。
 - 细节：`docs/2026-12-27-1724-全按钮点击守卫-豆包.md`。
 
 ### 0.11.400 当前开发进度（2026-12-27 17:05）

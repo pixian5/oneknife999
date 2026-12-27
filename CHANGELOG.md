@@ -13,6 +13,8 @@
 - 反向验证：把缺陷注回代码后本用例 **FAIL**、`ui-region-cards` 也 **FAIL**；恢复后两者 **PASS** —— 不再假绿。
 - 两个坑记进文档：① 在 `evaluate` 里 `dispatchEvent` 派发点击会把处理函数异常变成 evaluate 报错并被 catch 吞掉，
   必须用 `locator.click({force:true})`；②「清 toast」本身产生 DOM 变更，必须先清 toast 再清零计数。
+- 新增静态守卫 `tests/unit/free-identifier.test.mjs`：acorn 解析 `game/src/*.js` 扫「引用了但没声明」的标识符，
+  命中即红（口径宁可漏报不误报）；反向验证精确报出 `render-hud.js:626/632/635 showToast`。单测 795 → 796。
 - 首屏无变化：75,950B / 77,000B（余 1,050B），开局三包 56,267B br / 3 请求。
 
 ## 0.11.400 — 2026-12-27
