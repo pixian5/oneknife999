@@ -44,10 +44,10 @@
   `strong` 带 `overflow:hidden` → `min-height:auto` 退化成 0，**能一直缩到 0**，
   而 `small`（`overflow:visible`）的 `min-height:auto` = 15px 不肯缩 → 12px 缺口全由技能名承担。
 - 改法：基础档 `padding: 26px 6px 6px`（内容盒 24px，上内边正好到图标下沿 3+23）
-  + 两行 `line-height: 11px`/`margin-top: 1px` + `flex: 0 0 auto` 锁死不缩；
-  手机竖屏 46px 档 `padding: 20px 5px 3px`（内容盒 23px）；
-  紧凑 42px 档（≤760 宽 & ≤760 高，含 320×480）内容盒仅 13px，**保留技能名、隐去每槽法力**
-  （法力仍见动作条「法力 240 / 240」资源条与长按提示）。
+  - 两行 `line-height: 11px`/`margin-top: 1px` + `flex: 0 0 auto` 锁死不缩；
+    手机竖屏 46px 档 `padding: 20px 5px 3px`（内容盒 23px）；
+    紧凑 42px 档（≤760 宽 & ≤760 高，含 320×480）内容盒仅 13px，**保留技能名、隐去每槽法力**
+    （法力仍见动作条「法力 240 / 240」资源条与长按提示）。
 - 实测 9 档 `nameInvisible 0/6`（1440/1024/600/412/390/375/360/320×568/320×480/844×390）；
   技能名 11px、法力 10–11px，无 `scrollHeight` 溢出、无横切。
 - 门禁：单测 792/792、check 19/19、首屏 **75,908B / 77,000B（余 1,092B）**、deferred 68,245B、
@@ -62,9 +62,9 @@
   `space-between` 又把两行并排贴死，读成「Boss **通关奖励：**」/「**未击败** 8 印记」，阅读顺序被打乱。
 - 根因：`.quest-meta` 同时缺 `gap`（`minGap→0`）、缺 `flex-wrap`（两段永远并排）、缺 `nowrap`（两段都会内部折行）。
 - 改法（两个竖屏档各追加）：`.quest-card .quest-meta { gap: 0 8px; flex-wrap: wrap; row-gap: 2px }`
-  + `.quest-card .quest-meta > span { white-space: nowrap }`。
-  奖励段故意不加 `nowrap`：深渊文案 `深层奖励：回响掉落 · 层数越高品质越高`（178.9px）整段 nowrap 会被硬切，
-  不加时它已单独占一行，内部折行不影响读序。
+  - `.quest-card .quest-meta > span { white-space: nowrap }`。
+    奖励段故意不加 `nowrap`：深渊文案 `深层奖励：回响掉落 · 层数越高品质越高`（178.9px）整段 nowrap 会被硬切，
+    不加时它已单独占一行，内部折行不影响读序。
 - 实测 320×480 / 320×568 / 360×640 / 375×667 / 390×844 / 412×915 / 430×932 / 600×960：
   两段各自成块、`meta.scrollWidth-clientWidth = 0`、卡 `ovf 0`、卡高不变（112 / 144 / 172）。
 - 门禁：单测 792/792、check 19/19、首屏 **75,909B / 77,000B（余 1,091B）**、deferred 68,057B、
