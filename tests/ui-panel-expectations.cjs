@@ -12,7 +12,9 @@
 //   ⑤ 穿戴：点背包强件 → 装备槽 weapon.id 变新件，旧武器回到背包；
 //   ⑥ 拆解两段式：第一下只进确认态（背包件数不变），第二下才真的消失（材料 +1、金币增加）；
 //   ⑦ 重铸锁定：点词缀芯片 → chip 变 locked、重铸报价 ×1.8 并带 🔒；再点解锁 → 报价回到原值；
-//   ⑧ 商店购买：买黑铁矿石「金币恰少 60 / 同堆叠 +1 / 背包格数不变」，买药水「金币恰少 90 / 药水 +1」，
+//   ⑧ 重铸执行：给 1 张重铸卷 → 锁定首条词缀 → 点重铸 → 金币恰少锁定报价、卷 -1、被锁词缀**原样保留**、
+//      词缀条数不变、锁定态在重铸后自动清除；
+//   ⑨ 商店购买：买黑铁矿石「金币恰少 60 / 同堆叠 +1 / 背包格数不变」，买药水「金币恰少 90 / 药水 +1」，
 //      再把金币压到 30 → 买不起的按钮必须 disabled 且点不动（钱不够不能硬买）。
 //
 // 手机档：`VIEWPORT=mobile` 切 390×844（技能/难度/图鉴/穿戴/拆解照做；设置与旅行在手机 HUD 上不出现，自动跳过）。
@@ -394,7 +396,61 @@ async function openShop(page) {
   assert.ok(open, "按 F 没能开出商店（玩家不在城里 / 商店卡被隐藏）");
 }
 
-// ⑧ 商店购买：逐件精确核对「扣钱」与「到货」，并守住「买不起点不动」
+// ⑧ 重铸真正执行一遍：锁定首条词缀后重铸，锁的那条必须原样保留、卷与金币按报价消耗
+async function checkReforgeRun(page) {
+  await openShop(page);
+  // 给 1 张重铸卷（夹具 reforgeScroll=0，其他用例只验过报价、从未真的重铸）
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    api.testApi.state().player.reforgeScroll = 1;
+    api.testApi.renderAll();
+  });
+  const readAffixes = () =>
+    page.evaluate(() => {
+      const text = document.querySelector('.equipment-slot[data-equip-slot="weapon"]')?.title || "";
+      const match = text.match(/词缀：([^；]+)/);
+      return match ? match[1].split("、") : [];
+    });
+  const beforeAffixes = await readAffixes();
+  assert.ok(beforeAffixes.length >= 2, `夹具武器词缀不足 2 条（${beforeAffixes.join("/")}），无法测锁定重铸`);
+
+  const chip = page.locator('[data-reforge-lock="weapon:0"]');
+  await chip.waitFor({ state: "visible", timeout: 6000 }).catch(() => {});
+  assert.ok((await chip.count()) > 0, "重铸行没有词缀锁定芯片");
+  if (!(await chip.evaluate((el) => el.classList.contains("locked")).catch(() => false))) {
+    await chip.click({ force: true });
+  }
+  await waitFor(page, () => document.querySelector('[data-reforge-lock="weapon:0"]')?.classList.contains("locked"), null, 4000);
+  const costOf = async () => {
+    const text = await page.locator('button[data-reforge="weapon"]').innerText();
+    const match = text.match(/(\d[\d,]*)\s*金/);
+    return match ? Number(match[1].replace(/,/g, "")) : NaN;
+  };
+  const lockedCost = await costOf();
+  const before = await snapshot(page);
+  assert.ok(Number.isFinite(lockedCost) && lockedCost > 0, `锁定报价读不出来（${lockedCost}）`);
+
+  await page.locator('button[data-reforge="weapon"]').click({ force: true });
+  await waitSnapshot(page, `s.player.gold === ${before.player.gold - lockedCost}`);
+  const after = await snapshot(page);
+  assert.equal(
+    after.player.gold,
+    before.player.gold - lockedCost,
+    `重铸金币没有恰好 -锁定报价 ${lockedCost}（${before.player.gold} → ${after.player.gold}）`
+  );
+
+  const scrollsLeft = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.reforgeScroll || 0);
+  assert.equal(scrollsLeft, 0, `重铸没消耗卷轴（剩 ${scrollsLeft} 张）`);
+  const afterAffixes = await readAffixes();
+  assert.equal(afterAffixes.length, beforeAffixes.length, `重铸后词缀条数变了（${beforeAffixes.length} → ${afterAffixes.length}）`);
+  assert.equal(afterAffixes[0], beforeAffixes[0], `锁定词缀被重掷了（${beforeAffixes[0]} → ${afterAffixes[0]}）`);
+  const stillLocked = await page.evaluate(() => document.querySelector('[data-reforge-lock="weapon:0"]')?.classList.contains("locked"));
+  assert.equal(stillLocked, false, "重铸完成后锁定态没有清除（新词缀已落定，锁会误导下一次报价）");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(160);
+}
+
+// ⑨ 商店购买：逐件精确核对「扣钱」与「到货」，并守住「买不起点不动」
 async function checkShopBuy(page) {
   await openShop(page);
   const before = await snapshot(page);
@@ -484,6 +540,7 @@ async function run() {
       ["穿戴", checkEquip],
       ["拆解两段式", checkSalvageTwoStage],
       ["重铸锁定", checkReforgeLock],
+      ["重铸执行", checkReforgeRun],
       ["商店购买", checkShopBuy]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
