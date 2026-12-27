@@ -788,11 +788,26 @@ p {
   color: var(--amber);
   border-color: rgba(231, 179, 107, 0.4);
 }
+/* 0.11.390：槽名与右下角战力数字原来都在 bottom:2px 同一行 —— 26px 格子里「武器」(16px)
+   与「238」(13.4px) 横向重叠 12.4px，截图读作「武238」；1024 档叠 4.7px、1440 档叠 1.5px，全档都踩。
+   改成上下两行：槽名在第 12px 处居中（8px/10px 行高），战力贴底居中（9.5px/11px 行高），
+   两者等宽铺满格子、同一层压暗条当文字底衬，装备图上半部仍可见。空槽没有战力，槽名回到底部。 */
 .slot-name {
   position: absolute;
-  bottom: 2px;
+  right: 0;
+  bottom: 12px;
+  left: 0;
   color: inherit;
   font-size: 8px;
+  line-height: 10px;
+  text-align: center;
+  background: rgba(8, 13, 16, 0.66);
+}
+.equipment-slot:not(.filled) .slot-name {
+  bottom: 2px;
+  /* 空槽没有战力行，槽名直接压在装备图的金饰上；压暗条从 0.5 提到 0.62 再加 1px 阴影才读得清。 */
+  background: rgba(8, 13, 16, 0.62);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85);
 }
 .equipment-slot .slot-icon,
 .inventory-slot .slot-icon {
@@ -2002,15 +2017,22 @@ body {
 }
 .equipment-slot .slot-power {
   position: absolute;
-  bottom: 2px;
-  right: 3px;
+  right: 0;
+  bottom: 0;
+  left: 0;
   color: var(--ink);
-  font-size: 8px;
+  font-size: 9.5px;
   font-weight: 600;
+  line-height: 11px;
+  text-align: center;
+  background: rgba(8, 13, 16, 0.66);
 }
+/* 0.11.390：祝福百分比原来贴 bottom:11px，正好压进新的槽名行；26px 格子里没有第三行位置，
+   改到顶部居中（MAX 在左上、+N 在右上，三者同现极少且互不重叠）。 */
 .equipment-slot .slot-bless {
   position: absolute;
-  bottom: 11px;
+  top: 1px;
+  bottom: auto;
   left: 50%;
   transform: translateX(-50%);
   color: var(--teal);
@@ -3133,6 +3155,20 @@ body {
     bottom: 6px;
     padding: 4px 8px;
     font-size: 10px;
+  }
+}
+/* 0.11.390：26–28.7px 的窄档装备格里，两行文字（8px 槽名 + 9.5px 战力）占掉 21px，
+   装备图只剩 5px。窄档把槽名压到 7px/8px、战力 9px/10px，合计 18px，图中上部仍留 8px 可辨；
+   文字横向均不重叠（实测 12 个格子 0 相交、0 越界）。桌面 ≥761 保持 8px + 9.5px。 */
+@media (max-width: 760px) {
+  .equipment-slot .slot-name {
+    bottom: 10px;
+    font-size: 7px;
+    line-height: 8px;
+  }
+  .equipment-slot .slot-power {
+    font-size: 9px;
+    line-height: 10px;
   }
 }
 @media (max-width: 400px) {
