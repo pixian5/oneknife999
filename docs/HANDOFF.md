@@ -8,7 +8,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-27（0.11.402 轮）
+> 更新时间：2026-12-27（0.11.403 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -16,16 +16,16 @@
 
 | 项           | 值                                                                                            |
 | ------------ | --------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.402**                                                                                  |
-| 本轮主题     | 按钮普查扩到面板内（247 个）/ 修可见按钮数 26↔41 抖动；发布 0.11.401 双通道并线上复验         |
+| 当前版本     | **0.11.403**                                                                                  |
+| 本轮主题     | 走位机器人固化 `tools/hunt-bot.cjs` + 面板按钮期望表（开/关双向断言）；发布 0.11.402 已在上轮 |
 | 代码提交     | 见 `git log`（0.11.360 暗怪提亮；0.11.359 立绘重生成在其前）                                  |
-| Tag          | `v0.11.402`（本地 + GitCode + GitHub 镜像同名）                                               |
+| Tag          | `v0.11.403`（本地 + GitCode + GitHub 镜像同名）                                               |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）          |
-| 线上内容版本 | **0.11.402**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道，2026-12-27 20:45 发布） |
+| 线上内容版本 | **0.11.403**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道，2026-12-27 22:xx 发布） |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                         |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）                        |
-| 首屏预算     | **76,013B / 77,000B（余 987B）**（0.11.402 实测，6 请求 br 合计）                             |
-| 开局三包     | **56,330B br**（3 请求合计，main 36,791B）                                                    |
+| 首屏预算     | **76,054B / 77,000B（余 946B）**（0.11.403 实测，6 请求 br 合计）                             |
+| 开局三包     | **56,371B br**（3 请求合计，main 36,832B）                                                    |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
@@ -3438,6 +3438,31 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   （先建只读预算工具 → 定「≤35s 且该段需药 ≤5 瓶」→ 逐层反推 `bossTuning[f].hp` → 重钉 39 条断言 → 禁止再引入全局系数）。
 - 验证：定向契约 **9/9**（+2）· 全量单测 **722/722** · check 19/19 · 全量 UI **135/135（873s）** · http-check **97/97** · 首屏 **76,636B（余 364B）**。
 - **部署仍受阻**：Instabox 锁至 2026-12-26 01:18 CST，线上仍 **0.11.289**，积压 **47 版**。
+
+## 166. 0.11.403 走位机器人进仓库 + 面板按钮期望表
+
+- **长时序自动游玩固化成 `tools/hunt-bot.cjs`**（npm `test:play:hunt`）。此前这类压测只在 `/tmp` 跑过，
+  每轮都要重写。现在按 `snapshot().entities` 驱动：找最近活怪 → 按 `距离/速度` 估按键时长走位 →
+  距离 < 40 点 `#normalAttackBtn` → hp < 50% 点 `#potionBtn` → 本图打满（`kills ≥ need` 且 `bossDefeated`）
+  按 `KeyT` 前进 → 低等级确认层出现时点 `[data-travel-ok]`。
+  参数：`SECS` / `VIEWPORT` / `MAP` / `RESET_MAP=1` / `ONEKNIFE_URL`；输出一行指标。
+  判据（不再只是「没崩」）：`pageerror` 与 `console.error` 必须 0、攻击 ≥ 20 次、且（活怪数下降 或 击杀数上升）
+  ——后两条防「机器人原地空转被误读成长时序稳定」。
+- 实测（本机静态服务）：desktop 180s 跨 **4 张图**（ash_outskirts → pine_forest → black_rock_mine → red_sand_desert），
+  步 284 / 攻击 449 / 喝药 1、`hp 1298/1433`、`pageerror 0`；mobile 120s 跨 **3 张图**、攻击 326、换图 2、0 错误；
+  `MAP=stage_005 RESET_MAP=1` 60s：击杀 `0→5/5`、活怪 13→2（这条同时验证了「已通关图 kills 会封顶」的口径）。
+- **踩到一处旧认知坑**：`travelPrompt`（`pendingTravel.target`）只在「低等级进图确认层」时才有值，
+  不是「站在出口」的提示；真正的换图入口是 `KeyT` / `#travelBtn` → `primaryExit()` → `tryTravel()`，
+  而 `tryTravel` 在未打满时会**把玩家往回推 70px**并弹「前进出口尚未开启」。机器人据此改判分支。
+- **面板按钮期望表（`tests/ui-click-coverage.cjs`）**：此前面板阶段只断言「可见按钮数 ≥ minCount」。
+  基础屏本身就有 41 个按钮，面板哪怕压根没打开，`minCount=8` 也照过 —— 于是把基础屏又扫一遍、记在
+  「技能 39」名下（假覆盖）。现在每个开面板按钮绑定期望弹层（`skillModal` / `difficultyModal` /
+  `bestiaryModal` / `settingsModal`），点开后必须 `open`（一次重试后判死），Esc 后必须 `hidden`（防「能开不能关」）；
+  「前往出口」按「地图真的变了」断言（`travelBtn` 后在新图上再扫一遍基础屏，如实命名为「旅行→<mapId>」）。
+- 反向验证：把难度面板的期望改成 `noSuchPanel` 后跑，用例按预期红
+  （`desktop·难度：点了「难度」但 #noSuchPanel 没打开（missing）`）——说明新断言是活的，不是死代码。
+- 覆盖不变：desktop **263**（基础屏 41 · 技能 39 / 难度 40 / 图鉴 50 / 设置 55 / 旅行→black_rock_mine 38），
+  mobile **127**（基础屏 15 · 技能 32 / 难度 35 / 图鉴 45），`pageerror` 0。
 
 ## 165. 0.11.402 按钮普查扩到面板内（247 个）+ 修可见按钮数抖动
 

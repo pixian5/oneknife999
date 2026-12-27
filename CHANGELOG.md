@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.11.403 — 2026-12-27
+
+### 走位机器人进仓库 + 面板按钮期望表
+
+- 新增 `tools/hunt-bot.cjs`（`npm run test:play:hunt`）：按 `snapshot().entities` 驱动走位 / 普攻 / 喝药 /
+  `KeyT` 换图 / 低等级确认层；参数 `SECS`、`VIEWPORT`、`MAP`、`RESET_MAP`、`ONEKNIFE_URL`。
+  判据：`pageerror` 与 `console.error` 0、攻击 ≥ 20，且（活怪数下降 或 击杀数上升）——防「原地空转」假绿。
+- 实测：desktop 180s 跨 4 张图（攻击 449 / 0 错误）、mobile 120s 跨 3 张图（攻击 326 / 0 错误）、
+  `MAP=stage_005 RESET_MAP=1` 60s 击杀 0→5/5。
+- 纠正误读：`travelPrompt` 是低等级进图确认层，不是「站在出口」；换图入口是 `KeyT`/`#travelBtn`。
+- `tests/ui-click-coverage.cjs` 面板阶段加期望表：4 个弹层「点开必须 open / Esc 后必须 hidden」，
+  「前往出口」断言地图真的变了并在新图补扫。此前只判「按钮数 ≥ minCount」，面板没打开也会假绿。
+  反向注入 `noSuchPanel` 后用例按预期红。
+- 覆盖不变：desktop **263** / mobile **127**，`pageerror` 0；首屏 **76,054B / 77,000B（余 946B）**，三包 **56,371B br**。
+
 ## 0.11.402 — 2026-12-27
 
 ### 按钮普查扩到面板内（263 个按钮）+ 修可见按钮数抖动

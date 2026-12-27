@@ -193,13 +193,28 @@ async function sweep(page, pageErrors, scopeLabel, { skipIds = [], reopen = null
 // 面板阶段：点开每个顶栏面板，把面板里的按钮也逐个点一遍。
 // 0.11.401 之前「可见按钮」只覆盖进游戏那一屏（26 个）；面板里有 200 来个按钮，
 // 它们同样是「回调里写错名字 → 静默失败」的高发区，只是要先把面板打开。
+// 0.11.403：每个开面板的按钮都绑定期望 DOM。此前只看「可见按钮数 ≥ minCount」——
+// 基础屏本身就有 41 个按钮，面板哪怕压根没打开，minCount (8) 也照过，于是把基础屏又扫一遍
+// 却记在「技能 39」名下（假覆盖）。现在点开后必须看到对应弹层，按下 Esc 后必须消失。
 const PANELS = [
-  { id: "skillBtn", name: "技能", desktop: true, mobile: true },
-  { id: "difficultyBtn", name: "难度", desktop: true, mobile: true },
-  { id: "bestiaryBtn", name: "图鉴", desktop: true, mobile: true },
-  { id: "settingsBtn", name: "设置", desktop: true, mobile: false },
-  { id: "travelBtn", name: "旅行", desktop: true, mobile: false }
+  { id: "skillBtn", name: "技能", dom: "skillModal", desktop: true, mobile: true },
+  { id: "difficultyBtn", name: "难度", dom: "difficultyModal", desktop: true, mobile: true },
+  { id: "bestiaryBtn", name: "图鉴", dom: "bestiaryModal", desktop: true, mobile: true },
+  { id: "settingsBtn", name: "设置", dom: "settingsModal", desktop: true, mobile: false },
+  // 「前往出口」不是弹层：点它是真的换图（0.8.55 起出口只由 T / 该按钮主动触发）。
+  // 期望随之变成「地图变了」，随后在新图上再扫一遍基础屏（真实覆盖，如实命名）。
+  { id: "travelBtn", name: "旅行", travel: true, desktop: true, mobile: false }
 ];
+
+// 弹层可见性：`hidden` class 与 display 都可能生效，两者都查，避免「关着但有尺寸」的假可见。
+const panelState = (page, dom) =>
+  page.evaluate((id) => {
+    const el = document.getElementById(id);
+    if (!el) return "missing";
+    if (el.classList.contains("hidden")) return "hidden";
+    const box = el.getBoundingClientRect();
+    return box.width > 4 && box.height > 4 && getComputedStyle(el).visibility !== "hidden" ? "open" : "hidden";
+  }, dom);
 
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
@@ -214,6 +229,7 @@ async function run() {
 
       // —— 面板阶段 ——
       const panelStats = [];
+      const mapBefore = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
       for (const panel of PANELS) {
         if (mobile ? !panel.mobile : !panel.desktop) continue;
         const opener = page.locator(`#${panel.id}`);
@@ -222,17 +238,46 @@ async function run() {
           await opener.click({ force: true }).catch(() => {});
           await page.waitForTimeout(420);
         };
+
+        if (panel.travel) {
+          // 期望：点「前往出口」真的换到相邻图（本夹具起始图已通关，前置条件满足）。
+          await opener.click({ force: true }).catch(() => {});
+          await page.waitForTimeout(500);
+          const mapAfter = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
+          assert.notEqual(mapAfter, mapBefore, `${viewport.name}·旅行：「前往出口」点了但地图没变（${mapBefore} → ${mapAfter}）`);
+          const result = await sweep(page, pageErrors, `${viewport.name}·新图(${mapAfter})`, {
+            skipIds: PANELS.map((item) => item.id),
+            minCount: 15
+          });
+          silent.push(...result.silent);
+          rows += result.rows.length;
+          panelStats.push(`旅行→${mapAfter} ${result.rows.length}`);
+          await page.keyboard.press("Escape").catch(() => {});
+          await page.waitForTimeout(200);
+          continue;
+        }
+
         await open();
+        let state = await panelState(page, panel.dom);
+        if (state !== "open") {
+          // 第一次可能是动画/懒包抖动，重试一次再判死，避免偶发假红。
+          await open();
+          state = await panelState(page, panel.dom);
+        }
+        assert.equal(state, "open", `${viewport.name}·${panel.name}：点了「${panel.name}」但 #${panel.dom} 没打开（${state}）`);
         const result = await sweep(page, pageErrors, `${viewport.name}·${panel.name}`, {
           skipIds: PANELS.map((item) => item.id),
           reopen: open,
-          minCount: panel.id === "travelBtn" ? 4 : 8
+          minCount: 8
         });
         silent.push(...result.silent);
         rows += result.rows.length;
         panelStats.push(`${panel.name} ${result.rows.length}`);
         await page.keyboard.press("Escape").catch(() => {});
         await page.waitForTimeout(200);
+        // 反向断言：关掉之后必须真的关掉，否则「能开不能关」会被下个面板的按钮数掩盖。
+        const closed = await panelState(page, panel.dom);
+        assert.equal(closed, "hidden", `${viewport.name}·${panel.name}：Esc 之后 #${panel.dom} 仍是 ${closed}`);
       }
 
       const crashing = [];
