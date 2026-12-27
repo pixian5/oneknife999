@@ -4255,15 +4255,19 @@ body.paused .action-bar {
     width: 18px;
     height: 18px;
   }
+  /* 0.11.392：横屏紧凑档技能键号与法力消耗原来是 8px（手机上 <2.1mm，「14 法力」读不出来）。
+     键号 8→9px（「1·10」16→18 宽，844 档图标右缘 21 与键号左缘 23 仍留 2px）；
+     名称/消耗 8→9px、行高 10→11px（内容高 23 ≤ 按钮 54 − 上内边 24 − 下内边 2 = 28）。
+     四字技能名 9px 实测 36px，844 档 46px 按钮内宽 38、760 档 44px 按钮内宽 38 都不裁。 */
   .skill-button .skill-key {
     top: 3px;
     right: 3px;
-    font-size: 8px;
+    font-size: 9px;
   }
   .skill-button strong,
   .skill-button small {
-    font-size: 8px;
-    line-height: 10px;
+    font-size: 9px;
+    line-height: 11px;
   }
   .skill-bar.six-slots {
     display: flex;
@@ -4279,7 +4283,9 @@ body.paused .action-bar {
   }
   .skill-bar.six-slots .skill-button strong,
   .skill-bar.six-slots .skill-button small {
-    font-size: 8px;
+    /* 0.11.392：原 8px —— 六槽是手机上最常见的形态（法师/弓手等），比四槽更需要可读字号。 */
+    font-size: 9px;
+    line-height: 11px;
   }
 
   /* 0.11.205：横屏画布只有 ~194 高，239×66 的首领情报卡（含 44px 立绘）占 9.8%，

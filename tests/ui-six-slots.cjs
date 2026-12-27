@@ -81,13 +81,22 @@ async function assertLandscapeFits(page, width, height) {
       display: getComputedStyle(bar).display,
       bar: rect(bar),
       actionBar: rect(actionBar),
-      children: [...bar.querySelectorAll("[data-skill]")].map((button) => ({
-        index: Number(button.dataset.skill),
-        empty: button.classList.contains("skill-empty"),
-        text: button.innerText.replace(/\s+/g, " ").trim(),
-        ...rect(button),
-        centerHits: hit(button)
-      })),
+      children: [...bar.querySelectorAll("[data-skill]")].map((button) => {
+        const nameEl = button.querySelector("strong");
+        const costEl = button.querySelector("small");
+        return {
+          index: Number(button.dataset.skill),
+          empty: button.classList.contains("skill-empty"),
+          text: button.innerText.replace(/\s+/g, " ").trim(),
+          // 0.11.392：紧凑横屏技能文字下限 9px（原 8px），且不能靠裁切凑下。
+          nameFs: nameEl ? parseFloat(getComputedStyle(nameEl).fontSize) : null,
+          costFs: costEl ? parseFloat(getComputedStyle(costEl).fontSize) : null,
+          textOverflow: (nameEl ? nameEl.scrollWidth - nameEl.clientWidth : 0) + (costEl ? costEl.scrollWidth - costEl.clientWidth : 0),
+          boxOverflow: button.scrollHeight - button.clientHeight,
+          ...rect(button),
+          centerHits: hit(button)
+        };
+      }),
       cooldowns: window.__ONEKNIFE_E2E__.testApi.state().player.cooldowns.length,
       skillLevels: window.__ONEKNIFE_E2E__.testApi.state().player.skillLevels.length
     };
@@ -111,6 +120,11 @@ async function assertLandscapeFits(page, width, height) {
     assert.ok(child.width >= 44, `${tag} 第 ${child.index + 1} 槽宽 ${child.width}px，低于 44px 触摸下限`);
     assert.ok(child.height >= 46, `${tag} 第 ${child.index + 1} 槽高 ${child.height}px，低于 46px 最小可点高度`);
     assert.equal(child.centerHits, true, `${tag} 第 ${child.index + 1} 槽中心被遮挡`);
+    // 0.11.392：六槽横屏是最常见的手机形态，技能名/法力消耗从 8px 抬到 9px，不许回退、不许裁字。
+    assert.ok(child.nameFs >= 9, `${tag} 第 ${child.index + 1} 槽技能名 ${child.nameFs}px < 9px`);
+    assert.ok(child.costFs >= 9, `${tag} 第 ${child.index + 1} 槽法力消耗 ${child.costFs}px < 9px`);
+    assert.ok(child.textOverflow <= 1, `${tag} 第 ${child.index + 1} 槽文字被裁 ${child.textOverflow}px`);
+    assert.ok(child.boxOverflow <= 1, `${tag} 第 ${child.index + 1} 槽内容溢出按钮 ${child.boxOverflow}px`);
   }
   return data;
 }

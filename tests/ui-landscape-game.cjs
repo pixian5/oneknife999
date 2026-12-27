@@ -122,11 +122,23 @@ function readLayout(page) {
         scrollWidth: document.querySelector("#potionBtn").scrollWidth,
         clientWidth: document.querySelector("#potionBtn").clientWidth
       },
-      skills: skills.map((button) => ({
-        name: button.querySelector("strong")?.textContent?.trim() || "",
-        ...rect(button),
-        centerHits: hit(button)
-      })),
+      skills: skills.map((button) => {
+        const nameEl = button.querySelector("strong");
+        const costEl = button.querySelector("small");
+        const keyEl = button.querySelector(".skill-key");
+        // 0.11.392：紧凑横屏技能键的文字原来 8px（手机上 <2.1mm）。这里连同「不裁切」一起锁住：
+        // 名称/消耗 ≥9px、键号 ≥9px，且文字盒子不能溢出按钮（四字技能名 9px 实测 36px，内宽 34–38）。
+        return {
+          name: nameEl?.textContent?.trim() || "",
+          ...rect(button),
+          centerHits: hit(button),
+          nameFs: nameEl ? parseFloat(getComputedStyle(nameEl).fontSize) : null,
+          costFs: costEl ? parseFloat(getComputedStyle(costEl).fontSize) : null,
+          keyFs: keyEl ? parseFloat(getComputedStyle(keyEl).fontSize) : null,
+          textOverflow: (nameEl ? nameEl.scrollWidth - nameEl.clientWidth : 0) + (costEl ? costEl.scrollWidth - costEl.clientWidth : 0),
+          boxOverflow: button.scrollHeight - button.clientHeight
+        };
+      }),
       snapshot: window.__ONEKNIFE_E2E__?.snapshot?.() || null,
       // 0.11.44：可见世界不得超出地图，否则画布会出现地图外的纯色空地（#1a2c23）。
       view: window.__ONEKNIFE_E2E__?.modules?.render?.worldView?.() || null,
@@ -266,6 +278,12 @@ function readToast(page) {
         assert.ok(inViewport(skill), `${tag} 技能 ${skill.name} 超出视口：${JSON.stringify(skill)}`);
         assert.ok(skill.centerHits, `${tag} 技能 ${skill.name} 中心被遮挡`);
         assert.ok(skill.width >= 36 && skill.height >= 46, `${tag} 技能 ${skill.name} 过小`);
+        // 0.11.392：紧凑横屏文字下限 9px（原 8px），且不能靠裁切「凑」得下。
+        assert.ok(skill.nameFs >= 9, `${tag} 技能 ${skill.name} 名称 ${skill.nameFs}px < 9px`);
+        assert.ok(skill.costFs >= 9, `${tag} 技能 ${skill.name} 法力消耗 ${skill.costFs}px < 9px`);
+        assert.ok(skill.keyFs >= 9, `${tag} 技能 ${skill.name} 键号 ${skill.keyFs}px < 9px`);
+        assert.ok(skill.textOverflow <= 1, `${tag} 技能 ${skill.name} 文字被裁 ${skill.textOverflow}px`);
+        assert.ok(skill.boxOverflow <= 1, `${tag} 技能 ${skill.name} 内容溢出按钮 ${skill.boxOverflow}px`);
       }
       // 0.11.37：普通 Toast 必须落在顶栏与玩家条之间，不能再压 58px 玩家状态条。
       await page.click("#potionBtn");
