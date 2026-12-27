@@ -11,6 +11,7 @@
 //   VIEWPORT=mobile node tools/hunt-bot.cjs        # desktop / mobile
 //   MAP=stage_005 node tools/hunt-bot.cjs          # 起始地图
 //   RESET_MAP=1 node tools/hunt-bot.cjs            # 把起始图的进度重置成未通关（想看击杀计数必须用它）
+//   ABYSS=2 node tools/hunt-bot.cjs                # 深层档：abyssFloor=2、起始图自动改 abyss-F2（深层倍率/承伤/掉落才被覆盖）
 //   ONEKNIFE_URL=http://127.0.0.1:4174/?e2e=1 node tools/hunt-bot.cjs   # 换本地端口/第二个静态服务
 //
 // 只能打本机：E2E 探针桥由 config.js 的 TEST_MODE 控制，条件是「hostname ∈ {127.0.0.1, localhost, ::1} 且 ?e2e=1」。
@@ -29,7 +30,9 @@ const payload = require("../saves/mage-100-complete.json");
 
 const SAVE_KEY = "oneknife999-prototype-save-v4";
 const SECS = Number(process.env.SECS || 120);
-const MAP = process.env.MAP || "ash_outskirts";
+const ABYSS = Number(process.env.ABYSS || 0);
+// 深层档：不显式给 MAP 时跟着层数走（abyss-F<n>），否则会拿深层存档去跑浅层图，倍率断言全落空。
+const MAP = process.env.MAP || (ABYSS > 0 ? `abyss-F${ABYSS}` : "ash_outskirts");
 const RESET_MAP = process.env.RESET_MAP === "1";
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const VIEWPORT =
@@ -53,7 +56,9 @@ process.on("beforeExit", () => {
 function makeSave() {
   const save = JSON.parse(JSON.stringify(payload));
   save.currentMapId = MAP;
-  save.abyssFloor = 0;
+  save.abyssFloor = ABYSS;
+  // 深层档要同时抬 abyssBest（存档自检会对比「当前层 ≤ 最深」，否则读档时被纠回浅层）。
+  if (ABYSS > 0) save.abyssBest = Math.max(ABYSS, save.abyssBest || 0);
   save.mapProgress = save.mapProgress || {};
   if (RESET_MAP) {
     const prev = save.mapProgress[MAP] || {};
@@ -95,6 +100,8 @@ const snapshot = (page) =>
       aliveCount: alive.length,
       kills: progress.kills || 0,
       need: progress.need || 0,
+      // 累计击杀（所有图求和）：换图后单看当前图的 kills 会「0→0」误判原地空转
+      totalKills: Object.values(s.progress || {}).reduce((sum, entry) => sum + ((entry && entry.kills) || 0), 0),
       bossDefeated: Boolean(progress.bossDefeated),
       nearest: near || null
     };
@@ -213,7 +220,7 @@ async function main() {
   const mapList = [...maps].join(",");
   const line =
     `[hunt-bot] ${VIEWPORT.tag} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 换图 ${travels} | ` +
-    `等级 ${first.level}→${maxLevel} 地图 ${mapList} | 当前 ${end.map} 击杀 ${end.kills}/${end.need} 活怪 ${end.aliveCount} ` +
+    `等级 ${first.level}→${maxLevel} 地图 ${mapList} | 当前 ${end.map} 击杀 ${end.kills}/${end.need}（累计 ${first.totalKills}→${end.totalKills}）活怪 ${end.aliveCount} ` +
     `hp ${end.hp}/${end.maxHp} 新增死亡 ${end.deaths - first.deaths} | pageerror ${pageErrors.length} consoleError ${consoleErrors.length}`;
 
   const failures = [];
@@ -221,8 +228,11 @@ async function main() {
   if (consoleErrors.length)
     failures.push(`console.error ${consoleErrors.length} 条：${[...new Set(consoleErrors)].slice(0, 4).join(" | ")}`);
   if (attacks < 20) failures.push(`攻击只有 ${attacks} 次，机器人可能没真正接触敌人`);
-  const engaged = end.aliveCount < first.aliveCount || end.kills > first.kills;
-  if (!engaged) failures.push(`活怪 ${first.aliveCount}→${end.aliveCount}、击杀 ${first.kills}→${end.kills} 都没变化，机器人可能原地空转`);
+  const engaged = end.aliveCount < first.aliveCount || end.totalKills > first.totalKills;
+  if (!engaged)
+    failures.push(
+      `活怪 ${first.aliveCount}→${end.aliveCount}、累计击杀 ${first.totalKills}→${end.totalKills} 都没变化，机器人可能原地空转`
+    );
 
   DONE = true;
   if (failures.length) {

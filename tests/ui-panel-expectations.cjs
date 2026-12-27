@@ -14,7 +14,9 @@
 //   ⑦ 重铸锁定：点词缀芯片 → chip 变 locked、重铸报价 ×1.8 并带 🔒；再点解锁 → 报价回到原值；
 //   ⑧ 重铸执行：给 1 张重铸卷 → 锁定首条词缀 → 点重铸 → 金币恰少锁定报价、卷 -1、被锁词缀**原样保留**、
 //      词缀条数不变、锁定态在重铸后自动清除；
-//   ⑨ 商店购买：买黑铁矿石「金币恰少 60 / 同堆叠 +1 / 背包格数不变」，买药水「金币恰少 90 / 药水 +1」，
+//   ⑨ 商店满包兑换：12 格装备全满时点「印记兑换」必须拒绝（印记不减、包不变、有 toast 提示），
+//      但买材料仍应成功（材料同名堆叠，不占格）；
+//   ⑩ 商店购买：买黑铁矿石「金币恰少 60 / 同堆叠 +1 / 背包格数不变」，买药水「金币恰少 90 / 药水 +1」，
 //      再把金币压到 30 → 买不起的按钮必须 disabled 且点不动（钱不够不能硬买）。
 //
 // 手机档：`VIEWPORT=mobile` 切 390×844（技能/难度/图鉴/穿戴/拆解照做；设置与旅行在手机 HUD 上不出现，自动跳过）。
@@ -389,6 +391,25 @@ async function checkReforgeLock(page) {
 }
 
 // 商店只认 nearTown()：按 F 开店（夹具已把玩家放进 ash_outskirts 的 townRect）。
+// toast 是队列（每条 1.8s + 200ms，最多积压 5 条）：前一个用例连买多次会留下长队列，
+// 直接读 #toast 会读到"上一条还没播完"的旧文案，误判成"点击没反应"。
+// 所以断言 toast 文案前必须先等队列把当前这条播完（show 类消失）。
+async function waitToastIdle(page, timeout = 14000) {
+  // 两条提示之间会有 200ms 的「show 类移除」空档，只看一眼会假判空闲；
+  // 要求连续 500ms 都没有 show 才认为队列排空。
+  const start = Date.now();
+  let idleSince = 0;
+  while (Date.now() - start < timeout) {
+    const idle = await page.evaluate(() => !document.getElementById("toast")?.classList.contains("show"));
+    if (idle) {
+      if (!idleSince) idleSince = Date.now();
+      if (Date.now() - idleSince >= 500) return;
+    } else idleSince = 0;
+    await page.waitForTimeout(100);
+  }
+  throw new Error(`toast 队列 ${timeout}ms 内没有排空`);
+}
+
 async function openShop(page) {
   await page.keyboard.press("f");
   await waitFor(page, () => !document.getElementById("shopCard")?.classList.contains("hidden"), null, 6000);
@@ -527,6 +548,60 @@ async function checkShopBuy(page) {
   await page.waitForTimeout(160);
 }
 
+// ⑨ 满包边界：12 格装备时印记兑换必须拒绝，买材料仍必须成功
+async function checkShopFullBag(page) {
+  // 先把背包塞满 12 件装备（印记兑换只认「装备格」，材料不占格）
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    st.player.marks = 900; // 800 印记才能「买得起」，否则按钮 disabled，测不到拒绝分支
+    // 「已兑换」是按 setId 派生的（装备或背包里存在同 setId 的件即算已买）：100 图夹具身上就穿着整套，
+    // 不摘掉 setId 按钮永远是「已兑换」disabled，满包拒绝分支根本走不到。
+    for (const item of Object.values(st.player.equipment || {})) if (item) delete item.setId;
+    const filler = [];
+    for (let i = 0; i < 12; i += 1) {
+      filler.push({
+        id: `fullbag-${i}`,
+        slot: i % 2 ? "helmet" : "weapon",
+        name: `满包垫片 ${i}`,
+        quality: "white",
+        color: "#cdd6d5",
+        power: 10,
+        desc: "用例垫片"
+      });
+    }
+    st.inventory = filler;
+    api.testApi.renderAll();
+  });
+  await waitSnapshot(page, "s.inventoryCount >= 12");
+  await openShop(page);
+
+  const marksBtn = page.locator('[data-buy-marks="weapon"]').first();
+  assert.ok((await marksBtn.count()) > 0, "商店没有印记兑换行");
+  if (await marksBtn.isDisabled()) throw new Error("印记兑换按钮仍 disabled：夹具印记没抬到 800 以上");
+  const marksBefore = (await snapshot(page)).player.marks;
+  await waitToastIdle(page); // 队列空闲再点，否则读到的还是上一条旧提示
+  await marksBtn.click({ force: true });
+  await waitText(page, "#toast", "装备栏已满", 8000);
+  const toastText = await page.evaluate(() => document.getElementById("toast")?.innerText || "");
+  assert.ok(toastText.includes("装备栏已满"), `满包兑换没有提示（toast：${toastText}）`);
+  const afterMarks = await snapshot(page);
+  assert.equal(afterMarks.player.marks, marksBefore, `满包兑换把印记扣了（${marksBefore} → ${afterMarks.player.marks}）`);
+  assert.equal(afterMarks.inventoryCount, 12, `满包兑换后背包格数变了（${afterMarks.inventoryCount}）`);
+
+  // 同一时刻买材料必须仍然成功：材料同名堆叠，不占装备格
+  const oreBtn = page.locator('#shopGoods [data-buy="material"]').first();
+  const orePrice = Number(((await oreBtn.innerText()).match(/(\d+)\s*金币/) || [])[1]);
+  const beforeBuy = await snapshot(page);
+  await oreBtn.click({ force: true });
+  await waitSnapshot(page, `s.player.gold === ${beforeBuy.player.gold - orePrice}`);
+  const afterBuy = await snapshot(page);
+  assert.equal(afterBuy.player.gold, beforeBuy.player.gold - orePrice, `满包时买材料金币没有恰好 -${orePrice}`);
+  assert.equal(afterBuy.inventoryCount, 12, `满包时买材料多占了背包格（${afterBuy.inventoryCount}）`);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(160);
+}
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -541,7 +616,8 @@ async function run() {
       ["拆解两段式", checkSalvageTwoStage],
       ["重铸锁定", checkReforgeLock],
       ["重铸执行", checkReforgeRun],
-      ["商店购买", checkShopBuy]
+      ["商店购买", checkShopBuy],
+      ["满包兑换", checkShopFullBag]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {
