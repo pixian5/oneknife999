@@ -11,7 +11,10 @@
 //   VIEWPORT=mobile node tools/hunt-bot.cjs        # desktop / mobile
 //   MAP=stage_005 node tools/hunt-bot.cjs          # 起始地图
 //   RESET_MAP=1 node tools/hunt-bot.cjs            # 把起始图的进度重置成未通关（想看击杀计数必须用它）
-//   ONEKNIFE_URL=http://127.0.0.1:4174/?e2e=1 node tools/hunt-bot.cjs   # 打本地静态服务
+//   ONEKNIFE_URL=http://127.0.0.1:4174/?e2e=1 node tools/hunt-bot.cjs   # 换本地端口/第二个静态服务
+//
+// 只能打本机：E2E 探针桥由 config.js 的 TEST_MODE 控制，条件是「hostname ∈ {127.0.0.1, localhost, ::1} 且 ?e2e=1」。
+// 线上域名（腾讯云 / Instabox）永远拿不到桥，`snapshot()` 不存在 —— 别拿它做线上压测，线上只走 smoke:online。
 //
 // 判据：
 //   · 全程 `pageerror` 与 `console.error` 必须为 0，否则退出码 1；
@@ -21,7 +24,7 @@
 const fs = require("node:fs");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("../tests/browser-options.cjs");
-const { ensureDeferredCss } = require("../tests/game-entry.cjs");
+const { enterGame, ensureDeferredCss } = require("../tests/game-entry.cjs");
 const payload = require("../saves/mage-100-complete.json");
 
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -115,8 +118,16 @@ async function main() {
     if (message.type() === "error") consoleErrors.push(message.text().slice(0, 160));
   });
 
-  await page.goto(BASE_URL, { waitUntil: "load", timeout: 30000 });
-  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.player), { timeout: 30000 });
+  // 必须走 enterGame：E2E 桥在「进游戏」之后才安装，线上首屏停在职业卡/继续按钮上，
+  // 只 goto + 等 snapshot 会在线上直接超时（本机因为存档自动续玩才没暴露）。
+  try {
+    await enterGame(page, BASE_URL);
+  } catch (error) {
+    throw new Error(
+      `进游戏失败（${BASE_URL}）：E2E 桥只在 127.0.0.1 / localhost + ?e2e=1 下安装（config.js TEST_MODE）， ` +
+        `线上域名拿不到桥。原始错误：${error && error.message ? error.message : error}`
+    );
+  }
   await ensureDeferredCss(page);
   // 等背包/装备格铺满再开打：懒包没到位时 HUD 少一半，`#potionBtn` 之类可能点不到。
   await page

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.404 — 2026-12-27
+
+### 走位机器人只能打本机（纠正上一版的隐含假设）
+
+- 0.11.403 的 `tools/hunt-bot.cjs` 想拿去做线上压测，在 Instabox 上 30s 超时：`config.js` 的 `TEST_MODE`
+  只在 `127.0.0.1 / localhost / ::1` + `?e2e=1` 下成立，**线上域名永远没有 E2E 桥**。
+- 改用 `tests/game-entry.cjs` 的 `enterGame()` 进游戏（原手写 `goto + 等 snapshot` 靠存档自动续玩才在本机过），
+  失败时直接提示「桥只在 localhost + ?e2e=1 下安装」，不再干等 90s。文件头写明「只打本机，线上走 smoke:online」。
+- 本机复跑 `SECS=25`：攻击 121、`pageerror 0`；0.11.403 的三组长时序结论不变。
+
 ## 0.11.403 — 2026-12-27
 
 ### 走位机器人进仓库 + 面板按钮期望表
