@@ -67,10 +67,38 @@ function readKeys(page) {
       Boolean(
         r && r.left >= canvas.left - 0.5 && r.top >= canvas.top - 0.5 && r.right <= canvas.right + 0.5 && r.bottom <= canvas.bottom + 0.5
       );
+    // 0.11.391：getBoundingClientRect 只反应视觉盒子，::after 扩出来的可点区不算——
+    // 暂停键视觉上只有 34×30 / 40×38，靠伪元素扩到 ≥44。这里用 elementFromPoint 从中心
+    // 四周探边界，量真实能点中的尺寸，防止有人删掉伪元素后回归。
+    const hitBox = (node) => {
+      if (!node) return null;
+      const b = node.getBoundingClientRect();
+      const own = (x, y) => {
+        const e = document.elementFromPoint(x, y);
+        return Boolean(e) && (e === node || node.contains(e));
+      };
+      const cx = b.left + b.width / 2;
+      const cy = b.top + b.height / 2;
+      if (!own(cx, cy)) return null;
+      const ext = (dx, dy) => {
+        let d = 0;
+        for (let i = 1; i <= 80; i += 1) {
+          const x = cx + dx * i;
+          const y = cy + dy * i;
+          if (x < 1 || y < 1 || x > innerWidth - 1 || y > innerHeight - 1) break;
+          if (!own(x, y)) break;
+          d = i;
+        }
+        return d;
+      };
+      return { width: ext(-1, 0) + ext(1, 0) + 1, height: ext(0, -1) + ext(0, 1) + 1 };
+    };
     return {
       canvas,
       pause,
       interact,
+      pauseHit: hitBox(document.getElementById("pauseBtn")),
+      interactHit: hitBox(document.getElementById("interactBtn")),
       pauseInside: inside(pause),
       interactInside: inside(interact),
       hintDisplay: hint ? getComputedStyle(hint).display : "missing",
@@ -103,6 +131,15 @@ function assertKeys(layout, label) {
     `${label}：交互键 ${layout.interact.width}×${layout.interact.height} 太小`
   );
   assert.equal(layout.pauseInteract, 0, `${label}：暂停键与交互键重叠 ${layout.pauseInteract}px²`);
+  // 0.11.391：视觉盒子可以小（画布只有 69 高），但真实能点中的尺寸必须 ≥40（宽松触摸线）、交互键守 44。
+  assert.ok(
+    layout.pauseHit && Math.min(layout.pauseHit.width, layout.pauseHit.height) >= 40,
+    `${label}：暂停键真实命中区 ${JSON.stringify(layout.pauseHit)} 不足 40px（伪元素扩区被删或被裁？）`
+  );
+  assert.ok(
+    layout.interactHit && Math.min(layout.interactHit.width, layout.interactHit.height) >= 44,
+    `${label}：交互键真实命中区 ${JSON.stringify(layout.interactHit)} 不足 44px`
+  );
   assert.equal(layout.pauseGuide, 0, `${label}：暂停键压住引导条 ${layout.pauseGuide}px²`);
   assert.equal(layout.interactGuide, 0, `${label}：交互键压住引导条 ${layout.interactGuide}px²`);
   assert.equal(layout.scroll.width, layout.viewport.width, `${label}：横向溢出 ${layout.scroll.width}`);
@@ -141,8 +178,10 @@ async function main() {
         assertKeys(layout, label);
         assert.deepEqual(pageErrors, [], `${label}：页面异常 ${JSON.stringify(pageErrors)}`);
         console.log(
-          `[canvas-keys] ${label} PASS：combatHint 隐藏、暂停 ${layout.pause.width}×${layout.pause.height}、` +
-            `交互 ${layout.interact.width}×${layout.interact.height} 都在画布内（引导条${layout.guideVisible ? "可见" : "隐藏"}）`
+          `[canvas-keys] ${label} PASS：combatHint 隐藏、暂停 ${layout.pause.width}×${layout.pause.height}` +
+            `（命中区 ${layout.pauseHit.width}×${layout.pauseHit.height}）、` +
+            `交互 ${layout.interact.width}×${layout.interact.height}（命中区 ${layout.interactHit.width}×${layout.interactHit.height}）` +
+            ` 都在画布内（引导条${layout.guideVisible ? "可见" : "隐藏"}）`
         );
       } finally {
         await context.close();

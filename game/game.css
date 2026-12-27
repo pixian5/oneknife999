@@ -3590,6 +3590,16 @@ body.paused .action-bar {
   .class-modal .icon-button {
     min-height: 44px;
   }
+  /* 0.11.391：画布左下暂停键是画布内浮键里唯一没有扩命中区的——实测 360–412 档 40×38、
+     320×480 只有 34×30，拇指点偏一点就落空（点空还会被画布当走位）。
+     视觉盒子不能放大：ui-canvas-keys 硬断言「暂停键完整落在画布内 + 与 44 高交互键不相交」，
+     320×480 的画布只有 69 高。所以只把命中区上下左右各扩 6–7px，视觉尺寸完全不动。
+     横向只扩到 6px：320 档暂停右缘 42 + 6 = 48 仍离交互键（left:50）2px，不吃它的命中区。 */
+  .canvas-pause::after {
+    content: "";
+    position: absolute;
+    inset: -7px -6px;
+  }
   /* 0.11.58：技能弹窗里的「升级（1 点）」「单强/双弱」是 .link-button，pad=0、
      实测只有 58×15 / 42×25；所在技能行本身 113–129px 高，抬按钮不会撑高行。
      直接给 44 的最小命中，不靠会压邻行的伪元素。 */
@@ -3725,7 +3735,9 @@ body.paused .action-bar {
     line-height: 14px;
   }
   .canvas-wrap .canvas-pause {
-    left: 2px;
+    /* 0.11.391：left 2 → 4。命中区伪元素左右各扩 6px，左边到 -2 会被 .canvas-wrap 裁掉，
+       往右让 2px 后命中区正好 0–44（44 宽），右缘 44 仍离交互键 left:50 有 6px。 */
+    left: 4px;
     /* 与 44 高的交互键垂直居中对齐（(44-30)/2 = 7），否则两键顶边错位看着像坏了。 */
     bottom: 7px;
     width: 34px;
