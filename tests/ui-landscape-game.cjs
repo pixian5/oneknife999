@@ -110,6 +110,24 @@ function readLayout(page) {
       sidePanel: rect(document.querySelector(".side-panel")),
       actionBar: rect(document.querySelector(".action-bar")),
       joystick: { ...rect(document.querySelector(".joystick")), centerHits: hit(document.querySelector(".joystick")) },
+      // 0.11.397：目标块三行原是 8/10/8px，8px 汉字在手机上糊成一团；抬到 9/11/9.5 后
+      // 这里把三行字号与「块内不裁切」一起钉住，防止后续压缩行高时又被压回 8px。
+      targetBlock: (() => {
+        const node = document.querySelector(".target-block");
+        if (!node) return null;
+        const eyebrow = node.querySelector(".eyebrow");
+        const name = node.querySelector("strong");
+        const hint = node.querySelector("#targetHint");
+        const fs = (el) => (el && getComputedStyle(el).display !== "none" ? parseFloat(getComputedStyle(el).fontSize) : null);
+        return {
+          ...rect(node),
+          eyebrowFs: fs(eyebrow),
+          nameFs: fs(name),
+          hintFs: fs(hint),
+          boxOverflow: node.scrollHeight - node.clientHeight,
+          hintOverflow: hint ? hint.scrollWidth - hint.clientWidth : 0
+        };
+      })(),
       normalAttack: (() => {
         const node = document.querySelector("#normalAttackBtn");
         const nameEl = node?.querySelector("strong");
@@ -260,6 +278,14 @@ function readToast(page) {
       assert.equal(layout.normalAttack.descLines, 1, `${tag} 普攻「100% 攻击」折成 ${layout.normalAttack.descLines} 行`);
       assert.ok(layout.normalAttack.descOverflow <= 1, `${tag} 普攻文案被裁 ${layout.normalAttack.descOverflow}px`);
       assert.ok(layout.normalAttack.boxOverflow <= 1, `${tag} 普攻内容溢出按钮 ${layout.normalAttack.boxOverflow}px`);
+      if (layout.targetBlock) {
+        const tb = layout.targetBlock;
+        assert.ok(tb.eyebrowFs === null || tb.eyebrowFs >= 9, `${tag} 目标块眉标 ${tb.eyebrowFs}px < 9px`);
+        assert.ok(tb.nameFs >= 11, `${tag} 目标名 ${tb.nameFs}px < 11px`);
+        assert.ok(tb.hintFs >= 9.5, `${tag} 目标提示 ${tb.hintFs}px < 9.5px`);
+        assert.ok(tb.boxOverflow <= 1, `${tag} 目标块纵向被裁 ${tb.boxOverflow}px`);
+        assert.ok(tb.hintOverflow <= 1, `${tag} 目标提示横向被裁 ${tb.hintOverflow}px`);
+      }
       assert.ok(inViewport(layout.potion) && layout.potion.centerHits, `${tag} 药水不可点`);
       // 0.11.57：顶栏每个按钮的右缘内 2px 必须命中自己（不能压到右邻居）。
       for (const button of layout.topButtons) {

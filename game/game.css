@@ -798,8 +798,11 @@ p {
   bottom: 12px;
   left: 0;
   color: inherit;
-  font-size: 8px;
-  line-height: 10px;
+  /* 0.11.397：桌面档 41–48px 的装备格里槽名只有 8px，比手机档（8px）还挤；
+     格子内宽 39–46px，三字槽名 9px 只需 27px，横向无压力；竖向 11px 块（12–23）
+     与底部战力块（0–11）仍留 1px 缝，装备图上方余 24px。≤760 档另有 8/9 的窄档覆盖。 */
+  font-size: 9px;
+  line-height: 11px;
   text-align: center;
   background: rgba(8, 13, 16, 0.66);
 }
@@ -2060,7 +2063,9 @@ body {
   top: 2px;
   left: 2px;
   color: var(--muted-2);
-  font-size: 8px;
+  /* 0.11.397：8px → 9px。这个角标是「×数量 / 战力」的唯一读数，左上角单行、下方是天生对齐的
+     19px 高度余量（格子 41–48px），抬 1px 不会碰到右下角的「拆」与左下角的强弱对比标。 */
+  font-size: 9px;
 }
 /* 0.11.304：背包格左下角标「比当前穿戴强/弱多少」。
    桌面有 title 可悬停对比，手机只能一件件长按详情条——12 格逐件看太累。
@@ -4041,9 +4046,12 @@ body.paused .action-bar {
     width: 28px;
     height: 28px;
   }
+  /* 0.11.397：职业名「法师」与右栏「战力」标签在 58px 横屏卡里只有 8px；
+     眉标独占整行（727–775px 宽）、战力列宽由 13px 的数值撑到 32.5px，两者都没有横向压力，
+     竖向 9+11 两行 = 26 ≤ 28 的头部内高，抬到 9px 不影响卡高。 */
   .player-card .player-name .eyebrow {
-    font-size: 8px;
-    line-height: 10px;
+    font-size: 9px;
+    line-height: 11px;
   }
   .player-card .player-name strong {
     margin: 1px 4px 0 0;
@@ -4054,8 +4062,8 @@ body.paused .action-bar {
     padding-left: 7px;
   }
   .player-card .power-score span {
-    font-size: 8px;
-    line-height: 10px;
+    font-size: 9px;
+    line-height: 11px;
   }
   .player-card .power-score b {
     margin-top: 0;
@@ -4190,19 +4198,23 @@ body.paused .action-bar {
     width: auto;
     min-width: 0;
   }
+  /* 0.11.397：横屏档目标块的三行原是 8/10/8px——「当前目标」与「靠近怪物后按 X 攻击」
+     是玩家在战斗中最常扫的两行提示，8px 汉字（约 2mm）在手机上糊成一团；
+     这里的列宽有 300–416px、行高有 64px，横向竖向都大把余量，纯属没做过的欠账。
+     三行抬到 9/11（眉标）+ 11/13（目标名）+ 9.5/12（提示），合计 38px ≤ 64px 行高。 */
   .target-block .eyebrow {
-    font-size: 8px;
-    line-height: 10px;
+    font-size: 9px;
+    line-height: 11px;
   }
   .target-block strong {
     margin-top: 1px;
-    font-size: 10px;
-    line-height: 12px;
+    font-size: 11px;
+    line-height: 13px;
   }
   .target-block #targetHint {
     margin-top: 1px;
-    font-size: 8px;
-    line-height: 10px;
+    font-size: 9.5px;
+    line-height: 12px;
   }
   /* 0.11.393：48px 宽、内宽 40px 装不下「100% 攻击」——8px 单行需 41px，于是靠 keep-all
      折成「100%」/「攻击」两行，加上「普攻」共三行，8px 小字还读不清。
