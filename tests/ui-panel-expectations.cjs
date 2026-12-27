@@ -602,6 +602,104 @@ async function checkShopFullBag(page) {
   await page.waitForTimeout(160);
 }
 
+// ⑩ 强化失败 → 祝福值 → 满 100 必成，走「面板按钮点击」这条真实路径
+// 既有 tests/ui-enhance-fail.cjs 只调 api.enhance()（业务函数层），没验两件事：
+//   ① 玩家点装备格能不能触发强化（点击委托 / 按钮重建后是否断链）；② 装备格上的 `xx%` 祝福徽标有没有跟着显示。
+// 数值口径（+9→+10 档：40%，失败 +12 祝福，+8 起每次 1 件材料）沿用 ui-enhance-fail 的结论。
+async function checkEnhanceBlessingUi(page) {
+  const slotSel = '.equipment-slot[data-equip-slot="weapon"]';
+  const seed = await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    st.player.gold = 100000;
+    st.player.equipment.weapon = {
+      id: "e2e-blessing-ui",
+      slot: "weapon",
+      name: "祝福试刃",
+      quality: "blue",
+      color: "#78b6ec",
+      power: 120,
+      enhance: 9,
+      blessing: 0
+    };
+    st.inventory = (st.inventory || []).filter((entry) => entry.slot !== "material");
+    st.inventory.push({ id: "e2e-bless-mat", slot: "material", name: "黑铁矿石", count: 20, quality: "blue", power: 0 });
+    api.setEnhanceRoll(0.999); // 判定是 roll < rate 才算成功，所以骰子点满 = 必失败
+    api.testApi.renderAll();
+    return { gold: st.player.gold };
+  });
+  assert.ok(seed.gold > 0, "种子局面没造出来");
+
+  const read = () =>
+    page.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      const item = st.player.equipment.weapon;
+      const el = document.querySelector('.equipment-slot[data-equip-slot="weapon"]');
+      const mat = (st.inventory || []).filter((entry) => entry.slot === "material").reduce((sum, e) => sum + (e.count || 1), 0);
+      return {
+        enhance: (item && item.enhance) || 0,
+        blessing: (item && item.blessing) || 0,
+        gold: st.player.gold,
+        mat,
+        badge: (el && el.querySelector(".slot-bless") && el.querySelector(".slot-bless").innerText) || "",
+        badgeText: (el && el.title) || ""
+      };
+    });
+
+  const slot = page.locator(slotSel).first();
+  let prev = await read();
+  assert.equal(prev.enhance, 9, `种子等级不对：${prev.enhance}`);
+  assert.equal(prev.badge, "", "初始不该有祝福徽标");
+
+  const deltas = [];
+  let firstDelta = null;
+  for (let i = 0; i < 12 && prev.blessing < 100; i += 1) {
+    // 两段式确认：第一下只出报价（3 秒内再点才执行），所以每步点两下。
+    // 不用 force：手机档侧栏是横滑容器，需要元素级点击把它滚进视口。
+    await slot.click();
+    await slot.click();
+    await waitSnapshot(page, `s.player.gold < ${prev.gold}`, 6000);
+    const now = await read();
+    const delta = prev.gold - now.gold;
+    if (i === 0) firstDelta = delta;
+    deltas.push(delta);
+    assert.equal(now.enhance, 9, `强化失败却改了等级：9 → ${now.enhance}（失败不降级）`);
+    assert.equal(now.mat, prev.mat - 1, `强化失败没扣材料（${prev.mat} → ${now.mat}）`);
+    assert.equal(now.blessing, Math.min(100, prev.blessing + 12), `祝福值应是每失败 +12（${prev.blessing} → ${now.blessing}）`);
+    assert.equal(now.badge, `${now.blessing}%`, `装备格没见过祝福徽标（期望 ${now.blessing}%，实际「${now.badge}」）`);
+    prev = now;
+  }
+  assert.equal(prev.blessing, 100, `连续失败后祝福值应封顶 100，实际 ${prev.blessing}`);
+  assert.ok(
+    deltas.every((value) => value === firstDelta),
+    `同一目标等级每次强化花费应一致，实际 ${deltas.join("/")}`
+  );
+
+  // 祝福 100 → 报价 rate 变 1，即使骰子点满（0.999）也必须成功，且祝福清零；这里反过来把骰子压到 0，同样必成
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.setEnhanceRoll(0));
+  const beforeSuccess = await read();
+  await slot.click();
+  await slot.click();
+  await waitSnapshot(page, "s.player.gold < " + beforeSuccess.gold, 6000);
+  const after = await read();
+  assert.equal(after.enhance, 10, `祝福满 100 后仍失败（等级 ${after.enhance}，应 +10）`);
+  assert.equal(after.blessing, 0, `强化成功后祝福值没清零（${after.blessing}）`);
+  assert.equal(after.gold, beforeSuccess.gold - firstDelta, `强化成功扣费应与其他次一致（${beforeSuccess.gold} → ${after.gold}）`);
+  assert.equal(after.badge, "", "成功后祝福徽标应消失");
+
+  // 善后：骰子恢复随机、等级回 +9，避免影响后续用例
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    api.setEnhanceRoll(null);
+    const st = api.testApi.state();
+    if (st.player.equipment.weapon) {
+      st.player.equipment.weapon.enhance = 9;
+      st.player.equipment.weapon.blessing = 0;
+    }
+    api.testApi.renderAll();
+  });
+}
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -617,7 +715,8 @@ async function run() {
       ["重铸锁定", checkReforgeLock],
       ["重铸执行", checkReforgeRun],
       ["商店购买", checkShopBuy],
-      ["满包兑换", checkShopFullBag]
+      ["满包兑换", checkShopFullBag],
+      ["强化祝福链", checkEnhanceBlessingUi]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {
