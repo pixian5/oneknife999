@@ -24,7 +24,8 @@
 //      「金币恰少 90 / 药水 +1」→ 再按 F 关店且世界恢复 —— 深层续航的唯一来源，此前零覆盖；
 //   ⑬ 满级经验条：41 级标题「已满级 Lv.41 · 经验不再累计」，降回 40 级必须变回「升级进度」；
 //   ⑭ 深层补给点首次提示：第一次进深层必须提示「站进去按 F 开杂货商补药」，并落 localStorage 标记；
-//   ⑮ 残血喝药脉冲：35% 且药水 >0 时 `#potionBtn` 带 `urgent`，药水 0 或血线正常时必须去掉。
+//   ⑮ 残血喝药脉冲：35% 且药水 >0 时 `#potionBtn` 带 `urgent`，药水 0 或血线正常时必须去掉；
+//   ⑯ 补给点提示第二段：药水 ≤2 且不在补给点时提示「站进补给点按 F 补货」，同层只念一次。
 //
 // 手机档：`VIEWPORT=mobile` 切 390×844（技能/难度/图鉴/穿戴/拆解照做；设置与旅行在手机 HUD 上不出现，自动跳过）。
 const assert = require("node:assert/strict");
@@ -1031,6 +1032,102 @@ async function checkPotionUrgent(page) {
   await page.waitForTimeout(200);
 }
 
+// ⑯ 补给点提示第二段 + 每层节流（0.11.418）
+// 0.11.416 讲了「第一次进深层」，0.11.417 只在残血时脉冲按钮；真正要花金币补货的时刻是「药水快见底」，
+// 而这句提示如果每帧喊就会变刷屏 —— 这条用例同时守「该喊」和「同层只喊一次」。
+async function checkSupplyRemind(page) {
+  const FLAG = "oneknife999-deep-supply-seen";
+  const enterDeep = async () => {
+    await page.evaluate(async () => {
+      const api = window.__ONEKNIFE_E2E__;
+      const cat = await api.catalog();
+      const st = api.testApi.state();
+      st.mapProgress = st.mapProgress || {};
+      for (const entry of cat.maps || cat) {
+        const need = entry.need || 5;
+        st.mapProgress[entry.id] = Object.assign({}, st.mapProgress[entry.id], {
+          kills: need,
+          need,
+          bossDefeated: true,
+          completed: true,
+          rewardClaimed: true,
+          completionAnnounced: true,
+          killAnnounced: true
+        });
+      }
+      st.abyssFloor = 0;
+      st.abyssBest = 0;
+      api.testApi.loadMap("stage_100", st.player.x, st.player.y);
+      api.testApi.renderAll();
+    });
+    await page.waitForTimeout(600);
+    await waitToastIdle(page);
+    await page.keyboard.press("KeyT");
+    await page.waitForTimeout(700);
+  };
+  const collectToast = async (re, rounds = 40) => {
+    const seen = new Set();
+    for (let i = 0; i < rounds; i += 1) {
+      const text = await page.evaluate(() => document.getElementById("toast")?.innerText || "");
+      if (text) seen.add(text.trim());
+      if ([...seen].some((line) => re.test(line))) break;
+      await page.waitForTimeout(150);
+    }
+    return seen;
+  };
+
+  await page.evaluate((flag) => localStorage.setItem(flag, "1"), FLAG);
+  await enterDeep();
+
+  // 把玩家挪出补给点（进层 spawn 在 townRect 中心，站在补给点里不该被念这句），药水压到 1 瓶。
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    const town = api.modules.runtime.activeMap().townRect;
+    const away = town.x - 320 >= 60 ? town.x - 320 : town.x + town.w + 320;
+    st.player.x = away;
+    st.player.y = town.y + town.h / 2;
+    st.player.potion = 1;
+    api.testApi.renderAll();
+  });
+
+  const first = await collectToast(/药水只剩/);
+  assert.ok(
+    [...first].some((line) => /药水只剩 1 瓶/.test(line)),
+    `药水只剩 1 瓶且不在补给点时应提示补货，实际 toast：${[...first].join(" ｜ ") || "（无）"}`
+  );
+
+  // 节流：toast 元素会把上一句文本留在 DOM 里（只是视觉淡出），读 innerText 分不出「新的一句」，
+  // 所以这里挂一次 MutationObserver 数变更：同一层再等 2 秒，文本不许再被写一次。
+  await page.evaluate(() => {
+    window.__toastMutations = 0;
+    window.__toastObserver?.disconnect();
+    window.__toastObserver = new MutationObserver(() => {
+      window.__toastMutations += 1;
+    });
+    window.__toastObserver.observe(document.getElementById("toast"), { childList: true, characterData: true, subtree: true });
+  });
+  await page.waitForTimeout(2000);
+  const mutations = await page.evaluate(() => {
+    window.__toastObserver?.disconnect();
+    return window.__toastMutations;
+  });
+  const lastText = await page.evaluate(() => document.getElementById("toast")?.innerText || "");
+  assert.equal(mutations, 0, `同层不该重复写补给点提示（2s 内 toast 变更 ${mutations} 次，当前文本「${lastText}」）`);
+
+  // 善后：回主线、药水补回去
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    st.player.potion = 20;
+    st.abyssFloor = 0;
+    st.abyssBest = 0;
+    api.testApi.loadMap("stage_100", st.player.x, st.player.y);
+    api.testApi.renderAll();
+  });
+  await page.waitForTimeout(300);
+}
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -1052,7 +1149,8 @@ async function run() {
       ["深层补给点开店", checkDeepSupplyShop],
       ["满级经验条口径", checkMaxLevelExpLabel],
       ["深层补给点首次提示", checkDeepSupplyHint],
-      ["残血喝药脉冲", checkPotionUrgent]
+      ["残血喝药脉冲", checkPotionUrgent],
+      ["补给点提示第二段", checkSupplyRemind]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {

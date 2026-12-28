@@ -310,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.417";
+const CURRENT_APP_VERSION = "0.11.418";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3432,6 +3432,7 @@ export function update(dt) {
   // 供动作帧（walk / idle）在随后的 renderAll 里正确选择。
   state.player.moving = false;
   autoPickupPass();
+  maybeRemindSupply();
   // 新手引导第 1 步：累计位移超过 130px 即视为掌握移动。
   if (state.player.guideStep === 1) {
     state.guideStart ||= { x: state.player.x, y: state.player.y };
@@ -3922,6 +3923,22 @@ function writeDeepSupplySeen() {
   } catch {
     // 写入失败不重试：提示丢一次比每次进层都弹更轻。
   }
+}
+
+// 0.11.418 补给点提示第二段（带节流）：0.11.416 只讲了「第一次进深层」，0.11.417 只在残血时脉冲按钮；
+// 但真正要花金币补货的时刻是「药水快见底」——这时多数玩家已经在往下一层走了。
+// 每层最多提一次（`supplyRemindFloor`）：同层反复喊会变成刷屏；站在补给点里、或首进层那条还没弹过时不提。
+let supplyRemindFloor = 0;
+function maybeRemindSupply() {
+  if (!state || !state.player) return;
+  const floor = Math.max(0, Number(state.abyssFloor) || 0);
+  if (!floor || floor === supplyRemindFloor) return;
+  const potions = Math.max(0, Number(state.player.potion) || 0);
+  if (potions > 2) return;
+  if (!readDeepSupplySeen()) return;
+  if (nearTown()) return;
+  supplyRemindFloor = floor;
+  showToast(`药水只剩 ${potions} 瓶：站进补给点按 F 补货（90 金币/瓶）`);
 }
 
 export function enterAbyss() {

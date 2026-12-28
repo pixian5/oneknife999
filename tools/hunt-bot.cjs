@@ -34,6 +34,13 @@ const ABYSS = Number(process.env.ABYSS || 0);
 // 深层档：不显式给 MAP 时跟着层数走（abyss-F<n>），否则会拿深层存档去跑浅层图，倍率断言全落空。
 const MAP = process.env.MAP || (ABYSS > 0 ? `abyss-F${ABYSS}` : "ash_outskirts");
 const RESET_MAP = process.env.RESET_MAP === "1";
+// 0.11.418：喝药阈值参数化。此前写死 0.5，深层单次受击封顶 30% 最大生命 ⇒ 站桩挨两下就是 60%，
+// 从 50% 才喝常常追不上（F25 那轮 7 瓶/层 + 死 2 次）。默认仍 0.5 保持历史口径可比，
+// 传 POTION_AT=0.65/0.75 才能测「早喝药」到底能不能压住死亡，再拿结果决定要不要动深层经济。
+const POTION_AT = (() => {
+  const raw = Number(process.env.POTION_AT || 0.5);
+  return Number.isFinite(raw) && raw > 0.05 && raw < 1 ? raw : 0.5;
+})();
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const VIEWPORT =
   process.env.VIEWPORT === "mobile" ? { width: 390, height: 844, tag: "mobile" } : { width: 1440, height: 900, tag: "desktop" };
@@ -246,7 +253,7 @@ async function main() {
       await page.waitForTimeout(600);
       continue;
     }
-    if (s.hp / s.maxHp < 0.5 && s.potion > 0) {
+    if (s.hp / s.maxHp < POTION_AT && s.potion > 0) {
       await page
         .locator("#potionBtn")
         .click({ force: true })
@@ -371,7 +378,7 @@ async function main() {
   if (stuckLogs.length) console.log(`[hunt-bot] 换图卡住：${stuckLogs.join(" ｜ ")}`);
   if (travels === 0 && tToasts.size) console.log(`[hunt-bot] 按T 时的 toast：${[...tToasts].join(" ｜ ")}`);
   const line =
-    `[hunt-bot] ${VIEWPORT.tag} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 换图 ${travels}（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
+    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 换图 ${travels}（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
     `等级 ${first.level}→${maxLevel} 地图 ${mapList} | 当前 ${end.map} 击杀 ${end.kills}/${end.need}${end.bossDefeated ? " 首领已破" : " 首领未破"}（累计 ${first.totalKills}→${end.totalKills}）活怪 ${end.aliveCount} 目标 ${end.travelTarget || "-"} ` +
     `hp ${end.hp}/${end.maxHp} 新增死亡 ${end.deaths - first.deaths} 地面未捡 ${end.dropsCount} | pageerror ${pageErrors.length} consoleError ${consoleErrors.length}`;
 
