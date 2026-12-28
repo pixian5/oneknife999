@@ -310,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.415";
+const CURRENT_APP_VERSION = "0.11.416";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3907,6 +3907,23 @@ export function salvageWeakItems() {
 
 // 0.6.0 P2 无尽深层：百图通关后按 T / 走出最终关出口进入。
 // 复用地形随机挑一张已有地图（保证布局多样），层数决定怪物与掉落的成长倍率。
+// 0.11.416：深层补给点一次性提示的本地标记（与 render-hud-panels 的 CLEAR_FLAG 同套路）。
+const DEEP_SUPPLY_FLAG = "oneknife999-deep-supply-seen";
+function readDeepSupplySeen() {
+  try {
+    return localStorage.getItem(DEEP_SUPPLY_FLAG) === "1";
+  } catch {
+    return true;
+  }
+}
+function writeDeepSupplySeen() {
+  try {
+    localStorage.setItem(DEEP_SUPPLY_FLAG, "1");
+  } catch {
+    // 写入失败不重试：提示丢一次比每次进层都弹更轻。
+  }
+}
+
 export function enterAbyss() {
   if (!state) return;
   const cleared = clearedMapCount(state.mapProgress);
@@ -3976,6 +3993,13 @@ export function enterAbyss() {
   // 必须保留——冷启动/换图进深层时才由 loadMap 那条入场 toast 承担。
   // 0.11.328：若本层入场被削瓶（烬火档深层 3 瓶上限），把原因拼在后面——否则玩家只看到药水无声消失。
   showToast(`深层第 ${floor} 层${bossFloor ? " · 首领层" : ""}${lastPotionCap ? ` · 限带 ${lastPotionCap} 瓶` : ""}`);
+  // 0.11.416：补给点只有 0.11.413 的「药水见底才指路」，玩家第一次进深层根本不知道层内能买药
+  // （实测 F25 那轮 7 瓶/层、药水清零后才被告知）。首次进层补一条一次性提示，用 localStorage 标记，
+  // 与 CLEAR_FLAG 同套路：读不到 storage（隐私模式）就当看过，宁可少弹不要每帧重试。
+  if (!readDeepSupplySeen()) {
+    writeDeepSupplySeen();
+    showToast("深层补给点：站进去按 F 开杂货商补药（90 金币/瓶）");
+  }
   persistGame();
   renderAll();
 }

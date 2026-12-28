@@ -22,7 +22,8 @@
 //      且不许换图 —— 面板没有关闭键、Esc 也被它捕获，旧提示「点画布 / 按 Esc」两条都是死路；
 //   ⑫ 深层补给点开店：stage_100 按 T 进深层 → 站进补给点按 F 开杂货商（世界暂停）→ 买一瓶药
 //      「金币恰少 90 / 药水 +1」→ 再按 F 关店且世界恢复 —— 深层续航的唯一来源，此前零覆盖；
-//   ⑬ 满级经验条：41 级标题「已满级 Lv.41 · 经验不再累计」，降回 40 级必须变回「升级进度」。
+//   ⑬ 满级经验条：41 级标题「已满级 Lv.41 · 经验不再累计」，降回 40 级必须变回「升级进度」；
+//   ⑭ 深层补给点首次提示：第一次进深层必须提示「站进去按 F 开杂货商补药」，并落 localStorage 标记。
 //
 // 手机档：`VIEWPORT=mobile` 切 390×844（技能/难度/图鉴/穿戴/拆解照做；设置与旅行在手机 HUD 上不出现，自动跳过）。
 const assert = require("node:assert/strict");
@@ -905,6 +906,73 @@ async function checkMaxLevelExpLabel(page) {
   await page.waitForTimeout(200);
 }
 
+// ⑭ 深层补给点首次提示（0.11.416）
+// 0.11.413 只在「药水为 0 且点喝药」时才指路补给点，而实测 F25 那轮是 7 瓶/层、药水清零后才被告知。
+// 这条用例守「第一次进深层就告诉玩家层内能买药」：提示必须出现，且 localStorage 标记落盘（只提示一次）。
+async function checkDeepSupplyHint(page) {
+  const FLAG = "oneknife999-deep-supply-seen";
+  await page.evaluate((flag) => {
+    localStorage.removeItem(flag);
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    st.abyssFloor = 0;
+    st.abyssBest = 0;
+    api.testApi.renderAll();
+  }, FLAG);
+  // 百图全清才能按 T 进深层（与 ⑫ 同一条真实入口）
+  await page.evaluate(async () => {
+    const api = window.__ONEKNIFE_E2E__;
+    const cat = await api.catalog();
+    const st = api.testApi.state();
+    st.mapProgress = st.mapProgress || {};
+    for (const entry of cat.maps || cat) {
+      const need = entry.need || 5;
+      st.mapProgress[entry.id] = Object.assign({}, st.mapProgress[entry.id], {
+        kills: need,
+        need,
+        bossDefeated: true,
+        completed: true,
+        rewardClaimed: true,
+        completionAnnounced: true,
+        killAnnounced: true
+      });
+    }
+    api.testApi.loadMap("stage_100", st.player.x, st.player.y);
+    api.testApi.renderAll();
+  });
+  await page.waitForTimeout(600);
+  await waitToastIdle(page);
+  await page.keyboard.press("KeyT");
+
+  // toast 是队列（1.8s 一条），进层那条先占位，提示会排在后面 —— 必须按轮询收集而不是读一次。
+  const seen = new Set();
+  for (let i = 0; i < 40; i += 1) {
+    const text = await page.evaluate(() => document.getElementById("toast")?.innerText || "");
+    if (text) seen.add(text.trim());
+    if ([...seen].some((line) => /深层补给点/.test(line))) break;
+    await page.waitForTimeout(150);
+  }
+  const flag = await page.evaluate((key) => localStorage.getItem(key), FLAG);
+  const map = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
+  assert.match(map, /^abyss-F\d+$/, `应已进入深层（实际 ${map}）`);
+  assert.ok(
+    [...seen].some((line) => /深层补给点/.test(line)),
+    `首次进深层应提示补给点，实际看到的 toast：${[...seen].join(" ｜ ") || "（无）"}`
+  );
+  assert.equal(flag, "1", "提示必须落 localStorage 标记，否则每次进层都会重复弹");
+
+  // 善后：回主线、清深层痕迹（标记保留，后续用例不受影响）
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    st.abyssFloor = 0;
+    st.abyssBest = 0;
+    api.testApi.loadMap("stage_100", st.player.x, st.player.y);
+    api.testApi.renderAll();
+  });
+  await page.waitForTimeout(300);
+}
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -924,7 +992,8 @@ async function run() {
       ["强化祝福链", checkEnhanceBlessingUi],
       ["祝福面板提示", checkBlessingHint],
       ["深层补给点开店", checkDeepSupplyShop],
-      ["满级经验条口径", checkMaxLevelExpLabel]
+      ["满级经验条口径", checkMaxLevelExpLabel],
+      ["深层补给点首次提示", checkDeepSupplyHint]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {
