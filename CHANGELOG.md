@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.432 — 2026-12-29
+
+### 工具
+
+- 新增 `tools/soak-play.mjs`：长局稳定性质检（深层夹具 + 每 30s 采样 堆/贴图/实体/掉落/帧间隔/存档字节），
+  末尾输出 `SOAK {json}` 与合格判定。720s 实测：贴图 36→54 张、spriteMB 17.5→19.5、堆 4.4→5.8MB、p95 恒 16.8ms、无报错 ⇒ 合格。
+
+### 修复（可测性）
+
+- `game/src/main.js` 新增 `FRAME_WORK`（240 帧环形缓冲）+ `frameStats()` / `frameStatsReset()`，计量每帧 `update(dt)` 真实耗时；
+  `e2e-bridge.js` 一并注入。`tests/perf-probe.cjs` 判据由「rAF 间隔 p99 ≤4ms」（无头 Chrome 上物理不可达）
+  改为每帧工作量 avg ≤3ms / p95 ≤8ms / max ≤60ms，帧间隔降级为诊断；实测 avg 0.85 / p95 1.5 / max 2.3。
+- `tests/longtask-gate.cjs` 改口径：启动期只打印参考（含手机端游戏区首次整页重排 180–220ms，绕不开），
+  判定改为「进游戏 1.5s 后 4s 操作窗」的最长 longtask 中位 ≤200ms、50ms+ 中位 ≤5 条。`npm run perf` 两段恢复全绿。
+
+### 其他
+
+- `game/src/render.js`：`ResizeObserver` 回调不再 `getBoundingClientRect()`（boot 期 DOM 未稳，这一读会同步整棵脏树），
+  尺寸只用 `contentRect`，位置由 `canvasPoint()` 首次事件时读一次并缓存；`resizeCanvas()` 兜底不再把窗口尺寸当画布位置。
+- `tests/unit/free-identifier.test.mjs` 白名单补 TypedArray 家族（`Float32Array` 等）。
+
 ## 0.11.431 — 2026-12-29
 
 ### 工具

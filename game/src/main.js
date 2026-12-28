@@ -310,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.431";
+const CURRENT_APP_VERSION = "0.11.432";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -4304,6 +4304,32 @@ window.addEventListener(
   { once: true }
 );
 
+// 0.11.432：帧内 CPU 工作量环形缓冲（update + render 两部分之和，不含浏览器合成与 vsync 等待）。
+// 为什么需要它：无头 Chrome 的 rAF 间隔会被宿主 vsync/合成节流到 100ms 或放开到 100+ fps，
+// 用「帧间隔」当性能门禁等于在测宿主调度；玩家真正感知的卡顿来自主线程每帧做了多少活。
+// 只在 TEST_MODE 下由 e2e 桥读取，正式包不进任何快照，也没有额外分配（Float32Array 一次性 240 槽）。
+const FRAME_WORK = new Float32Array(240);
+let frameWorkAt = 0;
+let frameWorkCount = 0;
+export function frameStats() {
+  const n = Math.min(frameWorkCount, FRAME_WORK.length);
+  if (!n) return { n: 0, avg: 0, p95: 0, max: 0 };
+  const values = Array.from(FRAME_WORK.slice(0, n)).sort((a, b) => a - b);
+  const sum = values.reduce((acc, value) => acc + value, 0);
+  const pick = (ratio) => values[Math.min(n - 1, Math.floor(n * ratio))];
+  return {
+    n,
+    avg: Math.round((sum / n) * 100) / 100,
+    p95: Math.round(pick(0.95) * 100) / 100,
+    max: Math.round(values[n - 1] * 100) / 100
+  };
+}
+// e2e 用：清空缓冲，量「接下来这一段」的工作量。
+export function frameStatsReset() {
+  frameWorkAt = 0;
+  frameWorkCount = 0;
+}
+
 function frame(timestamp) {
   if (!firstFrameGateOpen) {
     requestAnimationFrame(frame);
@@ -4338,7 +4364,11 @@ function frame(timestamp) {
       drops: state?.drops?.length ?? 0
     });
   }
+  const workStart = performance.now();
   update(dt);
+  FRAME_WORK[frameWorkAt] = performance.now() - workStart;
+  frameWorkAt = (frameWorkAt + 1) % FRAME_WORK.length;
+  frameWorkCount += 1;
   requestAnimationFrame(frame);
 }
 // 0.11.266：e2e 探针桥整体迁到懒包 chunks/e2e-bridge.js（br 后约 1.2KB），主包不再背这块。
@@ -4391,6 +4421,8 @@ if (TEST_MODE) {
     normalizeSkillSlots,
     isParalyzed,
     dumpLogs,
+    frameStats,
+    frameStatsReset,
     logsText,
     logStats,
     clearLogs,

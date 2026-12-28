@@ -29,6 +29,7 @@ const GLOBALS = new Set(
 fetch Request Response Headers URL URLSearchParams Blob File FileReader FormData AbortController AbortSignal
 setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame
 requestIdleCallback cancelIdleCallback queueMicrotask structuredClone performance crypto atob btoa
+Float32Array Float64Array Int8Array Int32Array Uint8Array Uint8ClampedArray Uint32Array ArrayBuffer
 alert confirm prompt Math JSON Object Array String Number Boolean Symbol BigInt Promise Proxy Reflect
 Map Set WeakMap WeakSet Date RegExp Error TypeError RangeError SyntaxError ReferenceError EvalError URIError
 AggregateError Intl parseInt parseFloat isNaN isFinite encodeURIComponent decodeURIComponent encodeURI

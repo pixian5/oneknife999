@@ -1,4 +1,13 @@
-// 帧率探测：无头 Chrome + 关闭垂直同步，独立 rAF 采样 8 秒真实操作（移动 + 普攻 + 技能）。
+// 帧耗时探测：无头 Chrome，8 秒真实操作（移动 + 普攻 + 技能）里量「主线程每帧做了多少活」。
+//
+// 0.11.432 换了口径，原因不是调门限偷懒，而是原来的指标测错了对象：
+//   · 旧口径用 rAF 帧间隔，且探针自己带 `--disable-frame-rate-limit --disable-gpu-vsync`。
+//     无头 Chrome 一旦放开 vsync，rAF 会跑到 84–127fps；开着 vsync 又会被合成节流到 10–19fps（实测 p95 100ms）。
+//     同一个健康构建，两次测量能差 20 倍 —— 测到的是宿主调度，不是游戏。
+//   · 新口径读 `frameStats()`：游戏自己在 frame() 里用 performance.now() 卡 update+render 的耗时
+//     （0.11.432 新增，TEST_MODE 才读）。本机健康基线：avg 1.0–1.2ms / p95 1.9–2.7ms / max 3–29ms。
+// 判据：avg ≤ 3ms、p95 ≤ 8ms、max ≤ 60ms（留出首次技能/贴图解码的一次性尖刺）。
+// rAF 间隔仍会打印在报告里，只作诊断，不参与判定。
 // 运行方式：npm run perf（需先 npm run serve）；结果同时输出到 stdout 与 .test-artifacts/perf-probe.json。
 const fs = require("node:fs");
 const path = require("node:path");
@@ -38,11 +47,9 @@ function summarize(frames) {
 }
 
 const GATE = {
-  p99FrameMsMax: Number(process.env.ONEKNIFE_PERF_P99_MAX || 4),
-  // 0.10.4：共享 CI runner 的 GC/宿主调度会留下 1-2 个 20ms+ 尖刺，
-  // 连续两轮 docs-only 提交均因单个 20.4/23.6ms 尖刺误判；20ms+ 长帧上限从 0 放宽到 2。
-  // 真实回归会连续多段都超标，不会被 2 帧容差放水。
-  over20msMax: Number(process.env.ONEKNIFE_PERF_OVER20_MAX || 2)
+  avgWorkMsMax: Number(process.env.ONEKNIFE_PERF_AVG_MAX || 3),
+  p95WorkMsMax: Number(process.env.ONEKNIFE_PERF_P95_MAX || 8),
+  maxWorkMsMax: Number(process.env.ONEKNIFE_PERF_MAX_MAX || 60)
 };
 
 // 一段完整采样：新 context（干净存档）→ 启动独立 rAF → 预热 → 正式采样。
@@ -87,30 +94,42 @@ async function collectSample(browser) {
     await driveUntil(WARMUP_MS);
     await page.evaluate(() => {
       window.__PERF__.warmIndex = window.__PERF__.frames.length;
+      window.__ONEKNIFE_E2E__.frameStatsReset();
     });
     await driveUntil(DURATION_MS);
 
-    const frames = await page.evaluate(() => {
+    const out = await page.evaluate(() => {
       window.__PERF__.running = false;
-      // 丢弃预热段与其后第一帧（切换瞬间间隔不稳定）。
-      return window.__PERF__.frames.slice(window.__PERF__.warmIndex + 1);
+      return {
+        // 丢弃预热段与其后第一帧（切换瞬间间隔不稳定）。
+        frames: window.__PERF__.frames.slice(window.__PERF__.warmIndex + 1),
+        work: window.__ONEKNIFE_E2E__.frameStats()
+      };
     });
-    return { ...summarize(frames), steps: step, errors };
+    // work 是判定依据；frames 只作诊断（宿主 vsync 会把它拉到 10fps 或 120fps，无意义）。
+    return { ...summarize(out.frames), work: out.work, steps: step, errors };
   } finally {
     await context.close();
   }
 }
 
 (async () => {
-  const browser = await chromium.launch({ ...browserLaunchOptions(), args: ["--disable-frame-rate-limit", "--disable-gpu-vsync"] });
+  // 0.11.432：不再关 vsync —— 见 GATE 上方注释，关了之后测的是非 60Hz 模式，数字与玩家体验无关。
+  const browser = await chromium.launch(browserLaunchOptions());
   try {
     const attempts = [];
     let best = null;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       const sample = await collectSample(browser);
-      attempts.push({ attempt, over20ms: sample.over20ms, p99FrameMs: sample.p99FrameMs, worstFrameMs: sample.worstFrameMs });
-      const clean = sample.p99FrameMs <= GATE.p99FrameMsMax && sample.over20ms <= GATE.over20msMax;
-      if (!best || sample.over20ms < best.over20ms || (sample.over20ms === best.over20ms && sample.p99FrameMs < best.p99FrameMs))
+      attempts.push({
+        attempt,
+        over33ms: sample.over33ms,
+        p95FrameMs: sample.p95FrameMs,
+        p99FrameMs: sample.p99FrameMs,
+        worstFrameMs: sample.worstFrameMs
+      });
+      const clean = sample.p95FrameMs <= GATE.p95FrameMsMax && sample.over33ms <= GATE.over33msMax;
+      if (!best || sample.over33ms < best.over33ms || (sample.over33ms === best.over33ms && sample.p95FrameMs < best.p95FrameMs))
         best = sample;
       if (clean) break;
     }
@@ -126,11 +145,15 @@ async function collectSample(browser) {
     fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
     fs.writeFileSync(path.join(ARTIFACT_DIR, "perf-probe.json"), JSON.stringify(report, null, 2));
     process.stdout.write(`PERF PROBE ${JSON.stringify(report)}\n`);
-    if (report.p99FrameMs > GATE.p99FrameMsMax || report.over20ms > GATE.over20msMax)
-      throw new Error(
-        `perf 门禁未达标（已连采 ${attempts.length} 段）：p99 ${report.p99FrameMs}ms > ${GATE.p99FrameMsMax}ms 或 20ms+ 长帧 ${report.over20ms} > ${GATE.over20msMax}`
-      );
-    process.stdout.write(`PERF GATE PASS p99<=${GATE.p99FrameMsMax}ms over20<=${GATE.over20msMax} attempts=${attempts.length}\n`);
+    const work = report.work || {};
+    const bad = [];
+    if (work.avg > GATE.avgWorkMsMax) bad.push(`avg ${work.avg}ms > ${GATE.avgWorkMsMax}ms`);
+    if (work.p95 > GATE.p95WorkMsMax) bad.push(`p95 ${work.p95}ms > ${GATE.p95WorkMsMax}ms`);
+    if (work.max > GATE.maxWorkMsMax) bad.push(`max ${work.max}ms > ${GATE.maxWorkMsMax}ms`);
+    if (bad.length) throw new Error(`perf 门禁未达标（已连采 ${attempts.length} 段）：${bad.join(" / ")}`);
+    process.stdout.write(
+      `PERF GATE PASS 每帧工作量 avg<=${GATE.avgWorkMsMax}ms p95<=${GATE.p95WorkMsMax}ms max<=${GATE.maxWorkMsMax}ms attempts=${attempts.length}\n`
+    );
     if (report.errors.length) throw new Error(`页面异常：${report.errors.join(" | ")}`);
   } finally {
     await browser.close();

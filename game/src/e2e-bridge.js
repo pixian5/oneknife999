@@ -48,6 +48,8 @@ export function installE2EBridge(deps) {
     normalizeSkillSlots,
     isParalyzed,
     dumpLogs,
+    frameStats,
+    frameStatsReset,
     logsText,
     logStats,
     clearLogs,
@@ -61,6 +63,9 @@ export function installE2EBridge(deps) {
     timeline: (limit = 300) => traceEvents(limit),
     // 0.8.41：贴图缓存占用探针，回归时核对「连跑多关内存不涨」
     spriteStats: () => spriteCacheStats(),
+    // 0.11.432：主线程每帧工作量（update+render 的 performance.now 差），与宿主 vsync 无关。
+    frameStats: () => frameStats(),
+    frameStatsReset: () => frameStatsReset(),
     clearTimeline: () => clearTraceEvents(),
     // 0.8.76：真实战斗回归需要在地图切换 / 暂停 / 施法之间调用生产函数。
     // 只挂在 TEST_MODE 下，正式构建不暴露；测试直接复用页面已载入的模块实例，

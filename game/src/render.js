@@ -358,9 +358,10 @@ if (typeof ResizeObserver === "function") {
     if (!box || box.width <= 0 || box.height <= 0) return;
     canvasCssWidth = box.width;
     canvasCssHeight = box.height;
-    // observer 回调时布局已稳定，这里读一次位置供指针坐标换算缓存，避免 canvasPoint 每次强制布局。
-    const rect = canvas.getBoundingClientRect();
-    canvasRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    // 0.11.432：不再在回调里 getBoundingClientRect()。boot 期 DOM 仍在变（弹窗收起、deferred CSS 应用），
+    // 这一读会把整棵脏树同步布局——4× CPU 实测 220ms，是首帧长任务里最大的一块。
+    // 尺寸用 contentRect 就够（applyCanvasSize 只用宽高），位置只在第一次指针换算时读一次并缓存。
+    canvasRect = { left: 0, top: 0, width: 0, height: 0 };
     applyCanvasSize();
   });
   observer.observe(canvas);
@@ -384,7 +385,8 @@ export function resizeCanvas() {
   if (!canvasCssWidth) {
     canvasCssWidth = window.innerWidth;
     canvasCssHeight = window.innerHeight;
-    canvasRect = { left: 0, top: 0, width: canvasCssWidth, height: canvasCssHeight };
+    // 位置留给第一次 canvasPoint() 实测：这里填窗口尺寸会把偏移量猜错（手机上画布不在 0,0）。
+    canvasRect = { left: 0, top: 0, width: 0, height: 0 };
   }
   applyCanvasSize();
 }
@@ -400,7 +402,12 @@ export function scheduleResize() {
 }
 
 export function canvasPoint(event) {
-  const rect = canvasRect.width ? canvasRect : canvas.getBoundingClientRect();
+  // 位置缓存为空时读一次并记住：指针事件发生时布局已经稳定，这一次读不会拖进 boot 的脏树。
+  if (!canvasRect.width) {
+    const measured = canvas.getBoundingClientRect();
+    canvasRect = { left: measured.left, top: measured.top, width: measured.width, height: measured.height };
+  }
+  const rect = canvasRect;
   const scale = getViewScale();
   const view = getCamera();
   return { x: (event.clientX - rect.left) / scale + view.x, y: (event.clientY - rect.top) / scale + view.y };
