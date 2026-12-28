@@ -45,6 +45,11 @@ const RETREAT_AT = (() => {
   return Number.isFinite(raw) && raw >= 0 && raw < 1 ? raw : 0.45;
 })();
 const RETREAT_MIN = Math.max(1, Number(process.env.RETREAT_MIN || 3));
+// 0.11.429：低血现场诊断。血线到底是被什么打穿的 —— 是后撤退不出去（贴身怪没减少），
+// 还是药水已经空了（喝不动），还是后撤根本没触发（血线进不去 / 贴身怪不够）。
+// RETREAT_DEBUG=1 打印每次后撤前后的贴身怪与最近怪距离；LOWHP_DEBUG=1 在血线 <25% 时按秒采样。
+const RETREAT_DEBUG = process.env.RETREAT_DEBUG === "1";
+const LOWHP_DEBUG = process.env.LOWHP_DEBUG === "1";
 // 0.11.424：补给点买药。BUY_AT = 药水降到几瓶时开始找补给点（0 = 关闭），
 // BUY_N = 单次最多买几瓶，BUY_CAP 由本图携带上限与金币再收缩。
 const BUY_AT = Number(process.env.BUY_AT ?? 2);
@@ -197,7 +202,11 @@ const snapshot = (page) =>
           inside: player.x >= town.x + 28 && player.x <= town.x + town.w - 28 && player.y >= town.y + 28 && player.y <= town.y + town.h - 28
         };
       })(),
-      nearest: near || null,
+      // 0.11.429：nearest 必须自带距离。此前只给了坐标，`s.nearest.dist` 恒 undefined ⇒
+      // 0.11.429 首轮后撤日志全是 `dist undefined→171（NaN）`，「后撤到底有没有拉开」根本读不出来。
+      nearest: near
+        ? { x: near.x, y: near.y, boss: Boolean(near.boss), dist: Math.round(Math.hypot(near.x - s.player.x, near.y - s.player.y)) }
+        : null,
       // 0.11.425：买药豁免要看「首领是不是快死了」。nearest 只保证最近的那只，
       // 收割窗口通常发生在贴身杂兵还在、首领残血时，所以单独取一只活着的首领。
       boss: (() => {
@@ -370,7 +379,12 @@ async function main() {
   let buyClicks = 0;
   let bulkMiss = 0;
   let bulkDisabled = 0;
-  let buyHolds = 0; // 0.11.425：因收割窗口而推迟买药的次数（0 = 从没触发，需要看是不是判据太严）
+  let buyHolds = 0;
+  // 0.11.429：低血采样 —— 每秒最多一条，记 hp/药水/贴身怪/最近怪距离；汇总时按「药水是否为空」分组。
+  const lowHpSamples = [];
+  let lastLowHpSec = -1;
+  let retreatGain = 0; // 后撤后最近怪距离的净增（px，正数=真拉开了）
+  let retreatWorse = 0; // 后撤后反而更近的次数 // 0.11.425：因收割窗口而推迟买药的次数（0 = 从没触发，需要看是不是判据太严）
   // 0.11.425：每次「决定离城买药」那一刻首领还有多少血 —— 用来判断豁免阈值该定在哪，
   // 而不是先拍一个 15% 再发现它从不触发（首跑豁免 0 次就是这个坑）。
   const leaveBossPct = [];
@@ -405,6 +419,20 @@ async function main() {
     // 0.11.424：药水见底时回补给点买药。机器人此前只会「按 F 误开商店再关掉」，
     // 深层长跑（≥6 层）因此跑不动 —— 7 瓶/层 × 90 金币是玩家真实会做的动作，机器人也得做。
     // 判断顺序：够不够买 → 有没有上限 → 距离 → 到店点按钮。钱与上限都在 snapshot 里。
+    // 0.11.429：血线 <25% 时按秒采样（谁在场、还有几瓶药、最近怪多远），给「血怎么被打穿」留证据。
+    if (LOWHP_DEBUG) {
+      const sec = Math.round((Date.now() - t0) / 1000);
+      if (s.hp / s.maxHp < 0.25 && sec !== lastLowHpSec) {
+        lastLowHpSec = sec;
+        lowHpSamples.push({
+          sec,
+          hp: Math.round((s.hp / s.maxHp) * 100),
+          potion: s.potion,
+          close: s.closeThreats,
+          dist: s.nearest ? Math.round(s.nearest.dist) : null
+        });
+      }
+    }
     if (BUY_DEBUG && s.town && s.potion <= BUY_AT + 2) {
       console.log(
         `[buy] t=${Math.round((Date.now() - t0) / 1000)}s potion=${s.potion} cap=${s.cap} gold=${s.gold} town=${s.town.dist} inside=${s.town.inside ? 1 : 0} shop=${s.shopOpen ? 1 : 0} pos=${Math.round(s.x)},${Math.round(s.y)} target=${Math.round(s.town.x)},${Math.round(s.town.y)}`
@@ -545,11 +573,31 @@ async function main() {
       if (Math.abs(ax) > 12) keys.push(ax > 0 ? "KeyD" : "KeyA");
       if (Math.abs(ay) > 12) keys.push(ay > 0 ? "KeyS" : "KeyW");
       if (keys.length) {
+        const beforeDist = s.nearest.dist;
         for (const key of keys) await page.keyboard.down(key);
         await page.waitForTimeout(260);
         for (const key of keys) await page.keyboard.up(key);
         retreats += 1;
         steps += 1;
+        if (RETREAT_DEBUG) {
+          const after = await page.evaluate(() => {
+            const snap = window.__ONEKNIFE_E2E__.snapshot();
+            const st = window.__ONEKNIFE_E2E__.testApi.state();
+            let nearest = null;
+            for (const entity of snap.entities || []) {
+              if (entity.dead || entity.kind === "player") continue;
+              const d = Math.hypot(entity.x - st.player.x, entity.y - st.player.y);
+              if (!nearest || d < nearest.dist) nearest = { dist: Math.round(d), x: Math.round(entity.x), y: Math.round(entity.y) };
+            }
+            return { nearest, hp: Math.round((st.player.hp / st.player.maxHp) * 100), potion: st.player.potion };
+          });
+          const delta = (after.nearest?.dist ?? beforeDist) - beforeDist;
+          if (delta > 0) retreatGain += delta;
+          else retreatWorse += 1;
+          console.log(
+            `[retreat] t=${Math.round((Date.now() - t0) / 1000)}s hp=${after.hp}% potion=${after.potion} close=${s.closeThreats} dist ${beforeDist}→${after.nearest?.dist ?? "?"}（${delta >= 0 ? "+" : ""}${delta}）pos=${Math.round(s.x)},${Math.round(s.y)}`
+          );
+        }
         continue;
       }
     }
@@ -680,7 +728,7 @@ async function main() {
   const line =
     `[hunt-bot] 离城看首领：${leaveBossPct.length} 次离城（无活首领 ${leaveBossPct.filter((v) => v === null).length} / <35% ${leaveBossPct.filter((v) => v !== null && v < 0.35).length} / <15% ${leaveBossPct.filter((v) => v !== null && v < 0.15).length}）` +
     `\n` +
-    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} 后撤线 ${RETREAT_AT}/${RETREAT_MIN} 买药线 ${BUY_AT}/${BUY_N} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 后撤 ${retreats} 买药 ${bought}（花 ${goldSpent} 金 / 跑 ${buyTrips} 步 / 点 ${buyClicks} 次 / 豁免 ${buyHolds} 次）换图 ${travels}（最低血 ${(hpMin * 100).toFixed(0)}% / 贴身怪峰值 ${maxClose}）（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
+    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} 后撤线 ${RETREAT_AT}/${RETREAT_MIN} 买药线 ${BUY_AT}/${BUY_N} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 后撤 ${retreats} 买药 ${bought}（花 ${goldSpent} 金 / 跑 ${buyTrips} 步 / 点 ${buyClicks} 次 / 豁免 ${buyHolds} 次）后撤净距 +${retreatGain}/更近 ${retreatWorse} 次; 低血采样 ${lowHpSamples.length} 次（药水 0 时 ${lowHpSamples.filter((row) => row.potion === 0).length} 次）换图 ${travels}（最低血 ${(hpMin * 100).toFixed(0)}% / 贴身怪峰值 ${maxClose}）（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
     `等级 ${first.level}→${maxLevel} 地图 ${mapList} | 当前 ${end.map} 击杀 ${end.kills}/${end.need}${end.bossDefeated ? " 首领已破" : " 首领未破"}（累计 ${first.totalKills}→${end.totalKills}）活怪 ${end.aliveCount} 目标 ${end.travelTarget || "-"} ` +
     `hp ${end.hp}/${end.maxHp} 新增死亡 ${end.deaths - first.deaths} 地面未捡 ${end.dropsCount} | pageerror ${pageErrors.length} consoleError ${consoleErrors.length}`;
 
@@ -722,6 +770,10 @@ async function main() {
     return;
   }
   console.log(line);
+  if (LOWHP_DEBUG && lowHpSamples.length) {
+    const tail = lowHpSamples.slice(-12).map((row) => `${row.sec}s:${row.hp}%/药${row.potion}/近${row.close}/${row.dist}px`);
+    console.log(`[hunt-bot] 低血采样（最近 12 条）${tail.join(" ")}`);
+  }
   console.log(`[hunt-bot] PASS 长时序无异常（${SECS}s，攻击 ${attacks} 次，地图 ${maps.size} 张）`);
 }
 
