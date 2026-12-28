@@ -3456,7 +3456,10 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   而深层图仅 `ensureAbyssMap()` 真实进入时建（坑㊷）；只能靠「import 慢到跨帧」的时序，必然 flaky。
   守卫是结构收敛 + `test:ui:abyss-choice`（6 场景）/ `test:ui:abyss-run-save` 回归全绿。
 - 首屏 **76,246B / 77,000B（余 754B）**；三包 **56,448B br**（main 36,909 / vendor 17,496 / start 2,043）；
-  单测 **796/796**、check 19/19、全量 UI **140/140**。
+  单测 **796/796**、check 19/19、全量 UI **140/140 零重试**（1665s）。
+- 发布：commit `71e4be22` / tag `v0.11.414` 推双远端；腾讯云 0.11.414 smoke 3/3（备份
+  `/var/backups/yidao-0.11.413-20261228-101322.tar.gz`）、Instabox `files=100 ok=100 bootBr=76246` smoke 3/3；
+  `check-three-end` drift 0。
 - 详见 `docs/2026-12-28-0940-满级经验口径与祝福懒包换层抢跑-豆包.md`。
 
 ## 176. 0.11.413 深层补给点开店覆盖 + 药水见底提示指路

@@ -16,7 +16,9 @@
 - 该竞态无法构造稳定用例（深层图只能 `ensureAbyssMap()` 真实进入时建，构造中间态必须跨帧时序），
   守卫改为结构收敛 + `test:ui:abyss-choice`（6 场景）/ `test:ui:abyss-run-save` 回归全绿。
 - 预算：首屏 **76,246B / 77,000B（余 754B）**，三包 56,448B br（main 36,909 / vendor 17,496 / start 2,043）。
-- 发布：单测 796/796、`check` 19/19、全量 UI **140/140**。
+- 发布：单测 796/796、`check` 19/19、全量 UI **140/140 零重试**（1665s）；tag `v0.11.414` 推双远端；
+  腾讯云 `http://43.142.248.245/` smoke 3/3、Instabox `files=100 ok=100 bootBr=76246` smoke 3/3；
+  `check-three-end` drift 0（local/gitcode/github 同为 `71e4be22`）。
 
 ## 0.11.413 — 2026-12-28
 
