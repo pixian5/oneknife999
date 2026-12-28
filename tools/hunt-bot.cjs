@@ -49,6 +49,7 @@ const RETREAT_MIN = Math.max(1, Number(process.env.RETREAT_MIN || 3));
 // BUY_N = 单次最多买几瓶，BUY_CAP 由本图携带上限与金币再收缩。
 const BUY_AT = Number(process.env.BUY_AT ?? 2);
 const BUY_N = Number(process.env.BUY_N ?? 3);
+const BUY_DEBUG = process.env.BUY_DEBUG === "1";
 const POTION_AT = (() => {
   const raw = Number(process.env.POTION_AT || 0.5);
   return Number.isFinite(raw) && raw > 0.05 && raw < 1 ? raw : 0.5;
@@ -161,7 +162,10 @@ const snapshot = (page) =>
         }
         return best;
       })(),
-      shopOpen: Boolean(s.shopOpen),
+      // 0.11.424 修正：snapshot() 里没有 shopOpen 字段（`s.shopOpen` 恒 undefined），
+      // 导致买药分支永远走「按 F 开店」那一支、把刚开的店又按 F 关掉（实测 F#1 开 / F#2 关 交替）。
+      // 开店状态只存在于 state 上，跟 gold/cap 一起从 testApi.state() 取。
+      shopOpen: Boolean(window.__ONEKNIFE_E2E__.testApi.state().shopOpen),
       // 0.11.424：补给点买药要让机器人知道「金币够不够、本图能带几瓶、补给点在哪」。
       // potionCap 只存在于 state（loadMap 算一次），snapshot 里没有，单独从 testApi.state() 取。
       gold: window.__ONEKNIFE_E2E__.testApi.state().player.gold || 0,
@@ -174,11 +178,15 @@ const snapshot = (page) =>
         if (!town) return null;
         const cx = town.x + town.w / 2;
         const cy = town.y + town.h / 2;
+        // 0.11.424 修正：原来的「离中心 150px 内」与生产端 nearTown() 不一致——nearTown 要求玩家
+        // 站在内缩 28px 的矩形里（`player.x >= town.x+28 …`）。半径判定会让机器人在矩形外侧就以为
+        // 「已进店」，于是按 F 什么也不开（首跑就是走 12 步、买药 0）。这里改成逐字对齐生产规则。
+        const player = s.player;
         return {
           x: cx,
           y: cy,
-          dist: Math.round(Math.hypot(cx - s.player.x, cy - s.player.y)),
-          inside: Math.hypot(cx - s.player.x, cy - s.player.y) <= 150
+          dist: Math.round(Math.hypot(cx - player.x, cy - player.y)),
+          inside: player.x >= town.x + 28 && player.x <= town.x + town.w - 28 && player.y >= town.y + 28 && player.y <= town.y + town.h - 28
         };
       })(),
       nearest: near || null
@@ -260,6 +268,51 @@ async function main() {
     );
   }
   await ensureDeferredCss(page);
+  // 0.11.424 诊断入口：把玩家直接放进补给点里按 F，打印那一刻的 paused/reason/toast/shop 日志。
+  // 只用于查「走到店里按 F 却不开店」，不进任何门禁。
+  if (process.env.PROBE_SHOP === "1") {
+    const before = await page.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      const town = window.__ONEKNIFE_E2E__.modules.runtime.activeMap().townRect;
+      st.player.x = town.x + town.w / 2;
+      st.player.y = town.y + town.h / 2;
+      return { x: st.player.x, y: st.player.y, town };
+    });
+    await page.waitForTimeout(300);
+    const round = async (label) => {
+      const out = await page.evaluate(() => {
+        const api = window.__ONEKNIFE_E2E__;
+        const st = api.testApi.state();
+        const town = api.modules.runtime.activeMap().townRect;
+        const p = st.player;
+        return {
+          shopOpen: Boolean(st.shopOpen),
+          inTownByRule: p.x >= town.x + 28 && p.x <= town.x + town.w - 28 && p.y >= town.y + 28 && p.y <= town.y + town.h - 28,
+          dropsNear: (st.drops || []).filter((d) => Math.hypot(d.x - p.x, d.y - p.y) < 90).length,
+          paused: Boolean(api.meta?.().paused),
+          reason: api.meta?.().pauseReason ?? null,
+          toast: (document.getElementById("toast")?.innerText || "").slice(0, 60),
+          shopLogs: (api.logs() || [])
+            .filter((e) => e.cat === "shop" || e.cat === "pause")
+            .slice(-4)
+            .map((e) => `${e.cat}.${e.event}|${JSON.stringify(e.data || {})}`)
+        };
+      });
+      console.log(`[probe-shop] ${label} ${JSON.stringify(out)}`);
+    };
+    console.log(`[probe-shop] 传送到镇中心 ${JSON.stringify(before)}`);
+    await round("开打前");
+    await page.keyboard.press("KeyF");
+    await page.waitForTimeout(400);
+    await round("按F一次");
+    // 关键验证：开店后不按键，看它会不会自己关（谁关的看 pause/shop 日志）
+    for (const wait of [200, 400, 800, 1500]) {
+      await page.waitForTimeout(wait);
+      await round(`开店后 +${wait}ms 不按键`);
+    }
+    await browser.close();
+    return;
+  }
   // 等背包/装备格铺满再开打：懒包没到位时 HUD 少一半，`#potionBtn` 之类可能点不到。
   await page
     .waitForFunction(
@@ -327,6 +380,11 @@ async function main() {
     // 0.11.424：药水见底时回补给点买药。机器人此前只会「按 F 误开商店再关掉」，
     // 深层长跑（≥6 层）因此跑不动 —— 7 瓶/层 × 90 金币是玩家真实会做的动作，机器人也得做。
     // 判断顺序：够不够买 → 有没有上限 → 距离 → 到店点按钮。钱与上限都在 snapshot 里。
+    if (BUY_DEBUG && s.town && s.potion <= BUY_AT + 2) {
+      console.log(
+        `[buy] t=${Math.round((Date.now() - t0) / 1000)}s potion=${s.potion} cap=${s.cap} gold=${s.gold} town=${s.town.dist} inside=${s.town.inside ? 1 : 0} shop=${s.shopOpen ? 1 : 0} pos=${Math.round(s.x)},${Math.round(s.y)} target=${Math.round(s.town.x)},${Math.round(s.town.y)}`
+      );
+    }
     if (BUY_AT > 0 && s.town) {
       const canBuy = (s.cap < 0 || s.potion < s.cap) && s.gold >= 90;
       if (s.shopOpen) {
@@ -370,9 +428,52 @@ async function main() {
             continue;
           }
         } else {
-          // 站在补给点中心：按 F 开店（下一轮进 s.shopOpen 分支逐个点购买）。
-          await page.keyboard.press("KeyF");
-          await page.waitForTimeout(400);
+          // 站进补给点：按 F 开店。F 会被「85px 内掉落优先拾取」吃掉（买到店门口常有掉落），
+          // 所以连按最多 3 次并逐次核对 shopOpen，而不是按一次就当开了。
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            await page.keyboard.press("KeyF");
+            await page.waitForTimeout(260);
+            const opened = await page.evaluate(() => Boolean(window.__ONEKNIFE_E2E__.testApi.state().shopOpen));
+            if (BUY_DEBUG) {
+              const ctx = await page.evaluate(() => {
+                const active = document.activeElement;
+                const overlays = Array.from(document.querySelectorAll(".modal, #guideOverlay, .overlay"))
+                  .filter((el) => el && !el.classList.contains("hidden"))
+                  .map((el) => el.id || el.className)
+                  .slice(0, 3);
+                return {
+                  active: active ? `${active.tagName}#${active.id}` : "-",
+                  overlays,
+                  toast: (document.getElementById("toast")?.innerText || "").slice(0, 40)
+                };
+              });
+              console.log(`[buy] F#${attempt + 1} opened=${opened ? 1 : 0} ${JSON.stringify(ctx)}`);
+            }
+            if (opened) break;
+            if (attempt === 2) {
+              shopBumps += 1; // 三次都没开：记一笔，日志里能看见
+              if (BUY_DEBUG) {
+                const probe = await page
+                  .evaluate(() => {
+                    const api = window.__ONEKNIFE_E2E__;
+                    const st = api.testApi.state();
+                    const rows = (api.logs() || []).filter((e) => e.cat === "shop").slice(-3);
+                    const near = (st.drops || []).filter((drop) => Math.hypot(drop.x - st.player.x, drop.y - st.player.y) < 90).length;
+                    return {
+                      paused: Boolean(api.meta?.().paused),
+                      reason: api.meta?.().pauseReason || null,
+                      dropsNear: near,
+                      gold: st.player.gold,
+                      potion: st.player.potion,
+                      toasts: rows.map((e) => `${e.event}|${JSON.stringify(e.data || {})}`),
+                      toast: (document.getElementById("toast")?.innerText || "").slice(0, 60)
+                    };
+                  })
+                  .catch((error) => ({ error: String(error) }));
+                console.log(`[buy] 开店失败现场 ${JSON.stringify(probe)}`);
+              }
+            }
+          }
           continue;
         }
       }
@@ -536,7 +637,7 @@ async function main() {
       .join(" ") || "无";
   const perMin = (value) => Math.round((value / SECS) * 60);
   const econLine =
-    `[hunt-bot] 收益 ${SECS}s | 捡装备 ${equipPicks} 件（按F误开商店 ${shopBumps} 次 / 地面遗留装备 ${groundEquip} 件）| 金币 ${econEnd.gold - econStart.gold >= 0 ? "+" : ""}${econEnd.gold - econStart.gold} ` +
+    `[hunt-bot] 收益 ${SECS}s | 捡装备 ${equipPicks} 件（按F未开店/误开 ${shopBumps} 次 / 地面遗留装备 ${groundEquip} 件）| 金币 ${econEnd.gold - econStart.gold >= 0 ? "+" : ""}${econEnd.gold - econStart.gold} ` +
     `经验 +${gainedExp} 材料 ${econEnd.matTotal - econStart.matTotal >= 0 ? "+" : ""}${econEnd.matTotal - econStart.matTotal} 张 ` +
     `背包装备 ${econStart.equipCount}→${econEnd.equipCount} 药水 ${econStart.potion}→${econEnd.potion}（净 ${econEnd.potion - econStart.potion}）` +
     ` | 折算/分钟 金币 ${perMin(econEnd.gold - econStart.gold)} 材料 ${perMin(econEnd.matTotal - econStart.matTotal)} 张` +
