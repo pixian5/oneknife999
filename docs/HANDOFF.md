@@ -21,7 +21,7 @@
 | 代码提交     | 见 `git log`（0.11.360 暗怪提亮；0.11.359 立绘重生成在其前）                         |
 | Tag          | `v0.11.423`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.422**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
+| 线上内容版本 | **0.11.423**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
 | 首屏预算     | **76,373B / 77,000B（余 627B）**（0.11.423 实测，6 请求 br 合计）                    |
@@ -3456,6 +3456,10 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   **不动门限**（不刷守卫微改），列入待办：先给探针加 render/draw/怪物数分档统计再谈阈值。
 - 数字：首屏 **76,373B / 77,000B（余 627B）**；`check-inline-css` PASS critical=9026 deferred=70096；
   单测 796/796、check 19/19、handoff-version-sync 3/3。
+- 全量 UI **140/140 零重试（1715s，`ui423.log`）**。
+- 发布：commit `ebba34d2` / tag `v0.11.423` 双远端；腾讯云 0.11.423 smoke 3/3
+  （备份 `/var/backups/yidao-0.11.422-20261228-192545.tar.gz`）、Instabox `files=100 ok=100 bootBr=76373` smoke 3/3；
+  `check-three-end` drift 0。
 - 详见 `docs/2026-12-28-1910-到上限不再叫去补货-豆包.md`。
 
 ## 185. 0.11.422 上限常驻可见（本图 N/M 瓶）+ 上限类规则入口普查
