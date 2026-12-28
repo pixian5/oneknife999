@@ -21,7 +21,7 @@
 | 代码提交     | 见 `git log`（0.11.360 暗怪提亮；0.11.359 立绘重生成在其前）                         |
 | Tag          | `v0.11.419`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.418**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
+| 线上内容版本 | **0.11.419**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
 | 首屏预算     | **76,358B / 77,000B（余 642B）**（0.11.419 实测，6 请求 br 合计）                    |
@@ -3452,7 +3452,10 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - **结论**：单跑死亡数在 0–3 之间波动（历史 2/3/0/1/1/2/2），金币/分钟稳定 1640–2087 ⇒ 死亡是噪声不是信号，
   **深层经济与掉落继续零改动**。另记纪律：机器人测量必须独占机器。
 - 首屏 **76,358B / 77,000B（余 642B）**；三包 56,600B br（main 37,061）；单测 796/796、check 19/19、
-  handoff-version-sync 3/3、全量 UI 140/140。
+  handoff-version-sync 3/3、全量 UI **140/140 零重试**（1597s）。
+- 发布：commit `76af1dda` / tag `v0.11.419` 双远端；腾讯云 0.11.419 smoke 3/3
+  （备份 `/var/backups/yidao-0.11.418-20261228-152350.tar.gz`）、Instabox `files=100 ok=100 bootBr=76358`
+  smoke 3/3；`check-three-end` drift 0。
 - 详见 `docs/2026-12-28-1500-机器人后撤可测与F25三档波动-豆包.md`。
 
 ## 181. 0.11.418 补给点提示第二段（同层节流）+ 早喝药实验证伪
