@@ -21,7 +21,7 @@
 | 代码提交     | 见 `git log`（0.11.360 暗怪提亮；0.11.359 立绘重生成在其前）                         |
 | Tag          | `v0.11.420`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.419**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
+| 线上内容版本 | **0.11.420**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
 | 首屏预算     | **76,362B / 77,000B（余 638B）**（0.11.420 实测，6 请求 br 合计）                    |
@@ -3452,7 +3452,14 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   `ALLOW_SHARED_RUN=1` 可强跑）。反证：假 `ui-suite` 进程 → rc=2；无并发 8s 短跑正常。
 - **效果抽样（单次，仅方向）**：起点药水 22、喝药 55、金币/分钟 **1923**（基线 1624–1725）、死亡 **1**（基线中位 2）。
   机器人一站桩就按 0.5 狂喝，所以「药水见底」在它身上永不消失 —— 只看金币/分钟与死亡趋势。
-- 首屏 **76,362B / 77,000B（余 638B）**；三包 56,604B br（main 37,054）；单测 796/796、check 19/19、全量 UI 140/140。
+- **改口径连带踩到的两个写死断言**（第一次全量 UI 就红 2 条）：`test:ui:deep-potion-cap` 期望 10（9 + 补给 1）、
+  `test:ui:echo` 期望 `reloaded.potion + 1`；都已改成 11 / `+ 2`，单独复跑 12s / 6s 通过。
+  **教训**：动共用函数的返回值必须 grep 所有写死它的用例，`check` 只覆盖 sim 侧引用。
+- 首屏 **76,362B / 77,000B（余 638B）**；三包 56,604B br（main 37,054）；单测 796/796、check 19/19、
+  `check-inline-css` PASS critical=9026 deferred=70096、handoff-version-sync 3/3、全量 UI **140/140 零重试（1148s）**。
+- 发布：commit `85832010` / tag `v0.11.420` 双远端；腾讯云 0.11.420 smoke 3/3
+  （备份 `/var/backups/yidao-0.11.419-20261228-170155.tar.gz`）、Instabox `files=100 ok=100 bootBr=76362` smoke 3/3；
+  `check-three-end` drift 0。
 - 详见 `docs/2026-12-28-1545-深层入口补给加一与机器人独占保护-豆包.md`。
 
 ## 182. 0.11.419 机器人后撤行为（先撤再喝）+ F25 三档波动结论
