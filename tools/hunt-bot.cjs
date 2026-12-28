@@ -51,6 +51,8 @@ const BUY_AT = Number(process.env.BUY_AT ?? 2);
 // 0.11.425：默认从 3 提到 10。实测 F30 一轮 300s 里「买药 30 次 / 走 135–157 步」——
 // 3 瓶一趟等于把半场时间花在往返上（毛收入 869/分却只净 347/分）。玩家手里有几十万金币时是一趟买满。
 const BUY_N = Number(process.env.BUY_N ?? 10);
+// 0.11.427：BUY_BULK=1 走商店里的「买满 N 瓶」按钮（真人的一次成交），否则沿用逐瓶连点（0.11.425 基线口径）。
+const BUY_BULK = process.env.BUY_BULK === "1";
 const BUY_DEBUG = process.env.BUY_DEBUG === "1";
 // 0.11.425：收割豁免。药水见底就回城，会把「首领只剩 1 刀」的收割窗口让出去——
 // 实测里表现为换图次数被抬高、每层最后一个首领咬很久。首领残血且贴身时先打完这一波再走。
@@ -365,6 +367,9 @@ async function main() {
   let bought = 0;
   let goldSpent = 0;
   let buyTrips = 0;
+  let buyClicks = 0;
+  let bulkMiss = 0;
+  let bulkDisabled = 0;
   let buyHolds = 0; // 0.11.425：因收割窗口而推迟买药的次数（0 = 从没触发，需要看是不是判据太严）
   // 0.11.425：每次「决定离城买药」那一刻首领还有多少血 —— 用来判断豁免阈值该定在哪，
   // 而不是先拍一个 15% 再发现它从不触发（首跑豁免 0 次就是这个坑）。
@@ -412,19 +417,41 @@ async function main() {
         const capacity = s.cap >= 0 ? s.cap - s.potion : BUY_N;
         const affordable = Math.floor(s.gold / 90);
         const want = Math.max(0, Math.min(BUY_N, capacity, affordable));
-        for (let index = 0; index < want; index += 1) {
+        if (BUY_BULK) {
+          // 0.11.427：一次成交。want 只用于对账（按钮自己按上限/金币收缩，不做半买）。
           const before = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion || 0);
-          await page
-            .locator('[data-buy="potion"]')
-            .click({ force: true })
-            .catch(() => {});
-          await page.waitForTimeout(120);
-          const after = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion || 0);
-          if (after > before) {
-            bought += after - before;
-            goldSpent += 90 * (after - before);
+          const bulk = page.locator('[data-buy-full="potion"]');
+          const usable = (await bulk.count()) > 0 && !(await bulk.isDisabled().catch(() => true));
+          if (usable) {
+            buyClicks += 1;
+            await bulk.click({ force: true }).catch(() => {});
+            await page.waitForTimeout(200);
+            const after = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion || 0);
+            if (after > before) {
+              bought += after - before;
+              goldSpent += 90 * (after - before);
+            }
+            bulkMiss += after > before ? 0 : 1;
           } else {
-            break; // 买不动了（上限/金币），别再空点。
+            bulkDisabled += 1;
+            if (BUY_DEBUG) console.log(`[buy] 买满按钮不可用 want=${want} potion=${s.potion} cap=${s.cap} gold=${s.gold}`);
+          }
+        } else {
+          for (let index = 0; index < want; index += 1) {
+            const before = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion || 0);
+            buyClicks += 1;
+            await page
+              .locator('[data-buy="potion"]')
+              .click({ force: true })
+              .catch(() => {});
+            await page.waitForTimeout(120);
+            const after = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion || 0);
+            if (after > before) {
+              bought += after - before;
+              goldSpent += 90 * (after - before);
+            } else {
+              break; // 买不动了（上限/金币），别再空点。
+            }
           }
         }
         await page.keyboard.press("KeyF");
@@ -653,7 +680,7 @@ async function main() {
   const line =
     `[hunt-bot] 离城看首领：${leaveBossPct.length} 次离城（无活首领 ${leaveBossPct.filter((v) => v === null).length} / <35% ${leaveBossPct.filter((v) => v !== null && v < 0.35).length} / <15% ${leaveBossPct.filter((v) => v !== null && v < 0.15).length}）` +
     `\n` +
-    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} 后撤线 ${RETREAT_AT}/${RETREAT_MIN} 买药线 ${BUY_AT}/${BUY_N} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 后撤 ${retreats} 买药 ${bought}（花 ${goldSpent} 金 / 跑 ${buyTrips} 步 / 豁免 ${buyHolds} 次）换图 ${travels}（最低血 ${(hpMin * 100).toFixed(0)}% / 贴身怪峰值 ${maxClose}）（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
+    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} 后撤线 ${RETREAT_AT}/${RETREAT_MIN} 买药线 ${BUY_AT}/${BUY_N} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 后撤 ${retreats} 买药 ${bought}（花 ${goldSpent} 金 / 跑 ${buyTrips} 步 / 点 ${buyClicks} 次 / 豁免 ${buyHolds} 次）换图 ${travels}（最低血 ${(hpMin * 100).toFixed(0)}% / 贴身怪峰值 ${maxClose}）（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
     `等级 ${first.level}→${maxLevel} 地图 ${mapList} | 当前 ${end.map} 击杀 ${end.kills}/${end.need}${end.bossDefeated ? " 首领已破" : " 首领未破"}（累计 ${first.totalKills}→${end.totalKills}）活怪 ${end.aliveCount} 目标 ${end.travelTarget || "-"} ` +
     `hp ${end.hp}/${end.maxHp} 新增死亡 ${end.deaths - first.deaths} 地面未捡 ${end.dropsCount} | pageerror ${pageErrors.length} consoleError ${consoleErrors.length}`;
 
