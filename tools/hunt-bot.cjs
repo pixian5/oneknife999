@@ -40,6 +40,22 @@ const VIEWPORT =
 
 // 实测：按住 400ms 走 85px（横向 ≈210px/s，纵向 ≈205px/s）。按 速度×时间 估按键时长，收敛比死等快得多。
 const SPEED = 210;
+// 装备槽位（与主包 EQUIPMENT_SLOT_KEYS 同口径）：掉落里带这些 slot 的就是要按 F 手捡的装备。
+// 12 个部位逐字对齐 game/src/config.js 的 EQUIPMENT_SLOTS（写错一个就会漏捡，且不会报错）。
+const EQUIP_SLOT_KEYS = [
+  "weapon",
+  "helmet",
+  "neck",
+  "armor",
+  "braceletL",
+  "braceletR",
+  "ringL",
+  "ringR",
+  "belt",
+  "boots",
+  "medal",
+  "talisman"
+];
 // 攻击判定距离：贴到 40px 内再点普攻，避免「一直走但永远打不到」。
 const ATTACK_RANGE = 40;
 
@@ -79,8 +95,9 @@ function makeSave() {
   return save;
 }
 
+// 注意：page.evaluate 的函数体跑在浏览器里，Node 侧常量必须当参数传进去（否则 ReferenceError）。
 const snapshot = (page) =>
-  page.evaluate(() => {
+  page.evaluate((EQUIP_SLOT_KEYS) => {
     const s = window.__ONEKNIFE_E2E__.snapshot();
     const alive = (s.entities || []).filter((entry) => entry.alive && !entry.npc);
     const near = alive
@@ -110,9 +127,23 @@ const snapshot = (page) =>
       bossDefeated: Boolean(progress.bossDefeated),
       // 0.11.412：地上没捡的掉落件数（含装备）——深层收入全靠掉落，机器人不捡会让「材料 +0」被误读。
       dropsCount: (s.drops || []).length,
+      // 0.11.415：装备掉落要按 F 手动捡（消耗品/材料/金币走进 60px 会自动捡）。
+      // 机器人此前完全不捡装备 → 「装备/层」长期是 0，深层收益表只有金币与药水可信。
+      equipNear: (() => {
+        const equip = (s.drops || []).filter((drop) => drop.slot && EQUIP_SLOT_KEYS.includes(drop.slot));
+        if (!equip.length) return null;
+        const player = s.player;
+        let best = null;
+        for (const drop of equip) {
+          const dist = Math.hypot(drop.x - player.x, drop.y - player.y);
+          if (!best || dist < best.dist) best = { x: drop.x, y: drop.y, dist: Math.round(dist) };
+        }
+        return best;
+      })(),
+      shopOpen: Boolean(s.shopOpen),
       nearest: near || null
     };
-  });
+  }, EQUIP_SLOT_KEYS);
 
 // 收益侧对账（0.11.412）：深层「花了多少药 / 赚回多少」此前完全没有量过。
 // 直接读 testApi.state() 而不是 snapshot()——品质分布与材料张数只有 state 里有。
@@ -186,6 +217,9 @@ async function main() {
   let confirmTries = 0;
   let tTries = 0;
   let blessings = 0;
+  // 0.11.415：装备按 F 手捡（消耗品自动捡），顺手统计「捡到几件」与「按 F 误开商店几次」。
+  let equipPicks = 0;
+  let shopBumps = 0;
   // 按了 T 却没换层时，真正的原因往往只在 toast 里（锁层/暂停/未开出口），
   // 日志里看不出来；这里顺手把 toast 原文收一份，卡住时一起打出来。
   const tToasts = new Set();
@@ -231,6 +265,38 @@ async function main() {
       continue;
     }
     if (!s.nearest) {
+      // 0.11.415：地上有装备就先捡。装备只能按 F 手捡（85px 内），而「本图打满就按 T」会把装备留在原地，
+      // 所以顺序必须是「捡装备 → 再按 T」，否则深层「装备/层」永远是 0。
+      if (s.equipNear && s.equipNear.dist <= 85) {
+        await page.keyboard.press("KeyF");
+        await page.waitForTimeout(180);
+        const after = await page.evaluate(() => {
+          const st = window.__ONEKNIFE_E2E__.testApi.state();
+          return { drops: (st.drops || []).length, shopOpen: Boolean(st.shopOpen) };
+        });
+        if (after.shopOpen) {
+          // 站在补给点上按 F 会先开商店：再按一次 F 关掉，这一轮不算捡到。
+          await page.keyboard.press("KeyF");
+          shopBumps += 1;
+          await page.waitForTimeout(150);
+        } else if (after.drops < s.dropsCount) {
+          equipPicks += 1;
+        }
+        await page.waitForTimeout(120);
+        continue;
+      }
+      if (s.equipNear && s.equipNear.dist <= 320) {
+        const dx = s.equipNear.x - s.x;
+        const dy = s.equipNear.y - s.y;
+        const keys = [];
+        if (Math.abs(dx) > 12) keys.push(dx > 0 ? "KeyD" : "KeyA");
+        if (Math.abs(dy) > 12) keys.push(dy > 0 ? "KeyS" : "KeyW");
+        for (const key of keys) await page.keyboard.down(key);
+        await page.waitForTimeout(Math.min(320, Math.max(90, Math.round((s.equipNear.dist / SPEED) * 1000))));
+        for (const key of keys) await page.keyboard.up(key);
+        steps += 1;
+        continue;
+      }
       // 清完怪：本图打满（普通怪够数 + 首领已击败）就按 T 前进（0.8.55 起出口不再自动触发），
       // 没打满则向右侧走继续找残留怪（首领区常在地图右侧）。
       if (s.kills >= s.need && s.bossDefeated) {
@@ -286,6 +352,10 @@ async function main() {
 
   const end = await snapshot(page);
   const econEnd = await economyOf(page);
+  const groundEquip = await page.evaluate((keys) => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    return (st.drops || []).filter((drop) => drop.slot && keys.includes(drop.slot)).length;
+  }, EQUIP_SLOT_KEYS);
   // 按 T 却一层没换：把 travel / abyss 的日志尾巴带出来，省得下次又靠猜（0.11.412）。
   const stuckLogs =
     tTries > 0 && travels === 0
@@ -295,9 +365,8 @@ async function main() {
           return rows.slice(-4).map((e) => `${e.cat}.${e.event}|${JSON.stringify(e.data || {})}`);
         })
       : [];
-  await context.close();
-  await browser.close();
-
+  // 0.11.415：先算完、打印，再关浏览器。chromium 偶发 close 卡死（本轮实测挂了 20 分钟、
+  // 结果一个字都没打出来），把「出结果」放在 close 之后等于把整轮验证赌在关闭上。
   const mapList = [...maps].join(",");
   if (stuckLogs.length) console.log(`[hunt-bot] 换图卡住：${stuckLogs.join(" ｜ ")}`);
   if (travels === 0 && tToasts.size) console.log(`[hunt-bot] 按T 时的 toast：${[...tToasts].join(" ｜ ")}`);
@@ -317,9 +386,9 @@ async function main() {
       .join(" ") || "无";
   const perMin = (value) => Math.round((value / SECS) * 60);
   const econLine =
-    `[hunt-bot] 收益 ${SECS}s | 金币 ${econEnd.gold - econStart.gold >= 0 ? "+" : ""}${econEnd.gold - econStart.gold} ` +
+    `[hunt-bot] 收益 ${SECS}s | 捡装备 ${equipPicks} 件（按F误开商店 ${shopBumps} 次 / 地面遗留装备 ${groundEquip} 件）| 金币 ${econEnd.gold - econStart.gold >= 0 ? "+" : ""}${econEnd.gold - econStart.gold} ` +
     `经验 +${gainedExp} 材料 ${econEnd.matTotal - econStart.matTotal >= 0 ? "+" : ""}${econEnd.matTotal - econStart.matTotal} 张 ` +
-    `装备 ${econStart.equipCount}→${econEnd.equipCount} 药水 ${econStart.potion}→${econEnd.potion}（净 ${econEnd.potion - econStart.potion}）` +
+    `背包装备 ${econStart.equipCount}→${econEnd.equipCount} 药水 ${econStart.potion}→${econEnd.potion}（净 ${econEnd.potion - econStart.potion}）` +
     ` | 折算/分钟 金币 ${perMin(econEnd.gold - econStart.gold)} 材料 ${perMin(econEnd.matTotal - econStart.matTotal)} 张` +
     ` | 背包品质 ${quaLines}`;
 
@@ -335,6 +404,8 @@ async function main() {
     );
 
   DONE = true;
+  await Promise.race([context.close().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 8000))]);
+  await Promise.race([browser.close().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 8000))]);
   console.log(econLine);
   if (failures.length) {
     console.error(`${line}\n[hunt-bot] FAIL ${failures.join("；")}`);
