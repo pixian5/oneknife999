@@ -1273,19 +1273,27 @@ async function checkPotionBulkBuy(page) {
   await page.waitForTimeout(400);
   const after = await page.evaluate(() => {
     const st = window.__ONEKNIFE_E2E__.testApi.state();
-    return {
-      gold: st.player.gold,
-      potion: st.player.potion,
-      toast: (document.getElementById("toast")?.innerText || "").replace(/\s+/g, " ")
-    };
+    return { gold: st.player.gold, potion: st.player.potion };
   });
+  // toast 是队列（每条 1.8s + 200ms）：开店提示「杂货商：可用金币…」可能还排在买满这条前面，
+  // 直接读一次 #toast 会读到排队中的旧文案。这里连读 25 次、把出现过的每条都收进集合再断言。
+  const toastLines = new Set();
+  for (let i = 0; i < 25; i += 1) {
+    const text = await page.evaluate(() => (document.getElementById("toast")?.innerText || "").replace(/\s+/g, " ").trim());
+    if (text) toastLines.add(text);
+    if ([...toastLines].some((line) => /生命药水 \+3（本图 4\/4 瓶）/.test(line))) break;
+    await page.waitForTimeout(150);
+  }
   assert.equal(after.potion, before.cap, `买满应一次顶到上限（${before.potion} → ${after.potion}，cap ${before.cap}）`);
   assert.equal(
     after.gold,
     before.gold - (before.cap - before.potion) * 90,
     `买满应恰好扣 ${(before.cap - before.potion) * 90} 金币（${before.gold} → ${after.gold}）`
   );
-  assert.match(after.toast, /生命药水 \+3（本图 4\/4 瓶）/, `买满 toast 应报瓶数（实际「${after.toast}」）`);
+  assert.ok(
+    [...toastLines].some((line) => /生命药水 \+3（本图 4\/4 瓶）/.test(line)),
+    `买满 toast 应报瓶数（实际收到的 toast：${[...toastLines].join(" ｜ ") || "（无）"}）`
+  );
 
   const fullRow = await page.evaluate(() => {
     const button = document.querySelector('[data-buy-full="potion"]');
