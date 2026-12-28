@@ -21,7 +21,7 @@
 | 代码提交     | 见 `git log`（0.11.360 暗怪提亮；0.11.359 立绘重生成在其前）                         |
 | Tag          | `v0.11.421`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.420**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
+| 线上内容版本 | **0.11.421**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
 | 首屏预算     | **76,367B / 77,000B（余 633B）**（0.11.421 实测，6 请求 br 合计）                    |
@@ -3456,6 +3456,10 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - 单测：`tests/unit/shop.test.mjs` 补四条（到上限拦、差一瓶放行、`cap=-1` 不限、矿石不受药水满影响）；shop 11/11。
 - 数字：首屏 **76,367B / 77,000B（余 633B）**；开局三包 **56,609B br**（main 37,059）；`check-inline-css` PASS
   critical=9027 deferred=70096；单测 796/796、check 19/19、sim-audit 19/19。
+- 全量 UI **140/140 零重试（1146s，`ui421.log`）**。
+- 发布：commit `e728f4ad` / tag `v0.11.421` 双远端；腾讯云 0.11.421 smoke 3/3
+  （备份 `/var/backups/yidao-0.11.420-20261228-174744.tar.gz`）、Instabox `files=100 ok=100 bootBr=76367` smoke 3/3；
+  `check-three-end` drift 0。
 - 详见 `docs/2026-12-28-1745-携带上限买药拦截-豆包.md`。
 
 ## 183. 0.11.420 深层入口补给 +1（F21 起 2 瓶）+ 机器人独占保护
