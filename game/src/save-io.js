@@ -14,8 +14,12 @@ import { EQUIPMENT_SLOT_KEYS } from "./config.js";
 let sanitizeAbyssRunImpl = () => null;
 
 // 供单元测试直接注入（线上由 importSave 的第一件事注入，两条路径同一个槽位）。
+// 只接受函数：传 undefined/null 时保留兜底实现，避免把槽位写成非函数后在校验时报 TypeError
+// （导入存档是玩家自选文件触发的路径，出错也不能炸在 FileReader 回调里）。
 export function setAbyssRunSanitizer(fn) {
+  if (typeof fn !== "function") return false;
   sanitizeAbyssRunImpl = fn;
+  return true;
 }
 
 // 导出存档为 JSON 文件（换设备 / 备份）。
@@ -56,7 +60,7 @@ export function exportSave(persistGame, serializeGame, storageKey, saveVersion, 
 
 // 导入存档 JSON：校验职业字段后写入并刷新。
 export function importSave(storageKey, classes, migrateSave, sanitizeAbyssRun, showToast, logInfo, logWarn, file) {
-  sanitizeAbyssRunImpl = sanitizeAbyssRun;
+  setAbyssRunSanitizer(sanitizeAbyssRun);
   const reader = new FileReader();
   reader.onload = () => {
     try {

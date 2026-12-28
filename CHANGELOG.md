@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.431 — 2026-12-29
+
+### 工具
+
+- `tools/main-block-sizes.mjs` 增「代码B」（去注释/缩进）一列并默认按它排序，`--sort raw` 回到按原文：
+  0.11.430 搬走 5,428B 原文档只降 642B 的原因是注释不参与压缩，按原文估收益会高估 5–8 倍。
+- 新口径读数：Top 全是热路径（`playerDamage` 8,049B / `resolveSkillCast` 6,412B / `loadMap` 5,722B），
+  首屏预算已到「再降只能拆热路径」的边界。
+
+### 修复（健壮性）
+
+- `save-io.js` 的 `setAbyssRunSanitizer` 只接受函数并返回布尔；导入存档是玩家自选文件触发的路径，
+  槽位被写成 undefined 会在 FileReader 回调里 TypeError。新增单测覆盖 undefined/null/字符串/正常函数。
+
 ## 0.11.430 — 2026-12-29
 
 ### 性能（首屏预算）

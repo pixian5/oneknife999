@@ -9,24 +9,28 @@
 //   node tools/main-block-sizes.mjs --json dist/main-blocks.json
 //
 // 口径：
-//   bytes    = 该块原文 UTF-8 字节（含注释，真实搬运收益只会更小）
+//   bytes    = 该块原文 UTF-8 字节（含注释，只作参考）
+//   code     = 去掉注释与多余空白后的字节（≈ 压缩后真正留下的字符数，选块看这一列）
 //   refs     = 块内引用到的「main.js 顶层符号」个数（越大越难搬，>8 基本别碰）
 //   calls    = 该块在 main.js 其它位置被提到的次数（越小越冷）
-//   br估     = bytes × 0.30（实测 main 37,122B br / 122,251B 原文 ≈ 0.304，粗略估算用）
+//   br估     = code × 0.30（0.11.430 实测：搬走 5,428B 原文的净化段，首屏只降 642B ——
+//              因为注释不参与压缩。所以必须按 code 估，不能按原文估，否则会高估 5–8 倍）
+//   排序     = 按 code 降序（默认），--sort raw 可回到按原文排
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 const SRC = "game/src/main.js";
 const args = process.argv.slice(2);
-const opt = { min: 0, name: "", json: "", top: 30 };
+const opt = { min: 0, name: "", json: "", top: 30, sort: "code" };
 for (let i = 0; i < args.length; i += 1) {
   const a = args[i];
   if (a === "--min") opt.min = Number(args[(i += 1)]);
   else if (a === "--name") opt.name = args[(i += 1)];
   else if (a === "--json") opt.json = args[(i += 1)];
+  else if (a === "--sort") opt.sort = args[(i += 1)];
   else if (a === "--top") opt.top = Number(args[(i += 1)]);
   else if (a === "--help" || a === "-h") {
-    console.log("用法：node tools/main-block-sizes.mjs [--min B] [--name F] [--top N] [--json PATH]");
+    console.log("用法：node tools/main-block-sizes.mjs [--min B] [--name F] [--top N] [--sort code|raw] [--json PATH]");
     process.exit(0);
   }
 }
@@ -58,6 +62,19 @@ function blockEnd(startLine) {
   return lines.length - 1;
 }
 
+// 去掉注释与缩进空白后的字节数：压缩产物里注释不会留下，用 «原文» 估收益会高估好几倍
+// （0.11.430 实测：5,428B 原文的净化段搬走，首屏只降 642B —— 大头都是注释）
+function codeOf(src) {
+  const stripped = src
+    .replace(/\/\*[\s\S]*?\*\//g, "") // 块注释
+    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1") // 行注释（跳过 http:// 这类协议头）
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ");
+  return Buffer.byteLength(stripped, "utf8");
+}
+
 const blocks = [];
 for (let i = 0; i < lines.length; i += 1) {
   const m = declRe.exec(lines[i]);
@@ -66,10 +83,11 @@ for (let i = 0; i < lines.length; i += 1) {
   const end = blockEnd(i);
   const body = lines.slice(i, end + 1).join("\n");
   const bytes = Buffer.byteLength(body, "utf8");
+  const code = codeOf(body);
   // 该块在文件其余位置的提及次数（判断冷热度）
   const others = text.replace(body, "");
   const calls = (others.match(new RegExp(`\\b${name}\\b`, "g")) || []).length;
-  blocks.push({ name, startLine: i + 1, endLine: end + 1, bytes, calls, body });
+  blocks.push({ name, startLine: i + 1, endLine: end + 1, bytes, code, calls, body });
 }
 
 // 顶层符号名集合，用来数「块内引用到了多少别的顶层符号」
@@ -92,19 +110,21 @@ if (opt.name) {
     process.exit(1);
   }
   console.log(
-    `${b.name} 行 ${b.startLine}-${b.endLine} | 原文 ${b.bytes}B（估 br≈${Math.round(b.bytes * 0.3)}）| ` +
+    `${b.name} 行 ${b.startLine}-${b.endLine} | 原文 ${b.bytes}B / 代码 ${b.code}B（估 br≈${Math.round(b.code * 0.3)}）| ` +
       `引用顶层符号 ${b.refs} 个 | 文件内被提及 ${b.calls} 次`
   );
   console.log(`引用清单：${b.refNames || "（无）"}`);
   process.exit(0);
 }
 
-const picked = blocks.filter((b) => b.bytes >= opt.min).sort((a, b) => b.bytes - a.bytes);
-console.log("name                        行区间        原文B   估br   引用  提及");
+const key = opt.sort === "raw" ? "bytes" : "code";
+const picked = blocks.filter((b) => b.bytes >= opt.min).sort((a, b) => b[key] - a[key]);
+console.log("name                        行区间        原文B   代码B   估br   引用  提及");
 for (const b of picked.slice(0, opt.top)) {
   console.log(
     `${b.name.padEnd(27)} ${`${b.startLine}-${b.endLine}`.padEnd(13)} ${String(b.bytes).padStart(6)}  ` +
-      `${String(Math.round(b.bytes * 0.3)).padStart(5)}  ${String(b.refs).padStart(4)}  ${String(b.calls).padStart(4)}`
+      `${String(b.code).padStart(6)}  ${String(Math.round(b.code * 0.3)).padStart(5)}  ` +
+      `${String(b.refs).padStart(4)}  ${String(b.calls).padStart(4)}`
   );
 }
 

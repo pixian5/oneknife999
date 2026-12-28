@@ -86,6 +86,17 @@ test("migrateSave：结果可安全序列化（迁移字段随存档落盘）", 
 import { sanitizeSavedGame, setAbyssRunSanitizer } from "../../game/src/save-io.js";
 import { sanitizeAbyssRun } from "../../game/src/persist.js";
 
+test("setAbyssRunSanitizer：注入非函数时保留兜底实现（不把槽位写成非函数）", () => {
+  // 导入存档是玩家自选文件触发的路径，槽位被写坏会在 FileReader 回调里直接 TypeError；
+  // 所以非函数一律拒绝并保留原实现。
+  assert.equal(setAbyssRunSanitizer(undefined), false);
+  assert.equal(setAbyssRunSanitizer(null), false);
+  assert.equal(setAbyssRunSanitizer("not-a-fn"), false);
+  assert.equal(setAbyssRunSanitizer(sanitizeAbyssRun), true);
+  const cleaned = sanitizeSavedGame({ classId: "warrior", inventory: [], player: { gold: 10 }, abyssRun: { floor: 3 } });
+  assert.ok(cleaned, "注入之后的净化仍要能跑通");
+});
+
 test("sanitizeSavedGame：物品字符串字段剥除 HTML 注入字符，颜色校验，数值强制", () => {
   const saved = {
     classId: "warrior",
