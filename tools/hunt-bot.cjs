@@ -37,6 +37,14 @@ const RESET_MAP = process.env.RESET_MAP === "1";
 // 0.11.418：喝药阈值参数化。此前写死 0.5，深层单次受击封顶 30% 最大生命 ⇒ 站桩挨两下就是 60%，
 // 从 50% 才喝常常追不上（F25 那轮 7 瓶/层 + 死 2 次）。默认仍 0.5 保持历史口径可比，
 // 传 POTION_AT=0.65/0.75 才能测「早喝药」到底能不能压住死亡，再拿结果决定要不要动深层经济。
+// 0.11.419：低血后撤。上一轮证明「早喝药」（POTION_AT 0.7）反而死得更多，真正的死因是站桩被十几只怪集火
+// （深层单次受击封顶 30% 最大生命）。没有拉开距离的行为，这套采样就代表不了人类打法。
+// RETREAT_AT=0 关闭（历史口径），默认 0.45；RETREAT_MIN=周围 220px 内活怪数门槛，默认 3。
+const RETREAT_AT = (() => {
+  const raw = Number(process.env.RETREAT_AT ?? 0.45);
+  return Number.isFinite(raw) && raw >= 0 && raw < 1 ? raw : 0.45;
+})();
+const RETREAT_MIN = Math.max(1, Number(process.env.RETREAT_MIN || 3));
 const POTION_AT = (() => {
   const raw = Number(process.env.POTION_AT || 0.5);
   return Number.isFinite(raw) && raw > 0.05 && raw < 1 ? raw : 0.5;
@@ -127,6 +135,8 @@ const snapshot = (page) =>
       // 机器人不点就会在已清层上永久按 T 空转——F10 一轮刷出「按T 65 次 / 换图 0」。
       blessingOpen: !document.getElementById("abyssBlessingModal")?.classList.contains("hidden"),
       aliveCount: alive.length,
+      // 0.11.419：贴身怪数量（220px 内）——后撤行为与「被集火」归因都靠它。
+      closeThreats: alive.filter((entry) => Math.hypot(entry.x - s.player.x, entry.y - s.player.y) <= 220).length,
       kills: progress.kills || 0,
       need: progress.need || 0,
       // 累计击杀（所有图求和）：换图后单看当前图的 kills 会「0→0」误判原地空转
@@ -227,6 +237,8 @@ async function main() {
   // 0.11.415：装备按 F 手捡（消耗品自动捡），顺手统计「捡到几件」与「按 F 误开商店几次」。
   let equipPicks = 0;
   let shopBumps = 0;
+  // 0.11.419：低血后撤次数（0 = 没开）。
+  let retreats = 0;
   // 按了 T 却没换层时，真正的原因往往只在 toast 里（锁层/暂停/未开出口），
   // 日志里看不出来；这里顺手把 toast 原文收一份，卡住时一起打出来。
   const tToasts = new Set();
@@ -259,6 +271,23 @@ async function main() {
         .click({ force: true })
         .catch(() => {});
       potions += 1;
+    }
+    // 0.11.419：残血且贴身怪 ≥RETREAT_MIN 时，朝「远离最近怪」的方向撤一步再打。
+    // 只撤不退场：撤 260ms ≈ 一步距离，撤完继续按常规索敌，不会把时间浪费在跑图上。
+    if (RETREAT_AT > 0 && s.nearest && s.hp / s.maxHp < RETREAT_AT && s.closeThreats >= RETREAT_MIN) {
+      const ax = s.x - s.nearest.x;
+      const ay = s.y - s.nearest.y;
+      const keys = [];
+      if (Math.abs(ax) > 12) keys.push(ax > 0 ? "KeyD" : "KeyA");
+      if (Math.abs(ay) > 12) keys.push(ay > 0 ? "KeyS" : "KeyW");
+      if (keys.length) {
+        for (const key of keys) await page.keyboard.down(key);
+        await page.waitForTimeout(260);
+        for (const key of keys) await page.keyboard.up(key);
+        retreats += 1;
+        steps += 1;
+        continue;
+      }
     }
     // 低等级进图会弹确认层（travelPrompt 有值 = 弹层已开）：点「仍要进入」继续。
     if (s.travelPrompt) {
@@ -378,7 +407,7 @@ async function main() {
   if (stuckLogs.length) console.log(`[hunt-bot] 换图卡住：${stuckLogs.join(" ｜ ")}`);
   if (travels === 0 && tToasts.size) console.log(`[hunt-bot] 按T 时的 toast：${[...tToasts].join(" ｜ ")}`);
   const line =
-    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 换图 ${travels}（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
+    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} 后撤线 ${RETREAT_AT}/${RETREAT_MIN} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 后撤 ${retreats} 换图 ${travels}（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
     `等级 ${first.level}→${maxLevel} 地图 ${mapList} | 当前 ${end.map} 击杀 ${end.kills}/${end.need}${end.bossDefeated ? " 首领已破" : " 首领未破"}（累计 ${first.totalKills}→${end.totalKills}）活怪 ${end.aliveCount} 目标 ${end.travelTarget || "-"} ` +
     `hp ${end.hp}/${end.maxHp} 新增死亡 ${end.deaths - first.deaths} 地面未捡 ${end.dropsCount} | pageerror ${pageErrors.length} consoleError ${consoleErrors.length}`;
 
