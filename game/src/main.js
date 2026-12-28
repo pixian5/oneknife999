@@ -310,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.422";
+const CURRENT_APP_VERSION = "0.11.423";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3938,6 +3938,13 @@ function maybeRemindSupply() {
   if (!readDeepSupplySeen()) return;
   if (nearTown()) return;
   supplyRemindFloor = floor;
+  // 0.11.423：本图有携带上限且已经带满时（烬火道士 2 瓶、法师 4 瓶），叫玩家「去补给点补货」是句假话 ——
+  // 0.11.421 起店里到上限就买不动了，玩家跑到补给点只会被告知「本图最多携带 N 瓶」。这里必须换文案。
+  const cap = Number.isFinite(state.potionCap) ? state.potionCap : -1;
+  if (cap >= 0 && potions >= cap) {
+    showToast(`药水只剩 ${potions} 瓶，已到本图上限 ${cap} 瓶：靠祝福与走位撑到下一层再补`);
+    return;
+  }
   showToast(`药水只剩 ${potions} 瓶：站进补给点按 F 补货（90 金币/瓶）`);
 }
 

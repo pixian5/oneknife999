@@ -1191,6 +1191,73 @@ async function checkSupplyRemind(page) {
   await page.waitForTimeout(300);
 }
 
+// ⑰ 深层「到上限」的补给提示（0.11.423）
+// 0.11.421 起店里到上限就买不动，若提示还写「去补给点补货」，玩家跑过去只会吃一句「本图最多携带 N 瓶」。
+// 这条用例直接把 state.potionCap 压成 2（烬火道士的深层上限）复现该场景，断言文案改成讲上限。
+async function checkSupplyCapRemind(page) {
+  await page.evaluate(async () => {
+    const api = window.__ONEKNIFE_E2E__;
+    const cat = await api.catalog();
+    const st = api.testApi.state();
+    st.mapProgress = st.mapProgress || {};
+    for (const entry of cat.maps || cat) {
+      const need = entry.need || 5;
+      st.mapProgress[entry.id] = Object.assign({}, st.mapProgress[entry.id], {
+        kills: need,
+        need,
+        bossDefeated: true,
+        completed: true,
+        rewardClaimed: true,
+        completionAnnounced: true,
+        killAnnounced: true
+      });
+    }
+    st.abyssFloor = 0;
+    st.abyssBest = 0;
+    api.testApi.loadMap("stage_100", st.player.x, st.player.y);
+    api.testApi.renderAll();
+  });
+  await page.waitForTimeout(600);
+  await waitToastIdle(page);
+  await page.keyboard.press("KeyT");
+  await page.waitForTimeout(800);
+  await page.evaluate((flag) => localStorage.setItem(flag, "1"), "oneknife999-deep-supply-seen");
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    const town = api.modules.runtime.activeMap().townRect;
+    const away = town.x - 320 >= 60 ? town.x - 320 : town.x + town.w + 320;
+    st.player.x = away;
+    st.player.y = town.y + town.h / 2;
+    // 模拟「烬火道士」：深层上限 2 瓶，且已经带满 —— 店里买不动了。
+    st.potionCap = 2;
+    st.player.potion = 2;
+    st.abyssFloor = 3;
+    api.testApi.renderAll();
+  });
+  const seen = new Set();
+  for (let i = 0; i < 40; i += 1) {
+    const text = await page.evaluate(() => document.getElementById("toast")?.innerText || "");
+    if (text) seen.add(text.trim());
+    if ([...seen].some((line) => /已到本图上限/.test(line))) break;
+    await page.waitForTimeout(150);
+  }
+  const joined = [...seen].join(" ｜ ");
+  assert.ok(joined.includes("已到本图上限 2 瓶"), `到上限时提示应说明上限而不是叫去补货，实际 toast：${joined || "（无）"}`);
+  assert.ok(![...seen].some((line) => /站进补给点按 F 补货/.test(line)), `到上限时不该再叫玩家去补给点买药，实际 toast：${joined}`);
+
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    st.player.potion = 20;
+    st.abyssFloor = 0;
+    st.abyssBest = 0;
+    api.testApi.loadMap("stage_100", st.player.x, st.player.y);
+    api.testApi.renderAll();
+  });
+  await page.waitForTimeout(300);
+}
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -1213,7 +1280,8 @@ async function run() {
       ["满级经验条口径", checkMaxLevelExpLabel],
       ["深层补给点首次提示", checkDeepSupplyHint],
       ["残血喝药脉冲", checkPotionUrgent],
-      ["补给点提示第二段", checkSupplyRemind]
+      ["补给点提示第二段", checkSupplyRemind],
+      ["深层上限提示", checkSupplyCapRemind]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {
