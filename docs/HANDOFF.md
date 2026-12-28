@@ -3455,6 +3455,8 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   `releaseClassPending()` 的 `syncCanvasSize()` —— 那是整页重排本身，绕不开。
 - 数字：首屏 **76,049B / 77,000B（余 951B）**、开局三包 **56,259B br**（main 36,709B）、
   单测 798/798、check 19/19、`handoff-version-sync` 3/3、`npm run perf` 两段 PASS。
+- 发布：`00288fe8` / tag `v0.11.432` 双远端；腾讯云 `DEPLOY OK`（备份 `/var/backups/yidao-0.11.431-20261229-055143.tar.gz`）；
+  Instabox `DEPLOY PASS bootBr=76049 bootReqs=6 files=100 ok=100`；两通道 `smoke:online` **3/3**；三端 drift **0**。
 - 详见 `docs/2026-12-29-0517-长局稳定性与perf门禁换口径-豆包.md`。
 
 ## 194. 0.11.431 选块分析器改按代码字节 + 导入槽位注入守卫
