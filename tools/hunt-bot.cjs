@@ -239,6 +239,10 @@ async function main() {
   let shopBumps = 0;
   // 0.11.419：低血后撤次数（0 = 没开）。
   let retreats = 0;
+  // 0.11.419：后撤 0 次时要能回答「为什么」——是血线没进、还是贴身怪不够多。
+  // hpMin 记录本轮最低血线（比例），maxClose 记录单帧最多贴身怪（220px 内）。
+  let hpMin = 1;
+  let maxClose = 0;
   // 按了 T 却没换层时，真正的原因往往只在 toast 里（锁层/暂停/未开出口），
   // 日志里看不出来；这里顺手把 toast 原文收一份，卡住时一起打出来。
   const tToasts = new Set();
@@ -253,6 +257,8 @@ async function main() {
       lastMap = s.map;
     }
     maxLevel = Math.max(maxLevel, s.level);
+    hpMin = Math.min(hpMin, s.maxHp > 0 ? s.hp / s.maxHp : 1);
+    maxClose = Math.max(maxClose, s.closeThreats || 0);
 
     // 深层清层后的三选一：不选世界一直是暂停态，先选第一张再继续打（证据轮要能连续深入）。
     if (s.blessingOpen) {
@@ -265,15 +271,10 @@ async function main() {
       await page.waitForTimeout(600);
       continue;
     }
-    if (s.hp / s.maxHp < POTION_AT && s.potion > 0) {
-      await page
-        .locator("#potionBtn")
-        .click({ force: true })
-        .catch(() => {});
-      potions += 1;
-    }
     // 0.11.419：残血且贴身怪 ≥RETREAT_MIN 时，朝「远离最近怪」的方向撤一步再打。
     // 只撤不退场：撤 260ms ≈ 一步距离，撤完继续按常规索敌，不会把时间浪费在跑图上。
+    // 顺序必须「先撤再喝」：若先喝药，血线被抬上去，后撤条件（更低的线）就永远不成立——
+    // 0.11.419 首轮三档就是这样，喝药线 0.7 把 0.6 的后撤全掩盖，后撤计数恒为 0。
     if (RETREAT_AT > 0 && s.nearest && s.hp / s.maxHp < RETREAT_AT && s.closeThreats >= RETREAT_MIN) {
       const ax = s.x - s.nearest.x;
       const ay = s.y - s.nearest.y;
@@ -288,6 +289,13 @@ async function main() {
         steps += 1;
         continue;
       }
+    }
+    if (s.hp / s.maxHp < POTION_AT && s.potion > 0) {
+      await page
+        .locator("#potionBtn")
+        .click({ force: true })
+        .catch(() => {});
+      potions += 1;
     }
     // 低等级进图会弹确认层（travelPrompt 有值 = 弹层已开）：点「仍要进入」继续。
     if (s.travelPrompt) {
@@ -407,7 +415,7 @@ async function main() {
   if (stuckLogs.length) console.log(`[hunt-bot] 换图卡住：${stuckLogs.join(" ｜ ")}`);
   if (travels === 0 && tToasts.size) console.log(`[hunt-bot] 按T 时的 toast：${[...tToasts].join(" ｜ ")}`);
   const line =
-    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} 后撤线 ${RETREAT_AT}/${RETREAT_MIN} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 后撤 ${retreats} 换图 ${travels}（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
+    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} 后撤线 ${RETREAT_AT}/${RETREAT_MIN} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 后撤 ${retreats} 换图 ${travels}（最低血 ${(hpMin * 100).toFixed(0)}% / 贴身怪峰值 ${maxClose}）（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
     `等级 ${first.level}→${maxLevel} 地图 ${mapList} | 当前 ${end.map} 击杀 ${end.kills}/${end.need}${end.bossDefeated ? " 首领已破" : " 首领未破"}（累计 ${first.totalKills}→${end.totalKills}）活怪 ${end.aliveCount} 目标 ${end.travelTarget || "-"} ` +
     `hp ${end.hp}/${end.maxHp} 新增死亡 ${end.deaths - first.deaths} 地面未捡 ${end.dropsCount} | pageerror ${pageErrors.length} consoleError ${consoleErrors.length}`;
 
