@@ -45,6 +45,10 @@ const RETREAT_AT = (() => {
   return Number.isFinite(raw) && raw >= 0 && raw < 1 ? raw : 0.45;
 })();
 const RETREAT_MIN = Math.max(1, Number(process.env.RETREAT_MIN || 3));
+// 0.11.424：补给点买药。BUY_AT = 药水降到几瓶时开始找补给点（0 = 关闭），
+// BUY_N = 单次最多买几瓶，BUY_CAP 由本图携带上限与金币再收缩。
+const BUY_AT = Number(process.env.BUY_AT ?? 2);
+const BUY_N = Number(process.env.BUY_N ?? 3);
 const POTION_AT = (() => {
   const raw = Number(process.env.POTION_AT || 0.5);
   return Number.isFinite(raw) && raw > 0.05 && raw < 1 ? raw : 0.5;
@@ -158,6 +162,25 @@ const snapshot = (page) =>
         return best;
       })(),
       shopOpen: Boolean(s.shopOpen),
+      // 0.11.424：补给点买药要让机器人知道「金币够不够、本图能带几瓶、补给点在哪」。
+      // potionCap 只存在于 state（loadMap 算一次），snapshot 里没有，单独从 testApi.state() 取。
+      gold: window.__ONEKNIFE_E2E__.testApi.state().player.gold || 0,
+      cap: (() => {
+        const value = Number(window.__ONEKNIFE_E2E__.testApi.state().potionCap);
+        return Number.isFinite(value) ? value : -1;
+      })(),
+      town: (() => {
+        const town = window.__ONEKNIFE_E2E__.modules.runtime.activeMap()?.townRect;
+        if (!town) return null;
+        const cx = town.x + town.w / 2;
+        const cy = town.y + town.h / 2;
+        return {
+          x: cx,
+          y: cy,
+          dist: Math.round(Math.hypot(cx - s.player.x, cy - s.player.y)),
+          inside: Math.hypot(cx - s.player.x, cy - s.player.y) <= 150
+        };
+      })(),
       nearest: near || null
     };
   }, EQUIP_SLOT_KEYS);
@@ -269,6 +292,10 @@ async function main() {
   // hpMin 记录本轮最低血线（比例），maxClose 记录单帧最多贴身怪（220px 内）。
   let hpMin = 1;
   let maxClose = 0;
+  // 0.11.424：补给点买药统计（买到几瓶 / 花了多少金币 / 走了几次补给点）。
+  let bought = 0;
+  let goldSpent = 0;
+  let buyTrips = 0;
   // 按了 T 却没换层时，真正的原因往往只在 toast 里（锁层/暂停/未开出口），
   // 日志里看不出来；这里顺手把 toast 原文收一份，卡住时一起打出来。
   const tToasts = new Set();
@@ -296,6 +323,59 @@ async function main() {
       blessings += 1;
       await page.waitForTimeout(600);
       continue;
+    }
+    // 0.11.424：药水见底时回补给点买药。机器人此前只会「按 F 误开商店再关掉」，
+    // 深层长跑（≥6 层）因此跑不动 —— 7 瓶/层 × 90 金币是玩家真实会做的动作，机器人也得做。
+    // 判断顺序：够不够买 → 有没有上限 → 距离 → 到店点按钮。钱与上限都在 snapshot 里。
+    if (BUY_AT > 0 && s.town) {
+      const canBuy = (s.cap < 0 || s.potion < s.cap) && s.gold >= 90;
+      if (s.shopOpen) {
+        // 已开店：一次买到「上限 / 预算 / BUY_N」里最小的那个数，然后按 F 关店。
+        const capacity = s.cap >= 0 ? s.cap - s.potion : BUY_N;
+        const affordable = Math.floor(s.gold / 90);
+        const want = Math.max(0, Math.min(BUY_N, capacity, affordable));
+        for (let index = 0; index < want; index += 1) {
+          const before = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion || 0);
+          await page
+            .locator('[data-buy="potion"]')
+            .click({ force: true })
+            .catch(() => {});
+          await page.waitForTimeout(120);
+          const after = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion || 0);
+          if (after > before) {
+            bought += after - before;
+            goldSpent += 90 * (after - before);
+          } else {
+            break; // 买不动了（上限/金币），别再空点。
+          }
+        }
+        await page.keyboard.press("KeyF");
+        await page.waitForTimeout(200);
+        continue;
+      }
+      if (s.potion <= BUY_AT && canBuy) {
+        if (!s.town.inside) {
+          // 往补给点中心走：按距离估时长，单步不超过 400ms，避免冲过头。
+          const dx = s.town.x - s.x;
+          const dy = s.town.y - s.y;
+          const keys = [];
+          if (Math.abs(dx) > 12) keys.push(dx > 0 ? "KeyD" : "KeyA");
+          if (Math.abs(dy) > 12) keys.push(dy > 0 ? "KeyS" : "KeyW");
+          if (keys.length) {
+            for (const key of keys) await page.keyboard.down(key);
+            await page.waitForTimeout(Math.min(400, Math.max(120, Math.round((s.town.dist / SPEED) * 1000))));
+            for (const key of keys) await page.keyboard.up(key);
+            steps += 1;
+            buyTrips += 1;
+            continue;
+          }
+        } else {
+          // 站在补给点中心：按 F 开店（下一轮进 s.shopOpen 分支逐个点购买）。
+          await page.keyboard.press("KeyF");
+          await page.waitForTimeout(400);
+          continue;
+        }
+      }
     }
     // 0.11.419：残血且贴身怪 ≥RETREAT_MIN 时，朝「远离最近怪」的方向撤一步再打。
     // 只撤不退场：撤 260ms ≈ 一步距离，撤完继续按常规索敌，不会把时间浪费在跑图上。
@@ -441,7 +521,7 @@ async function main() {
   if (stuckLogs.length) console.log(`[hunt-bot] 换图卡住：${stuckLogs.join(" ｜ ")}`);
   if (travels === 0 && tToasts.size) console.log(`[hunt-bot] 按T 时的 toast：${[...tToasts].join(" ｜ ")}`);
   const line =
-    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} 后撤线 ${RETREAT_AT}/${RETREAT_MIN} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 后撤 ${retreats} 换图 ${travels}（最低血 ${(hpMin * 100).toFixed(0)}% / 贴身怪峰值 ${maxClose}）（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
+    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} 后撤线 ${RETREAT_AT}/${RETREAT_MIN} 买药线 ${BUY_AT}/${BUY_N} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 后撤 ${retreats} 买药 ${bought}（花 ${goldSpent} 金 / 跑 ${buyTrips} 步）换图 ${travels}（最低血 ${(hpMin * 100).toFixed(0)}% / 贴身怪峰值 ${maxClose}）（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
     `等级 ${first.level}→${maxLevel} 地图 ${mapList} | 当前 ${end.map} 击杀 ${end.kills}/${end.need}${end.bossDefeated ? " 首领已破" : " 首领未破"}（累计 ${first.totalKills}→${end.totalKills}）活怪 ${end.aliveCount} 目标 ${end.travelTarget || "-"} ` +
     `hp ${end.hp}/${end.maxHp} 新增死亡 ${end.deaths - first.deaths} 地面未捡 ${end.dropsCount} | pageerror ${pageErrors.length} consoleError ${consoleErrors.length}`;
 
