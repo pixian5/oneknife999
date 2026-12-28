@@ -19,7 +19,9 @@
 //   ⑩ 商店购买：买黑铁矿石「金币恰少 60 / 同堆叠 +1 / 背包格数不变」，买药水「金币恰少 90 / 药水 +1」，
 //      再把金币压到 30 → 买不起的按钮必须 disabled 且点不动（钱不够不能硬买）；
 //   ⑪ 祝福面板提示：深层三选一的面板盖着时（世界暂停）按 T 必须提示「先选一张深层祝福」，
-//      且不许换图 —— 面板没有关闭键、Esc 也被它捕获，旧提示「点画布 / 按 Esc」两条都是死路。
+//      且不许换图 —— 面板没有关闭键、Esc 也被它捕获，旧提示「点画布 / 按 Esc」两条都是死路；
+//   ⑫ 深层补给点开店：stage_100 按 T 进深层 → 站进补给点按 F 开杂货商（世界暂停）→ 买一瓶药
+//      「金币恰少 90 / 药水 +1」→ 再按 F 关店且世界恢复 —— 深层续航的唯一来源，此前零覆盖。
 //
 // 手机档：`VIEWPORT=mobile` 切 390×844（技能/难度/图鉴/穿戴/拆解照做；设置与旅行在手机 HUD 上不出现，自动跳过）。
 const assert = require("node:assert/strict");
@@ -749,6 +751,126 @@ async function checkBlessingHint(page) {
   await page.waitForTimeout(300);
 }
 
+// ⑫ 深层补给点就地开店（0.11.413）
+// 「深层每层都有自己的补给点、nearTown() 对补给点同样成立」这条口径被死亡归因注释与平衡文档依赖，
+// 但此前没有任何用例走过：深层图是按需 ensureAbyssMap 才进 MAPS 的，探针里连 id 都找不到。
+// 这条用例走真实入口（stage_100 通关后按 T 进深层）→ 站进补给点 → 按 F 开店 → 买一瓶药 → 关店。
+async function checkDeepSupplyShop(page) {
+  const origin = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
+  // 深层入口要求「百图全清 + 站在这张图的末端」：把 100 张主线图标成通关，再落到末图 stage_100。
+  // 深层地图由 ensureAbyssMap 按需建出来，所以这一步必须走真实入口，不能直接 loadMap("abyss-F1")。
+  await page.evaluate(async (originId) => {
+    const api = window.__ONEKNIFE_E2E__;
+    const cat = await api.catalog();
+    const st = api.testApi.state();
+    st.mapProgress = st.mapProgress || {};
+    for (const entry of cat.maps || cat) {
+      const need = entry.need || 5;
+      st.mapProgress[entry.id] = Object.assign({}, st.mapProgress[entry.id], {
+        kills: need,
+        need,
+        bossDefeated: true,
+        completed: true,
+        rewardClaimed: true,
+        completionAnnounced: true,
+        killAnnounced: true
+      });
+    }
+    st.abyssFloor = 0;
+    st.abyssBest = 0;
+    api.testApi.loadMap("stage_100", st.player.x, st.player.y);
+    api.testApi.renderAll();
+    return originId;
+  }, origin);
+  await page.waitForTimeout(600);
+  await waitToastIdle(page);
+  await page.keyboard.press("KeyT");
+  await page.waitForTimeout(1200);
+  const entered = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
+  assert.match(entered, /^abyss-F\d+$/, `按 T 应进入深层（从 stage_100 进到了 ${entered}）`);
+
+  // 深层图建出来之后 catalog 才列得到它；用补给点中心把玩家挪进城镇矩形（e2e 只读探针之外唯一入口）。
+  const safe = await page.evaluate(async () => {
+    const api = window.__ONEKNIFE_E2E__;
+    const cat = await api.catalog();
+    const mapId = api.snapshot().currentMapId;
+    const info = (cat.maps || cat).find((entry) => entry.id === mapId);
+    if (!info?.safePoint) return null;
+    const st = api.testApi.state();
+    st.player.x = info.safePoint.x;
+    st.player.y = info.safePoint.y;
+    api.testApi.renderAll();
+    return info.safePoint;
+  });
+  assert.ok(safe, `深层 ${entered} 在 catalog 里应带 safePoint（补给点中心）`);
+  await page.waitForTimeout(300);
+
+  const goldBefore = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.gold);
+  const potionBefore = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion);
+
+  await waitToastIdle(page);
+  await page.keyboard.press("KeyF");
+  await page.waitForTimeout(900);
+  const opened = await page.evaluate(() => ({
+    open: Boolean(window.__ONEKNIFE_E2E__.testApi.state().shopOpen),
+    paused: Boolean(window.__ONEKNIFE_E2E__.meta().paused),
+    card: !document.getElementById("shopCard")?.classList.contains("hidden"),
+    toast: document.getElementById("toast")?.innerText || ""
+  }));
+  assert.equal(opened.open, true, `深层补给点按 F 应开杂货商（toast「${opened.toast}」）`);
+  assert.equal(opened.card, true, "开店后商店卡应可见");
+  assert.equal(opened.paused, true, "开店时世界应暂停（reason=shop）");
+
+  // 买一瓶药：深层里买药是「金币换续航」的唯一来源，金额必须精确。
+  // 开店那一帧 renderAll 会整段重建 `#shopGoods`，点击可能落到已脱离文档的旧节点（0.11.411 同坑），
+  // 所以走 clickShopSpend：钱没动补点一次，钱一动就停，金额仍由下面的精确断言把关。
+  await clickShopSpend(page, () => page.locator('[data-buy="potion"]').click({ force: true }), goldBefore);
+  await page.waitForTimeout(400);
+  const afterBuy = await page.evaluate(() => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    return { gold: st.player.gold, potion: st.player.potion };
+  });
+  assert.equal(afterBuy.gold, goldBefore - 90, `深层买药应恰好少 90 金币（${goldBefore} → ${afterBuy.gold}）`);
+  assert.equal(afterBuy.potion, potionBefore + 1, `深层买药应到货 1 瓶（${potionBefore} → ${afterBuy.potion}）`);
+
+  // 再按 F 关店：世界必须恢复运行，不能把玩家锁在深层店里。
+  await page.keyboard.press("KeyF");
+  await page.waitForTimeout(900);
+  const closed = await page.evaluate(() => ({
+    open: Boolean(window.__ONEKNIFE_E2E__.testApi.state().shopOpen),
+    paused: Boolean(window.__ONEKNIFE_E2E__.meta().paused)
+  }));
+  // 深层药水见底时的提示必须指路（否则玩家以为只能硬撑到回城）：本次改动就是这一句。
+  await waitToastIdle(page);
+  await page.evaluate(() => {
+    window.__ONEKNIFE_E2E__.testApi.state().player.potion = 0;
+  });
+  await page.locator("#potionBtn").click({ force: true });
+  await page.waitForTimeout(500);
+  const emptyToast = await page.evaluate(() => document.getElementById("toast")?.innerText || "");
+  assert.match(emptyToast, /回本层补给点找杂货商/, `深层药水为 0 时提示应指路补给点，实际「${emptyToast}」`);
+
+  assert.equal(closed.open, false, "再按 F 应关店");
+  assert.equal(closed.paused, false, "关店后世界应恢复（reason=shop 的解冻不许被别的层卡住）");
+
+  // 善后：回到原图、清掉本趟深层痕迹、金币/药水还原，避免影响后续用例
+  await page.evaluate(
+    ({ gold, potion, originId }) => {
+      const api = window.__ONEKNIFE_E2E__;
+      const st = api.testApi.state();
+      st.abyssFloor = 0;
+      st.player.gold = gold;
+      st.player.potion = potion;
+      api.testApi.loadMap(originId, st.player.x, st.player.y);
+      api.testApi.renderAll();
+    },
+    { gold: goldBefore, potion: potionBefore, originId: origin }
+  );
+  await page.waitForTimeout(500);
+  const back = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
+  assert.equal(back, origin, `善后应回到 ${origin}（实际 ${back}）`);
+}
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -766,7 +888,8 @@ async function run() {
       ["商店购买", checkShopBuy],
       ["满包兑换", checkShopFullBag],
       ["强化祝福链", checkEnhanceBlessingUi],
-      ["祝福面板提示", checkBlessingHint]
+      ["祝福面板提示", checkBlessingHint],
+      ["深层补给点开店", checkDeepSupplyShop]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {

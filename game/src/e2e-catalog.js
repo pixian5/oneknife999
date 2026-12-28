@@ -5,8 +5,11 @@ import { mapLayoutSignature, pathTurnCount } from "./maps-core.js";
 import { pathLength } from "./geometry.js";
 
 // 返回可结构化克隆的纯数据，避免 Playwright 序列化时遇到 Map/函数。
+// 0.11.413：深层图是进层时才建进 MAPS 的，只遍历 MAP_ORDER 会让「深层补给点」在探针里凭空消失
+// （实测按 id 找不到 abyss-F10 → 无法断言层内开店）。把已建出来的深层图一并列上。
 export function catalog() {
-  return MAP_ORDER.map((id) => ({
+  const deep = Object.keys(MAPS).filter((id) => id.startsWith("abyss-F"));
+  return [...MAP_ORDER, ...deep].map((id) => ({
     id,
     need: MAP_CLEAR_RULES[id].kills,
     stageNumber: MAP_CLEAR_RULES[id].stageNumber,
