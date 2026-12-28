@@ -23,7 +23,8 @@
 //   ⑫ 深层补给点开店：stage_100 按 T 进深层 → 站进补给点按 F 开杂货商（世界暂停）→ 买一瓶药
 //      「金币恰少 90 / 药水 +1」→ 再按 F 关店且世界恢复 —— 深层续航的唯一来源，此前零覆盖；
 //   ⑬ 满级经验条：41 级标题「已满级 Lv.41 · 经验不再累计」，降回 40 级必须变回「升级进度」；
-//   ⑭ 深层补给点首次提示：第一次进深层必须提示「站进去按 F 开杂货商补药」，并落 localStorage 标记。
+//   ⑭ 深层补给点首次提示：第一次进深层必须提示「站进去按 F 开杂货商补药」，并落 localStorage 标记；
+//   ⑮ 残血喝药脉冲：35% 且药水 >0 时 `#potionBtn` 带 `urgent`，药水 0 或血线正常时必须去掉。
 //
 // 手机档：`VIEWPORT=mobile` 切 390×844（技能/难度/图鉴/穿戴/拆解照做；设置与旅行在手机 HUD 上不出现，自动跳过）。
 const assert = require("node:assert/strict");
@@ -973,6 +974,63 @@ async function checkDeepSupplyHint(page) {
   await page.waitForTimeout(300);
 }
 
+// ⑮ 残血喝药脉冲（0.11.417）
+// 深层单次受击上限 30% 最大生命 ⇒ 挨两下就是 60%，从 50% 才开始喝已经追不上（机器人 F25 那轮死 2 次）。
+// 这条用例守三分支：35% 且有钱 → 脉冲；药水 0 → 不许脉冲（不骗点击）；血量恢复 → 取消脉冲。
+async function checkPotionUrgent(page) {
+  const read = () =>
+    page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__;
+      const st = api.testApi.state();
+      const btn = document.getElementById("potionBtn");
+      return {
+        urgent: Boolean(btn?.classList.contains("urgent")),
+        hp: st.player.hp,
+        maxHp: st.player.maxHp,
+        potion: st.player.potion
+      };
+    });
+  const setHp = async (ratio) => {
+    await page.evaluate((r) => {
+      const api = window.__ONEKNIFE_E2E__;
+      const st = api.testApi.state();
+      st.player.hp = Math.max(1, Math.round(st.player.maxHp * r));
+      api.testApi.renderAll();
+    }, ratio);
+    await page.waitForTimeout(250);
+  };
+
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    api.testApi.state().player.potion = 3;
+  });
+  await setHp(0.3);
+  const low = await read();
+  assert.ok(low.potion > 0, "夹具应有药水");
+  assert.equal(low.urgent, true, `血量 ${low.hp}/${low.maxHp} 且药水 ${low.potion} 时喝药按钮应脉冲`);
+
+  await setHp(0.8);
+  assert.equal((await read()).urgent, false, "血量高位时不该脉冲（否则一直闪等于没有提醒）");
+
+  await setHp(0.3);
+  await page.evaluate(() => {
+    window.__ONEKNIFE_E2E__.testApi.state().player.potion = 0;
+    window.__ONEKNIFE_E2E__.testApi.renderAll();
+  });
+  await page.waitForTimeout(250);
+  assert.equal((await read()).urgent, false, "药水为 0 时不该脉冲（不能骗玩家点一个空按钮）");
+
+  // 善后：药水与血量还原
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    st.player.potion = 20;
+    st.player.hp = st.player.maxHp;
+    api.testApi.renderAll();
+  });
+  await page.waitForTimeout(200);
+}
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -993,7 +1051,8 @@ async function run() {
       ["祝福面板提示", checkBlessingHint],
       ["深层补给点开店", checkDeepSupplyShop],
       ["满级经验条口径", checkMaxLevelExpLabel],
-      ["深层补给点首次提示", checkDeepSupplyHint]
+      ["深层补给点首次提示", checkDeepSupplyHint],
+      ["残血喝药脉冲", checkPotionUrgent]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {

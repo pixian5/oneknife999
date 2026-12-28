@@ -290,6 +290,11 @@ export function renderPlayer() {
   setText($("hpStat"), `${formatNumber(hpNow)} / ${formatNumber(hpMax)}`);
   setStyle($("hpBar"), "width", `${hpMax > 0 ? clamp((hpNow / hpMax) * 100, 0, 100) : 0}%`);
   setClass($("hpBar"), "low", hpMax > 0 && hpNow / hpMax <= 0.25);
+  // 0.11.417：残血但仍握着药水时，喝药按钮脉冲提醒。
+  // 深层实测（机器人 F25 那轮 7 瓶/层、死 2 次）里最致命的一步不是缺药，而是「血掉到 50% 才想起来喝」：
+  // 深层有单次受击上限 30% 最大生命，挨两下就是 60%，从 50% 起喝已经追不上。
+  // 这里只在 35%–100% 区间内、且药水 ≥1 时给视觉提醒，0 瓶时反而不能脉冲（那是在骗玩家点）。
+  setClass($("potionBtn"), "urgent", state.player.potion > 0 && hpMax > 0 && hpNow / hpMax <= 0.35 && hpNow > 0);
   setText($("attackStat"), formatNumber(attackStat));
   setText($("defenseStat"), formatNumber(defenseStat));
   setText($("actionResourceName"), hero.resourceName);
