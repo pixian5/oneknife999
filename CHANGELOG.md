@@ -15,7 +15,10 @@
 - 早喝药实验（F25/180s/desktop）：`POTION_AT=0.5` 喝药 21+、死 2；`POTION_AT=0.7` 喝药 51、死 3 ⇒ 因站桩被集火，
   与喝药时机无关，深层经济零改动。
 - 首屏 76,327B / 77,000B（余 673B）；三包 56,569B br（main 37,030 / vendor 17,496 / start 2,043）。
-- 单测 796/796、check 19/19、全量 UI 140/140。
+- 单测 796/796、check 19/19、全量 UI **140/140 零重试**（1526s）。
+- 发布：commit `45cee08d` / tag `v0.11.418` 双远端；腾讯云 0.11.418 smoke 3/3
+  （备份 `/var/backups/yidao-0.11.417-20261228-142657.tar.gz`）、Instabox `files=100 ok=100 bootBr=76327`
+  smoke 3/3；`check-three-end` drift 0。
 
 ## 0.11.417 — 2026-12-28
 
