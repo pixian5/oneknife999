@@ -153,7 +153,13 @@ export function buyGoods(ctx, goodId) {
   logInfo("shop", "buy", { goodId, good: good.name, price: purchase.price, owned, goldLeft: state.player.gold });
   sfx.pickup();
   log(`杂货商：花费 ${purchase.price} 金币购买 <b>${good.name}</b>，当前${owned}。`, "loot");
-  showToast(`${good.name} 已购买，剩余金币 ${state.player.gold}`);
+  // 0.11.422：有携带上限的图里，买完就报「已带 N/M 瓶」，玩家不用再开背包数瓶子。
+  const cap = Number.isFinite(state.potionCap) ? state.potionCap : -1;
+  const bought =
+    good.effect === "potion" && cap >= 0
+      ? `${good.name} 已购买（本图 ${state.player.potion}/${cap} 瓶），剩余金币 ${state.player.gold}`
+      : `${good.name} 已购买，剩余金币 ${state.player.gold}`;
+  showToast(bought);
   persistGame();
   renderAll();
 }

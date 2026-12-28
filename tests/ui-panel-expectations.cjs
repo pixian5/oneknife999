@@ -832,6 +832,19 @@ async function checkDeepSupplyShop(page) {
   assert.equal(opened.card, true, "开店后商店卡应可见");
   assert.equal(opened.paused, true, "开店时世界应暂停（reason=shop）");
 
+  // 0.11.422：上限存在时，药水行要常驻「本图已带 N/M 瓶」——不能等带满那一帧才说，
+  // 否则玩家要先白点一次才知道有上限。进场是 2 瓶 + 入口补给 1 = 3 瓶，上限 4。
+  const capHint = await page.evaluate(() => {
+    const row = document.querySelector('[data-buy="potion"]')?.closest(".shop-good");
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    return { text: row?.innerText || "", potion: st.player.potion, cap: Number(st.potionCap) };
+  });
+  assert.match(
+    capHint.text,
+    new RegExp(`本图已带 ${capHint.potion}/${capHint.cap} 瓶`),
+    `药水行应常驻「已带 N/M 瓶」（实际「${capHint.text}」）`
+  );
+
   // 买一瓶药：深层里买药是「金币换续航」的唯一来源，金额必须精确。
   // 开店那一帧 renderAll 会整段重建 `#shopGoods`，点击可能落到已脱离文档的旧节点（0.11.411 同坑），
   // 所以走 clickShopSpend：钱没动补点一次，钱一动就停，金额仍由下面的精确断言把关。
@@ -843,6 +856,9 @@ async function checkDeepSupplyShop(page) {
   });
   assert.equal(afterBuy.gold, goldBefore - 90, `深层买药应恰好少 90 金币（${goldBefore} → ${afterBuy.gold}）`);
   assert.equal(afterBuy.potion, potionBefore + 1, `深层买药应到货 1 瓶（${potionBefore} → ${afterBuy.potion}）`);
+  // 0.11.422：买完的 toast 直接报「本图 N/M 瓶」，省得玩家开背包数瓶子。
+  const buyToast = (await page.evaluate(() => document.getElementById("toast")?.innerText || "")).replace(/\s+/g, " ");
+  assert.match(buyToast, new RegExp(`本图 ${afterBuy.potion}/\\d+ 瓶`), `买药 toast 应报本图瓶数（实际「${buyToast}」）`);
 
   // 0.11.421：带满本图上限后再点「买药」必须是死路（进图会被上限削掉 = 90 金币白花）。
   // 这一层在 UI 上体现为按钮变灰 + 「已带满」标签，逻辑层拦截由 tests/unit/shop.test.mjs 守。

@@ -587,7 +587,9 @@ export function renderShopPanel() {
         const affordable = gold >= good.price && !full;
         // 0.4.8 商品用美术图标（material 商品对应黑铁矿石图）
         const icon = good.id === "material" ? "ore" : good.id;
-        const capNote = full ? ` · 本图已带满 ${potionCap} 瓶` : "";
+        // 0.11.422：上限存在时一直显示「已带 N/M 瓶」，让玩家买第一瓶就知道还剩几格；
+        // 只在带满那一帧才说，等于让玩家先白点一次才知道上限存在。
+        const capNote = potionCap >= 0 ? (full ? ` · 本图已带满 ${potionCap} 瓶` : ` · 本图已带 ${potions}/${potionCap} 瓶`) : "";
         const short = affordable ? "" : full ? `本图最多携带 ${potionCap} 瓶` : goldShortfall({ gold }, perKill, good.price);
         return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}${capNote}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${full ? "已带满" : `${good.price} 金币`}</button></div>`;
       }),
