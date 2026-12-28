@@ -98,6 +98,27 @@ export function buyShopItem(goodId, { gold = 0, potion = 0, potionCap = -1 } = {
   return { ok: true, good, price: good.price, reason: "" };
 }
 
+// 0.11.426：一次买满生命药水。深层一趟要 7–10 瓶，逐瓶点 10 次是纯粹的重复劳动
+// （探针实测：一趟 3 瓶时 F30 要往返 135 步，改成 10 瓶后同层金币/分 +107%）。
+// 只做数量判断不写状态：可买瓶数 = min(maxCount, 上限余量, 金币买得起的瓶数)。
+// 返回 { ok, count, price, potionAfter, reason }。
+export function potionBulkQuote({ gold = 0, potion = 0, potionCap = -1, maxCount = 10 } = {}) {
+  const good = SHOP_GOODS.find((entry) => entry.id === "potion");
+  const capRoom = potionCap >= 0 ? potionCap - potion : maxCount;
+  const affordable = Math.floor(Math.max(0, gold) / good.price);
+  const count = Math.max(0, Math.min(maxCount, capRoom, affordable));
+  if (potionCap >= 0 && potion >= potionCap)
+    return {
+      ok: false,
+      count: 0,
+      price: 0,
+      potionAfter: potion,
+      reason: `本图最多携带 ${potionCap} 瓶生命药水（已带 ${potion} 瓶，再买进图会被上限削掉）`
+    };
+  if (count === 0) return { ok: false, count: 0, price: 0, potionAfter: potion, reason: `金币不足（每瓶 ${good.price}，当前 ${gold}）` };
+  return { ok: true, count, price: count * good.price, potionAfter: potion + count, reason: "" };
+}
+
 // 重铸报价：返回 { canReforge, reason, cost, affixCount, scrollNeeded, lockActive }。
 // cost 为金币成本；卷轴单独计数（不足时给出明确原因，方便界面提示）。
 // 0.4.2 锁定词缀（P1-4）：lockIndex 指向要保留的词缀（需 ≥2 条词缀才有意义），报价 ×1.8。

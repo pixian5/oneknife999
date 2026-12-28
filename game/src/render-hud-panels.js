@@ -24,7 +24,7 @@ import { $, distance, formatNumber } from "./util.js";
 import { monsterReach } from "./shape-range-mult.js";
 // 0.11.262：蓄力预警要与线上普攻判定同源算「可及距离」，直接复用生产形态配置，
 // 不在懒包里镜像一份 reach 公式（否则形态倍率一改就漂移）。
-import { SHOP_GOODS, reforgeQuote, MARKS_SET_ID } from "./shop.js";
+import { SHOP_GOODS, reforgeQuote, MARKS_SET_ID, potionBulkQuote } from "./shop.js";
 import { resolveBossUiPortrait } from "./assets.js";
 import { equipmentSlotCount } from "./drops.js";
 import { abyssDropPowerMult } from "./endgame.js";
@@ -591,7 +591,14 @@ export function renderShopPanel() {
         // 只在带满那一帧才说，等于让玩家先白点一次才知道上限存在。
         const capNote = potionCap >= 0 ? (full ? ` · 本图已带满 ${potionCap} 瓶` : ` · 本图已带 ${potions}/${potionCap} 瓶`) : "";
         const short = affordable ? "" : full ? `本图最多携带 ${potionCap} 瓶` : goldShortfall({ gold }, perKill, good.price);
-        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}${capNote}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${full ? "已带满" : `${good.price} 金币`}</button></div>`;
+        // 0.11.426：药水行多给一个「买满」——深层一趟要 7–10 瓶，逐瓶点是重复劳动；
+        // 数量由 potionBulkQuote 算（上限余量 / 金币买得起的瓶数 / 一次最多 10 瓶三者取小）。
+        const bulk = good.effect === "potion" ? potionBulkQuote({ gold, potion: potions, potionCap }) : { ok: false, count: 0, price: 0 };
+        const bulkButton =
+          good.effect === "potion"
+            ? `<button class="link-button" data-buy-full="potion" ${bulk.ok ? "" : "disabled"}${bulk.ok ? "" : ` title="${full ? `本图最多携带 ${potionCap} 瓶` : "金币不足"}"`}>${bulk.ok ? `买满 ${bulk.count} 瓶` : "买不动"}</button>`
+            : "";
+        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}${capNote}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${full ? "已带满" : `${good.price} 金币`}</button>${bulkButton}</div>`;
       }),
       marksRows
     ].join("")

@@ -6,6 +6,7 @@ import {
   SHOP_GOODS,
   REFORGE_RULES,
   buyShopItem,
+  potionBulkQuote,
   reforgeQuote,
   reforgeAffix,
   MARKS_SET_ID,
@@ -223,4 +224,38 @@ test("BOSS_MARKS_GAIN：与 combat.js 的首次首领击破结算严格同值", 
   assert.equal(computeKillReward({ target: { boss: false }, quest, rule }).marksGain, 0);
   // 800 印记从 0 起要 23 个首领（ceil(800/35)），商店文案与这里必须算得一致
   assert.equal(Math.ceil(MARKS_SET_PRICE / BOSS_MARKS_GAIN), 23);
+});
+
+// 0.11.426：一次买满生命药水。深层一趟 7–10 瓶，逐瓶点是重复劳动；数量必须由三件事同时收缩：
+// 本图携带上限余量、金币买得起的瓶数、单次上限（默认 10）。任何一条到顶都不能「半买」后还报成功。
+test("potionBulkQuote：上限 / 金币 / 单次上限三者取小，且到上限给出可读理由", () => {
+  // 常规图（cap = -1）：买满 10 瓶
+  const open = potionBulkQuote({ gold: 100000, potion: 3, potionCap: -1 });
+  assert.equal(open.ok, true);
+  assert.equal(open.count, 10);
+  assert.equal(open.price, 900);
+  assert.equal(open.potionAfter, 13);
+
+  // 烬火道士深层（cap = 2）、已带 0：只能买 2 瓶
+  const capped = potionBulkQuote({ gold: 100000, potion: 0, potionCap: 2 });
+  assert.equal(capped.count, 2);
+  assert.equal(capped.price, 180);
+  assert.equal(capped.potionAfter, 2);
+
+  // 已带满：一瓶都不卖，理由里必须带上限数字（玩家要知道为什么点不动）
+  const full = potionBulkQuote({ gold: 100000, potion: 2, potionCap: 2 });
+  assert.equal(full.ok, false);
+  assert.equal(full.count, 0);
+  assert.match(full.reason, /最多携带 2 瓶/);
+
+  // 金币只够 3 瓶：按买得起的瓶数收缩，不能报「买满 10 瓶」再扣不起来
+  const poor = potionBulkQuote({ gold: 300, potion: 0, potionCap: -1 });
+  assert.equal(poor.ok, true);
+  assert.equal(poor.count, 3);
+  assert.equal(poor.price, 270);
+
+  // 连一瓶都买不起：ok=false 且说清每瓶价格
+  const broke = potionBulkQuote({ gold: 10, potion: 0, potionCap: -1 });
+  assert.equal(broke.ok, false);
+  assert.match(broke.reason, /金币不足（每瓶 90/);
 });

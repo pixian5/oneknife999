@@ -2,7 +2,7 @@
 // 依赖通过 ctx 注入，避免与 main.js 形成静态循环；状态用 getState() 取当前引用。
 import { BASIC_MATERIAL, SKILL_UPGRADE, enhanceQuote, effectiveItemPower, ENHANCE_RULES, EQUIPMENT_SLOT_KEYS } from "./config.js";
 import { stackMaterial, equipmentSlotCount, salvageReward } from "./drops.js";
-import { buyShopItem, reforgeQuote, reforgeAffix, buyMarksSetItem, MARKS_SET_ID } from "./shop.js";
+import { buyShopItem, potionBulkQuote, reforgeQuote, reforgeAffix, buyMarksSetItem, MARKS_SET_ID } from "./shop.js";
 import { scaleAbyssAffixValue } from "./endgame.js";
 
 // 每次调用把当前 state 与 main 注入的依赖绑定到模块级临时变量，避免 7 个函数重复解构。
@@ -113,10 +113,43 @@ export function buyMarksGood(ctx, slotKey) {
   renderAll();
 }
 
+// 0.11.426：一次买满生命药水（深度玩家一趟 7–10 瓶，逐瓶点太磨人）。
+// 与单瓶购买共用同一套上限/金币口径（potionBulkQuote），到上限或金币不足都只给一句话，不做半买。
+function buyPotionBulk(ctx) {
+  bind(ctx);
+  if (!state) return;
+  if (!nearTown()) {
+    state.shopOpen = false;
+    logDebug("shop", "buyBlocked", { reason: "notInTown", goodId: "potion-bulk" });
+    showToast("离开城镇后杂货商不再营业");
+    renderAll();
+    return;
+  }
+  const cap = Number.isFinite(state.potionCap) ? state.potionCap : -1;
+  const quote = potionBulkQuote({ gold: state.player.gold, potion: state.player.potion || 0, potionCap: cap });
+  if (!quote.ok) {
+    logInfo("shop", "buyBulkBlocked", { reason: quote.reason, gold: state.player.gold, potion: state.player.potion || 0, cap });
+    showToast(quote.reason);
+    return;
+  }
+  state.player.gold -= quote.price;
+  state.player.potion = quote.potionAfter;
+  const capText = cap >= 0 ? `本图 ${state.player.potion}/${cap} 瓶` : `共 ${state.player.potion} 瓶`;
+  logInfo("shop", "buyBulk", { count: quote.count, price: quote.price, potion: state.player.potion, goldLeft: state.player.gold });
+  sfx.pickup();
+  log(`杂货商：一次买满 <b>生命药水 ×${quote.count}</b>，花费 ${quote.price} 金币（${capText}）。`, "loot");
+  showToast(`生命药水 +${quote.count}（${capText}），剩余金币 ${state.player.gold}`);
+  persistGame();
+  renderAll();
+}
+
 // 购买商品：金币扣减与写回（药水 / 材料 / 重铸卷）集中在这里，价格校验在 shop.js。
 export function buyGoods(ctx, goodId) {
   bind(ctx);
   if (!state) return;
+  // 0.11.426：「买满」复用同一条懒包入口（goodId = "potion-bulk"）。之所以不复用 buyGoods 的第二个参数，
+  // 是因为首屏 main 只剩 560B 余量，多一个参数转发就顶穿预警线；这里分流一分钱首屏不用花。
+  if (goodId === "potion-bulk") return buyPotionBulk(ctx);
   if (!nearTown()) {
     state.shopOpen = false;
     logDebug("shop", "buyBlocked", { reason: "notInTown", goodId });

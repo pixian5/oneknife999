@@ -1194,6 +1194,135 @@ async function checkSupplyRemind(page) {
 // ⑰ 深层「到上限」的补给提示（0.11.423）
 // 0.11.421 起店里到上限就买不动，若提示还写「去补给点补货」，玩家跑过去只会吃一句「本图最多携带 N 瓶」。
 // 这条用例直接把 state.potionCap 压成 2（烬火道士的深层上限）复现该场景，断言文案改成讲上限。
+
+// ⑱ 药水「买满」（0.11.426）
+// 深层玩家一趟要 7–10 瓶，逐瓶点 10 次是重复劳动；探针实测「一趟 10 瓶」把 F30 往返从 135 步砍到 74 步、金币/分 +107%。
+// 这条用例走真实入口进深层（烬火档、法师 cap=4），把药水压到 0 → 进层补给 +1 = 1 瓶 → 点「买满」应一次买到 4/4：
+// 金币恰好 -270、药水 1→4、toast 报「生命药水 +3（本图 4/4 瓶）」；带满后按钮必须变灰写「买不动」。
+async function checkPotionBulkBuy(page) {
+  const origin = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
+  const originDifficulty = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().difficulty);
+  await page.evaluate(async () => {
+    const api = window.__ONEKNIFE_E2E__;
+    const cat = await api.catalog();
+    const st = api.testApi.state();
+    st.mapProgress = st.mapProgress || {};
+    for (const entry of cat.maps || cat) {
+      const need = entry.need || 5;
+      st.mapProgress[entry.id] = Object.assign({}, st.mapProgress[entry.id], {
+        kills: need,
+        need,
+        bossDefeated: true,
+        completed: true,
+        rewardClaimed: true,
+        completionAnnounced: true,
+        killAnnounced: true
+      });
+    }
+    st.abyssFloor = 0;
+    st.abyssBest = 0;
+    st.difficulty = "ember";
+    // 进场 0 瓶：入口补给 +1 后是 1 瓶，买满 3 瓶到 4/4 —— 数量、总价、上限三者同时被验证到。
+    st.player.potion = 0;
+    api.testApi.loadMap("stage_100", st.player.x, st.player.y);
+    api.testApi.renderAll();
+  });
+  await page.waitForTimeout(600);
+  await waitToastIdle(page);
+  await page.keyboard.press("KeyT");
+  await page.waitForTimeout(1200);
+  const entered = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
+  assert.match(entered, /^abyss-F\d+$/, `按 T 应进入深层（从 stage_100 进到了 ${entered}）`);
+  const safe = await page.evaluate(async () => {
+    const api = window.__ONEKNIFE_E2E__;
+    const cat = await api.catalog();
+    const mapId = api.snapshot().currentMapId;
+    const info = (cat.maps || cat).find((entry) => entry.id === mapId);
+    if (!info?.safePoint) return null;
+    const st = api.testApi.state();
+    st.player.x = info.safePoint.x;
+    st.player.y = info.safePoint.y;
+    api.testApi.renderAll();
+    return info.safePoint;
+  });
+  assert.ok(safe, `深层 ${entered} 在 catalog 里应带 safePoint`);
+  await page.waitForTimeout(300);
+  await waitToastIdle(page);
+  await page.keyboard.press("KeyF");
+  await page.waitForTimeout(900);
+  const opened = await page.evaluate(() => Boolean(window.__ONEKNIFE_E2E__.testApi.state().shopOpen));
+  assert.equal(opened, true, "深层补给点按 F 应开杂货商（买满按钮只在店里存在）");
+
+  // 入口补给只在本层「首访」发一次：全量套件里前面的深层用例已经走过 abyss-F1，
+  // 这条用例再进来就拿不到 +1（本机单跑能拿到、套件里就红）。这里把药水**归一到 1 瓶**再买满，
+  // ⑱ 验的是「买满」的数量与总价，入口补给本身由 ⑯/⑰ 口径覆盖，不重复断言。
+  const before = await page.evaluate(() => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    if (st.player.potion !== 1) {
+      st.player.potion = 1;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    }
+    const row = document.querySelector('[data-buy="potion"]')?.closest(".shop-good");
+    return { gold: st.player.gold, potion: st.player.potion, cap: Number(st.potionCap), rowText: row?.innerText || "" };
+  });
+  assert.ok(before.cap >= 0, `烬火法师深层应带携带上限（实际 ${before.cap}）`);
+  assert.equal(before.potion, 1, `买满前药水应归一到 1 瓶（实际 ${before.potion}）`);
+  assert.match(before.rowText, /买满 3 瓶/, `药水行应出现「买满 3 瓶」（实际「${before.rowText}」）`);
+
+  await clickShopSpend(page, () => page.locator('[data-buy-full="potion"]').click({ force: true }), before.gold);
+  await page.waitForTimeout(400);
+  const after = await page.evaluate(() => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    return {
+      gold: st.player.gold,
+      potion: st.player.potion,
+      toast: (document.getElementById("toast")?.innerText || "").replace(/\s+/g, " ")
+    };
+  });
+  assert.equal(after.potion, before.cap, `买满应一次顶到上限（${before.potion} → ${after.potion}，cap ${before.cap}）`);
+  assert.equal(
+    after.gold,
+    before.gold - (before.cap - before.potion) * 90,
+    `买满应恰好扣 ${(before.cap - before.potion) * 90} 金币（${before.gold} → ${after.gold}）`
+  );
+  assert.match(after.toast, /生命药水 \+3（本图 4\/4 瓶）/, `买满 toast 应报瓶数（实际「${after.toast}」）`);
+
+  const fullRow = await page.evaluate(() => {
+    const button = document.querySelector('[data-buy-full="potion"]');
+    return { disabled: Boolean(button?.disabled), label: button?.innerText?.trim() || "", title: button?.getAttribute("title") || "" };
+  });
+  assert.equal(fullRow.disabled, true, `带满后「买满」应变灰（实际标签「${fullRow.label}」）`);
+  assert.match(fullRow.label, /买不动/, `带满后「买满」文案应写「买不动」（实际「${fullRow.label}」）`);
+  assert.match(fullRow.title, /最多携带/, `带满后应说明上限（实际 title「${fullRow.title}」）`);
+  await page
+    .locator('[data-buy-full="potion"]')
+    .click({ force: true })
+    .catch(() => {});
+  await page.waitForTimeout(300);
+  const still = await page.evaluate(() => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    return { gold: st.player.gold, potion: st.player.potion };
+  });
+  assert.equal(still.gold, after.gold, `带满后点「买满」不许扣金币（${after.gold} → ${still.gold}）`);
+  assert.equal(still.potion, after.potion, `带满后点「买满」不许加药水`);
+
+  // 善后：关店 + 还原档位与原图（与 ⑫ 同口径）
+  await page.keyboard.press("KeyF");
+  await page.waitForTimeout(300);
+  await page.evaluate(
+    async ({ origin: originId, originDifficulty: diff }) => {
+      const api = window.__ONEKNIFE_E2E__;
+      const st = api.testApi.state();
+      st.difficulty = diff;
+      st.abyssFloor = 0;
+      api.testApi.loadMap(originId, st.player.x, st.player.y);
+      api.testApi.renderAll();
+    },
+    { origin, originDifficulty }
+  );
+  await page.waitForTimeout(400);
+}
+
 async function checkSupplyCapRemind(page) {
   await page.evaluate(async () => {
     const api = window.__ONEKNIFE_E2E__;
@@ -1281,7 +1410,8 @@ async function run() {
       ["深层补给点首次提示", checkDeepSupplyHint],
       ["残血喝药脉冲", checkPotionUrgent],
       ["补给点提示第二段", checkSupplyRemind],
-      ["深层上限提示", checkSupplyCapRemind]
+      ["深层上限提示", checkSupplyCapRemind],
+      ["药水买满", checkPotionBulkBuy]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {

@@ -884,6 +884,8 @@ export function setupInput() {
   // 0.11.61：画布左下的「F 交互」按钮——手机没有键盘，这是拾取 / 宝箱 / 传送门 / 商店的唯一触摸入口。
   $("interactBtn").addEventListener("click", collectDrops);
   $("shopCard").addEventListener("click", (event) => {
+    // 0.11.426：一次买满（data-buy-full 与 data-buy 是两套属性，必须先判 bulk）。
+    if (event.target.closest("[data-buy-full]")) return buyGoods("potion-bulk");
     const buyButton = event.target.closest("[data-buy]");
     if (buyButton) {
       buyGoods(buyButton.dataset.buy);
