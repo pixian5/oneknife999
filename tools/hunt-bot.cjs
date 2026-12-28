@@ -48,8 +48,14 @@ const RETREAT_MIN = Math.max(1, Number(process.env.RETREAT_MIN || 3));
 // 0.11.424：补给点买药。BUY_AT = 药水降到几瓶时开始找补给点（0 = 关闭），
 // BUY_N = 单次最多买几瓶，BUY_CAP 由本图携带上限与金币再收缩。
 const BUY_AT = Number(process.env.BUY_AT ?? 2);
-const BUY_N = Number(process.env.BUY_N ?? 3);
+// 0.11.425：默认从 3 提到 10。实测 F30 一轮 300s 里「买药 30 次 / 走 135–157 步」——
+// 3 瓶一趟等于把半场时间花在往返上（毛收入 869/分却只净 347/分）。玩家手里有几十万金币时是一趟买满。
+const BUY_N = Number(process.env.BUY_N ?? 10);
 const BUY_DEBUG = process.env.BUY_DEBUG === "1";
+// 0.11.425：收割豁免。药水见底就回城，会把「首领只剩 1 刀」的收割窗口让出去——
+// 实测里表现为换图次数被抬高、每层最后一个首领咬很久。首领残血且贴身时先打完这一波再走。
+const BUY_HOLD_BOSS_PCT = Number(process.env.BUY_HOLD_BOSS_PCT ?? 0.15); // 首领血量比例低于此值
+const BUY_HOLD_BOSS_DIST = Number(process.env.BUY_HOLD_BOSS_DIST ?? 320); // 且距离小于此值（px）才算收割窗口
 const POTION_AT = (() => {
   const raw = Number(process.env.POTION_AT || 0.5);
   return Number.isFinite(raw) && raw > 0.05 && raw < 1 ? raw : 0.5;
@@ -189,7 +195,17 @@ const snapshot = (page) =>
           inside: player.x >= town.x + 28 && player.x <= town.x + town.w - 28 && player.y >= town.y + 28 && player.y <= town.y + town.h - 28
         };
       })(),
-      nearest: near || null
+      nearest: near || null,
+      // 0.11.425：买药豁免要看「首领是不是快死了」。nearest 只保证最近的那只，
+      // 收割窗口通常发生在贴身杂兵还在、首领残血时，所以单独取一只活着的首领。
+      boss: (() => {
+        const boss = alive.find((entry) => entry.boss);
+        if (!boss) return null;
+        return {
+          hpPct: boss.maxHp > 0 ? boss.hp / boss.maxHp : 1,
+          dist: Math.round(Math.hypot(boss.x - s.player.x, boss.y - s.player.y))
+        };
+      })()
     };
   }, EQUIP_SLOT_KEYS);
 
@@ -349,6 +365,10 @@ async function main() {
   let bought = 0;
   let goldSpent = 0;
   let buyTrips = 0;
+  let buyHolds = 0; // 0.11.425：因收割窗口而推迟买药的次数（0 = 从没触发，需要看是不是判据太严）
+  // 0.11.425：每次「决定离城买药」那一刻首领还有多少血 —— 用来判断豁免阈值该定在哪，
+  // 而不是先拍一个 15% 再发现它从不触发（首跑豁免 0 次就是这个坑）。
+  const leaveBossPct = [];
   // 按了 T 却没换层时，真正的原因往往只在 toast 里（锁层/暂停/未开出口），
   // 日志里看不出来；这里顺手把 toast 原文收一份，卡住时一起打出来。
   const tToasts = new Set();
@@ -412,7 +432,16 @@ async function main() {
         continue;
       }
       if (s.potion <= BUY_AT && canBuy) {
-        if (!s.town.inside) {
+        // 0.11.425：首领残血且在收得掉的范围内 —— 先把它打掉，不为买药把收割窗口让出去。
+        const harvesting = s.boss && s.boss.hpPct <= BUY_HOLD_BOSS_PCT && s.boss.dist <= BUY_HOLD_BOSS_DIST && !s.town.inside;
+        if (harvesting) {
+          buyHolds += 1;
+          if (BUY_DEBUG) {
+            console.log(`[buy] 收割豁免 boss=${(s.boss.hpPct * 100).toFixed(0)}% dist=${s.boss.dist} potion=${s.potion}`);
+          }
+        } else if (!s.town.inside) {
+          // 记录离城瞬间的首领血量（没有活首领记 null），用于事后判断豁免阈值。
+          leaveBossPct.push(s.boss ? Number(s.boss.hpPct.toFixed(3)) : null);
           // 往补给点中心走：按距离估时长，单步不超过 400ms，避免冲过头。
           const dx = s.town.x - s.x;
           const dy = s.town.y - s.y;
@@ -622,7 +651,9 @@ async function main() {
   if (stuckLogs.length) console.log(`[hunt-bot] 换图卡住：${stuckLogs.join(" ｜ ")}`);
   if (travels === 0 && tToasts.size) console.log(`[hunt-bot] 按T 时的 toast：${[...tToasts].join(" ｜ ")}`);
   const line =
-    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} 后撤线 ${RETREAT_AT}/${RETREAT_MIN} 买药线 ${BUY_AT}/${BUY_N} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 后撤 ${retreats} 买药 ${bought}（花 ${goldSpent} 金 / 跑 ${buyTrips} 步）换图 ${travels}（最低血 ${(hpMin * 100).toFixed(0)}% / 贴身怪峰值 ${maxClose}）（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
+    `[hunt-bot] 离城看首领：${leaveBossPct.length} 次离城（无活首领 ${leaveBossPct.filter((v) => v === null).length} / <35% ${leaveBossPct.filter((v) => v !== null && v < 0.35).length} / <15% ${leaveBossPct.filter((v) => v !== null && v < 0.15).length}）` +
+    `\n` +
+    `[hunt-bot] ${VIEWPORT.tag} 喝药线 ${POTION_AT} 后撤线 ${RETREAT_AT}/${RETREAT_MIN} 买药线 ${BUY_AT}/${BUY_N} ${SECS}s | 步 ${steps} 攻击 ${attacks} 喝药 ${potions} 后撤 ${retreats} 买药 ${bought}（花 ${goldSpent} 金 / 跑 ${buyTrips} 步 / 豁免 ${buyHolds} 次）换图 ${travels}（最低血 ${(hpMin * 100).toFixed(0)}% / 贴身怪峰值 ${maxClose}）（按T ${tTries} / 确认层 ${confirmTries} / 祝福 ${blessings}） | ` +
     `等级 ${first.level}→${maxLevel} 地图 ${mapList} | 当前 ${end.map} 击杀 ${end.kills}/${end.need}${end.bossDefeated ? " 首领已破" : " 首领未破"}（累计 ${first.totalKills}→${end.totalKills}）活怪 ${end.aliveCount} 目标 ${end.travelTarget || "-"} ` +
     `hp ${end.hp}/${end.maxHp} 新增死亡 ${end.deaths - first.deaths} 地面未捡 ${end.dropsCount} | pageerror ${pageErrors.length} consoleError ${consoleErrors.length}`;
 
