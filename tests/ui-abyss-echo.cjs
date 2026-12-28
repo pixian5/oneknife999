@@ -172,7 +172,8 @@ function f90Save(potion = 2) {
       const st = window.__ONEKNIFE_E2E__.testApi.state();
       return { potion: s.player.potion, visited: Boolean(st.player.visitedMaps?.["abyss-F91"]) };
     });
-    assert.equal(f91.potion, reloaded.potion + 1, `F91 入口补给错误：${reloaded.potion} -> ${f91.potion}`);
+    // 0.11.420：F21 起入口补给 +1 → F91 首进应 +2。
+    assert.equal(f91.potion, reloaded.potion + 2, `F91 入口补给错误：${reloaded.potion} -> ${f91.potion}`);
     assert.equal(f91.visited, true, "F91 未写 visitedMaps");
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F91");

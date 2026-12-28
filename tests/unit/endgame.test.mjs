@@ -318,16 +318,19 @@ test("shouldDeferAbyssBossVictory：仅 clear-first 规则且未清完普通怪�
   assert.equal(shouldDeferAbyssBossVictory("clear-first", 0, 0), true, "need 兜底为 1");
 });
 
-test("abyssEntrySupplyGain：非整十每层首次进入 +1，整十终局 +5，重进 / 死亡 / 普通图不给", () => {
-  assert.equal(abyssEntrySupplyGain("abyss-F91", 91, true), 1);
+test("abyssEntrySupplyGain：非整十每层首次进入 +1（F21 起 +2），整十终局 +5，重进 / 死亡 / 普通图不给", () => {
+  // 0.11.420：F21 起入口补给 +1（2 瓶），F1–F20 保持 1 瓶。
+  assert.equal(abyssEntrySupplyGain("abyss-F91", 91, true), 2);
   assert.equal(abyssEntrySupplyGain("abyss-F91", 91, false), 0, "死亡重进不能重复领");
   assert.equal(abyssEntrySupplyGain("abyss-F1", 1, true), 1);
+  assert.equal(abyssEntrySupplyGain("abyss-F20", 20, true), 1, "F20 及更浅仍是 1 瓶（浅层不缺药）");
+  assert.equal(abyssEntrySupplyGain("abyss-F21", 21, true), 2, "F21 起入口补给 +1");
   assert.equal(abyssEntrySupplyGain("abyss-F90", 90, true), 5, "F90 终局入口给 5 瓶");
   assert.equal(abyssEntrySupplyGain("abyss-F90", 90, false), 0, "F90 重进不能重复领");
   // 0.8.90：F100/F110 及后续整十层与 F90 同档，避免深层整十层药水预算断档。
   assert.equal(abyssEntrySupplyGain("abyss-F100", 100, true), 5, "F100 整十层入口给 5 瓶");
   assert.equal(abyssEntrySupplyGain("abyss-F110", 110, true), 5, "F110 整十层入口给 5 瓶");
-  assert.equal(abyssEntrySupplyGain("abyss-F109", 109, true), 1, "F109 非整十层仍只给 1 瓶");
+  assert.equal(abyssEntrySupplyGain("abyss-F109", 109, true), 2, "F109 非整十层给 2 瓶（F21 起 +1）");
   assert.equal(abyssEntrySupplyGain("stage_100", 100, true), 0, "百图不给深层补给");
   assert.equal(abyssEntrySupplyGain("abyss-F0", 0, true), 0);
 });

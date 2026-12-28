@@ -182,7 +182,33 @@ async function economyOf(page) {
   });
 }
 
+// 0.11.420：独占保护。0.11.419 实测与全量 UI 套件并发时，攻击次数从 1090 掉到 573——
+// CPU 争抢会把「攻击频率」这个主变量打歪，整轮数据作废。启动前先看有没有别的 chromium/套件在跑，
+// 有就整体拒跑（退出码 2），而不是带着污染数据继续跑完再让人怀疑结论。
+function assertExclusive() {
+  if (process.env.ALLOW_SHARED_RUN === "1") return;
+  const { execSync } = require("node:child_process");
+  let procs = "";
+  try {
+    procs = execSync("pgrep -af 'ui-suite|ui-panel-expectations|click-coverage|u[0-9]{3}s\.mjs' || true", {
+      encoding: "utf8"
+    });
+  } catch {
+    procs = "";
+  }
+  const own = procs
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.includes("hunt-bot") && !line.includes("pgrep -af"));
+  if (!own.length) return;
+  console.log(`[hunt-bot] 拒跑：检测到其它测试进程在跑，数据会被 CPU 争抢污染（${own.length} 个）`);
+  own.slice(0, 3).forEach((line) => console.log(`  · ${line.slice(0, 110)}`));
+  console.log("[hunt-bot] 想强行并发跑请设 ALLOW_SHARED_RUN=1");
+  process.exit(2);
+}
+
 async function main() {
+  assertExclusive();
   const browser = await chromium.launch(browserLaunchOptions());
   const mobile = VIEWPORT.tag === "mobile";
   const context = await browser.newContext({

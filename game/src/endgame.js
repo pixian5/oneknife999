@@ -433,6 +433,12 @@ export function abyssEntrySupplyGain(mapId, floor, firstVisit) {
   const depth = Math.max(0, Math.floor(Number(floor) || 0));
   if (depth <= 0) return 0;
   if (depth >= 90 && depth % 10 === 0) return 5; // F90/F100/F110…整十终局层补给
+  // 0.11.420 深层入口补给 +1：F21 起每层首访给 2 瓶（F1–F20 仍 1 瓶）。
+  // 依据是「独占跑」的 3 次同配置基线：F25/180s 药水 21→0/0/1（≈7 瓶/层）、死亡 2/2/0，
+  // 与理论模拟（0 死亡、0–1 瓶/层）差一个数量级 —— 差在机器人不拉扯，但「每层 7 瓶」说明
+  // 药水预算确实紧：深层每层要清 5 只 + 击破回响，单瓶回血量追不上单次受击上限 30%。
+  // 只补入口瓶数这一条轴，不动掉落权重、不动怪物强度、不动药水价格。
+  if (depth >= 21) return 2;
   return 1;
 }
 

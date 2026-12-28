@@ -53,7 +53,7 @@ async function enterDeep(page, save) {
     page.on("pageerror", (error) => errors.push(error.message));
     try {
       const mage = await enterDeep(page, buildSave("mage", "ember", 9));
-      // 9 瓶 + 深层入口补给 1 瓶 = 10 → 削到 4（削瓶排在补给之后，玩家看到的最终数就是上限）。
+      // 9 瓶 + 深层入口补给 2 瓶（0.11.420 起 F21 为 2）= 11 → 削到 4（削瓶排在补给之后，玩家看到的最终数就是上限）。
       assert.equal(mage.potion, 4, `烬火法师深层入场应削到 4 瓶，实际 ${mage.potion}`);
       assert.ok(mage.log.includes("深层药水预算"), "深层削瓶必须写一条「深层药水预算」日志（不能复用灰烬档文案）");
       console.log("CAP PASS：烬火法师 9 瓶 → 4 瓶");
@@ -67,9 +67,10 @@ async function enterDeep(page, save) {
     page2.on("pageerror", (error) => errors.push(error.message));
     try {
       const warrior = await enterDeep(page2, buildSave("warrior", "ember", 9));
-      assert.equal(warrior.potion, 10, `烬火战士深层不应削瓶（9 + 补给 1），实际 ${warrior.potion}`);
+      // 0.11.420：F21 起入口补给改成 2 瓶，所以 9 瓶存档进深层应看到 11。
+      assert.equal(warrior.potion, 11, `烬火战士深层不应削瓶（9 + 补给 2），实际 ${warrior.potion}`);
       assert.ok(!warrior.log.includes("深层药水预算"), "战士不该收到削瓶日志");
-      console.log("CAP PASS：烬火战士 9 瓶保持不变");
+      console.log("CAP PASS：烬火战士 9 瓶 + 入口补给 2 瓶");
     } finally {
       await context2.close();
     }
@@ -80,7 +81,7 @@ async function enterDeep(page, save) {
     page3.on("pageerror", (error) => errors.push(error.message));
     try {
       const ashen = await enterDeep(page3, buildSave("mage", "ashen", 9));
-      assert.equal(ashen.potion, 10, `灰烬法师深层不应削瓶（9 + 补给 1），实际 ${ashen.potion}`);
+      assert.equal(ashen.potion, 11, `灰烬法师深层不应削瓶（9 + 补给 2），实际 ${ashen.potion}`);
       console.log("CAP PASS：灰烬法师 9 瓶保持不变");
     } finally {
       await context3.close();
