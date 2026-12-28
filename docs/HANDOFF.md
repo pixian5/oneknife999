@@ -3454,6 +3454,9 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   不能当决策分布读；要统计决策事件就把采样点放在决策那一帧、每次只记一条。
 - 数字：单测 **796/796**、check 19/19、`handoff-version-sync` 3/3、`check-inline-css` PASS critical=9026 deferred=70096；
   首屏 **76,377B / 77,000B（余 623B）**、三包 **56,619B br**（main 37,069B）；全量 UI **140/140**。
+- 发布：commit `fad20dc4` / tag `v0.11.425` 双远端；腾讯云 0.11.425 smoke 3/3
+  （备份 `/var/backups/yidao-0.11.424-20261228-220501.tar.gz`）、Instabox `files=100 ok=100 bootBr=76377` smoke 3/3；drift 0。
+- 全量 UI **140/140 零重试（1147s，`ui425.log`）**。
 - 详见 `docs/2026-12-28-2230-深层基线换代与买药批量-豆包.md`。
 
 ## 187. 0.11.424 机器人补给点买药打通（两个真 bug）+ 帧率分档诊断
