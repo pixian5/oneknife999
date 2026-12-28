@@ -350,6 +350,23 @@ async function checkSalvageTwoStage(page) {
   assert.ok(after.player.gold > before.player.gold, `拆解没返还金币（${before.player.gold} → ${after.player.gold}）`);
 }
 
+// 读重铸按钮上的报价（「xxx 金」）。重铸行是重绘出来的，刚开店时可能还没写文案，
+// 所以轮询到读到正数为止；超时仍读不到返回 NaN，交给调用方断言报错。
+async function readReforgeCost(page, timeout = 5000) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const text = await page
+      .locator('button[data-reforge="weapon"]')
+      .innerText()
+      .catch(() => "");
+    const match = String(text).match(/(\d[\d,]*)\s*金/);
+    const cost = match ? Number(match[1].replace(/,/g, "")) : NaN;
+    if (Number.isFinite(cost) && cost > 0) return cost;
+    if (Date.now() >= deadline) return cost;
+    await page.waitForTimeout(120);
+  }
+}
+
 // ⑦ 重铸锁定：芯片锁定 → 报价 ×1.8 且带 🔒；解锁 → 报价回到原值
 async function checkReforgeLock(page) {
   // 商店只认 nearTown()（夹具已把玩家放进城里）；F = 拾取 / 交互，城里按 F 开商店
@@ -362,11 +379,9 @@ async function checkReforgeLock(page) {
   await chip.waitFor({ state: "visible", timeout: 6000 }).catch(() => {});
   assert.ok((await chip.count()) > 0, "重铸行没有词缀锁定芯片（武器词缀 < 2 条？）");
 
-  const costOf = async () => {
-    const text = await page.locator('button[data-reforge="weapon"]').innerText();
-    const match = text.match(/(\d[\d,]*)\s*金/);
-    return match ? Number(match[1].replace(/,/g, "")) : NaN;
-  };
+  // 报价文案由重绘写入：商店刚开出时重铸行还没画完，直接读会拿到 NaN（偶发假红）。
+  // 改成「读到正数为止，最多等 timeout」，仍读不出来才判失败。
+  const costOf = (timeout = 5000) => readReforgeCost(page, timeout);
   const baseCost = await costOf();
   assert.ok(Number.isFinite(baseCost) && baseCost > 0, `重铸报价读不出来（${baseCost}）`);
 
@@ -464,11 +479,7 @@ async function checkReforgeRun(page) {
     await chip.click({ force: true });
   }
   await waitFor(page, () => document.querySelector('[data-reforge-lock="weapon:0"]')?.classList.contains("locked"), null, 4000);
-  const costOf = async () => {
-    const text = await page.locator('button[data-reforge="weapon"]').innerText();
-    const match = text.match(/(\d[\d,]*)\s*金/);
-    return match ? Number(match[1].replace(/,/g, "")) : NaN;
-  };
+  const costOf = (timeout = 5000) => readReforgeCost(page, timeout);
   const lockedCost = await costOf();
   const before = await snapshot(page);
   assert.ok(Number.isFinite(lockedCost) && lockedCost > 0, `锁定报价读不出来（${lockedCost}）`);

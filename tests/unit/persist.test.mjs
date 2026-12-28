@@ -4,6 +4,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { CURRENT_SAVE_VERSION, migrateSave } from "../../game/src/persist.js";
 
+// 0.11.430：净化逻辑搬到懒包 save-io.js，abyssRun 净化器由外部注入（与 importSave 同一槽位）。
+setAbyssRunSanitizer(sanitizeAbyssRun);
+
 test("migrateSave：v2 旧档（无 saveVersion）迁移到当前版本并记录等级下限", () => {
   const legacy = { classId: "warrior", currentMapId: "red_sand_desert", player: { level: 16, gold: 999 }, inventory: [], mapProgress: {} };
   const result = migrateSave(legacy);
@@ -80,7 +83,8 @@ test("migrateSave：结果可安全序列化（迁移字段随存档落盘）", 
 });
 
 // ============ 0.4.4 导入存档净化（修复：导入是唯一外部存档入口的注入面） ============
-import { sanitizeSavedGame } from "../../game/src/persist.js";
+import { sanitizeSavedGame, setAbyssRunSanitizer } from "../../game/src/save-io.js";
+import { sanitizeAbyssRun } from "../../game/src/persist.js";
 
 test("sanitizeSavedGame：物品字符串字段剥除 HTML 注入字符，颜色校验，数值强制", () => {
   const saved = {

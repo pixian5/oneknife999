@@ -1,6 +1,28 @@
 # Changelog
 
-## 0.11.429 — 待发布
+## 0.11.430 — 2026-12-29
+
+### 性能（首屏预算）
+
+- 把 `persist.js` 里「导入存档净化」整段（`cleanText` / `ITEM_SLOTS` / `ITEM_LIMITS` / `sanitizeItem` /
+  `SAVE_LIMITS` / `sanitizeSavedGame`，5,428B 原文）下沉到懒包 `save-io.js`：
+  首屏 **76,430B → 75,788B**（余量 **570B → 1,212B**，回到预警线上），main **37,122B → 36,480B**。
+- 懒包不静态 import `persist.js`（否则 rollup 把 persist 提成独立 chunk，`main.js` 静态依赖变 3 个、构建硬校验红），
+  改用 `setAbyssRunSanitizer(fn)` 注入槽位；`importSave` 形参换成 `sanitizeAbyssRun`。
+
+### 工具
+
+- 新增 `tools/main-block-sizes.mjs`：按顶层块输出「原文B / 估br / 引用 main 顶层符号数 / 被提及次数」，选块不再凭感觉。
+- 新增 `tools/shop-touch-steps.mjs`：走真实入口（深层补给点按 F 开店）用 `page.tap` 量手机端「买满」触控，
+  390×844 / 360×640 / 320×480 三档全部首屏可见、中心点可命中、44px、药水 3→4。
+
+### 测试
+
+- 面板期望 ⑦「重铸锁定」与「重铸执行」的报价读取改为共享 `readReforgeCost(page, 5000)` 轮询，
+  消掉「商店刚开出、reforge 行未重绘」导致的 `重铸报价读不出来（NaN）` 偶发假红；单跑两次 20/20。
+- 单测 797/797、check 19/19、全量 UI 140/140（`test:ui:summon` 首跑红，`--retries=1` 重试后过）。
+
+## 0.11.429 — 2026-12-29
 
 ## 0.11.428 — 2026-12-29
 

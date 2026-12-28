@@ -16,16 +16,16 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.429**                                                                         |
+| 当前版本     | **0.11.430**                                                                         |
 | 本轮主题     | 血线真因诊断：探针 nearest.dist 修复 + 后撤/低血双采样（工具口径，无玩法改动）       |
 | 代码提交     | 见 `git log`（0.11.360 暗怪提亮；0.11.359 立绘重生成在其前）                         |
-| Tag          | `v0.11.429`（本地 + GitCode + GitHub 镜像同名）                                      |
+| Tag          | `v0.11.430`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.429**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
+| 线上内容版本 | **0.11.430**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
-| 首屏预算     | **76,430B / 77,000B（余 570B，低于 600B 预警线）**（0.11.429 实测，6 请求 br 合计）  |
-| 开局三包     | **56,672B br**（3 请求合计，main 37,122B）                                           |
+| 首屏预算     | **75,788B / 77,000B（余 1,212B）**（0.11.430 实测，6 请求 br 合计）                  |
+| 开局三包     | **56,030B br**（3 请求合计，main 36,480B）                                           |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
@@ -3438,6 +3438,25 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   （先建只读预算工具 → 定「≤35s 且该段需药 ≤5 瓶」→ 逐层反推 `bossTuning[f].hp` → 重钉 39 条断言 → 禁止再引入全局系数）。
 - 验证：定向契约 **9/9**（+2）· 全量单测 **722/722** · check 19/19 · 全量 UI **135/135（873s）** · http-check **97/97** · 首屏 **76,636B（余 364B）**。
 - **部署仍受阻**：Instabox 锁至 2026-12-26 01:18 CST，线上仍 **0.11.289**，积压 **47 版**。
+
+## 193. 0.11.430 导入存档净化下沉懒包：首屏余量 570B → 1,212B
+
+- 起因：0.11.429 首屏余 570B 已破 600B 预警线，按规则「下次改 main.js 前必须先腾挪」。
+- 选块不再凭感觉：新增 `tools/main-block-sizes.mjs`（顶层块原文B / 估br / 引用顶层符号数 / 被提及次数），
+  同时读 `dist/bundle-report` 的 `modules` 看主包分布（main 171,946 / input 33,291 / persist 17,479 / monster-abilities 17,415）。
+- 搬走：`persist.js` 的导入净化整段（`cleanText` / `ITEM_SLOTS` / `ITEM_LIMITS` / `sanitizeItem` /
+  `SAVE_LIMITS` / `sanitizeSavedGame`，5,428B 原文）→ 懒包 `save-io.js`；`importSave` 形参从
+  `sanitizeSavedGame` 换成 `sanitizeAbyssRun`。
+- **坑**：懒包静态 `import "./persist.js"` 会让 rollup 把 persist 提成独立 chunk，main 静态依赖变 3 个，
+  `build-bundles.mjs` 硬校验红。改用 `setAbyssRunSanitizer(fn)` 注入槽位（线上由 importSave 注入、
+  单测直接调），懒包对 persist 零静态依赖。
+- 数字：首屏 **75,788B / 77,000B（余 1,212B）**、开局三包 **56,030B br**（main 36,480B，−642B）、
+  单测 797/797、check 19/19、`ui-import-confirm` PASS、全量 UI **140/140**。
+- 附带：新增 `tools/shop-touch-steps.mjs` 把手机端「进店→买满」量清（390/360/320 三档全部首屏可见、
+  中心点可命中、44px、药水 3→4）⇒ 无真实缺陷，P3 结案；`check_touch_targets.py` 不合格 0 项。
+- 测试侧同轮修掉一条偶发假红：面板期望 ⑦ 重铸报价改共享 `readReforgeCost(page,5000)` 轮询读取，
+  单跑两次 20/20 绿（全量 UI 140/140，`test:ui:summon` 首跑红、`--retries=1` 重试后过）。
+- 详见 `docs/2026-12-29-0310-导入净化下沉懒包腾挪首屏-豆包.md`。
 
 ## 192. 0.11.429 血线真因诊断：后撤有效、药水不缺，是多怪贴身段数叠加
 
