@@ -21,7 +21,7 @@
 | 代码提交     | 见 `git log`（0.11.360 暗怪提亮；0.11.359 立绘重生成在其前）                         |
 | Tag          | `v0.11.417`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.413**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
+| 线上内容版本 | **0.11.417**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
 | 首屏预算     | **76,242B / 77,000B（余 758B）**（0.11.417 实测，6 请求 br 合计）                    |
@@ -3454,7 +3454,10 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
 - **门禁第 ⑮ 条 `checkPotionUrgent`**：血 30% + 药 3 → `urgent === true`；血 80% → `false`；血 30% + 药 0 → `false`；
   善后还原药水与血量。桌面 1440×900 1.3s、手机 390×844 1.3s 绿。面板期望表现共 15 条。
 - 首屏 **76,242B / 77,000B（余 758B）**；三包 56,484B br（main 36,945 / vendor 17,496 / start 2,043）；
-  `check-inline-css` PASS critical=9026 deferred=70096；单测 796/796、check 19/19、全量 UI 140/140。
+  `check-inline-css` PASS critical=9026 deferred=70096；单测 796/796、check 19/19、全量 UI **140/140 零重试**（1489s）。
+- 发布：commit `ffdf4b9a` / tag `v0.11.417` 双远端；腾讯云 0.11.417 smoke 3/3
+  （备份 `/var/backups/yidao-0.11.416-20261228-133955.tar.gz`）、Instabox `files=100 ok=100 bootBr=76242`
+  smoke 3/3；`check-three-end` drift 0。
 - **下一步（已写进待办）**：先给 `hunt-bot.cjs` 加 `POTION_AT` 参数，证明「早喝药」能压住 F25 的死亡与 7 瓶/层，
   再决定是否碰深层经济；一次只动一条轴，动完必跑 `sim:audit` / `sim:ab` / `check:soak:abyss`。
 - 详见 `docs/2026-12-28-1330-残血喝药脉冲与机器人药水假象-豆包.md`。

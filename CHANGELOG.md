@@ -11,7 +11,10 @@
 
 - 门禁第 ⑮ 条 `checkPotionUrgent`（桌面 1.3s / 手机 1.3s），三分支：低血有钱 → 脉冲、血线正常 → 不脉冲、药水 0 → 不脉冲。
 - 首屏 76,242B / 77,000B（余 758B）；三包 56,484B br（main 36,945 / vendor 17,496 / start 2,043）。
-- 单测 796/796、check 19/19、全量 UI 140/140。
+- 单测 796/796、check 19/19、全量 UI **140/140 零重试**（1489s）。
+- 发布：commit `ffdf4b9a` / tag `v0.11.417` 双远端；腾讯云 0.11.417 smoke 3/3
+  （备份 `/var/backups/yidao-0.11.416-20261228-133955.tar.gz`）、Instabox `files=100 ok=100 bootBr=76242`
+  smoke 3/3；`check-three-end` drift 0。
 
 ### 不改
 
