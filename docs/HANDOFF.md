@@ -8,7 +8,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2026-12-28（0.11.413 轮）
+> 更新时间：2026-12-28（0.11.414 轮）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -16,15 +16,15 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.413**                                                                         |
+| 当前版本     | **0.11.414**                                                                         |
 | 本轮主题     | 深层补给点开店覆盖（第 ⑫ 条）+ 药水见底提示指路                                      |
 | 代码提交     | 见 `git log`（0.11.360 暗怪提亮；0.11.359 立绘重生成在其前）                         |
-| Tag          | `v0.11.413`（本地 + GitCode + GitHub 镜像同名）                                      |
+| Tag          | `v0.11.414`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
 | 线上内容版本 | **0.11.413**（腾讯云 `http://43.142.248.245/` + Instabox 8080 双通道）               |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` → **drift 0**（每一版发布后都要重跑）               |
-| 首屏预算     | **76,071B / 77,000B（余 929B）**（0.11.413 实测，6 请求 br 合计）                    |
+| 首屏预算     | **76,246B / 77,000B（余 754B）**（0.11.414 实测，6 请求 br 合计）                    |
 | 开局三包     | **56,388B br**（3 请求合计，main 36,849B）                                           |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
@@ -3438,6 +3438,26 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   （先建只读预算工具 → 定「≤35s 且该段需药 ≤5 瓶」→ 逐层反推 `bossTuning[f].hp` → 重钉 39 条断言 → 禁止再引入全局系数）。
 - 验证：定向契约 **9/9**（+2）· 全量单测 **722/722** · check 19/19 · 全量 UI **135/135（873s）** · http-check **97/97** · 首屏 **76,636B（余 364B）**。
 - **部署仍受阻**：Instabox 锁至 2026-12-26 01:18 CST，线上仍 **0.11.289**，积压 **47 版**。
+
+## 177. 0.11.414 满级经验条口径 + 祝福懒包「换层抢跑」丢卡修复
+
+- **P0 满级经验条骗人**：百图通关 `currentLevelCap()` 硬顶 41，`applyExperience`（`combat.js:119`）在满级时
+  `currentExp = Math.min(currentExp, need)` → 经验停在满格。HUD 仍写「升级进度 100/100」，深层 240s 长跑
+  只 +100 经验、条永远不动，读起来就是「经验坏了」。改为 `expMaxed = level >= levelCap` 时
+  **「已满级 Lv.41 · 经验不再累计」**，横屏 title 补「深层收益来自金币 / 材料 / 装备」；未满级文案一字未改。
+- **门禁第 ⑬ 条 `checkMaxLevelExpLabel`**：夹具 `mage-100-complete` 恰是 41 级 → 断言 `/已满级 Lv\.41/`；
+  再把等级降到 40 断言回到 `/升级进度/`（防「把标签写成常量」）；善后还原。桌面/手机各 0.5–0.6s 绿。
+- **P1 祝福三选一换层丢卡**：`render-hud-panels.js` 的触发是 `import(...).then(m => m.offer(state))`，`offer()`
+  里又重读 `state.currentMapId` 判 `completed`。清层那帧按 T 已 `enterAbyss()` 进下一层（该层未通关）→
+  `offer()` 直接 return，本层三选一**永久丢失**（`offerFloor` 不写、层数已过、不补弹）。
+  修法：触发那刻捕 `offerFloor`，`offer(state, floorOverride)` 用 `mapProgress[`abyss-F${floor}`]` 判通关
+  （`render-hud-panels` 的触发条件同步改成按该层 id 判），慢加载也照样补弹。
+- **这条竞态写不出稳定用例**：要造「F10 已通关而 currentMapId 已是 F11+」只能 `loadMap` 深层图，
+  而深层图仅 `ensureAbyssMap()` 真实进入时建（坑㊷）；只能靠「import 慢到跨帧」的时序，必然 flaky。
+  守卫是结构收敛 + `test:ui:abyss-choice`（6 场景）/ `test:ui:abyss-run-save` 回归全绿。
+- 首屏 **76,246B / 77,000B（余 754B）**；三包 **56,448B br**（main 36,909 / vendor 17,496 / start 2,043）；
+  单测 **796/796**、check 19/19、全量 UI **140/140**。
+- 详见 `docs/2026-12-28-0940-满级经验口径与祝福懒包换层抢跑-豆包.md`。
 
 ## 176. 0.11.413 深层补给点开店覆盖 + 药水见底提示指路
 

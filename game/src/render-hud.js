@@ -299,14 +299,19 @@ export function renderPlayer() {
   // 上限 = 主线曲线等级 + 1（终局封顶 41），与 main.js 的 currentLevelCap 保持一致。
   const clearedMaps = clearedMapNow;
   const levelCap = Math.min(41, campaignGrowth(clearedMaps).level + 1);
-  setText($("expLabel"), `升级进度 · 本关最高 Lv.${levelCap}`);
+  // 0.11.414：满级后 `applyExperience` 会把经验截在满格（100/100），HUD 却仍写「升级进度」——
+  // 深层刷怪时条一直满着、永远不升，玩家会以为卡了 bug（实测机器人 240s 只 +100 经验就是这个）。
+  const expMaxed = state.player.level >= levelCap;
+  setText($("expLabel"), expMaxed ? `已满级 Lv.${levelCap} · 经验不再累计` : `升级进度 · 本关最高 Lv.${levelCap}`);
   setText($("expText"), `${state.player.exp} / ${state.player.nextExp}`);
   setStyle($("expBar"), "width", `${clamp((state.player.exp / state.player.nextExp) * 100, 0, 100)}%`);
   // 0.11.376：横屏档把经验条压成血条右侧的一段（58px 里没有文字位，`.meter-label` 被藏），
   // 用 title 补回「这截琥珀条是什么 + 具体进度」，且只在文本变化时写，避免每帧改 DOM。
   const expGroup = $("expBar")?.parentElement?.parentElement;
   if (expGroup) {
-    const expTip = `升级进度 ${state.player.exp} / ${state.player.nextExp} · 本关最高 Lv.${levelCap}`;
+    const expTip = expMaxed
+      ? `已满级 Lv.${levelCap}：经验不再累计，深层收益来自金币 / 材料 / 装备`
+      : `升级进度 ${state.player.exp} / ${state.player.nextExp} · 本关最高 Lv.${levelCap}`;
     if (expGroup.title !== expTip) expGroup.title = expTip;
   }
   setText($("potionKey"), keyLabel("potion"));

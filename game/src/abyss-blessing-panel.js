@@ -45,11 +45,15 @@ function blessingsSummary(run) {
 
 // 三选一入口：每 5 层清层后由 main 调用；读档停在“已清层未选卡”时也会补弹。
 // 暂停/恢复复用现有暂停按钮与遮罩，避免主包为了传回调再增加首屏字节。
-export async function offer(state) {
+export async function offer(state, floorOverride = 0) {
   const run = state?.abyssRun;
-  const floor = Math.max(0, Number(state?.abyssFloor) || 0);
+  // 0.11.414：`floorOverride` 由调用方在「触发那一刻」捕下的层数传入。懒包 import 是异步的，
+  // 等模块加载完再读 state.abyssFloor 可能已经换层（清层当帧按 T 就会进下一层），
+  // 于是 `mapProgress[currentMapId]` 落到新层（未通关）→ 直接 return，这一层的三选一被永久吞掉。
+  const floor = Math.max(0, Number(floorOverride || state?.abyssFloor) || 0);
   if (!run || !floor || floor % 5 || Number(run.offerFloor) === floor) return;
-  const progress = state.mapProgress?.[state.currentMapId];
+  // 通关判定也按「那一层自己的地图 id」查，不再依赖 currentMapId。
+  const progress = state.mapProgress?.[`abyss-F${floor}`] || state.mapProgress?.[state.currentMapId];
   if (!progress?.completed || offering) return;
   const choices = drawBlessingChoices({ runSeed: run.seed, floor, blessings: run.blessings });
   // 卡池已满：只记本层，不暂停、不闪一下弹窗。

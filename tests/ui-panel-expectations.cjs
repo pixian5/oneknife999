@@ -21,7 +21,8 @@
 //   ⑪ 祝福面板提示：深层三选一的面板盖着时（世界暂停）按 T 必须提示「先选一张深层祝福」，
 //      且不许换图 —— 面板没有关闭键、Esc 也被它捕获，旧提示「点画布 / 按 Esc」两条都是死路；
 //   ⑫ 深层补给点开店：stage_100 按 T 进深层 → 站进补给点按 F 开杂货商（世界暂停）→ 买一瓶药
-//      「金币恰少 90 / 药水 +1」→ 再按 F 关店且世界恢复 —— 深层续航的唯一来源，此前零覆盖。
+//      「金币恰少 90 / 药水 +1」→ 再按 F 关店且世界恢复 —— 深层续航的唯一来源，此前零覆盖；
+//   ⑬ 满级经验条：41 级标题「已满级 Lv.41 · 经验不再累计」，降回 40 级必须变回「升级进度」。
 //
 // 手机档：`VIEWPORT=mobile` 切 390×844（技能/难度/图鉴/穿戴/拆解照做；设置与旅行在手机 HUD 上不出现，自动跳过）。
 const assert = require("node:assert/strict");
@@ -871,6 +872,39 @@ async function checkDeepSupplyShop(page) {
   assert.equal(back, origin, `善后应回到 ${origin}（实际 ${back}）`);
 }
 
+// ⑬ 满级经验条口径（0.11.414）
+// 满级（41）时 `applyExperience` 把经验截在满格，条一直 100/100 却永不升级；
+// 深层刷怪时最容易被读成「经验不涨 = bug」。这条用例同时守两个分支：
+// 41 级 → 「已满级」，40 级 → 「升级进度」，谁把判断写成常量都会立刻红。
+async function checkMaxLevelExpLabel(page) {
+  const read = () =>
+    page.evaluate(() => ({
+      label: document.getElementById("expLabel")?.textContent || "",
+      level: window.__ONEKNIFE_E2E__.testApi.state().player.level
+    }));
+  const maxed = await read();
+  assert.equal(maxed.level, 41, `夹具应为满级 41（实际 ${maxed.level}）`);
+  assert.match(maxed.label, /已满级 Lv\.41/, `满级时经验条标题应为「已满级 Lv.41 · 经验不再累计」，实际「${maxed.label}」`);
+
+  // 降一级必须回到「升级进度」：证明判断不是写死的常量
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    api.testApi.state().player.level = 40;
+    api.testApi.renderAll();
+  });
+  await page.waitForTimeout(300);
+  const normal = await read();
+  assert.match(normal.label, /升级进度/, `40 级时经验条标题应回到「升级进度」，实际「${normal.label}」`);
+
+  // 善后：等级还原 41
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    api.testApi.state().player.level = 41;
+    api.testApi.renderAll();
+  });
+  await page.waitForTimeout(200);
+}
+
 async function run() {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -889,7 +923,8 @@ async function run() {
       ["满包兑换", checkShopFullBag],
       ["强化祝福链", checkEnhanceBlessingUi],
       ["祝福面板提示", checkBlessingHint],
-      ["深层补给点开店", checkDeepSupplyShop]
+      ["深层补给点开店", checkDeepSupplyShop],
+      ["满级经验条口径", checkMaxLevelExpLabel]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {

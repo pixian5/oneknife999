@@ -1118,12 +1118,15 @@ function renderAbyssBlessings() {
     floor &&
     floor % 5 === 0 &&
     Number(run.offerFloor) !== floor &&
-    state.mapProgress?.[state.currentMapId]?.completed &&
+    // 0.11.414：按「该层自己的地图 id」判通关，并把 floor 捕给懒包——import 是异步的，
+    // 等模块回来时玩家可能已按 T 进了下一层，靠 currentMapId 会判成未通关、整张三选一丢失。
+    state.mapProgress?.[`abyss-F${floor}`]?.completed &&
     !abyssOfferPending
   ) {
     abyssOfferPending = true;
+    const offerFloor = floor;
     import("./abyss-blessing-panel.js")
-      .then((module) => module.offer(state))
+      .then((module) => module.offer(state, offerFloor))
       .catch(console.error)
       .finally(() => {
         abyssOfferPending = false;
