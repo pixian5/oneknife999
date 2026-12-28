@@ -3459,6 +3459,9 @@ text-overflow: ellipsis; max-width: 60vw`（640×360 约 384px）——被裁掉
   ⇒ **同屏怪物数不是瓶颈**，`p99 ≤ 4ms` 属本机脱节阈值。**未改门限**（不刷守卫微改），数据存档 `.tmp-logs/perfbreak.log`。
 - 数字：单测 **796/796**、check 19/19、`handoff-version-sync` 3/3、`check-inline-css` PASS critical=9026 deferred=70096；
   首屏 **76,430B / 77,000B（余 570B）**、三包 **56,672B br**（main 37,122B）；全量 UI **140/140**。
+- 发布：commit `b7373d8c` / tag `v0.11.424` 双远端；腾讯云 0.11.424 smoke 3/3
+  （备份 `/var/backups/yidao-0.11.423-20261228-204917.tar.gz`）、Instabox `files=100 ok=100 bootBr=76430` smoke 3/3；drift 0。
+- 全量 UI **140/140 零重试（1159s，`ui424.log`）**。
 - 详见 `docs/2026-12-28-2045-机器人补给点买药打通-豆包.md`。
 
 ## 186. 0.11.423 到上限时不再叫玩家「去补给点补货」
