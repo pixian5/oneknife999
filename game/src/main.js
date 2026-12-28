@@ -310,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.427";
+const CURRENT_APP_VERSION = "0.11.428";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3934,7 +3934,10 @@ function maybeRemindSupply() {
   const floor = Math.max(0, Number(state.abyssFloor) || 0);
   if (!floor || floor === supplyRemindFloor) return;
   const potions = Math.max(0, Number(state.player.potion) || 0);
-  if (potions > 2) return;
+  // 0.11.428：阈值 2 → 3。机器人实测（F30/300s）BUY_AT=2 时最低血掉到 1%（一层 7 瓶、往返 30 步，
+  // 2 瓶只够撑到最后一次往返），提示跟着 2 瓶喊等于「喊的时候已经该往回走了」。提前一瓶喊，
+  // 玩家还有一次「打完这波再走」的余量。上限 2 瓶的道士档在 cap 分支里另有文案，不受影响。
+  if (potions > 3) return;
   if (!readDeepSupplySeen()) return;
   if (nearTown()) return;
   supplyRemindFloor = floor;

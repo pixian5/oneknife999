@@ -1195,6 +1195,106 @@ async function checkSupplyRemind(page) {
 // 0.11.421 起店里到上限就买不动，若提示还写「去补给点补货」，玩家跑过去只会吃一句「本图最多携带 N 瓶」。
 // 这条用例直接把 state.potionCap 压成 2（烬火道士的深层上限）复现该场景，断言文案改成讲上限。
 
+// ⑲ 补给提示阈值提前到 3 瓶（0.11.428）
+// 机器人实测（F30/300s）BUY_AT=2 时最低血只剩 1%：一层 7 瓶、往返 30 步，2 瓶只够撑到最后一次往返，
+// 「2 瓶才喊」等于「喊的时候已经该往回走了」。这条用例守新阈值：3 瓶就要喊，4 瓶不许喊。
+async function checkSupplyRemindEarly(page) {
+  const enterDeep = async () => {
+    await page.evaluate(async () => {
+      const api = window.__ONEKNIFE_E2E__;
+      const cat = await api.catalog();
+      const st = api.testApi.state();
+      st.mapProgress = st.mapProgress || {};
+      for (const entry of cat.maps || cat) {
+        const need = entry.need || 5;
+        st.mapProgress[entry.id] = Object.assign({}, st.mapProgress[entry.id], {
+          kills: need,
+          need,
+          bossDefeated: true,
+          completed: true,
+          rewardClaimed: true,
+          completionAnnounced: true,
+          killAnnounced: true
+        });
+      }
+      st.abyssFloor = 0;
+      st.abyssBest = 0;
+      api.testApi.loadMap("stage_100", st.player.x, st.player.y);
+      api.testApi.renderAll();
+    });
+    await page.waitForTimeout(600);
+    await waitToastIdle(page);
+    await page.keyboard.press("KeyT");
+    await page.waitForTimeout(700);
+  };
+  const collectToast = async (re, rounds = 30) => {
+    const seen = new Set();
+    for (let i = 0; i < rounds; i += 1) {
+      const text = await page.evaluate(() => document.getElementById("toast")?.innerText || "");
+      if (text) seen.add(text.trim());
+      if ([...seen].some((line) => re.test(line))) break;
+      await page.waitForTimeout(150);
+    }
+    return seen;
+  };
+  // 把玩家挪出补给点、药水压到指定瓶数（节流是「每层一次」，所以 4 瓶那次必须换一个新层）。
+  const placeAway = async (potions) => {
+    await page.evaluate((n) => {
+      const api = window.__ONEKNIFE_E2E__;
+      const st = api.testApi.state();
+      const town = api.modules.runtime.activeMap().townRect;
+      const away = town.x - 320 >= 60 ? town.x - 320 : town.x + town.w + 320;
+      st.player.x = away;
+      st.player.y = town.y + town.h / 2;
+      st.player.potion = n;
+      api.testApi.renderAll();
+    }, potions);
+  };
+
+  await page.evaluate(() => {
+    localStorage.setItem("oneknife999-deep-supply-seen", "1");
+  });
+  // 第一段：3 瓶必须喊（新阈值），且文案报的是 3 瓶。
+  await enterDeep();
+  await placeAway(3);
+  const at3 = await collectToast(/药水只剩/);
+  assert.ok(
+    [...at3].some((line) => /药水只剩 3 瓶/.test(line)),
+    `药水只剩 3 瓶时新阈值应提示补货，实际 toast：${[...at3].join(" ｜ ") || "（无）"}`
+  );
+
+  // 第二段：4 瓶不许喊。换一层（同一层已被节流标记占住），药水设 4 瓶。
+  await page.evaluate(() => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    st.abyssFloor = 0;
+    st.abyssBest = 0;
+  });
+  await enterDeep();
+  await page.evaluate(() => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    // 换层：把「本层已提醒」标记换到一个不可能命中的层号上，保证这次读的是阈值而不是节流。
+    st.abyssFloor = 7;
+  });
+  await placeAway(4);
+  const at4 = await collectToast(/药水只剩/, 16);
+  assert.ok(
+    ![...at4].some((line) => /药水只剩 4 瓶/.test(line)),
+    `药水剩 4 瓶不该提示补货（阈值 3），实际 toast：${[...at4].join(" ｜ ") || "（无）"}`
+  );
+
+  // 善后
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    st.player.potion = 20;
+    st.abyssFloor = 0;
+    st.abyssBest = 0;
+    api.testApi.loadMap("stage_100", st.player.x, st.player.y);
+    api.testApi.renderAll();
+  });
+  await page.waitForTimeout(300);
+}
+
 // ⑱ 药水「买满」（0.11.426）
 // 深层玩家一趟要 7–10 瓶，逐瓶点 10 次是重复劳动；探针实测「一趟 10 瓶」把 F30 往返从 135 步砍到 74 步、金币/分 +107%。
 // 这条用例走真实入口进深层（烬火档、法师 cap=4），把药水压到 0 → 进层补给 +1 = 1 瓶 → 点「买满」应一次买到 4/4：
@@ -1419,7 +1519,8 @@ async function run() {
       ["残血喝药脉冲", checkPotionUrgent],
       ["补给点提示第二段", checkSupplyRemind],
       ["深层上限提示", checkSupplyCapRemind],
-      ["药水买满", checkPotionBulkBuy]
+      ["药水买满", checkPotionBulkBuy],
+      ["补给提示提前", checkSupplyRemindEarly]
     ];
     const selected = ONLY.length ? cases.filter(([name]) => ONLY.some((key) => name.includes(key))) : cases;
     for (const [name, fn] of selected) {
