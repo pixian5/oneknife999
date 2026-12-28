@@ -124,7 +124,13 @@ export function buyGoods(ctx, goodId) {
     renderAll();
     return;
   }
-  const purchase = buyShopItem(goodId, { gold: state.player.gold });
+  // 0.11.421：带上「当前药水数 + 本图携带上限」，让 buyShopItem 拦得住「买到上限以上白花钱」。
+  // state.potionCap 在 loadMap 里按地图算一次（≥0 才有上限，-1 表示不限），这里只做类型兜底。
+  const purchase = buyShopItem(goodId, {
+    gold: state.player.gold,
+    potion: state.player.potion || 0,
+    potionCap: Number.isFinite(state.potionCap) ? state.potionCap : -1
+  });
   if (!purchase.ok) {
     logInfo("shop", "buyBlocked", { reason: purchase.reason, goodId, gold: state.player.gold });
     showToast(purchase.reason);

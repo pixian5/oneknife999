@@ -42,6 +42,18 @@ test("buyShopItem：金币足够时放行，金币不足与未知商品都返回
   assert.equal(poor.ok, false);
   assert.match(poor.reason, /金币不足/);
 
+  // 0.11.421：上限生效的地图（深层/灰烬后段）买到上限即拦，不限地图（cap = -1）逐字照旧。
+  const capped = buyShopItem(potion.id, { gold: 9999, potion: 4, potionCap: 4 });
+  assert.equal(capped.ok, false);
+  assert.match(capped.reason, /最多携带 4 瓶/);
+  const belowCap = buyShopItem(potion.id, { gold: 9999, potion: 3, potionCap: 4 });
+  assert.equal(belowCap.ok, true);
+  const unlimited = buyShopItem(potion.id, { gold: 9999, potion: 99, potionCap: -1 });
+  assert.equal(unlimited.ok, true);
+  // 上限只约束药水：同一张图上买矿石/卷轴不受药水满影响。
+  const oreCapped = buyShopItem("material", { gold: 9999, potion: 4, potionCap: 4 });
+  assert.equal(oreCapped.ok, true);
+
   const unknown = buyShopItem("not-a-good", { gold: 99999 });
   assert.equal(unknown.ok, false);
   assert.equal(unknown.good, null);

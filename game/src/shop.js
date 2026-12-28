@@ -80,9 +80,20 @@ export function buyMarksSetItem(slotKey, { marks = 0, owned = [] } = {}) {
 
 // 单件商品购买结算：返回 { ok, good, price, reason }。
 // 只做资格判断，不修改任何状态（写回由 main.js 完成）。
-export function buyShopItem(goodId, { gold = 0 } = {}) {
+export function buyShopItem(goodId, { gold = 0, potion = 0, potionCap = -1 } = {}) {
   const good = SHOP_GOODS.find((entry) => entry.id === goodId) || null;
   if (!good) return { ok: false, good: null, price: 0, reason: "杂货商没有这件商品" };
+  // 0.11.421：携带上限生效的地图（深层按职业限带、灰烬后段限带）里，买到上限就停手。
+  // 原因：上限是「进图那一刻」结算的削瓶（见 main.js loadMap），在店里买到 cap 以上后，
+  // 下一次进图会把这多出来的瓶直接削掉 —— 玩家花了 90 金币却拿不到任何续航，是纯亏损。
+  // 只有在 cap ≥ 0（该地图确实设了上限）且已经带到上限时才拦，其它地图行为逐字不变。
+  if (good.effect === "potion" && potionCap >= 0 && potion >= potionCap)
+    return {
+      ok: false,
+      good,
+      price: good.price,
+      reason: `本图最多携带 ${potionCap} 瓶生命药水（已带 ${potion} 瓶，再买进图会被上限削掉）`
+    };
   if (gold < good.price) return { ok: false, good, price: good.price, reason: `金币不足（需要 ${good.price}）` };
   return { ok: true, good, price: good.price, reason: "" };
 }

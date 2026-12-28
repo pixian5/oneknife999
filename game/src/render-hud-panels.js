@@ -567,10 +567,14 @@ export function renderShopPanel() {
     const cmp = !current ? " · 该部位空着" : diff > 0 ? ` · 比当前 +${diff}` : diff < 0 ? ` · 比当前 −${-diff}` : " · 与当前同级";
     return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}${cmp}</small></div><button class="link-button" data-buy-marks="${def.slot}" ${affordable ? "" : "disabled"}${marksTitle ? ` title="${marksTitle}"` : ""}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
   }).join("");
+  // 0.11.421：药水行要按「本图携带上限」显示已满态，所以 potion / potionCap 进缓存签名。
+  const potionCap = Number.isFinite(state.potionCap) ? state.potionCap : -1;
+  const potions = state.player.potion || 0;
+  const potionFull = potionCap >= 0 && potions >= potionCap;
   if (
     !panelChanged(
       $("shopGoods"),
-      `v5|${gold}|${scrolls}|${marks}|${ownedMarksSlots.join(",")}|${lockSignature}|${equipmentSignature}|${state.currentMapId}|${perKill}`
+      `v6|${gold}|${scrolls}|${marks}|${ownedMarksSlots.join(",")}|${lockSignature}|${equipmentSignature}|${state.currentMapId}|${perKill}|${potions}|${potionCap}`
     )
   )
     return;
@@ -578,11 +582,14 @@ export function renderShopPanel() {
     $("shopGoods"),
     [
       ...SHOP_GOODS.map((good) => {
-        const affordable = gold >= good.price;
+        // 0.11.421：药水在本图带满时直接变灰（点了也只是提示上限），免得玩家以为还能买。
+        const full = good.effect === "potion" && potionFull;
+        const affordable = gold >= good.price && !full;
         // 0.4.8 商品用美术图标（material 商品对应黑铁矿石图）
         const icon = good.id === "material" ? "ore" : good.id;
-        const short = affordable ? "" : goldShortfall({ gold }, perKill, good.price);
-        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${good.price} 金币</button></div>`;
+        const capNote = full ? ` · 本图已带满 ${potionCap} 瓶` : "";
+        const short = affordable ? "" : full ? `本图最多携带 ${potionCap} 瓶` : goldShortfall({ gold }, perKill, good.price);
+        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}${capNote}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${full ? "已带满" : `${good.price} 金币`}</button></div>`;
       }),
       marksRows
     ].join("")

@@ -761,6 +761,9 @@ async function checkBlessingHint(page) {
 // 这条用例走真实入口（stage_100 通关后按 T 进深层）→ 站进补给点 → 按 F 开店 → 买一瓶药 → 关店。
 async function checkDeepSupplyShop(page) {
   const origin = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
+  // 0.11.421：后半段要验「带满上限就买不动」，而只有烬火档给深层配了携带上限（法师 4 瓶）；
+  // 常规档 potionCap = -1（不限），照原样也验不出东西。所以这一条用例整段切到烬火档跑，善后还原。
+  const originDifficulty = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().difficulty);
   // 深层入口要求「百图全清 + 站在这张图的末端」：把 100 张主线图标成通关，再落到末图 stage_100。
   // 深层地图由 ensureAbyssMap 按需建出来，所以这一步必须走真实入口，不能直接 loadMap("abyss-F1")。
   await page.evaluate(async (originId) => {
@@ -782,6 +785,10 @@ async function checkDeepSupplyShop(page) {
     }
     st.abyssFloor = 0;
     st.abyssBest = 0;
+    st.difficulty = "ember";
+    // 烬火法师深层限带 4 瓶：档里原本是 9 瓶，进场就会被削到 4，后面「买一瓶」和「带满」两条断言都会失真
+    // （一进场就满，买药直接被拦）。开局压到 2 瓶，进层补给 +1 → 3，买一瓶 → 4 = 上限，两步都踩在有效区间。
+    st.player.potion = 2;
     api.testApi.loadMap("stage_100", st.player.x, st.player.y);
     api.testApi.renderAll();
     return originId;
@@ -837,6 +844,45 @@ async function checkDeepSupplyShop(page) {
   assert.equal(afterBuy.gold, goldBefore - 90, `深层买药应恰好少 90 金币（${goldBefore} → ${afterBuy.gold}）`);
   assert.equal(afterBuy.potion, potionBefore + 1, `深层买药应到货 1 瓶（${potionBefore} → ${afterBuy.potion}）`);
 
+  // 0.11.421：带满本图上限后再点「买药」必须是死路（进图会被上限削掉 = 90 金币白花）。
+  // 这一层在 UI 上体现为按钮变灰 + 「已带满」标签，逻辑层拦截由 tests/unit/shop.test.mjs 守。
+  const capNow = await page.evaluate(() => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    return { cap: Number(st.potionCap), gold: st.player.gold };
+  });
+  assert.ok(capNow.cap >= 0, `深层烬火档法师应带携带上限（实际 potionCap=${capNow.cap}）`);
+  await page.evaluate((cap) => {
+    const api = window.__ONEKNIFE_E2E__;
+    api.testApi.state().player.potion = cap;
+    api.testApi.renderAll();
+  }, capNow.cap);
+  await page.waitForTimeout(400);
+  const fullRow = await page.evaluate(() => {
+    const button = document.querySelector('[data-buy="potion"]');
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    return {
+      disabled: Boolean(button?.disabled),
+      label: button?.innerText?.trim() || "",
+      title: button?.getAttribute("title") || "",
+      gold: st.player.gold,
+      potion: st.player.potion
+    };
+  });
+  assert.equal(fullRow.disabled, true, `带满 ${capNow.cap} 瓶后买药按钮应变灰（实际标签「${fullRow.label}」）`);
+  assert.match(fullRow.label, /已带满/, `带满后按钮文案应写「已带满」（实际「${fullRow.label}」）`);
+  assert.match(fullRow.title, /最多携带/, `带满后按钮应说明上限（实际 title「${fullRow.title}」）`);
+  await page
+    .locator('[data-buy="potion"]')
+    .click({ force: true })
+    .catch(() => {});
+  await page.waitForTimeout(300);
+  const stillFull = await page.evaluate(() => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    return { gold: st.player.gold, potion: st.player.potion };
+  });
+  assert.equal(stillFull.gold, fullRow.gold, `带满后点买药不许扣金币（${fullRow.gold} → ${stillFull.gold}）`);
+  assert.equal(stillFull.potion, fullRow.potion, `带满后点买药不许加药水（${fullRow.potion} → ${stillFull.potion}）`);
+
   // 再按 F 关店：世界必须恢复运行，不能把玩家锁在深层店里。
   await page.keyboard.press("KeyF");
   await page.waitForTimeout(900);
@@ -859,16 +905,17 @@ async function checkDeepSupplyShop(page) {
 
   // 善后：回到原图、清掉本趟深层痕迹、金币/药水还原，避免影响后续用例
   await page.evaluate(
-    ({ gold, potion, originId }) => {
+    ({ gold, potion, originId, difficulty }) => {
       const api = window.__ONEKNIFE_E2E__;
       const st = api.testApi.state();
       st.abyssFloor = 0;
+      st.difficulty = difficulty;
       st.player.gold = gold;
       st.player.potion = potion;
       api.testApi.loadMap(originId, st.player.x, st.player.y);
       api.testApi.renderAll();
     },
-    { gold: goldBefore, potion: potionBefore, originId: origin }
+    { gold: goldBefore, potion: potionBefore, originId: origin, difficulty: originDifficulty }
   );
   await page.waitForTimeout(500);
   const back = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot().currentMapId);
