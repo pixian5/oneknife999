@@ -1,13 +1,10 @@
 {
-  "white": [
-    "monster-full-魔血骑-attack.webp",
-    "monster-full-魔血骑-hit.webp",
-    "monster-full-魔血骑-idle.webp",
-    "monster-full-魔血骑-walk.webp"
-  ],
-  "contrast": [
-    "噬魂将军",
-    "迷雾妖鸟"
-  ],
-  "coverage": []
+ "white": [
+  "monster-full-魔血骑-attack.webp",
+  "monster-full-魔血骑-hit.webp",
+  "monster-full-魔血骑-idle.webp",
+  "monster-full-魔血骑-walk.webp"
+ ],
+ "contrast": [],
+ "coverage": []
 }
