@@ -2010,11 +2010,14 @@ function simulateMap(player, map, rule, stats, logLine) {
               capRatio: Number(bossBase.hazardCapRatio) || 0.7,
               playerMaxHp: maxHp(player)
             });
-            const amount = computeIncomingDamage({
+            const incoming = computeIncomingDamage({
               attack: cappedWaveDamage,
               attackerLevel: boss.level,
               defense: playerDefense(player)
             });
+            // 0.11.442：与 main.js 同源 —— 深层按职业承伤系数同样作用于震地追踪。
+            const amount =
+              player.incomingMult && player.incomingMult !== 1 ? Math.max(1, Math.round(incoming * player.incomingMult)) : incoming;
             const before = player.hp;
             player.hp = Math.max(0, player.hp - capDeepHit(amount, maxHp(player), player.abyssFloor || 0));
             const actual = Math.max(0, before - player.hp);

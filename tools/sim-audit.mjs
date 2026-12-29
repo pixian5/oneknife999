@@ -312,9 +312,9 @@ check("深层近战承伤补偿同源", "endgame.js DEEP_DMG_BY_CLASS / potionRu
   {
     ok:
       /normal: \{ warrior: 0\.45 \}/.test(endgame) &&
-      /ember: \{ warrior: 0\.36 \}/.test(endgame) &&
-      /ashen: \{ warrior: 0\.45, mage: 0\.28, taoist: 0\.62 \}/.test(endgame),
-    hint: "endgame.js 的 DEEP_DMG_BY_CLASS 三档取值被改动（0.11.353：灰烬法师 0.28，其余沿用）"
+      /ember: \{ warrior: 0\.36, mage: 0\.6, taoist: 0\.6 \}/.test(endgame) &&
+      /ashen: \{ warrior: 0\.45, mage: 0\.7, taoist: 1\.0 \}/.test(endgame),
+    hint: "endgame.js 的 DEEP_DMG_BY_CLASS 三档取值被改动（0.11.442：烬火远程 0.6、灰烬法师 0.7 / 道士 1.0）"
   },
   {
     ok: /dmg: DEEP_DMG_BY_CLASS\[tier\.id\]\?\.\[classId\]/.test(endgame),

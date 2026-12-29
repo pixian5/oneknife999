@@ -152,8 +152,8 @@ export function resolveDifficulty(tierId, clearedMaps = 0, abyssBest = 0) {
 // 注意 0.38→0.36 之间是悬崖（F255 是「药够不够撑完」的二值结构），不是线性可插值的。
 export const DEEP_DMG_BY_CLASS = {
   normal: { warrior: 0.45 },
-  ember: { warrior: 0.36 },
-  ashen: { warrior: 0.45, mage: 0.28, taoist: 0.62 }
+  ember: { warrior: 0.36, mage: 0.6, taoist: 0.6 },
+  ashen: { warrior: 0.45, mage: 0.7, taoist: 1.0 }
 };
 
 // 0.11.347：深层难度档金币系数（只对 abyssFloor>0 生效，主线不动）。

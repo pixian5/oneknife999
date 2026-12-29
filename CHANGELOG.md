@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.442 — 待发布
+
+### 平衡
+
+- **口径统一**：危险区（含深层震地追踪）的伤害现在与怪物普攻同源，乘 `state.incomingMult`
+  （此前是唯一不乘的一条路径，导致 `DEEP_DMG_BY_CLASS` 对远程最致命的伤害完全无效）。非深层恒 1，百图主线逐字不变。
+- `DEEP_DMG_BY_CLASS` 重排：烬火 `mage/taoist 0.6`（新增）、灰烬 `mage 0.28→0.70`、`taoist 0.62→1.00`。
+- **三档梯度首次单调**（F311–F330 · 4 种子）：
+  - 默认口径：`normal 0.0/0.0/0.0 · ember 0.0/0.0/0.0 · ashen 0.0/0.7/0.3` → PASS（+0.33）；
+  - `ENGAGE=0.5`：`normal 0.0/0.4/0.1 · ember 0.0/0.5/0.3 · ashen 0.0/0.7/0.4` → PASS（+0.10）。
+- 单测同步：`deep-dmg-by-class` / `deep-potion-budget` / `sim-audit` 三处取值更新。
+
 ## 0.11.441 — 待发布
 
 ### 工具

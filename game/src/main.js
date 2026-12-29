@@ -310,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.441";
+const CURRENT_APP_VERSION = "0.11.442";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2548,11 +2548,12 @@ export function playerDamage(dt) {
       recordHazard(h.kind || "other", "detonated", 1);
       if (!atSanctuary && state.player.invulnerable <= 0 && distance(state.player, h) < h.r) {
         state.hazardStats.hit += 1;
-        const amount = capDeepHit(
-          computeIncomingDamage({ attack: h.damage, attackerLevel: h.attackerLevel, defense: playerDefense() }),
-          playerMaxHp(),
-          state.abyssFloor
-        );
+        // 0.11.442：危险区同样吃「深层按职业承伤系数」（state.incomingMult）。
+        // 事实：深层远程站在射程外（185/220）时，首领的震地追踪必然落在脚下，是他们的主要死因；
+        // 而这条路径此前唯一不乘 incomingMult，导致 DEEP_DMG_BY_CLASS 对远程最致命的伤害完全无效。
+        let hazardAmount = computeIncomingDamage({ attack: h.damage, attackerLevel: h.attackerLevel, defense: playerDefense() });
+        if (state.incomingMult && state.incomingMult !== 1) hazardAmount = Math.max(1, Math.round(hazardAmount * state.incomingMult));
+        const amount = capDeepHit(hazardAmount, playerMaxHp(), state.abyssFloor);
         state.player.hp = Math.max(0, state.player.hp - amount);
         // 0.8.6：危险区承伤按「来源」与「形态」双记，用于区分 sting（跟脚落地）
         // 与 logs / devour（随机落点）哪一种才是真正的痛点。

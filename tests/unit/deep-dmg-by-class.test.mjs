@@ -17,18 +17,20 @@ test("远程职业深层承伤恒为 1（补偿只给近战）", () => {
   assert.equal(potionRules("normal", 100, 10, 320, "taoist", 311).dmg, 1);
 });
 
-test("烬火只补近战（0.11.345 起 0.36），远程走本档药水上限（不叠系数）", () => {
+test("烬火近战 0.36、远程 0.6（0.11.442 起，远程不再靠药水上限硬扛）", () => {
   assert.equal(potionRules("ember", 100, 10, 320, "warrior", 311).dmg, 0.36);
-  assert.equal(potionRules("ember", 100, 10, 320, "mage", 311).dmg, 1);
-  assert.equal(potionRules("ember", 100, 10, 320, "taoist", 311).dmg, 1);
+  // 0.11.442：烬火远程拿到 0.6 承伤系数，配合本档药水上限（法师 4 / 道士 2）。
+  assert.equal(potionRules("ember", 100, 10, 320, "mage", 311).dmg, 0.6);
+  assert.equal(potionRules("ember", 100, 10, 320, "taoist", 311).dmg, 0.6);
   assert.equal(potionRules("ember", 100, 10, 320, "mage", 311).cap, 4);
 });
 
 test("灰烬三职业都有系数（首领追击抹平射程，没有药水税可收）", () => {
   assert.equal(potionRules("ashen", 100, 10, 320, "warrior", 311).dmg, 0.45);
-  // 0.11.353：0.30 → 0.28。F248 回响段首池 3.4（法师被贴 89% 秒数），整窗 F248 死亡下界 53% 触发判墙。
-  assert.equal(potionRules("ashen", 100, 10, 320, "mage", 311).dmg, 0.28);
-  assert.equal(potionRules("ashen", 100, 10, 320, "taoist", 311).dmg, 0.62);
+  // 0.11.442：法师 0.28 → 0.70、道士 0.62 → 1.0。旧值让「最高档」比中间档更软（档位梯度倒挂）；
+  // 新值配合「危险区也吃 incomingMult」后，F311–F330 默认与 ENGAGE=0.5 两套口径都单调（ashen > ember > normal）。
+  assert.equal(potionRules("ashen", 100, 10, 320, "mage", 311).dmg, 0.7);
+  assert.equal(potionRules("ashen", 100, 10, 320, "taoist", 311).dmg, 1.0);
   // 灰烬深层没有 deepCapByClass → 不限携带，难度靠系数而不是药水。
   assert.equal(potionRules("ashen", 100, 10, 320, "mage", 311).cap, -1);
 });

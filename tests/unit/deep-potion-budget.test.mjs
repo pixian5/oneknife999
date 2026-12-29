@@ -16,8 +16,9 @@ const tier = (id) => DIFFICULTY_TIERS.find((row) => row.id === id);
 
 test("烬火档深层：法师 4 / 道士 2、战士不限，回复 34%（0.11.344 起，0.11.348 法师 3→4）", () => {
   assert.deepEqual(tier("ember").deepCapByClass, { mage: 4, taoist: 2 });
-  assert.deepEqual(potionRules("ember", 100, 10, 313, "mage", 313), { healMult: 1.0625, cap: 4, chase: 0, dmg: 1 });
-  assert.deepEqual(potionRules("ember", 100, 10, 313, "taoist", 313), { healMult: 1.0625, cap: 2, chase: 0, dmg: 1 });
+  // 0.11.442：烬火远程加了承伤系数 0.6（原来只靠药水上限，远程必吃震地追踪，反而比最高档更难）。
+  assert.deepEqual(potionRules("ember", 100, 10, 313, "mage", 313), { healMult: 1.0625, cap: 4, chase: 0, dmg: 0.6 });
+  assert.deepEqual(potionRules("ember", 100, 10, 313, "taoist", 313), { healMult: 1.0625, cap: 2, chase: 0, dmg: 0.6 });
   // 0.11.249：烬火深层战士另有承伤系数 0.4（死亡 97% 来自首领普攻，见 deep-dmg-by-class 单测）。
   assert.deepEqual(potionRules("ember", 100, 10, 313, "warrior", 313), { healMult: 1.0625, cap: -1, chase: 0, dmg: 0.36 });
 });
@@ -32,14 +33,14 @@ test("深层上限不看 stageNo：F311 与 F330 一致（capFrom 早退不能�
 test("灰烬 / 常规档深层的药水与追击口径不变（承伤系数另由 deep-dmg-by-class 看守）", () => {
   // 0.11.249：灰烬深层加了按职业承伤系数（法 / 道 / 战），
   // 但 cap 仍是不限、chase 仍是 1.15 —— 药水口径这一层必须逐字不动。
-  // 0.11.353：法师 0.3 → 0.28（F248 回响段首池 3.4、法师被贴 89% 秒数是主因）。
-  assert.deepEqual(potionRules("ashen", 100, 10, 320, "mage", 320), { healMult: 1.0625, cap: -1, chase: 1.15, dmg: 0.28 });
+  // 0.11.442：法师 0.28 → 0.7、道士 0.62 → 1.0（旧值让最高档比中间档更软，档位梯度倒挂）。
+  assert.deepEqual(potionRules("ashen", 100, 10, 320, "mage", 320), { healMult: 1.0625, cap: -1, chase: 1.15, dmg: 0.7 });
   assert.deepEqual(potionRules("ashen", 100, 10, 320, "taoist", 320), {
     healMult: 1.0625,
     cap: -1,
     chase: 1.15,
-    // 深层系数优先：道士 0.6 已经内含「比战士吃得多」的相对关系，主线 1.08 不再叠加。
-    dmg: 0.62
+    // 深层系数优先：道士 1.0 已经内含「比战士吃得多」的相对关系，主线 1.08 不再叠加。
+    dmg: 1
   });
   assert.deepEqual(potionRules("normal", 100, 10, 320, "mage", 320), { healMult: 1.0625, cap: -1, chase: 0, dmg: 1 });
 });
