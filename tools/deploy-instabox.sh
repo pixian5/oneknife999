@@ -249,4 +249,20 @@ fi
 echo "== 5/5 公网 gzip/哈希/版本断言 =="
 python3 "$SIDECARS" http-check --base-url "$HOST" --root game --version "$VERSION" --all --require-gzip --retries 2 --retry-delay 2 --jobs "${ONEKNIFE_HTTP_JOBS:-4}"
 
+# 0.11.447：PASS 之前再确认真的是「已发布」，而不是冷却态的 200 占位页。
+# Instabox 免费箱闲置会取消发布：根路径仍 200，正文却只有 `This URL is not published.`，资源全 404。
+# http-check 能抓到 404，但报出来的是「某资源断言失败」，看不出是箱体睡着了；
+# 这里先判正文，命中就退 3（专门的「冷却」退出码，交给 deploy-instabox-retry.sh 自动重发）。
+if [[ "$DRY_RUN" != "1" ]]; then
+  set +e
+  HOST="$HOST" node tools/instabox-keepalive.mjs --once >/dev/null 2>&1
+  KEEPALIVE_RC=$?
+  set -e
+  if [[ "$KEEPALIVE_RC" == "2" ]]; then
+    echo "DEPLOY COLD version=$VERSION host=$HOST —— 沙箱处于「未发布」状态（非构建问题）" >&2
+    echo "  处理：重跑本脚本即可（或用 tools/deploy-instabox-retry.sh 自动重发）" >&2
+    exit 3
+  fi
+fi
+
 echo "DEPLOY PASS version=$VERSION commit=$COMMIT bootBr=$ACTUAL_BYTES bootReqs=$COUNT host=$HOST"

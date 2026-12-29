@@ -310,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.446";
+const CURRENT_APP_VERSION = "0.11.447";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2731,11 +2731,19 @@ export function die() {
   // 0.11.288：预算按**整条 toast**算——怪名长（「裂碑领主·反伤」）时前缀自己就吃掉一截，后缀要知道还剩多少字，
   // 否则又回到「靠省略号裁掉动作」的老路；分隔符 ` · ` 的 3 字也计入。
   // 0.11.295：第 5 参传当前地图——买不起药时文案要报「还差几只」（单只金币来自本图怪表）。
+  // 0.11.447：复活同样走静默 loadMap，深层「限带」会把药水削掉（例如层内买到 7 瓶、上限 3 瓶），
+  // 而复活提示只说死因，玩家只看到药水无声变少。这里把削瓶结论拼进复活提示，与进层/读档同口径。
+  // 注：import() 解析至少跨一个宏任务，`then` 里读到的 lastPotionCap 已是下面 loadMap 写下的本层上限。
+  const cutNote = () => (lastPotionCap ? `限带 ${lastPotionCap} 瓶（带 ${lastPotionCut} → ${lastPotionCap}）` : "");
   void import("./death-cause.js")
-    .then((m) =>
-      revive(m.reviveTip(state.diagnostics.deaths, state.player, state.inventory, m.REVIVE_TIP_MAX - head.length - 3, activeMap()))
-    )
-    .catch(() => revive(""));
+    .then((m) => {
+      const note = cutNote();
+      // 削瓶结论要占字数，先扣掉它再决定死因建议能写多长（横屏 toast 会被省略号裁尾）。
+      const budget = m.REVIVE_TIP_MAX - head.length - 3 - (note ? note.length + 3 : 0);
+      const tip = m.reviveTip(state.diagnostics.deaths, state.player, state.inventory, budget, activeMap());
+      revive([tip, note].filter(Boolean).join(" · "));
+    })
+    .catch(() => revive(cutNote()));
   loadMap(mapId, safeSpawn.x, safeSpawn.y, true, true);
   // loadMap 第 5 参 keepBossHp=true（合并自远程 0.4.2 分支）：同图复活保留首领已损失生命。
   // 场景重置完成后回填爆装掉落：装备不会被 autoPickupPass 自动拾取，玩家需跑尸按 F 捡回。
