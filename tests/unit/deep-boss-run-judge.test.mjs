@@ -53,3 +53,12 @@ test("闸门接线：deep:boss 跑烬火 F30（真实携带上限下唯一稳定
   // 跳过必须是显式的：默认没有开关就必须跑，否则闸门会悄悄失效。
   assert.match(preflight, /ONEKNIFE_SKIP_BOSS === "1"[\s\S]{0,120}deep:boss/, "默认路径必须执行闸门");
 });
+
+test("驱动必须在页面内跑（node 往返驱动会让同一层量出 837 与 1,975 两种 DPS）", () => {
+  const src = readFileSync(new URL("../../tools/deep-boss-run.cjs", import.meta.url), "utf8");
+  assert.match(src, /__bossDriverTimers/, "要在页面内用 setInterval 驱动攻击/技能/喝药");
+  assert.match(src, /setInterval/, "驱动必须是页面内定时器");
+  // 采样循环里不允许再出现按键驱动（keyboard.press 会让节律被 Playwright 往返拉长）。
+  const sampleLoop = src.slice(src.indexOf("const startedAt = Date.now();"));
+  assert.doesNotMatch(sampleLoop, /keyboard\.press/, "采样循环里不能再按键（读数会被往返延迟污染）");
+});

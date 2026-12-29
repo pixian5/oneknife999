@@ -33,6 +33,8 @@ const MAP_ID = `abyss-F${FLOOR}`;
 const POTION_AT = Number(process.env.POTION_AT) || 0.55;
 // 档位：闸门跑真实主力档（烬火 ember），默认沿用存档自带难度。
 const TIER = String(process.env.TIER || "").trim();
+// 试探用：POTIONS=N 覆盖携带上限（只用于回答「上限提到 N 就够了吗」，不代表线上规则）。
+const POTIONS = Number(process.env.POTIONS) || 0;
 
 // 判据（抽成纯函数，便于单测覆盖）：闸门只关心「这一层到底能不能打完」。
 // maxSeconds 取 90：F40 烬火实测 37.7s，2.4 倍余量足以吸收机器抖动，又能拦住「首领 HP/承伤翻倍」这类回归。
@@ -111,7 +113,7 @@ async function main() {
     await page.waitForTimeout(600);
 
     // 开局：站到首领 50px 内（法师射程内），满血满药，死亡数清零。
-    const setup = await page.evaluate(() => {
+    const setup = await page.evaluate((potions) => {
       const api = window.__ONEKNIFE_E2E__;
       const state = api.testApi.state();
       const boss = (state.entities || []).find((entity) => entity.boss);
@@ -121,7 +123,7 @@ async function main() {
       state.player.hp = state.player.maxHp;
       // 真实携带上限：`state.potionCap > 0` 时按它起手（-1 = 不限带）。
       const cap = Number(state.potionCap);
-      state.player.potion = cap > 0 ? cap : Math.max(9, state.player.potion || 0);
+      state.player.potion = potions > 0 ? potions : cap > 0 ? cap : Math.max(9, state.player.potion || 0);
       state.player.deaths = 0;
       api.modules.render.renderAll();
       return {
@@ -133,7 +135,7 @@ async function main() {
         potionStart: state.player.potion,
         potionCap: Number(state.potionCap)
       };
-    });
+    }, POTIONS);
     if (!setup) {
       console.error(`[boss-run] ${MAP_ID} 上找不到首领实体`);
       await browser.close();
@@ -143,12 +145,44 @@ async function main() {
       `[boss-run] ${MAP_ID} · 首领 ${setup.bossName}（HP ${setup.bossMaxHp} / 攻 ${setup.bossAtk}）· 玩家 Lv${setup.playerLevel} HP ${setup.playerMaxHp} · 药 ${setup.potionStart} · 上限 ${SECS}s`
     );
 
-    // 真人节律：X 每 90ms，1/2/3 每 400ms 轮转，Q 在血量低于 POTION_AT 且 1.2s 内没喝过时按一次。
+    // 0.11.452：驱动改到**页面内**（setInterval 调生产函数），node 侧只做低频采样。
+    // 原因：原实现每次按键/攻击都要一次 Playwright 往返（本机 2 核 + 浏览器游戏，往返 50–150ms），
+    // 实际节律被拉长成 200–300ms，同一层同一存档量出 DPS 837 与 1,975 两种结果——读数不稳定到无法验收。
+    await page.evaluate((potionAt) => {
+      const api = window.__ONEKNIFE_E2E__;
+      const st = () => api.testApi.state();
+      let skill = 0;
+      const timers = [];
+      timers.push(
+        setInterval(() => {
+          try {
+            api.testApi.normalAttack();
+          } catch {}
+        }, 90)
+      );
+      timers.push(
+        setInterval(() => {
+          try {
+            api.testApi.castSkill(skill % 3);
+          } catch {}
+          skill += 1;
+        }, 400)
+      );
+      timers.push(
+        setInterval(() => {
+          const s = st();
+          if (!s || !s.player) return;
+          if (s.player.potion > 0 && s.player.hp > 0 && s.player.hp / s.player.maxHp < potionAt) {
+            try {
+              api.testApi.usePotion();
+            } catch {}
+          }
+        }, 500)
+      );
+      window.__bossDriverTimers = timers;
+    }, POTION_AT);
+
     const startedAt = Date.now();
-    let nextPress = 0;
-    let nextSkill = 0;
-    let nextPotion = 0;
-    let skillIndex = 0;
     let killed = false;
     let killElapsedMs = 0;
     let lastBossHp = setup.bossMaxHp;
@@ -156,19 +190,11 @@ async function main() {
     let damageTaken = 0;
     let lastHp = setup.playerMaxHp;
     let potionsUsed = 0;
+    let lastPotion = setup.potionStart;
     let deaths = 0;
     let lastDeaths = 0;
     while (Date.now() - startedAt < SECS * 1000) {
       const now = Date.now();
-      if (now >= nextPress) {
-        await page.keyboard.press("KeyX");
-        nextPress = now + 90;
-      }
-      if (now >= nextSkill) {
-        await page.keyboard.press(`Digit${(skillIndex % 3) + 1}`);
-        skillIndex += 1;
-        nextSkill = now + 400;
-      }
       const row = await page.evaluate(() => {
         const state = window.__ONEKNIFE_E2E__.testApi.state();
         const boss = (state.entities || []).find((entity) => entity.boss);
@@ -185,27 +211,26 @@ async function main() {
       lastBossHp = row.bossHp;
       if (row.hp < lastHp) damageTaken += lastHp - row.hp;
       lastHp = row.hp;
+      if (row.potion < lastPotion) potionsUsed += lastPotion - row.potion;
+      lastPotion = row.potion;
       if (row.deaths > lastDeaths) {
         deaths += row.deaths - lastDeaths;
         lastDeaths = row.deaths;
       }
-      if (now >= nextPotion && row.potion > 0 && row.hp > 0 && row.hp / row.maxHp < POTION_AT) {
-        await page.keyboard.press("KeyQ");
-        potionsUsed += 1;
-        nextPotion = now + 1200;
-      }
-      if (!row.bossAlive) {
+      // 首领消失 或 血空 都算击杀（死亡结算会把 boss 从 entities 里摘掉）。
+      if (!row.bossAlive || row.bossHp <= 0) {
         killed = true;
         killElapsedMs = now - startedAt;
         break;
       }
-      if (!JSON_ONLY && now - startedAt > 0 && (now - startedAt) % 15000 < 120) {
+      if (!JSON_ONLY && (now - startedAt) % 30000 < 260) {
         log(
-          `[boss-run] +${Math.round((now - startedAt) / 1000)}s 首领 ${Math.round((row.bossHp / Math.max(1, lastBossHp || 1)) * 100)}%… HP ${row.hp}/${row.maxHp} 药 ${row.potion} 死 ${deaths}`
+          `[boss-run] +${Math.round((now - startedAt) / 1000)}s 首领 ${Math.round((row.bossHp / Math.max(1, setup.bossMaxHp)) * 100)}% · HP ${row.hp}/${row.maxHp} 药 ${row.potion} 死 ${deaths}`
         );
       }
-      await page.waitForTimeout(90);
+      await page.waitForTimeout(200);
     }
+    await page.evaluate(() => (window.__bossDriverTimers || []).forEach((id) => clearInterval(id)));
 
     const result = {
       floor: FLOOR,
