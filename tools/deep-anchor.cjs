@@ -151,8 +151,19 @@ async function main() {
     const drop = samples[i - 1].hp - samples[i].hp;
     if (drop > 0) incoming += drop;
   }
+  // 0.11.437：「每击」和「每手」是两个口径，混用会把差异算到错的维度上——
+  // 真机一次出手只掉一次血（间隔 ≈ 0.9s 冷却），而 `abyss-play-sim` 的一「手」可能结算多段（列表头「击/手」）。
+  // 这里把间隔 < SWING_GAP_MS 的连续掉血合并成同一「手」，得到可直接与模拟器「每手伤害」对齐的数字。
+  const SWING_GAP_MS = 300;
+  const swings = [];
+  for (const hit of hits) {
+    const last = swings[swings.length - 1];
+    if (last && hit.t - last.t < SWING_GAP_MS) last.dmg += hit.dmg;
+    else swings.push({ t: hit.t, dmg: hit.dmg });
+  }
   const seconds = elapsedMs / 1000;
   const perHit = hits.length ? Math.round(dealt / hits.length) : 0;
+  const perSwing = swings.length ? Math.round(dealt / swings.length) : 0;
   const result = {
     floor: FLOOR,
     map: MAP_ID,
@@ -162,6 +173,9 @@ async function main() {
     hits: hits.length,
     perHitDamage: perHit,
     hitsPerSecond: Number((hits.length / seconds).toFixed(2)),
+    swings: swings.length,
+    perSwingDamage: perSwing,
+    swingsPerSecond: Number((swings.length / seconds).toFixed(2)),
     dealtPerSecond: Math.round(dealt / seconds),
     incomingPerSecond: Math.round(incoming / seconds),
     bossHpPctEnd: setup.bossMaxHp ? Number((samples[samples.length - 1].bossHp / setup.bossMaxHp).toFixed(3)) : 0,
@@ -169,7 +183,7 @@ async function main() {
     pageErrors: pageErrors.length
   };
   log(
-    `[deep-anchor] 输出 ${result.dealtPerSecond}/s（每击 ${perHit} · ${result.hitsPerSecond} 击/秒）` +
+    `[deep-anchor] 输出 ${result.dealtPerSecond}/s（每手 ${perSwing} · ${result.swingsPerSecond} 手/秒 · 每击 ${perHit} × ${result.hitsPerSecond}/秒）` +
       ` · 承伤 ${result.incomingPerSecond}/s · 首领剩 ${(result.bossHpPctEnd * 100).toFixed(0)}% · 玩家剩 ${(result.playerHpPctEnd * 100).toFixed(0)}%`
   );
   if (pageErrors.length) log(`[deep-anchor] pageerror ${pageErrors.length}：${pageErrors.slice(0, 3).join(" | ")}`);
@@ -177,6 +191,7 @@ async function main() {
   // 与模拟器同层数字对照（--sim-dps / --sim-incoming，从 abyss-play-sim 的 DETAIL 列取）。
   const simDps = Number(process.env.SIM_DPS) || 0;
   const simIncoming = Number(process.env.SIM_INCOMING) || 0;
+  const simPerSwing = Number(process.env.SIM_PER_SWING) || 0;
   if (simDps > 0) {
     const ratio = (simDps / Math.max(1, result.dealtPerSecond)).toFixed(2);
     log(`[deep-anchor] 模拟器 ${simDps}/s ÷ 真机 ${result.dealtPerSecond}/s = ×${ratio}（>1.5 说明模拟器偏乐观）`);
@@ -184,6 +199,10 @@ async function main() {
   if (simIncoming > 0) {
     const ratio = (result.incomingPerSecond / Math.max(1, simIncoming)).toFixed(2);
     log(`[deep-anchor] 真机承伤 ${result.incomingPerSecond}/s ÷ 模拟器 ${simIncoming}/s = ×${ratio}（>1.5 说明模拟器偏宽松）`);
+  }
+  if (simPerSwing > 0) {
+    const ratio = (simPerSwing / Math.max(1, result.perSwingDamage)).toFixed(2);
+    log(`[deep-anchor] 模拟器每手 ${simPerSwing} ÷ 真机每手 ${result.perSwingDamage} = ×${ratio}（这才是「谁更疼」的正解）`);
   }
   process.stdout.write(`ANCHOR ${JSON.stringify(result)}\n`);
   await browser.close();
