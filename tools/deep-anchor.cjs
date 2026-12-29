@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+// 0.11.436：深层「真机锚点」——用真实浏览器量玩家在深层的出手与承伤，给模拟器校准用。
+//
+// 为什么需要它：`npm run deep:band` 的死亡闸门从 0.11.4xx 起恒 FAIL 且**没有信号**
+// （F1–F45 / F311–F330 三档三职业死亡全 0.0）。查证结论不是公式错，而是 `tests/balance-sim.mjs`
+// 是一个「完美走位模型」：法师永远在射程内、怪物几乎贴不到人，于是既打得快又几乎不吃伤害。
+// 真机同一层（mage-100 存档、abyss-F40、常规档）实测：每击 810（模拟器 1,485）、
+// 出手 1.13 次/秒（模拟器 1.93）、承伤 161/秒（模拟器 49）—— 两头都差 3 倍左右，
+// 死亡数自然从「每层 0–2 次」塌成「0」。
+//
+// 本工具只做**测量**，不改任何玩法数值：把角色摆到首领 50px 处、连续按 X 8 秒，
+// 采样首领血量与玩家血量，算出「每击伤害 / 出手节律 / 输出 DPS / 承伤 DPS」，
+// 并与 `tools/abyss-play-sim.mjs --json` 的同层数字对照，打印比值。
+//
+// 用法：
+//   npm run deep:anchor                                  # abyss-F40 · mage-100 存档 · 8 秒
+//   FLOOR=45 SECS=12 npm run deep:anchor
+//   SAVE=saves/taoist-100-complete.json FLOOR=30 npm run deep:anchor
+//   npm run deep:anchor -- --json                        # 只输出 ANCHOR {...} 一行，便于脚本吃
+//
+// 需要本地静态服务在跑（默认 http://127.0.0.1:4174/?e2e=1），且不能与 UI 套件并发（CPU 争抢会污染读数）。
+const fs = require("node:fs");
+const path = require("node:path");
+const { execSync } = require("node:child_process");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("../tests/browser-options.cjs");
+
+const FLOOR = Math.max(1, Number(process.env.FLOOR) || 40);
+const SECS = Math.max(3, Number(process.env.SECS) || 8);
+const SAVE_PATH = process.env.SAVE || path.join(__dirname, "..", "saves", "mage-100-complete.json");
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+const SAVE_KEY = "oneknife999-prototype-save-v4";
+const JSON_ONLY = process.argv.includes("--json");
+const MAP_ID = `abyss-F${FLOOR}`;
+
+function assertExclusive() {
+  if (process.env.ALLOW_SHARED_RUN === "1") return;
+  let procs = "";
+  try {
+    procs = execSync("pgrep -af 'ui-suite|ui-panel-expectations|click-coverage|u[0-9]{3}s\\.mjs|hunt-bot' || true", {
+      encoding: "utf8"
+    });
+  } catch {
+    procs = "";
+  }
+  const own = procs
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.includes("deep-anchor") && !line.includes("pgrep -af"));
+  if (!own.length) return;
+  console.log(`[deep-anchor] 拒跑：检测到其它测试进程在跑，读数会被 CPU 争抢污染（${own.length} 个）`);
+  own.slice(0, 3).forEach((line) => console.log(`  · ${line.slice(0, 110)}`));
+  console.log("[deep-anchor] 想强行并发跑请设 ALLOW_SHARED_RUN=1");
+  process.exit(2);
+}
+
+const log = (line) => {
+  if (!JSON_ONLY) process.stdout.write(`${line}\n`);
+};
+
+async function main() {
+  assertExclusive();
+  if (!fs.existsSync(SAVE_PATH)) {
+    console.error(`[deep-anchor] 存档不存在：${SAVE_PATH}`);
+    process.exit(1);
+  }
+  const save = JSON.parse(fs.readFileSync(SAVE_PATH, "utf8"));
+  save.currentMapId = MAP_ID;
+  save.abyssFloor = FLOOR;
+  save.abyssBest = Math.max(FLOOR, Number(save.abyssBest) || 0);
+  save.player.potion = Math.max(9, Number(save.player.potion) || 0);
+  save.player.hp = save.player.maxHp;
+
+  const browser = await chromium.launch(browserLaunchOptions());
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+  await context.addInitScript(
+    ({ key, save }) => {
+      if (sessionStorage.getItem("__deepAnchorSeeded")) return;
+      localStorage.setItem(key, JSON.stringify(save));
+      sessionStorage.setItem("__deepAnchorSeeded", "1");
+    },
+    { key: SAVE_KEY, save }
+  );
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(String(error)));
+  await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction((id) => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === id, MAP_ID, { timeout: 30000 });
+  await page.waitForTimeout(600);
+
+  // 站到首领 50px 内（法师射程 220，一定在射程内）+ 满血满药，把「走位」这个变量摘掉：
+  // 这里量的是同一层同一个出手窗口的数值差，不是比谁更会玩。
+  const setup = await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const state = api.testApi.state();
+    const boss = (state.entities || []).find((entity) => entity.boss);
+    if (!boss) return null;
+    state.player.x = boss.x + 50;
+    state.player.y = boss.y;
+    state.player.hp = state.player.maxHp;
+    state.player.potion = Math.max(9, state.player.potion || 0);
+    api.modules.render.renderAll();
+    return {
+      bossName: boss.name,
+      bossMaxHp: Math.round(boss.maxHp),
+      bossAtk: Math.round(boss.attack),
+      bossDef: boss.defense,
+      playerMaxHp: Math.round(state.player.maxHp),
+      playerLevel: state.player.level
+    };
+  });
+  if (!setup) {
+    console.error(`[deep-anchor] ${MAP_ID} 上找不到首领实体`);
+    await browser.close();
+    process.exit(1);
+  }
+  log(
+    `[deep-anchor] ${MAP_ID} · 首领 ${setup.bossName}（HP ${setup.bossMaxHp} / 攻 ${setup.bossAtk} / 防 ${setup.bossDef}）· 玩家 Lv${setup.playerLevel} HP ${setup.playerMaxHp}`
+  );
+
+  // 采样循环：每 90ms 按一次 X（真人连点节律），同时读首领/玩家血量。
+  const samples = [];
+  const startedAt = Date.now();
+  let nextPress = 0;
+  while (Date.now() - startedAt < SECS * 1000) {
+    if (Date.now() >= nextPress) {
+      await page.keyboard.press("KeyX");
+      nextPress = Date.now() + 90;
+    }
+    const row = await page.evaluate(() => {
+      const state = window.__ONEKNIFE_E2E__.testApi.state();
+      const boss = (state.entities || []).find((entity) => entity.boss);
+      return { bossHp: boss ? Math.round(boss.hp) : 0, hp: Math.round(state.player.hp), potion: state.player.potion };
+    });
+    samples.push({ t: Date.now() - startedAt, ...row });
+    await page.waitForTimeout(90);
+  }
+  const elapsedMs = Date.now() - startedAt;
+
+  // 首领掉血是阶梯函数：相邻采样下降即视为一次命中（间隔 90ms 远小于 0.9s 出手冷却）。
+  const hits = [];
+  let prevBoss = samples[0].bossHp;
+  for (const row of samples) {
+    if (row.bossHp < prevBoss) hits.push({ t: row.t, dmg: prevBoss - row.bossHp });
+    prevBoss = row.bossHp;
+  }
+  const dealt = hits.reduce((sum, hit) => sum + hit.dmg, 0);
+  // 玩家掉血同理（喝药会回血，只统计下降段）。
+  let incoming = 0;
+  for (let i = 1; i < samples.length; i += 1) {
+    const drop = samples[i - 1].hp - samples[i].hp;
+    if (drop > 0) incoming += drop;
+  }
+  const seconds = elapsedMs / 1000;
+  const perHit = hits.length ? Math.round(dealt / hits.length) : 0;
+  const result = {
+    floor: FLOOR,
+    map: MAP_ID,
+    save: path.basename(SAVE_PATH),
+    secs: Number(seconds.toFixed(1)),
+    setup,
+    hits: hits.length,
+    perHitDamage: perHit,
+    hitsPerSecond: Number((hits.length / seconds).toFixed(2)),
+    dealtPerSecond: Math.round(dealt / seconds),
+    incomingPerSecond: Math.round(incoming / seconds),
+    bossHpPctEnd: setup.bossMaxHp ? Number((samples[samples.length - 1].bossHp / setup.bossMaxHp).toFixed(3)) : 0,
+    playerHpPctEnd: setup.playerMaxHp ? Number((samples[samples.length - 1].hp / setup.playerMaxHp).toFixed(3)) : 0,
+    pageErrors: pageErrors.length
+  };
+  log(
+    `[deep-anchor] 输出 ${result.dealtPerSecond}/s（每击 ${perHit} · ${result.hitsPerSecond} 击/秒）` +
+      ` · 承伤 ${result.incomingPerSecond}/s · 首领剩 ${(result.bossHpPctEnd * 100).toFixed(0)}% · 玩家剩 ${(result.playerHpPctEnd * 100).toFixed(0)}%`
+  );
+  if (pageErrors.length) log(`[deep-anchor] pageerror ${pageErrors.length}：${pageErrors.slice(0, 3).join(" | ")}`);
+
+  // 与模拟器同层数字对照（--sim-dps / --sim-incoming，从 abyss-play-sim 的 DETAIL 列取）。
+  const simDps = Number(process.env.SIM_DPS) || 0;
+  const simIncoming = Number(process.env.SIM_INCOMING) || 0;
+  if (simDps > 0) {
+    const ratio = (simDps / Math.max(1, result.dealtPerSecond)).toFixed(2);
+    log(`[deep-anchor] 模拟器 ${simDps}/s ÷ 真机 ${result.dealtPerSecond}/s = ×${ratio}（>1.5 说明模拟器偏乐观）`);
+  }
+  if (simIncoming > 0) {
+    const ratio = (result.incomingPerSecond / Math.max(1, simIncoming)).toFixed(2);
+    log(`[deep-anchor] 真机承伤 ${result.incomingPerSecond}/s ÷ 模拟器 ${simIncoming}/s = ×${ratio}（>1.5 说明模拟器偏宽松）`);
+  }
+  process.stdout.write(`ANCHOR ${JSON.stringify(result)}\n`);
+  await browser.close();
+  process.exit(pageErrors.length ? 1 : 0);
+}
+
+main().catch((error) => {
+  console.error(`[deep-anchor] FAIL ${error?.message || error}`);
+  process.exit(1);
+});

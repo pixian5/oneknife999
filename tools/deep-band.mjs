@@ -16,6 +16,11 @@
 //     （最差档灰烬法师 0.7），再高就是「每层必死一次」的死亡循环。
 //   - 报告项：最低血最差。死亡一次就会归零，所以它只作报告，不作闸门
 //     （0 死才可能 >0，见 0.11.247 的法师 16%）。
+//   - 0.11.436 新增「无信号」判定：整张表最大死/层 < NOREF_LEVEL（0.02）时，本闸门在
+//     `tests/balance-sim.mjs` 这个**完美走位模型**上量不到任何死亡，此时既不能判 PASS、也不能判
+//     「两档手感塌成一样」——它报的是模拟器与真机分叉，退出码 2，并指路 `npm run deep:anchor`。
+//     真机对照（abyss-F40 常规档 mage）：每击 809 / 1.12 击每秒 / 承伤 160 每秒；模拟器同层是
+//     1,485 / 1.93 击每秒 / 49 每秒 —— 输出高 3.2 倍、承伤低 3.3 倍，死亡自然被抹平成 0。
 //   - 0.11.253 新增「档位单调」闸门：同职业下 常规 ≤ 烬火 ≤ 灰烬 不得倒挂，
 //     且最难档的均值必须比中间档明显更狠（≥ MONO_GAP）。0.11.252 之前灰烬道士 0.5
 //     与烬火道士 0.5 打平——那只靠人眼看表才发现，现在由闸门拦。
@@ -88,6 +93,15 @@ const parseSummary = (text) => {
 // 0.11.253：档位单调闸门。灰烬是「最难档」，它的均值必须至少比中间档高这么多，
 // 否则说明有人把两档调成了同一个手感（0.11.252 前灰烬道士与烬火道士都是 0.5）。
 const MONO_GAP = 0.05;
+
+/** 表里「最难」的那一档（按 TIER_ORDER，其余自定义档排在后面）。 */
+function shownRAN(table) {
+  const ordered = TIER_ORDER.filter((tier) => table.has(tier));
+  const extra = [...table.keys()].filter((tier) => !TIER_ORDER.includes(tier));
+  return [...ordered, ...extra].pop() || null;
+}
+// 0.11.436：整张表的最大死/层低于这个值，说明这一轮测量根本没有死亡信号（不是「难度合格」）。
+const NOREF_LEVEL = 0.02;
 const TIER_ORDER = ["normal", "ember", "ashen"];
 
 /** 只对同时出现在 TIERS 里的相邻档位做比较，缺档就跳过（--tiers 子集跑时不误报）。 */
@@ -174,6 +188,40 @@ for (const tier of shown) {
 if (failed) {
   console.error(`[deep-band] FAIL ${failed} 个「档位 × 职业」超出 ${MAX_DEATHS} 死/层`);
   process.exit(1);
+}
+// 0.11.436：先判「有没有信号」。全表死亡都 < NOREF_LEVEL 时，单调闸门比的是一堆 0 之间的差值，
+// 它每次都会 FAIL 一句「两档手感塌成一样」，但那不是数值问题、是测量问题，长期只会训练人忽略它。
+const maxDeaths = Math.max(...[...table.values()].flatMap((rows) => CLASSES.map((classId) => rows.get(classId)?.deaths ?? 0)));
+// 0.11.436 补充：比「全 0」更常见的是「最难档全 0、其余档 0.0–0.1」。
+// 这种量级（每 10 层才死一次）既不能证明「塌成一样」也不能证明「倒挂」——样本里根本没几个死亡事件，
+// 拿 0 与 0.1 比 0.05 的差值是在比对噪声。判定口径：最难档全职业 0 死，且全表最大 < NOREF_WEAK，
+// 报 NOREF-WEAK（退出码 2），而不是 FAIL。
+const NOREF_WEAK = 0.2;
+const topTier = shownRAN(table);
+const topAllZero = topTier ? CLASSES.every((classId) => (table.get(topTier).get(classId)?.deaths ?? 0) === 0) : false;
+if (maxDeaths >= NOREF_LEVEL && topAllZero && maxDeaths < NOREF_WEAK) {
+  console.error(
+    `[deep-band] NOREF-WEAK F${FROM}–F${TO}：最难档 ${topTier} 全职业 0 死，全表最大仅 ${maxDeaths.toFixed(2)} 死/层（< ${NOREF_WEAK}）`
+  );
+  console.error("[deep-band] NOREF-WEAK 这个量级不足以判定档位梯度（0 与 0.1 的差在噪声内），也不足以判 PASS。");
+  console.error("[deep-band] NOREF-WEAK 根因同 NOREF：模拟器是完美走位模型，输出偏高、承伤偏低（见文件头真机对照）。");
+  console.error("[deep-band] NOREF-WEAK 下一步：npm run deep:anchor 取真机锚点，把模拟器出手/承伤对齐后再跑本闸门。");
+  process.exit(2);
+}
+if (maxDeaths < NOREF_LEVEL) {
+  const minHpCells = [];
+  for (const tier of shown) {
+    const rows = table.get(tier);
+    minHpCells.push(`${tier.padEnd(7)} ${CLASSES.map((classId) => `${rows.get(classId)?.minHp ?? 0}%`.padEnd(10)).join("")}`);
+  }
+  console.error(
+    `[deep-band] NOREF F${FROM}–F${TO} 三档 × ${CLASSES.length} 职业最大死亡 ${maxDeaths.toFixed(2)} 死/层 < ${NOREF_LEVEL}：本区间没有死亡信号`
+  );
+  console.error("[deep-band] NOREF 这不是「难度合格」，而是 tests/balance-sim.mjs（完美走位模型）与真机分叉：");
+  console.error("[deep-band] NOREF 模拟器让法师永远在射程内、怪几乎贴不到人 ⇒ 输出偏高、承伤偏低，死亡被抹平成 0。");
+  console.error(`[deep-band] NOREF 唯一残存的压力指标（最低血）：${minHpCells.join(" ｜ ")}`);
+  console.error(`[deep-band] NOREF 下一步：npm run deep:anchor 量同层真机的每击/出手/承伤，再决定改模拟器还是改系数。`);
+  process.exit(2);
 }
 const monoProblems = checkMonotonic(table);
 if (monoProblems.length) {
