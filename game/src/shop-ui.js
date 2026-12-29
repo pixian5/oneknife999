@@ -31,6 +31,10 @@ function bind(ctx) {
   });
 }
 
+// 0.11.435：深层地图（abyss-*）里的补给点按 8 折供药（城镇 90 → 深层 72），
+// 判定只看当前地图 id 前缀，价格口径由 shop.js 的 shopPrice / DEEP_POTION_PRICE 决定。
+const inDeepShop = () => String(state?.currentMapId || "").startsWith("abyss-");
+
 // 0.11.171：商店打开时暂停世界。手机竖屏/横屏的商店都是盖住画布的浮层，
 // 不暂停的话玩家在比价、重铸时会被怪贴脸打死，而且根本看不到。
 // reason="shop" 在 main.js 里被列为「不弹暂停遮罩」，浮层自己就是遮罩；
@@ -126,7 +130,8 @@ function buyPotionBulk(ctx) {
     return;
   }
   const cap = Number.isFinite(state.potionCap) ? state.potionCap : -1;
-  const quote = potionBulkQuote({ gold: state.player.gold, potion: state.player.potion || 0, potionCap: cap });
+  const deep = inDeepShop();
+  const quote = potionBulkQuote({ gold: state.player.gold, potion: state.player.potion || 0, potionCap: cap, deep });
   if (!quote.ok) {
     logInfo("shop", "buyBulkBlocked", { reason: quote.reason, gold: state.player.gold, potion: state.player.potion || 0, cap });
     showToast(quote.reason);
@@ -135,9 +140,9 @@ function buyPotionBulk(ctx) {
   state.player.gold -= quote.price;
   state.player.potion = quote.potionAfter;
   const capText = cap >= 0 ? `本图 ${state.player.potion}/${cap} 瓶` : `共 ${state.player.potion} 瓶`;
-  logInfo("shop", "buyBulk", { count: quote.count, price: quote.price, potion: state.player.potion, goldLeft: state.player.gold });
+  logInfo("shop", "buyBulk", { count: quote.count, price: quote.price, deep, potion: state.player.potion, goldLeft: state.player.gold });
   sfx.pickup();
-  log(`杂货商：一次买满 <b>生命药水 ×${quote.count}</b>，花费 ${quote.price} 金币（${capText}）。`, "loot");
+  log(`杂货商：一次买满 <b>生命药水 ×${quote.count}</b>，花费 ${quote.price} 金币${deep ? "（深层 8 折）" : ""}（${capText}）。`, "loot");
   showToast(`生命药水 +${quote.count}（${capText}），剩余金币 ${state.player.gold}`);
   persistGame();
   renderAll();
@@ -162,7 +167,8 @@ export function buyGoods(ctx, goodId) {
   const purchase = buyShopItem(goodId, {
     gold: state.player.gold,
     potion: state.player.potion || 0,
-    potionCap: Number.isFinite(state.potionCap) ? state.potionCap : -1
+    potionCap: Number.isFinite(state.potionCap) ? state.potionCap : -1,
+    deep: inDeepShop()
   });
   if (!purchase.ok) {
     logInfo("shop", "buyBlocked", { reason: purchase.reason, goodId, gold: state.player.gold });

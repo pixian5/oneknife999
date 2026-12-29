@@ -7,6 +7,19 @@ import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 
 // 杂货商商品表：effect 决定购买后写回哪个字段。
 // 定价按 docs/07 交易经济基线：金币是唯一通用货币，消耗品必须持续消耗才能形成出口。
+// 0.11.435：深层军需直供 —— 深层每层补给点按城镇价 8 折供应生命药水。
+// 依据（docs/2026-12-29-0440-深层收益真人喝药线两跑-豆包.md + 0.11.435 复测）：
+// 深层 300 秒要喝 60+ 瓶、买 50 瓶（4,500 金），而整十层毛收入只有 4,300 上下，
+// 药水钱把整层收益吃干；这不是掉落公式错，是补给成本结构问题。
+// 只降深层药水，城镇与主线关卡价格逐字不变（90 金），也不改任何战斗数值。
+export const DEEP_POTION_PRICE = 72;
+
+// 取某件商品在「当前地图是否深层补给点」下的实价：目前只有药水有深层价。
+export function shopPrice(good, { deep = false } = {}) {
+  if (!good) return 0;
+  return deep && good.effect === "potion" ? DEEP_POTION_PRICE : good.price;
+}
+
 export const SHOP_GOODS = [
   {
     id: "potion",
@@ -80,7 +93,7 @@ export function buyMarksSetItem(slotKey, { marks = 0, owned = [] } = {}) {
 
 // 单件商品购买结算：返回 { ok, good, price, reason }。
 // 只做资格判断，不修改任何状态（写回由 main.js 完成）。
-export function buyShopItem(goodId, { gold = 0, potion = 0, potionCap = -1 } = {}) {
+export function buyShopItem(goodId, { gold = 0, potion = 0, potionCap = -1, deep = false } = {}) {
   const good = SHOP_GOODS.find((entry) => entry.id === goodId) || null;
   if (!good) return { ok: false, good: null, price: 0, reason: "杂货商没有这件商品" };
   // 0.11.421：携带上限生效的地图（深层按职业限带、灰烬后段限带）里，买到上限就停手。
@@ -94,18 +107,20 @@ export function buyShopItem(goodId, { gold = 0, potion = 0, potionCap = -1 } = {
       price: good.price,
       reason: `本图最多携带 ${potionCap} 瓶生命药水（已带 ${potion} 瓶，再买进图会被上限削掉）`
     };
-  if (gold < good.price) return { ok: false, good, price: good.price, reason: `金币不足（需要 ${good.price}）` };
-  return { ok: true, good, price: good.price, reason: "" };
+  const price = shopPrice(good, { deep });
+  if (gold < price) return { ok: false, good, price, reason: `金币不足（需要 ${price}）` };
+  return { ok: true, good, price, reason: "" };
 }
 
 // 0.11.426：一次买满生命药水。深层一趟要 7–10 瓶，逐瓶点 10 次是纯粹的重复劳动
 // （探针实测：一趟 3 瓶时 F30 要往返 135 步，改成 10 瓶后同层金币/分 +107%）。
 // 只做数量判断不写状态：可买瓶数 = min(maxCount, 上限余量, 金币买得起的瓶数)。
 // 返回 { ok, count, price, potionAfter, reason }。
-export function potionBulkQuote({ gold = 0, potion = 0, potionCap = -1, maxCount = 10 } = {}) {
+export function potionBulkQuote({ gold = 0, potion = 0, potionCap = -1, maxCount = 10, deep = false } = {}) {
   const good = SHOP_GOODS.find((entry) => entry.id === "potion");
+  const unit = shopPrice(good, { deep });
   const capRoom = potionCap >= 0 ? potionCap - potion : maxCount;
-  const affordable = Math.floor(Math.max(0, gold) / good.price);
+  const affordable = Math.floor(Math.max(0, gold) / unit);
   const count = Math.max(0, Math.min(maxCount, capRoom, affordable));
   if (potionCap >= 0 && potion >= potionCap)
     return {
@@ -115,8 +130,8 @@ export function potionBulkQuote({ gold = 0, potion = 0, potionCap = -1, maxCount
       potionAfter: potion,
       reason: `本图最多携带 ${potionCap} 瓶生命药水（已带 ${potion} 瓶，再买进图会被上限削掉）`
     };
-  if (count === 0) return { ok: false, count: 0, price: 0, potionAfter: potion, reason: `金币不足（每瓶 ${good.price}，当前 ${gold}）` };
-  return { ok: true, count, price: count * good.price, potionAfter: potion + count, reason: "" };
+  if (count === 0) return { ok: false, count: 0, price: 0, potionAfter: potion, reason: `金币不足（每瓶 ${unit}，当前 ${gold}）` };
+  return { ok: true, count, price: count * unit, potionAfter: potion + count, reason: "" };
 }
 
 // 重铸报价：返回 { canReforge, reason, cost, affixCount, scrollNeeded, lockActive }。

@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { AFFIX_POOL } from "../../game/src/config.js";
 import {
   SHOP_GOODS,
+  DEEP_POTION_PRICE,
+  shopPrice,
   REFORGE_RULES,
   buyShopItem,
   potionBulkQuote,
@@ -224,6 +226,41 @@ test("BOSS_MARKS_GAIN：与 combat.js 的首次首领击破结算严格同值", 
   assert.equal(computeKillReward({ target: { boss: false }, quest, rule }).marksGain, 0);
   // 800 印记从 0 起要 23 个首领（ceil(800/35)），商店文案与这里必须算得一致
   assert.equal(Math.ceil(MARKS_SET_PRICE / BOSS_MARKS_GAIN), 23);
+});
+
+// 0.11.435：深层补给点药水 8 折。深层 300 秒实测要买 50 瓶（4,500 金），
+// 而整十层毛收入只有 4,300 上下 —— 药水钱把整层收益吃干，才把深层价降到 72。
+test("深层药水价：只有深层（deep）拿 8 折，城镇与主线逐字不变，其它商品不受影响", () => {
+  const potion = SHOP_GOODS.find((good) => good.effect === "potion");
+  const ore = SHOP_GOODS.find((good) => good.effect === "material");
+
+  // 城镇：仍按 SHOP_GOODS 原价
+  assert.equal(shopPrice(potion, {}), potion.price);
+  assert.equal(shopPrice(potion, { deep: false }), potion.price);
+  // 深层：药水 72，非药水商品价格不变（深层不是全场打折）
+  assert.equal(DEEP_POTION_PRICE, 72);
+  assert.equal(shopPrice(potion, { deep: true }), DEEP_POTION_PRICE);
+  assert.equal(shopPrice(ore, { deep: true }), ore.price);
+
+  // 单瓶：72 金能买、71 金不能，返回的 price 必须是实付价（不能再报 90）
+  const ok = buyShopItem(potion.id, { gold: DEEP_POTION_PRICE, deep: true });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.price, DEEP_POTION_PRICE);
+  const poor = buyShopItem(potion.id, { gold: DEEP_POTION_PRICE - 1, deep: true });
+  assert.equal(poor.ok, false);
+  assert.equal(poor.price, DEEP_POTION_PRICE);
+  assert.match(poor.reason, /需要 72/);
+
+  // 买满：同样 10 瓶，深层 720、城镇 900
+  const deepBulk = potionBulkQuote({ gold: 100000, potion: 0, potionCap: -1, deep: true });
+  assert.equal(deepBulk.count, 10);
+  assert.equal(deepBulk.price, 720);
+  const townBulk = potionBulkQuote({ gold: 100000, potion: 0, potionCap: -1 });
+  assert.equal(townBulk.price, 900);
+  // 只够 5 瓶（360 金）时按 72 收缩，不按 90 少卖一瓶
+  const shrink = potionBulkQuote({ gold: 360, potion: 0, potionCap: -1, deep: true });
+  assert.equal(shrink.count, 5);
+  assert.equal(shrink.price, 360);
 });
 
 // 0.11.426：一次买满生命药水。深层一趟 7–10 瓶，逐瓶点是重复劳动；数量必须由三件事同时收缩：

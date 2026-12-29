@@ -1,0 +1,161 @@
+// 0.11.435：深层补给点药水 8 折的界面/结算回归。
+//
+// 背景：深层 300 秒实测要买 50 瓶（4,500 金），而整十层毛收入只有 4,300 上下 —— 药水钱把
+// 整层收益吃干（docs/2026-12-29-0440-深层收益真人喝药线两跑-豆包.md）。0.11.435 把**深层**
+// 药水降到 72（城镇 90 不变），但价格一旦分两套，界面就必须跟着走：
+//   1. 深层商店里商品行要显示 72 和「深层军需 72（城镇 90）」，否则玩家会以为被多收；
+//   2. 「买满 N 瓶」的报价要按 72 算（10 瓶 720，不是 900）；
+//   3. 真点下去扣的必须是 72 —— 显示便宜、结算按 90 扣是最坏的错法；
+//   4. 回到城镇（非 abyss-*）价格必须逐字回到 90，不能把深层价漏到主线。
+// 本用例走真实按键开店（F）+ 真实点击购买，只读 `testApi.state()` 的 gold / potion 结算。
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("./browser-options.cjs");
+const { waitForDeferredCss } = require("./game-entry.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+const SAVE_KEY = "oneknife999-prototype-save-v4";
+const SAVE_PATH = path.join(__dirname, "..", "saves", "taoist-100-complete.json");
+const DEEP_PRICE = 72;
+const TOWN_PRICE = 90;
+
+function abyssSave() {
+  const save = JSON.parse(fs.readFileSync(SAVE_PATH, "utf8"));
+  save.currentMapId = "abyss-F40";
+  save.abyssFloor = 40;
+  save.abyssBest = 40;
+  save.player.x = 480;
+  save.player.y = 780;
+  save.player.potion = 0;
+  save.abyssRun = { seed: 5, blessings: [] };
+  save.mapProgress = save.mapProgress || {};
+  save.mapProgress["abyss-F40"] = { kills: 0, need: 5, bossDefeated: false, completed: false };
+  return save;
+}
+
+async function boot(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    serviceWorkers: "block"
+  });
+  await context.addInitScript(
+    ({ key, save }) => {
+      if (sessionStorage.getItem("__deepShopSeeded")) return;
+      localStorage.setItem(key, JSON.stringify(save));
+      sessionStorage.setItem("__deepShopSeeded", "1");
+    },
+    { key: SAVE_KEY, save: abyssSave() }
+  );
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(String(error)));
+  await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === "abyss-F40", null, { timeout: 30000 });
+  await waitForDeferredCss(page);
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.renderAll());
+  return { context, page, pageErrors };
+}
+
+// 站进本图城镇中心（商店只在城镇营业），给足金币并打开商店浮层。
+async function openShopIn(page, mapId) {
+  await page.evaluate((id) => window.__ONEKNIFE_E2E__.maps.load(), mapId);
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__.maps.ready, null, { timeout: 30000 });
+  const entry = (await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog())).find((map) => map.id === mapId);
+  assert.ok(entry, `catalog 里必须能找到 ${mapId}`);
+  await page.evaluate(
+    (payload) => {
+      const api = window.__ONEKNIFE_E2E__.testApi;
+      api.loadMap(payload.id, payload.x, payload.y, true);
+      const state = api.state();
+      state.player.gold = 5000;
+      state.player.potion = 0;
+      api.renderAll();
+    },
+    { id: entry.id, x: entry.safePoint.x, y: entry.safePoint.y }
+  );
+  await page.waitForTimeout(500);
+  await page.keyboard.press("f");
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__.testApi.state().shopOpen === true, null, { timeout: 10000 });
+  await page.waitForSelector("#shopGoods .shop-good", { state: "visible", timeout: 10000 });
+  await page.waitForTimeout(300);
+}
+
+function potionRowText(page) {
+  return page.evaluate(() => {
+    const row = [...document.querySelectorAll("#shopGoods .shop-good")].find((node) => node.textContent.includes("生命药水"));
+    return row ? row.textContent.replace(/\s+/g, " ").trim() : "";
+  });
+}
+
+(async () => {
+  const browser = await chromium.launch(browserLaunchOptions());
+  try {
+    const { context, page, pageErrors } = await boot(browser);
+
+    // A. 深层（abyss-F40）：显示 72 + 折扣说明，且「买满」按 72 报价
+    await openShopIn(page, "abyss-F40");
+    const deepRow = await potionRowText(page);
+    assert.match(deepRow, new RegExp(`${DEEP_PRICE} 金币`), `深层商品行必须显示 ${DEEP_PRICE} 金币，实测：${deepRow}`);
+    assert.doesNotMatch(deepRow, new RegExp(`${TOWN_PRICE} 金币`), `深层商品行不能再写 ${TOWN_PRICE} 金币，实测：${deepRow}`);
+    assert.match(deepRow, /深层军需 72（城镇 90）/, `深层商品行必须标出原价对照，实测：${deepRow}`);
+    const deepBulkLabel = await page.evaluate(() => {
+      const button = document.querySelector('#shopGoods [data-buy-full="potion"]');
+      return button ? button.textContent.trim() : "";
+    });
+    assert.equal(deepBulkLabel, "买满 10 瓶", `深层买满按钮文案，实测：${deepBulkLabel}`);
+
+    // B. 真点单瓶：扣 72，不是 90
+    const before = await page.evaluate(() => {
+      const state = window.__ONEKNIFE_E2E__.testApi.state();
+      return { gold: state.player.gold, potion: state.player.potion };
+    });
+    await page.click('#shopGoods [data-buy="potion"]');
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => {
+      const state = window.__ONEKNIFE_E2E__.testApi.state();
+      return { gold: state.player.gold, potion: state.player.potion, cap: state.potionCap };
+    });
+    assert.equal(after.potion, before.potion + 1, "单瓶购买必须到账 1 瓶");
+    assert.equal(before.gold - after.gold, DEEP_PRICE, `深层单瓶实扣必须是 ${DEEP_PRICE}，实测扣了 ${before.gold - after.gold}`);
+
+    // C. 真点「买满」：扣 720（10 × 72）
+    await page.click('#shopGoods [data-buy-full="potion"]');
+    await page.waitForTimeout(300);
+    const bulk = await page.evaluate(() => {
+      const state = window.__ONEKNIFE_E2E__.testApi.state();
+      return { gold: state.player.gold, potion: state.player.potion };
+    });
+    const capped = after.cap >= 0;
+    if (!capped) {
+      assert.equal(bulk.potion, after.potion + 10, "买满必须一次到账 10 瓶");
+      assert.equal(after.gold - bulk.gold, DEEP_PRICE * 10, `深层买满必须扣 ${DEEP_PRICE * 10}`);
+    } else {
+      // 限带地图（烬火道士深层 cap=2）里「买满」会被上限收缩，只验扣钱按 72 计
+      const bought = bulk.potion - after.potion;
+      assert.equal(after.gold - bulk.gold, DEEP_PRICE * bought, `限带地图买满按实得瓶数 × ${DEEP_PRICE} 扣钱`);
+    }
+
+    // D. 回城镇（第一章）：价格逐字回到 90，且不再出现折扣说明
+    const townId = (await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog())).find((map) => /^stage_\d+$/.test(map.id)).id;
+    await openShopIn(page, townId);
+    const townRow = await potionRowText(page);
+    assert.match(townRow, new RegExp(`${TOWN_PRICE} 金币`), `城镇商品行必须回到 ${TOWN_PRICE} 金币，实测：${townRow}`);
+    assert.doesNotMatch(townRow, /深层军需/, `城镇不能残留深层折扣说明，实测：${townRow}`);
+    const townBefore = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.gold);
+    await page.click('#shopGoods [data-buy="potion"]');
+    await page.waitForTimeout(300);
+    const townAfter = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.gold);
+    assert.equal(townBefore - townAfter, TOWN_PRICE, `城镇单瓶实扣必须是 ${TOWN_PRICE}，实测扣了 ${townBefore - townAfter}`);
+
+    assert.deepEqual(pageErrors, [], `不得有 pageerror：${pageErrors.join(" | ")}`);
+    console.log("[deep-potion-price] OK：深层 72（买满 720）/ 城镇 90，界面与结算一致");
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(`[deep-potion-price] FAIL ${error?.message || error}`);
+  process.exit(1);
+});

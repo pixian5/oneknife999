@@ -448,6 +448,7 @@ async function main() {
         if (BUY_BULK) {
           // 0.11.427：一次成交。want 只用于对账（按钮自己按上限/金币收缩，不做半买）。
           const before = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion || 0);
+          const goldBefore = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.gold || 0);
           const bulk = page.locator('[data-buy-full="potion"]');
           const usable = (await bulk.count()) > 0 && !(await bulk.isDisabled().catch(() => true));
           if (usable) {
@@ -457,7 +458,9 @@ async function main() {
             const after = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion || 0);
             if (after > before) {
               bought += after - before;
-              goldSpent += 90 * (after - before);
+              // 0.11.435：按真实金币差额记账（深层 8 折后 90 金/瓶的假设会让「花多少」虚高 25%）。
+              const goldAfter = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.gold || 0);
+              goldSpent += Math.max(0, goldBefore - goldAfter);
             }
             bulkMiss += after > before ? 0 : 1;
           } else {
@@ -468,6 +471,7 @@ async function main() {
           for (let index = 0; index < want; index += 1) {
             const before = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion || 0);
             buyClicks += 1;
+            const goldBefore = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.gold || 0);
             await page
               .locator('[data-buy="potion"]')
               .click({ force: true })
@@ -476,7 +480,8 @@ async function main() {
             const after = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.potion || 0);
             if (after > before) {
               bought += after - before;
-              goldSpent += 90 * (after - before);
+              const goldAfter = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.gold || 0);
+              goldSpent += Math.max(0, goldBefore - goldAfter);
             } else {
               break; // 买不动了（上限/金币），别再空点。
             }

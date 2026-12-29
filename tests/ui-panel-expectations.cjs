@@ -16,12 +16,12 @@
 //      词缀条数不变、锁定态在重铸后自动清除；
 //   ⑨ 商店满包兑换：12 格装备全满时点「印记兑换」必须拒绝（印记不减、包不变、有 toast 提示），
 //      但买材料仍应成功（材料同名堆叠，不占格）；
-//   ⑩ 商店购买：买黑铁矿石「金币恰少 60 / 同堆叠 +1 / 背包格数不变」，买药水「金币恰少 90 / 药水 +1」，
+//   ⑩ 商店购买：买黑铁矿石「金币恰少 60 / 同堆叠 +1 / 背包格数不变」，买药水「金币恰少 72（深层 8 折）/ 药水 +1」，
 //      再把金币压到 30 → 买不起的按钮必须 disabled 且点不动（钱不够不能硬买）；
 //   ⑪ 祝福面板提示：深层三选一的面板盖着时（世界暂停）按 T 必须提示「先选一张深层祝福」，
 //      且不许换图 —— 面板没有关闭键、Esc 也被它捕获，旧提示「点画布 / 按 Esc」两条都是死路；
 //   ⑫ 深层补给点开店：stage_100 按 T 进深层 → 站进补给点按 F 开杂货商（世界暂停）→ 买一瓶药
-//      「金币恰少 90 / 药水 +1」→ 再按 F 关店且世界恢复 —— 深层续航的唯一来源，此前零覆盖；
+//      「金币恰少 72（深层 8 折）/ 药水 +1」→ 再按 F 关店且世界恢复 —— 深层续航的唯一来源，此前零覆盖；
 //   ⑬ 满级经验条：41 级标题「已满级 Lv.41 · 经验不再累计」，降回 40 级必须变回「升级进度」；
 //   ⑭ 深层补给点首次提示：第一次进深层必须提示「站进去按 F 开杂货商补药」，并落 localStorage 标记；
 //   ⑮ 残血喝药脉冲：35% 且药水 >0 时 `#potionBtn` 带 `urgent`，药水 0 或血线正常时必须去掉；
@@ -554,7 +554,7 @@ async function checkShopBuy(page) {
     `买药水金币没有恰好 -${potionPrice}（${mid.player.gold} → ${afterPotion.player.gold}）`
   );
 
-  // —— 买不起：把金币压到 30（低于药水 90），按钮必须 disabled 且点了不掉药也不扣钱 ——
+  // —— 买不起：把金币压到 30（低于药水价 72/90），按钮必须 disabled 且点了不掉药也不扣钱 ——
   const restoreGold = afterPotion.player.gold;
   await page.evaluate(() => {
     const api = window.__ONEKNIFE_E2E__;
@@ -865,13 +865,15 @@ async function checkDeepSupplyShop(page) {
     const st = window.__ONEKNIFE_E2E__.testApi.state();
     return { gold: st.player.gold, potion: st.player.potion };
   });
-  assert.equal(afterBuy.gold, goldBefore - 90, `深层买药应恰好少 90 金币（${goldBefore} → ${afterBuy.gold}）`);
+  // 0.11.435：深层补给点药水 8 折（72 金），城镇仍是 90 —— 这里必须按深层价断言，
+  // 否则「界面显示 72、结算按 90 扣」这种最坏错法反而会被旧断言放过。
+  assert.equal(afterBuy.gold, goldBefore - 72, `深层买药应恰好少 72 金币（${goldBefore} → ${afterBuy.gold}）`);
   assert.equal(afterBuy.potion, potionBefore + 1, `深层买药应到货 1 瓶（${potionBefore} → ${afterBuy.potion}）`);
   // 0.11.422：买完的 toast 直接报「本图 N/M 瓶」，省得玩家开背包数瓶子。
   const buyToast = (await page.evaluate(() => document.getElementById("toast")?.innerText || "")).replace(/\s+/g, " ");
   assert.match(buyToast, new RegExp(`本图 ${afterBuy.potion}/\\d+ 瓶`), `买药 toast 应报本图瓶数（实际「${buyToast}」）`);
 
-  // 0.11.421：带满本图上限后再点「买药」必须是死路（进图会被上限削掉 = 90 金币白花）。
+  // 0.11.421：带满本图上限后再点「买药」必须是死路（进图会被上限削掉 = 一瓶钱白花，0.11.435 起深层是 72）。
   // 这一层在 UI 上体现为按钮变灰 + 「已带满」标签，逻辑层拦截由 tests/unit/shop.test.mjs 守。
   const capNow = await page.evaluate(() => {
     const st = window.__ONEKNIFE_E2E__.testApi.state();
@@ -1396,10 +1398,11 @@ async function checkPotionBulkBuy(page) {
     await page.waitForTimeout(150);
   }
   assert.equal(after.potion, before.cap, `买满应一次顶到上限（${before.potion} → ${after.potion}，cap ${before.cap}）`);
+  // 0.11.435：深层 8 折，买满必须按 72/瓶 结算（界面报价与实扣同一口径）。
   assert.equal(
     after.gold,
-    before.gold - (before.cap - before.potion) * 90,
-    `买满应恰好扣 ${(before.cap - before.potion) * 90} 金币（${before.gold} → ${after.gold}）`
+    before.gold - (before.cap - before.potion) * 72,
+    `买满应恰好扣 ${(before.cap - before.potion) * 72} 金币（${before.gold} → ${after.gold}）`
   );
   assert.ok(
     [...toastLines].some((line) => /生命药水 \+3（本图 4\/4 瓶）/.test(line)),
