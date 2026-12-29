@@ -124,6 +124,18 @@ if (!budget.ok) {
   process.exit(1);
 }
 
+// 0.11.443：深层档位梯度的两套正式口径都要过。
+//   ① 默认（站射程只普攻）= 主力打法；② ENGAGE=0.5（一半时间贴脸）= 真实玩家的混合打法。
+// 100% 贴脸（`deep:band:bound`）是病态上界，只作观察，不进闸门（它必然在低档更狠，说明的是补偿设计而非难度）。
+const deepBand = await runStep("deep-band", [
+  { command: NPM, args: ["run", "deep:band"] },
+  { command: NPM, args: ["run", "deep:band:mix"] }
+]);
+if (!deepBand.ok) {
+  console.error("RELEASE PREFLIGHT FAIL: deep-band");
+  process.exit(1);
+}
+
 let ui = { ok: true, elapsed: 0 };
 let server = null;
 let uiFailure = null;

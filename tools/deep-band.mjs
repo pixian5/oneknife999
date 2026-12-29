@@ -39,6 +39,19 @@ const argValue = (name, fallback) => {
   return hit ? hit.slice(name.length + 3) : fallback;
 };
 
+// 0.11.443：打法口径。同一套闸门要能分别回答三个问题：
+//   ① 默认（ENGAGE 未设）=「站射程只普攻」——主力打法，硬闸门 + 单调；
+//   ② ENGAGE=0.5 =「一半时间贴脸」——真实玩家的混合打法，硬闸门 + 单调；
+//   ③ ENGAGE=melee =「100% 贴脸」——最坏上界，只作观察（`--mono=0` 跳过单调，阈值另给）。
+const SCENARIO = (() => {
+  const raw = String(process.env.ENGAGE || "").trim();
+  if (raw === "melee") return "100% 贴脸（上界，只观察）";
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 0) return `${Math.round(Math.min(1, n) * 100)}% 贴脸（混合打法）`;
+  return "站射程只普攻（主力打法）";
+})();
+const ENFORCE_MONO = String(argValue("mono", "1")).trim() !== "0";
+
 const TIERS = String(argValue("tiers", "normal,ember,ashen"))
   .split(",")
   .map((item) => item.trim())
@@ -177,7 +190,9 @@ const print = (line) => process.stdout.write(`${line}\n`);
 const RAN = TIER_ORDER.filter((tier) => table.has(tier));
 const EXTRA = [...table.keys()].filter((tier) => !TIER_ORDER.includes(tier));
 const shown = [...RAN, ...EXTRA];
-print(`[deep-band] F${FROM}–F${TO} · ${SEEDS} 种子 · 硬闸门 平均死/层 ≤ ${MAX_DEATHS}`);
+print(
+  `[deep-band] F${FROM}–F${TO} · ${SEEDS} 种子 · 硬闸门 平均死/层 ≤ ${MAX_DEATHS} · 打法：${SCENARIO}${ENFORCE_MONO ? "" : " · 单调不判"}`
+);
 print(`档位    ${CLASSES.map((id) => id.padEnd(10)).join("")}`);
 let failed = 0;
 for (const tier of shown) {
@@ -228,7 +243,8 @@ if (maxDeaths < NOREF_LEVEL) {
   console.error(`[deep-band] NOREF 下一步：npm run deep:anchor 量同层真机的每击/出手/承伤，再决定改模拟器还是改系数。`);
   process.exit(2);
 }
-const monoProblems = checkMonotonic(table);
+const monoProblems = ENFORCE_MONO ? checkMonotonic(table) : [];
+if (!ENFORCE_MONO) print("[deep-band] 单调检查已跳过（--mono=0）：这一档只作最坏上界观察，不判梯度。");
 if (monoProblems.length) {
   for (const item of monoProblems) console.error(`[deep-band] FAIL 档位单调：${item}`);
   process.exit(1);
