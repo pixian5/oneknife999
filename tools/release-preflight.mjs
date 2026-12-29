@@ -147,10 +147,25 @@ let ui = { ok: true, elapsed: 0 };
 let server = null;
 let uiFailure = null;
 let soak = { ok: true, elapsed: 0 };
+let boss = { ok: true, elapsed: 0, skipped: true };
 if (!skipUi) {
   try {
     const started = performance.now();
     server = await startUiServer();
+    // 0.11.451：真机可完成性**报告段**（warn-only）。`deep:band` 是模拟器口径（完美走位），深层恒 0 死，
+    // 测不到「首领打不完」；这一段用真实浏览器量 F30 烬火首领战并打印数字，但不阻断发版：
+    // 本机只有 2 核，浏览器游戏的出手节律会随 CPU 竞争漂移（同一层冷机 32s/0 死，
+    // 紧接 deep-band 之后同一命令会变成 90s 剩 5%/死 2 次），拿它当硬闸门只会制造假红。
+    // 真正的可完成性判定用 `npm run deep:boss` 人工/夜间跑（工具退出码 0/3）。
+    const bossStarted = performance.now();
+    const bossCode =
+      process.env.ONEKNIFE_SKIP_BOSS === "1" ? 0 : await run(NPM, ["run", "deep:boss"], { ...process.env, ONEKNIFE_URL: server.url });
+    boss = {
+      ok: bossCode === 0,
+      elapsed: performance.now() - bossStarted,
+      skipped: process.env.ONEKNIFE_SKIP_BOSS === "1"
+    };
+    if (!boss.ok) console.warn("[release-preflight] WARN: deep-boss 未通过（仅报告，不阻断）");
     // 0.11.444：长局 soak（180 秒、8 次采样）排在 UI 之前 —— 两者共用同一个静态服务，
     // 且 soak 便宜得多：内存/贴图泄漏、掉帧这类问题先暴露，就不用白跑 20 分钟 UI。
     const soakStarted = performance.now();
@@ -178,6 +193,7 @@ const parts = [
   `three-end${strictThreeEnd ? "(strict)" : ""} ${seconds(threeEnd.elapsed)}`,
   `budget ${seconds(budget.elapsed)}`,
   `deep-band ${seconds(deepBand.elapsed)}`,
+  boss.skipped ? "deep-boss skipped" : `deep-boss(warn) ${seconds(boss.elapsed)}`,
   skipUi ? "soak skipped" : `soak ${seconds(soak.elapsed)}`,
   skipUi ? "ui skipped" : `ui${fullUi ? "(full)" : ""} ${seconds(ui.elapsed)}`
 ];

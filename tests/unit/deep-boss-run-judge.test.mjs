@@ -1,0 +1,55 @@
+// 0.11.451：真机首领战可完成性闸门（deep:boss）的判据与接线。
+// 背景：`deep:band` 是模拟器口径（完美走位），深层死亡恒 0，测不到「首领打不完」；
+// 0.11.451 用真实浏览器量出 F40 烬火 37.7/38.0/38.4s 击杀、0 死，F200/F300 120s 只打掉 57–63%、死 5–6 次。
+// 于是闸门只锁「F40 是否还能打完」，并把判据抽成纯函数，避免阈值随改动悄悄漂移。
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { judgeBossRun } = require("../../tools/deep-boss-run.cjs");
+const preflight = readFileSync(new URL("../../tools/release-preflight.mjs", import.meta.url), "utf8");
+const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+
+const pass = { killed: true, killSeconds: 38, deaths: 0, bossHpPctEnd: 100, secs: 90 };
+
+test("击杀且在阈值内 → 通过", () => {
+  assert.equal(judgeBossRun(pass).ok, true);
+});
+
+test("未击杀 → 拦住，并说清剩多少血", () => {
+  const verdict = judgeBossRun({ killed: false, secs: 120, bossHpPctEnd: 43, deaths: 6 });
+  assert.equal(verdict.ok, false);
+  assert.match(verdict.problems.join("；"), /未击杀/);
+  assert.match(verdict.problems.join("；"), /43%/);
+});
+
+test("超时 / 超死 → 拦住（默认 90s、0 死）", () => {
+  const slow = judgeBossRun({ ...pass, killSeconds: 95 });
+  assert.equal(slow.ok, false);
+  assert.match(slow.problems.join("；"), /95s 超过 90s/);
+  const deadly = judgeBossRun({ ...pass, deaths: 1 });
+  assert.equal(deadly.ok, false);
+  assert.match(deadly.problems.join("；"), /死亡 1 次超过 0/);
+});
+
+test("空结果不崩也不误判通过", () => {
+  assert.equal(judgeBossRun(null).ok, false);
+  assert.equal(judgeBossRun(undefined).ok, false);
+});
+
+test("闸门接线：deep:boss 跑烬火 F30（真实携带上限下唯一稳定可完成档），preflight 串进发版流程且可显式跳过", () => {
+  assert.match(pkg.scripts["deep:boss"], /TIER=ember/, "闸门必须跑真实主力档");
+  // 锚点层选 F30 而不是 F40：0.11.451 实测 F30 32.0/32.1s 0 死（真实 3 瓶上限），
+  // F40 在真实上限下 90s 未击杀、死 3 次 —— 那是「待决调参」，不适合当闸门。
+  assert.match(pkg.scripts["deep:boss"], /FLOOR=30/, "闸门锚点层是 F30");
+  assert.match(pkg.scripts["deep:boss"], /MAX_SECONDS=60/, "阈值 60s（实测 32s 的 1.87 倍余量）");
+  assert.match(preflight, /run", "deep:boss"/, "preflight 要真的执行 deep:boss");
+  // 2 核机器上真机读数会随 CPU 竞争漂移 2–3 倍，所以这一段只能是报告段：失败打 WARN 不阻断。
+  assert.match(preflight, /WARN: deep-boss 未通过（仅报告，不阻断）/, "deep-boss 在 preflight 里必须 warn-only");
+  assert.doesNotMatch(preflight, /FAIL: deep-boss/, "不能让 deep-boss 阻断发版");
+  assert.match(preflight, /ONEKNIFE_SKIP_BOSS/, "要留显式跳过开关（离线/夜间备检环境）");
+  // 跳过必须是显式的：默认没有开关就必须跑，否则闸门会悄悄失效。
+  assert.match(preflight, /ONEKNIFE_SKIP_BOSS === "1"[\s\S]{0,120}deep:boss/, "默认路径必须执行闸门");
+});

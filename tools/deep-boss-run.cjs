@@ -1,0 +1,249 @@
+#!/usr/bin/env node
+// 0.11.451：深层首领战「真机可完成性」探针（Deep Boss Run）。
+//
+// 为什么需要它：`deep:band` 是模拟器口径（完美走位），深层死亡恒 0，测不到「真机打不过首领」；
+// `deep:anchor` 只量 8 秒窗口的出手/承伤，不回答「这一层到底能不能打完」。
+// 0.11.451 用它量出真机事实：F30–F60 玩家输出恒 ~1,800/秒、首领 HP 59k→107k、承伤 160/秒，
+// 即击杀需 33–55 秒而生存只有 ~9 秒 —— 单挑首领在真机上是数学不可完成的。
+//
+// 本工具只做测量（真实浏览器 + 真人键位：X 普攻、1/2/3 轮转技能、Q 喝药），不改任何玩法数值。
+//
+// 用法：
+//   node tools/deep-boss-run.cjs                     # abyss-F40 · mage-100 · 90 秒
+//   FLOOR=30 SECS=120 node tools/deep-boss-run.cjs
+//   SAVE=saves/taoist-100-complete.json FLOOR=35 node tools/deep-boss-run.cjs
+//   node tools/deep-boss-run.cjs --json              # 只输出一行 BOSS-RUN {...}
+//
+// 退出码：0 = 首领被击杀（可完成）；3 = 超时未击杀（不可完成）；1 = 环境/存档错误。
+const fs = require("node:fs");
+const path = require("node:path");
+const { execSync } = require("node:child_process");
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("../tests/browser-options.cjs");
+
+const FLOOR = Math.max(1, Number(process.env.FLOOR) || 40);
+const SECS = Math.max(10, Number(process.env.SECS) || 90);
+const SAVE_PATH = process.env.SAVE || path.join(__dirname, "..", "saves", "mage-100-complete.json");
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+const SAVE_KEY = "oneknife999-prototype-save-v4";
+const JSON_ONLY = process.argv.includes("--json");
+const MAP_ID = `abyss-F${FLOOR}`;
+// 喝药线：真人看到血量掉到 55% 就会按 Q（与 0.11.431 的 POTION_AT=0.3 不同，那是「血线探针」口径，
+// 这里要的是「保命打完整场」）。
+const POTION_AT = Number(process.env.POTION_AT) || 0.55;
+// 档位：闸门跑真实主力档（烬火 ember），默认沿用存档自带难度。
+const TIER = String(process.env.TIER || "").trim();
+
+// 判据（抽成纯函数，便于单测覆盖）：闸门只关心「这一层到底能不能打完」。
+// maxSeconds 取 90：F40 烬火实测 37.7s，2.4 倍余量足以吸收机器抖动，又能拦住「首领 HP/承伤翻倍」这类回归。
+function judgeBossRun(result, { maxSeconds = 90, maxDeaths = 0 } = {}) {
+  const problems = [];
+  if (!result || typeof result !== "object") return { ok: false, problems: ["没有结果"] };
+  if (!result.killed) problems.push(`未击杀（${result.secs}s 后首领剩 ${result.bossHpPctEnd}%）`);
+  else if (Number(result.killSeconds) > maxSeconds) {
+    problems.push(`击杀耗时 ${result.killSeconds}s 超过 ${maxSeconds}s`);
+  }
+  if (Number(result.deaths) > maxDeaths) problems.push(`死亡 ${result.deaths} 次超过 ${maxDeaths}`);
+  return { ok: problems.length === 0, problems };
+}
+module.exports = { judgeBossRun };
+
+const log = (line) => {
+  if (!JSON_ONLY) process.stdout.write(`${line}\n`);
+};
+
+// 与 deep-anchor 同一条独占约束：CPU 争抢会污染输出/承伤读数。
+function assertExclusive() {
+  if (process.env.ALLOW_SHARED_RUN === "1") return;
+  let procs = "";
+  try {
+    procs = execSync("pgrep -af 'ui-suite|ui-panel-expectations|click-coverage|u[0-9]{3}s\\.mjs|hunt-bot' || true", {
+      encoding: "utf8"
+    });
+  } catch {
+    procs = "";
+  }
+  const own = procs
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.includes("deep-boss-run") && !line.includes("pgrep -af"));
+  if (!own.length) return;
+  log(`[boss-run] 拒跑：检测到其它测试进程在跑（${own.length} 个），读数会被 CPU 争抢污染`);
+  own.slice(0, 3).forEach((line) => log(`  · ${line.slice(0, 110)}`));
+  log("[boss-run] 想强行并发跑请设 ALLOW_SHARED_RUN=1");
+  process.exit(2);
+}
+
+async function main() {
+  assertExclusive();
+  if (!fs.existsSync(SAVE_PATH)) {
+    console.error(`[boss-run] 存档不存在：${SAVE_PATH}`);
+    process.exit(1);
+  }
+  const save = JSON.parse(fs.readFileSync(SAVE_PATH, "utf8"));
+  save.currentMapId = MAP_ID;
+  save.abyssFloor = FLOOR;
+  save.abyssBest = Math.max(FLOOR, Number(save.abyssBest) || 0);
+  // 携带量不在存档里伪造：深层上限由 `potionRules().cap` 在进层时决定（烬火法师 3 瓶），
+  // 探针必须按**真实上限**起手，否则「0 死」只证明「药水管够」，不是玩家能打完。
+  save.player.hp = save.player.maxHp;
+  save.player.deaths = 0;
+  if (TIER) save.difficulty = TIER;
+
+  const browser = await chromium.launch(browserLaunchOptions());
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+  await context.addInitScript(
+    ({ key, save }) => {
+      if (sessionStorage.getItem("__bossRunSeeded")) return;
+      localStorage.setItem(key, JSON.stringify(save));
+      sessionStorage.setItem("__bossRunSeeded", "1");
+    },
+    { key: SAVE_KEY, save }
+  );
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(String(error)));
+  try {
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction((id) => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === id, MAP_ID, {
+      timeout: 30000
+    });
+    await page.waitForTimeout(600);
+
+    // 开局：站到首领 50px 内（法师射程内），满血满药，死亡数清零。
+    const setup = await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__;
+      const state = api.testApi.state();
+      const boss = (state.entities || []).find((entity) => entity.boss);
+      if (!boss) return null;
+      state.player.x = boss.x + 50;
+      state.player.y = boss.y;
+      state.player.hp = state.player.maxHp;
+      // 真实携带上限：`state.potionCap > 0` 时按它起手（-1 = 不限带）。
+      const cap = Number(state.potionCap);
+      state.player.potion = cap > 0 ? cap : Math.max(9, state.player.potion || 0);
+      state.player.deaths = 0;
+      api.modules.render.renderAll();
+      return {
+        bossName: boss.name,
+        bossMaxHp: Math.round(boss.maxHp),
+        bossAtk: Math.round(boss.attack),
+        playerMaxHp: Math.round(state.player.maxHp),
+        playerLevel: state.player.level,
+        potionStart: state.player.potion,
+        potionCap: Number(state.potionCap)
+      };
+    });
+    if (!setup) {
+      console.error(`[boss-run] ${MAP_ID} 上找不到首领实体`);
+      await browser.close();
+      process.exit(1);
+    }
+    log(
+      `[boss-run] ${MAP_ID} · 首领 ${setup.bossName}（HP ${setup.bossMaxHp} / 攻 ${setup.bossAtk}）· 玩家 Lv${setup.playerLevel} HP ${setup.playerMaxHp} · 药 ${setup.potionStart} · 上限 ${SECS}s`
+    );
+
+    // 真人节律：X 每 90ms，1/2/3 每 400ms 轮转，Q 在血量低于 POTION_AT 且 1.2s 内没喝过时按一次。
+    const startedAt = Date.now();
+    let nextPress = 0;
+    let nextSkill = 0;
+    let nextPotion = 0;
+    let skillIndex = 0;
+    let killed = false;
+    let killElapsedMs = 0;
+    let lastBossHp = setup.bossMaxHp;
+    let damageDealt = 0;
+    let damageTaken = 0;
+    let lastHp = setup.playerMaxHp;
+    let potionsUsed = 0;
+    let deaths = 0;
+    let lastDeaths = 0;
+    while (Date.now() - startedAt < SECS * 1000) {
+      const now = Date.now();
+      if (now >= nextPress) {
+        await page.keyboard.press("KeyX");
+        nextPress = now + 90;
+      }
+      if (now >= nextSkill) {
+        await page.keyboard.press(`Digit${(skillIndex % 3) + 1}`);
+        skillIndex += 1;
+        nextSkill = now + 400;
+      }
+      const row = await page.evaluate(() => {
+        const state = window.__ONEKNIFE_E2E__.testApi.state();
+        const boss = (state.entities || []).find((entity) => entity.boss);
+        return {
+          bossHp: boss ? Math.round(boss.hp) : 0,
+          bossAlive: Boolean(boss && boss.alive),
+          hp: Math.round(state.player.hp),
+          maxHp: Math.round(state.player.maxHp),
+          potion: state.player.potion,
+          deaths: state.player.deaths || 0
+        };
+      });
+      if (row.bossHp < lastBossHp) damageDealt += lastBossHp - row.bossHp;
+      lastBossHp = row.bossHp;
+      if (row.hp < lastHp) damageTaken += lastHp - row.hp;
+      lastHp = row.hp;
+      if (row.deaths > lastDeaths) {
+        deaths += row.deaths - lastDeaths;
+        lastDeaths = row.deaths;
+      }
+      if (now >= nextPotion && row.potion > 0 && row.hp > 0 && row.hp / row.maxHp < POTION_AT) {
+        await page.keyboard.press("KeyQ");
+        potionsUsed += 1;
+        nextPotion = now + 1200;
+      }
+      if (!row.bossAlive) {
+        killed = true;
+        killElapsedMs = now - startedAt;
+        break;
+      }
+      if (!JSON_ONLY && now - startedAt > 0 && (now - startedAt) % 15000 < 120) {
+        log(
+          `[boss-run] +${Math.round((now - startedAt) / 1000)}s 首领 ${Math.round((row.bossHp / Math.max(1, lastBossHp || 1)) * 100)}%… HP ${row.hp}/${row.maxHp} 药 ${row.potion} 死 ${deaths}`
+        );
+      }
+      await page.waitForTimeout(90);
+    }
+
+    const result = {
+      floor: FLOOR,
+      map: MAP_ID,
+      save: path.basename(SAVE_PATH),
+      secs: SECS,
+      killed,
+      killSeconds: killed ? Math.round(killElapsedMs / 100) / 10 : null,
+      bossMaxHp: setup.bossMaxHp,
+      bossHpPctEnd: Math.round((lastBossHp / Math.max(1, setup.bossMaxHp)) * 100),
+      playerMaxHp: setup.playerMaxHp,
+      dps: Math.round(damageDealt / Math.max(1, (Date.now() - startedAt) / 1000)),
+      incomingPerSecond: Math.round(damageTaken / Math.max(1, (Date.now() - startedAt) / 1000)),
+      potionsUsed,
+      deaths,
+      tier: TIER || save.difficulty || "normal",
+      pageErrors: pageErrors.length
+    };
+    // --json 下也必须输出结果行（这是给脚本吃的唯一一行）。
+    console.log(`BOSS-RUN ${JSON.stringify(result)}`);
+    // 闸门口径：击杀 + 不超时 + 不超死 → 0；否则 3（调用方只看非零）。
+    const verdict = judgeBossRun(result, {
+      maxSeconds: Number(process.env.MAX_SECONDS) || 90,
+      maxDeaths: Number(process.env.MAX_DEATHS) || 0
+    });
+    await browser.close();
+    if (verdict.ok) {
+      log(`[boss-run] PASS：F${FLOOR} ${result.tier} ${result.killSeconds}s 击杀 · 0 死 · 承伤 ${result.incomingPerSecond}/s`);
+      process.exit(0);
+    }
+    console.error(`[boss-run] FAIL：${verdict.problems.join("；")}`);
+    process.exit(3);
+  } catch (error) {
+    console.error(`[boss-run] 异常：${error?.message || error}`);
+    await browser.close().catch(() => {});
+    process.exit(1);
+  }
+}
+
+// 只在直接执行时跑；被单测 require 时只导出判据函数。
+if (require.main === module) main();
