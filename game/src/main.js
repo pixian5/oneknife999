@@ -310,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.432";
+const CURRENT_APP_VERSION = "0.11.433";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -331,6 +331,8 @@ let pendingTravel = null;
 // 0.11.328：上一次 loadMap 因深层携带上限削掉的瓶数上限（0 = 没削）。
 // 削瓶本身发生在静默 loadMap 里，玩家看到的只是「9 瓶变 3 瓶」；由 enterAbyss 的层号 toast 说明原因。
 let lastPotionCap = 0;
+// 0.11.433：同一次削瓶前玩家实际带着的瓶数（配合 lastPotionCap 拼「带 9 → 3」）。
+let lastPotionCut = 0;
 // 0.3.4 围攻上限：同一时刻只允许 1 只怪蓄力。旧实现每帧只判定「最近的一只」敌人，
 // 因此被 6 只怪围住时承伤并不会翻 6 倍；固定前摇节奏必须显式保留这个特性，否则百图会陷入死亡循环。
 const MAX_WINDUP_ATTACKERS = 1;
@@ -641,6 +643,7 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   // 0.10.34：换图后的第一帧只画地面/玩家，实体与铭牌下一帧补齐，避免换图长任务。
   gameplayFrame = 0;
   lastPotionCap = 0;
+  lastPotionCut = 0;
   // 0.10.26：读档会先于首帧进入 loadMap，这里补一次画布初始化；新档首帧已做过则跳过。
   if (!canvas.width) resizeCanvas();
   const map = MAPS[mapId];
@@ -789,8 +792,12 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
     );
     // 0.11.328：深层只能经静默 loadMap 进入，这条 toast 在深层不会播（见 0.11.327 记录）。
     // 深层改为把上限记下来，由 enterAbyss 的层号 toast 说明「9 瓶为什么只剩 3 瓶」。
-    if (deepCap) lastPotionCap = potionRule.cap;
-    else if (!silent) showToast(`灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（第 51 关起每瓶回复减半）`);
+    if (deepCap) {
+      lastPotionCap = potionRule.cap;
+      // 0.11.433：只说「限带 N 瓶」玩家不知道自己被削了几瓶（9 瓶变 3 瓶像药水凭空消失）。
+      // 把进层前后的瓶数一起记住，由 enterAbyss 的层号 toast 拼成「带 9 → 3」。
+      lastPotionCut = state.player.potion;
+    } else if (!silent) showToast(`灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（第 51 关起每瓶回复减半）`);
     state.player.potion = potionRule.cap;
   }
   if (!silent) {
@@ -3750,6 +3757,11 @@ export async function loadGame() {
     // 0.10.81：停在深层且已有祝福时，先补算数值再进图，保证首帧最大生命/防御就是加成后的值。
     if (startMap.startsWith(ABYSS_MAP_PREFIX) && state.abyssRun?.blessings?.length) await refreshAbyssRunStats();
     loadMap(startMap, state.player.x || 480, state.player.y || 780, true);
+    // 0.11.433：读档进深层同样会被「限带」削瓶，而 boot 走的是静默 loadMap（不播层号 toast），
+    // 玩家刷新后只会看到药水变少。这里补一条与按 T 下潜同口径的层号提示，把瓶数变化说清。
+    if (lastPotionCap && startMap.startsWith(ABYSS_MAP_PREFIX)) {
+      showToast(`深层第 ${state.abyssFloor || 0} 层 · 限带 ${lastPotionCap} 瓶（带 ${lastPotionCut} → ${lastPotionCap}）`);
+    }
     // 0.10.80：停在深层时立刻落一次盘，确保旧档补出的 run seed 刷新后不重 roll。
     if (startMap.startsWith(ABYSS_MAP_PREFIX)) persistGame();
     // 0.8.43：地面掉落不跨会话保存。若玩家在引导第 3 步刷新，原掉落已消失，
@@ -4019,7 +4031,9 @@ export function enterAbyss() {
   // 0.11.327：T 深入走的是静默 loadMap（不播地图名 toast），所以这条「深层第 N 层」是玩家唯一的层号反馈，
   // 必须保留——冷启动/换图进深层时才由 loadMap 那条入场 toast 承担。
   // 0.11.328：若本层入场被削瓶（烬火档深层 3 瓶上限），把原因拼在后面——否则玩家只看到药水无声消失。
-  showToast(`深层第 ${floor} 层${bossFloor ? " · 首领层" : ""}${lastPotionCap ? ` · 限带 ${lastPotionCap} 瓶` : ""}`);
+  showToast(
+    `深层第 ${floor} 层${bossFloor ? " · 首领层" : ""}${lastPotionCap ? ` · 限带 ${lastPotionCap} 瓶（带 ${lastPotionCut} → ${lastPotionCap}）` : ""}`
+  );
   // 0.11.416：补给点只有 0.11.413 的「药水见底才指路」，玩家第一次进深层根本不知道层内能买药
   // （实测 F25 那轮 7 瓶/层、药水清零后才被告知）。首次进层补一条一次性提示，用 localStorage 标记，
   // 与 CLEAR_FLAG 同套路：读不到 storage（隐私模式）就当看过，宁可少弹不要每帧重试。

@@ -125,7 +125,9 @@ const emptySlots = () => ({
     timeout: 8000
   });
   const descended = await read();
-  assert.equal(descended.toast, "深层第 6 层 · 限带 4 瓶", `深入提示要说明削瓶原因，实际「${descended.toast}」`);
+  const toastMatch = /^深层第 6 层 · 限带 4 瓶（带 (\d+) → 4）$/.exec(descended.toast);
+  assert.ok(toastMatch, `深入提示要说明削瓶前后瓶数，实际「${descended.toast}」`);
+  assert.ok(Number(toastMatch[1]) > 4, `削瓶前瓶数应大于 4，实际「${descended.toast}」`);
   assert.equal(descended.potion, 4, `削瓶后实际携带应为 4 瓶，实际 ${descended.potion}`);
 
   console.log(`ABYSS MAP TEXT PASS：${st.title} ｜ ${st.level}`);
