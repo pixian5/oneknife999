@@ -110,6 +110,10 @@ async function main() {
       bossDef: boss.defense,
       playerMaxHp: Math.round(state.player.maxHp),
       playerLevel: state.player.level,
+      bossRadius: Math.round(boss.radius || 0),
+      chaseRate: state.chaseRate ?? null,
+      bossChase: boss.chaseRate ?? null,
+      bossReach: Math.round((Number(boss.radius) + 70) * 1),
       startDist
     };
   }, START_DIST);
@@ -142,10 +146,31 @@ async function main() {
       skillIndex += 1;
       nextSkill = Date.now() + 400;
     }
+    // 0.11.440：除了血量，还要读「危险区逐类事件账本」（线上 state.diagnostics.hazards[kind] = {spawned,hit,damage}）。
+    // 承伤 = 事件数 × 单次伤害，只有把两个因子拆开，才能和模拟器的 hitBuckets 逐项对账。
     const row = await page.evaluate(() => {
       const state = window.__ONEKNIFE_E2E__.testApi.state();
       const boss = (state.entities || []).find((entity) => entity.boss);
-      return { bossHp: boss ? Math.round(boss.hp) : 0, hp: Math.round(state.player.hp), potion: state.player.potion };
+      const ds = {};
+      const diag = state.diagnostics || {};
+      const dmg = diag.damageSources || {};
+      const hitsB = diag.sourceHits || {};
+      for (const bucket of new Set([...Object.keys(dmg), ...Object.keys(hitsB)])) {
+        ds[bucket] = { hits: hitsB[bucket] || 0, damage: Math.round(dmg[bucket] || 0) };
+      }
+      const hz = {};
+      const src = (state.diagnostics && state.diagnostics.hazards) || {};
+      for (const [kind, stat] of Object.entries(src)) {
+        hz[kind] = { spawned: stat.spawned || 0, hit: stat.hit || 0, damage: Math.round(stat.damage || 0) };
+      }
+      return {
+        bossHp: boss ? Math.round(boss.hp) : 0,
+        dist: boss ? Math.round(Math.hypot(state.player.x - boss.x, state.player.y - boss.y)) : 0,
+        hp: Math.round(state.player.hp),
+        potion: state.player.potion,
+        hazards: hz,
+        sources: ds
+      };
     });
     samples.push({ t: Date.now() - startedAt, ...row });
     await page.waitForTimeout(90);
@@ -179,8 +204,41 @@ async function main() {
   const seconds = elapsedMs / 1000;
   const perHit = hits.length ? Math.round(dealt / hits.length) : 0;
   const perSwing = swings.length ? Math.round(dealt / swings.length) : 0;
+  // 危险区逐类事件增量（首次采样是基线，末次减基线）
+  const hzFirst = samples[0].hazards || {};
+  const hzLast = samples[samples.length - 1].hazards || {};
+  const hazardStats = {};
+  for (const kind of new Set([...Object.keys(hzFirst), ...Object.keys(hzLast)])) {
+    const a = hzFirst[kind] || { spawned: 0, hit: 0, damage: 0 };
+    const b = hzLast[kind] || { spawned: 0, hit: 0, damage: 0 };
+    const hit = Math.max(0, (b.hit || 0) - (a.hit || 0));
+    const damage = Math.max(0, (b.damage || 0) - (a.damage || 0));
+    hazardStats[kind] = {
+      spawned: Math.max(0, (b.spawned || 0) - (a.spawned || 0)),
+      hit,
+      damage,
+      perHit: hit ? Math.round(damage / hit) : 0
+    };
+  }
+  // 互斥归因桶增量（线上 diag.damageSources / sourceHits：普通小怪 / 深层小怪 / 首领普攻 / 首领特殊技 / 毒 / 反伤 / 热浪）
+  const srcFirst = samples[0].sources || {};
+  const srcLast = samples[samples.length - 1].sources || {};
+  const sourceStats = {};
+  for (const bucket of new Set([...Object.keys(srcFirst), ...Object.keys(srcLast)])) {
+    const a = srcFirst[bucket] || { hits: 0, damage: 0 };
+    const b = srcLast[bucket] || { hits: 0, damage: 0 };
+    const hits = Math.max(0, (b.hits || 0) - (a.hits || 0));
+    const damage = Math.max(0, (b.damage || 0) - (a.damage || 0));
+    if (hits || damage) sourceStats[bucket] = { hits, damage, perHit: hits ? Math.round(damage / hits) : 0 };
+  }
+  const endDist = samples[samples.length - 1].dist ?? 0;
+  const minDist = samples.reduce((min, row) => Math.min(min, row.dist ?? 9999), 9999);
   const result = {
     floor: FLOOR,
+    endDist,
+    minDist,
+    sourceStats,
+    hazardStats,
     map: MAP_ID,
     save: path.basename(SAVE_PATH),
     secs: Number(seconds.toFixed(1)),
@@ -199,8 +257,23 @@ async function main() {
   };
   log(
     `[deep-anchor] 输出 ${result.dealtPerSecond}/s（每手 ${perSwing} · ${result.swingsPerSecond} 手/秒 · 每击 ${perHit} × ${result.hitsPerSecond}/秒）` +
+      ` · chaseRate ${setup.chaseRate} · 距离 ${setup.startDist}→${endDist}（最近 ${minDist}）· 首领半径 ${setup.bossRadius} / reach ${setup.bossReach}` +
       ` · 承伤 ${result.incomingPerSecond}/s · 首领剩 ${(result.bossHpPctEnd * 100).toFixed(0)}% · 玩家剩 ${(result.playerHpPctEnd * 100).toFixed(0)}%`
   );
+  const srcKinds = Object.keys(sourceStats);
+  if (srcKinds.length) {
+    const parts = srcKinds.map(
+      (bucket) => `${bucket} 命中 ${sourceStats[bucket].hits} 次 / 共 ${sourceStats[bucket].damage} / 单次 ${sourceStats[bucket].perHit}`
+    );
+    log(`[deep-anchor] 承伤归因：${parts.join(" · ")}`);
+  }
+  const hzKinds = Object.keys(hazardStats);
+  if (hzKinds.length) {
+    const parts = hzKinds.map(
+      (kind) => `${kind} 触发 ${hazardStats[kind].spawned} / 命中 ${hazardStats[kind].hit} / 单次 ${hazardStats[kind].perHit}`
+    );
+    log(`[deep-anchor] 危险区逐类：${parts.join(" · ")}`);
+  }
   if (pageErrors.length) log(`[deep-anchor] pageerror ${pageErrors.length}：${pageErrors.slice(0, 3).join(" | ")}`);
 
   // 与模拟器同层数字对照（--sim-dps / --sim-incoming，从 abyss-play-sim 的 DETAIL 列取）。

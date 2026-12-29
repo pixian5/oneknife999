@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.440 — 待发布
+
+### 测量
+
+- `deep:anchor` 接上线上 `state.diagnostics.damageSources / sourceHits`，输出「谁打了几次、每次多少」；
+  新增 `endDist` / `minDist` / `bossRadius` / `bossReach` / `chaseRate` 观测。
+- **承伤归因定案**：真机「只普攻站射程 220」承伤 **46/秒**（`bossSpecial` 2×229），距离开局到结束 **220→220**；
+  「X + 轮转 1/2/3」承伤 **129/秒**（`bossNormal` 3×430），距离 **220→1**。
+  模拟器同口径默认 **49/秒** ⇒ 差 7%，**模拟器的承伤模型是对的**；此前「模拟器偏乐观 2–3 倍」是锚点自己按技能把角色送进近战。
+- 原「单次震波量 ×1.7」疑点消解：真机 `bossSpecial` 单次 229 vs 模拟器 221（差 4%）。
+
+### 工具
+
+- `tests/balance-sim.mjs` 新增 `ENGAGE=melee`：首领普攻无视距离判定并关掉风筝，模拟「按技能贴脸」的打法。
+  F40 mage 默认 0 死 → `ENGAGE=melee` **1 死/层**（承伤 1,105 → 6,750，`boss` 桶 77%）。
+- `npm run deep:band` 在 `ENGAGE=melee` 下退出码由 2（无信号）变为 **1（有信号）**：
+  `normal ✗1.9/✗1.3 · ember ✗2.1/✗1.9 · ashen 0.0/0.0/0.1` —— 新暴露「最难档更安全」的梯度反向问题（下一轮 P0）。
+
 ## 0.11.439 — 2026-12-29
 
 ### 测量

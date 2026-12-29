@@ -548,12 +548,12 @@ function resolveMonsterStrike(player, attacker, entities, shape) {
   // 0.10.98 回响：玩家 3 秒内放过技能，这次命中附带余波伤害。
   if (!NO_AFFIXES) attackPower *= echoDamageMult(attacker, player.lastSkillAge ?? 99);
   // 0.11.258 诊断：近战对首领蓄力普攻的 hit&run 躲避（默认关闭，仅模拟器）。
-  if (MELEE_KITE > 0 && attacker.boss && player.classId === "warrior" && RNG() < MELEE_KITE) {
+  if (!ENGAGE_MELEE && MELEE_KITE > 0 && attacker.boss && player.classId === "warrior" && RNG() < MELEE_KITE) {
     player.kiteCount = (player.kiteCount || 0) + 1;
     return false;
   }
   // 0.11.260 诊断：远程拉开距离（道士/法师射程 185/220 均在首领 reach 之外）。
-  if (RANGED_KITE > 0 && attacker.boss && player.classId !== "warrior" && RNG() < RANGED_KITE) {
+  if (!ENGAGE_MELEE && RANGED_KITE > 0 && attacker.boss && player.classId !== "warrior" && RNG() < RANGED_KITE) {
     player.kiteCount = (player.kiteCount || 0) + 1;
     return false;
   }
@@ -690,6 +690,10 @@ const MELEE_KITE = Math.min(0.95, Math.max(0, Number(process.env.MELEE_KITE) || 
 const RANGED_KITE = Math.min(0.95, Math.max(0, Number(process.env.RANGED_KITE) || 0));
 // 0.11.261 诊断：精英普攻的远程躲避率（默认 0 = 线上口径）。
 const RANGED_KITE_ELITE = Math.min(0.95, Math.max(0, Number(process.env.RANGED_KITE_ELITE) || 0));
+// 0.11.440：`ENGAGE=melee` —— 模拟「会按技能、把自己送进近战」的打法。
+// 真机实测（deep:anchor）：站射程只普攻 46/秒承伤；按 1/2/3 技能后距离 220→1，承伤 129/秒（全来自首领普攻 430/次）。
+// 模拟器只会第一种打法，所以深层永远 0 死。这个开关让首领普攻无视距离/风筝直接命中，用来量第二种打法。
+const ENGAGE_MELEE = String(process.env.ENGAGE || "") === "melee";
 
 const DMG_TAOIST_OVERRIDE = Math.min(3, Math.max(0, Number(process.env.DMG_TAOIST ?? 0) || 0));
 // 0.11.24 地图威胁开关：NO_THREAT=1 回到 0.11.23 口径（完全不结算 heat/storm/rot/dust），
@@ -835,7 +839,9 @@ function takeHits(player, entities, dt, aggroRange = 190) {
     // （默认 1 = 线上口径），用于验证「法师 220 / 道士 185 打 Boss，而 Boss reach≈110 根本够不着」。
     const reach = (entity.radius + 70) * (entity.boss ? bossReachMultiplier(player.stageNo) : 1) * shape.rangeMult;
     if (distance(player, entity) <= aggroRange) entity.aggro = true;
-    const inRange = distance(player, entity) <= reach;
+    // 0.11.440：ENGAGE=melee 时，首领普攻视为「玩家已贴到身边」——直接判定在范围内，
+    // 用来模拟真机上「按技能 ⇒ 距离 220→1 ⇒ 吃首领普攻 430/次」那种打法。
+    const inRange = ENGAGE_MELEE && entity.boss ? true : distance(player, entity) <= reach;
     if (step.strike) {
       // 出手即锁全局闸门，不论命中还是落空；狂怒精英在 20% 血以下闸门 ×0.75。
       player.attackGate = rules.gate * shape.gateMult * enrageGateMult(entity);
