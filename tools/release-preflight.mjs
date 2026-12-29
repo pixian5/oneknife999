@@ -129,9 +129,14 @@ if (!budget.ok) {
 // 0.11.443：深层档位梯度的两套正式口径都要过。
 //   ① 默认（站射程只普攻）= 主力打法；② ENGAGE=0.5（一半时间贴脸）= 真实玩家的混合打法。
 // 100% 贴脸（`deep:band:bound`）是病态上界，只作观察，不进闸门（它必然在低档更狠，说明的是补偿设计而非难度）。
+// 0.11.450：闸门默认走「快速档」（4 种子，约 14s/套），10 种子的夜间档留 `deep:band:night`。
+// 依据：4 种子与 10 种子在 311–330 段结论一致（0/0/0 · 0/0/0 · 0/0.7/0.3，+0.33），
+// 差别只在极端种子；每天夜跑一次 10 种子即可覆盖，不必每次发版都付 43s。
+// 需要严格口径时用 `ONEKNIFE_DEEP_BAND_NIGHT=1 node tools/release-preflight.mjs`。
+const deepBandNight = process.env.ONEKNIFE_DEEP_BAND_NIGHT === "1";
 const deepBand = await runStep("deep-band", [
-  { command: NPM, args: ["run", "deep:band"] },
-  { command: NPM, args: ["run", "deep:band:mix"] }
+  { command: NPM, args: ["run", deepBandNight ? "deep:band:night" : "deep:band:fast"] },
+  { command: NPM, args: ["run", "deep:band:mix:fast"] }
 ]);
 if (!deepBand.ok) {
   console.error("RELEASE PREFLIGHT FAIL: deep-band");
