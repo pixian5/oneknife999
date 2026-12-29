@@ -2272,7 +2272,10 @@ function simulateMap(player, map, rule, stats, logLine) {
 }
 
 // 技能循环：返回 true 表示本帧放了一个技能（优先单目标高倍率，范围技能在多怪/Boss 时使用）。
+// 0.11.438 诊断开关：NO_SKILLS=1 关掉技能循环，只靠普攻，用于和 deep:anchor（真机只按 X 普攻）做同口径对照。
+const NO_SKILLS = process.env.NO_SKILLS === "1";
 function trySkills(player, target, entities) {
+  if (NO_SKILLS) return false;
   const hero = player.hero;
   for (let index = 0; index < hero.skills.length; index += 1) {
     const skill = hero.skills[index];

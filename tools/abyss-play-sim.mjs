@@ -14,8 +14,11 @@
 //   - 深层怪物 = buildAbyssMap 的档位表 × abyssMultipliers(层) × 难度档（模拟器内 TIER_MONSTER_*）；
 //   - 首领攻击乘完后过 capAbyssBossAttack（F231+ 上限 1,500），由 balance-sim 的 abyss 分支处理；
 //   - 每层清怪需求按线上深层规则取 5 只 + 击破回响。
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+// 仓库根：按本文件位置推导，禁止用工作目录当仓库根（从子目录跑会读错文件，单测 775 有守卫）。
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 import { buildAbyssMap } from "../game/src/maps.js";
 import { abyssMultipliers } from "../game/src/endgame.js";
 import { addBlessing, drawBlessingChoices, summarizeBlessings } from "../game/src/abyss-blessings.js";
@@ -34,6 +37,8 @@ const argValue = (name, fallback) => {
 // 在模块顶层就解析出 DIFFICULTY_ID / tier / TIER_*，静态 import 会把「写 env」挤到解析之后，
 // 于是 `--tier=ashen` 会静默跑成常规档。改成动态 import 才能真正量到烬火/灰烬深层。
 const TIER_ARG = argValue("tier", "");
+// 0.11.438：`--save=` / `SAVE=` 用真实存档起跑（见下方 template 注入）。
+const SAVE_ARG = argValue("save", process.env.SAVE || "");
 if (TIER_ARG) process.env.DIFFICULTY = TIER_ARG;
 const { runClass, simulateMap, maxHp, setRngSeed, wilsonInterval, meanInterval, POTION_BASE_HEAL_RATIO } =
   await import("../tests/balance-sim.mjs");
@@ -157,6 +162,29 @@ const avg = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.leng
 
 for (const { classId, result } of runners) {
   const template = clonePlayer(result.player);
+  // 0.11.438：真实存档起跑。深层平衡归因卡在「模拟器玩家每手 2,970 / 真机 803」上，唯一没定的是
+  // 「模拟器把 F40 角色练得太肥」还是「深层曲线对 12 件装的毕业角色过陡」——把存档原样喂进模拟器跑同一层，
+  // 每手伤害回到 ~800 就说明模拟器没问题（要调深层），仍 2,200+ 就说明模拟器装备生成过强（要调模拟器）。
+  if (SAVE_ARG) {
+    const save = JSON.parse(readFileSync(resolve(REPO_ROOT, SAVE_ARG), "utf8"));
+    if (save.classId && save.classId !== classId) {
+      print(`  ! --save=${SAVE_ARG} 的 classId=${save.classId} 与本次职业 ${classId} 不符，跳过注入（每轮只跑一个职业）`);
+    } else {
+      const sp = save.player || {};
+      if (Number(sp.level) > 0) template.level = Number(sp.level);
+      if (save.equipment && typeof save.equipment === "object") template.equipment = JSON.parse(JSON.stringify(save.equipment));
+      if (Number(sp.gold) >= 0) template.gold = Number(sp.gold);
+      if (Number(sp.potion) >= 0) template.potion = Number(sp.potion);
+      if (Number(sp.completedMaps) > 0) template.completedMaps = Number(sp.completedMaps);
+      if (Number(save.abyssFloor) > 0) template.abyssFloor = Number(save.abyssFloor);
+      template.hp = maxHp(template);
+      template.xp = template.xp || 0;
+      print(
+        `  · 已按存档起跑：${SAVE_ARG}（Lv.${template.level} 生命 ${maxHp(template)} 装备 ${gearPower(template)} 战力 ` +
+          `${Object.values(template.equipment || {}).filter(Boolean).length} 件）`
+      );
+    }
+  }
   print(
     `\n===== ${classId} 起点：Lv.${template.level} 生命 ${maxHp(template)} 防御 ${template.defense ?? "-"} 金色 ${Math.round(template.gold)} · 种子 ${SEEDS} 个${CARRY ? " · 跨层携带" : " · 每层重置(旧口径)"} =====`
   );

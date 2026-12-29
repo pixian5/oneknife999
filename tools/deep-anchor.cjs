@@ -121,11 +121,22 @@ async function main() {
   // 采样循环：每 90ms 按一次 X（真人连点节律），同时读首领/玩家血量。
   const samples = [];
   const startedAt = Date.now();
+  // 0.11.438：真机输出被低估一半的根因 —— 老版本只按 X（普攻），而模拟器的玩家会放技能（×2.1）。
+  // 默认改成「按 X + 轮转按 1/2/3 技能键」，与模拟器的技能循环对齐；ANCHOR_NO_SKILLS=1 回到纯普攻口径。
+  const NO_SKILLS = process.env.ANCHOR_NO_SKILLS === "1";
+  const SKILL_KEYS = (process.env.ANCHOR_SKILL_KEYS || "Digit1,Digit2,Digit3").split(",").filter(Boolean);
+  let skillIndex = 0;
   let nextPress = 0;
+  let nextSkill = 0;
   while (Date.now() - startedAt < SECS * 1000) {
     if (Date.now() >= nextPress) {
       await page.keyboard.press("KeyX");
       nextPress = Date.now() + 90;
+    }
+    if (!NO_SKILLS && SKILL_KEYS.length && Date.now() >= nextSkill) {
+      await page.keyboard.press(SKILL_KEYS[skillIndex % SKILL_KEYS.length]);
+      skillIndex += 1;
+      nextSkill = Date.now() + 400;
     }
     const row = await page.evaluate(() => {
       const state = window.__ONEKNIFE_E2E__.testApi.state();

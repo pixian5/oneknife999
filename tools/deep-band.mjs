@@ -19,8 +19,13 @@
 //   - 0.11.436 新增「无信号」判定：整张表最大死/层 < NOREF_LEVEL（0.02）时，本闸门在
 //     `tests/balance-sim.mjs` 这个**完美走位模型**上量不到任何死亡，此时既不能判 PASS、也不能判
 //     「两档手感塌成一样」——它报的是模拟器与真机分叉，退出码 2，并指路 `npm run deep:anchor`。
-//     真机对照（abyss-F40 常规档 mage）：每击 809 / 1.12 击每秒 / 承伤 160 每秒；模拟器同层是
-//     1,485 / 1.93 击每秒 / 49 每秒 —— 输出高 3.2 倍、承伤低 3.3 倍，死亡自然被抹平成 0。
+//     真机对照（abyss-F40 常规档 mage，0.11.438 起默认连按技能）：
+//       - 纯普攻：每手 793–803 / 1.12–1.25 手每秒 / 输出 901–990 每秒；
+//       - 连按技能：每手 1,237–1,276 / 1.36–1.48 手每秒 / 输出 1,741–1,835 每秒；
+//       - 承伤 107–159 每秒。
+//     模拟器同层（模板 + 零祝福 + 有技能）每手 2,222 / 1.17 手每秒 ⇒ 输出 2,600 每秒，
+//     即**输出侧只差 ×1.4**（早先「输出高 3.2 倍」是锚点只按 X 的伪影），真正分叉在承伤：
+//     模拟器 49 每秒 vs 真机 107–159 每秒。器物贴不上人是死亡被抹平成 0 的主因。
 //   - 0.11.253 新增「档位单调」闸门：同职业下 常规 ≤ 烬火 ≤ 灰烬 不得倒挂，
 //     且最难档的均值必须比中间档明显更狠（≥ MONO_GAP）。0.11.252 之前灰烬道士 0.5
 //     与烬火道士 0.5 打平——那只靠人眼看表才发现，现在由闸门拦。
@@ -204,7 +209,7 @@ if (maxDeaths >= NOREF_LEVEL && topAllZero && maxDeaths < NOREF_WEAK) {
     `[deep-band] NOREF-WEAK F${FROM}–F${TO}：最难档 ${topTier} 全职业 0 死，全表最大仅 ${maxDeaths.toFixed(2)} 死/层（< ${NOREF_WEAK}）`
   );
   console.error("[deep-band] NOREF-WEAK 这个量级不足以判定档位梯度（0 与 0.1 的差在噪声内），也不足以判 PASS。");
-  console.error("[deep-band] NOREF-WEAK 根因同 NOREF：模拟器是完美走位模型，输出偏高、承伤偏低（见文件头真机对照）。");
+  console.error("[deep-band] NOREF-WEAK 根因同 NOREF：器物贴不上人，模拟器承伤只有真机的 1/2–1/3（0.11.438 真机锚点已证输出侧同量级）。");
   console.error("[deep-band] NOREF-WEAK 下一步：npm run deep:anchor 取真机锚点，把模拟器出手/承伤对齐后再跑本闸门。");
   process.exit(2);
 }
@@ -218,7 +223,7 @@ if (maxDeaths < NOREF_LEVEL) {
     `[deep-band] NOREF F${FROM}–F${TO} 三档 × ${CLASSES.length} 职业最大死亡 ${maxDeaths.toFixed(2)} 死/层 < ${NOREF_LEVEL}：本区间没有死亡信号`
   );
   console.error("[deep-band] NOREF 这不是「难度合格」，而是 tests/balance-sim.mjs（完美走位模型）与真机分叉：");
-  console.error("[deep-band] NOREF 模拟器让法师永远在射程内、怪几乎贴不到人 ⇒ 输出偏高、承伤偏低，死亡被抹平成 0。");
+  console.error("[deep-band] NOREF 模拟器让法师永远在射程内、怪几乎贴不到人 ⇒ 承伤偏低（真机 107–159/s vs 模拟器 49/s），死亡被抹平成 0。");
   console.error(`[deep-band] NOREF 唯一残存的压力指标（最低血）：${minHpCells.join(" ｜ ")}`);
   console.error(`[deep-band] NOREF 下一步：npm run deep:anchor 量同层真机的每击/出手/承伤，再决定改模拟器还是改系数。`);
   process.exit(2);
