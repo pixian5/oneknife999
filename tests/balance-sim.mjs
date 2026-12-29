@@ -693,7 +693,14 @@ const RANGED_KITE_ELITE = Math.min(0.95, Math.max(0, Number(process.env.RANGED_K
 // 0.11.440：`ENGAGE=melee` —— 模拟「会按技能、把自己送进近战」的打法。
 // 真机实测（deep:anchor）：站射程只普攻 46/秒承伤；按 1/2/3 技能后距离 220→1，承伤 129/秒（全来自首领普攻 430/次）。
 // 模拟器只会第一种打法，所以深层永远 0 死。这个开关让首领普攻无视距离/风筝直接命中，用来量第二种打法。
-const ENGAGE_MELEE = String(process.env.ENGAGE || "") === "melee";
+// 支持 `ENGAGE=melee`（100% 贴脸）或 `ENGAGE=0.5`（一半时间贴脸）——「玩家有时贴脸」的混合打法。
+const ENGAGE_P = (() => {
+  const raw = String(process.env.ENGAGE || "").trim();
+  if (raw === "melee") return 1;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
+})();
+const ENGAGE_MELEE = ENGAGE_P > 0;
 
 const DMG_TAOIST_OVERRIDE = Math.min(3, Math.max(0, Number(process.env.DMG_TAOIST ?? 0) || 0));
 // 0.11.24 地图威胁开关：NO_THREAT=1 回到 0.11.23 口径（完全不结算 heat/storm/rot/dust），
@@ -841,7 +848,7 @@ function takeHits(player, entities, dt, aggroRange = 190) {
     if (distance(player, entity) <= aggroRange) entity.aggro = true;
     // 0.11.440：ENGAGE=melee 时，首领普攻视为「玩家已贴到身边」——直接判定在范围内，
     // 用来模拟真机上「按技能 ⇒ 距离 220→1 ⇒ 吃首领普攻 430/次」那种打法。
-    const inRange = ENGAGE_MELEE && entity.boss ? true : distance(player, entity) <= reach;
+    const inRange = ENGAGE_MELEE && entity.boss && (ENGAGE_P >= 1 || RNG() < ENGAGE_P) ? true : distance(player, entity) <= reach;
     if (step.strike) {
       // 出手即锁全局闸门，不论命中还是落空；狂怒精英在 20% 血以下闸门 ×0.75。
       player.attackGate = rules.gate * shape.gateMult * enrageGateMult(entity);
