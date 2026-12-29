@@ -27,6 +27,9 @@ const { browserLaunchOptions } = require("../tests/browser-options.cjs");
 
 const FLOOR = Math.max(1, Number(process.env.FLOOR) || 40);
 const SECS = Math.max(3, Number(process.env.SECS) || 8);
+// 0.11.439：起始距离可调（默认 50 = 贴脸）。量 220（法师射程）能区分「真机能靠拉射程免伤」与
+// 「怪物照样追上来打」——模拟器默认让法师永远保持射程，承伤只有 49/秒，这一项必须先证。
+const START_DIST = Number(process.env.ANCHOR_DIST || process.env.DIST) || 50;
 const SAVE_PATH = process.env.SAVE || path.join(__dirname, "..", "saves", "mage-100-complete.json");
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -90,12 +93,12 @@ async function main() {
 
   // 站到首领 50px 内（法师射程 220，一定在射程内）+ 满血满药，把「走位」这个变量摘掉：
   // 这里量的是同一层同一个出手窗口的数值差，不是比谁更会玩。
-  const setup = await page.evaluate(() => {
+  const setup = await page.evaluate((startDist) => {
     const api = window.__ONEKNIFE_E2E__;
     const state = api.testApi.state();
     const boss = (state.entities || []).find((entity) => entity.boss);
     if (!boss) return null;
-    state.player.x = boss.x + 50;
+    state.player.x = boss.x + startDist;
     state.player.y = boss.y;
     state.player.hp = state.player.maxHp;
     state.player.potion = Math.max(9, state.player.potion || 0);
@@ -106,9 +109,10 @@ async function main() {
       bossAtk: Math.round(boss.attack),
       bossDef: boss.defense,
       playerMaxHp: Math.round(state.player.maxHp),
-      playerLevel: state.player.level
+      playerLevel: state.player.level,
+      startDist
     };
-  });
+  }, START_DIST);
   if (!setup) {
     console.error(`[deep-anchor] ${MAP_ID} 上找不到首领实体`);
     await browser.close();
