@@ -25,7 +25,7 @@
 | 代码提交     | 见 `git log -1`（0.11.441）                                                          |
 | Tag          | `v0.11.441`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.440**（0.11.441 待发布）                                                      |
+| 线上内容版本 | **0.11.441**（2026-12-29 23:5x 双通道部署后只读核验一致）                            |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` drift 0（gitcode / github / local 同 sha）          |
 | 首屏预算     | **76,141B / 77,000B（余 859B）**（0.11.441 实测，6 请求 br 合计）                    |
