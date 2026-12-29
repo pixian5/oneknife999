@@ -7,6 +7,9 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
 const { gotoWithSave } = require("./seed-save.cjs");
+// 0.11.448：几何测量必须显式等 deferred CSS 到位（横屏 toast 的 nowrap/60vw 在 deferred 里），
+// 否则用例会随 deferred 体积变成「布局坏了」的假红（见 tests/unit/ui-deferred-wait.test.mjs）。
+const { waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -37,9 +40,10 @@ function deepSave() {
   return save;
 }
 
-(async () => {
-  const browser = await chromium.launch(browserLaunchOptions());
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+// 0.11.448：横屏手机是最小形态（640×360），toast 在该档是 nowrap + 60vw + ellipsis；
+// 这次往复活提示里加了一句「限带 N 瓶（带 9 → 4）」，必须在该档也量一次，否则尾部提示会被省略号吃掉。
+async function runOnce(browser, viewport, expectOverflowSafe) {
+  const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -47,6 +51,7 @@ function deepSave() {
     await gotoWithSave(page, BASE_URL, SAVE_KEY, deepSave());
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F3");
     await page.waitForTimeout(600);
+    await waitForDeferredCss(page);
     // 直接把玩家打进死亡（毒/怪都不必，死亡结算与真实一致），复活走同图静默 loadMap。
     await page.evaluate(() => {
       const state = window.__ONEKNIFE_E2E__.modules.runtime.state;
@@ -70,7 +75,27 @@ function deepSave() {
     assert.equal(out.potion, 4, `复活后药水应被削到 4 瓶，实际 ${out.potion}`);
     assert.equal(out.mapId, "abyss-F3", `复活应留在同一层，实际 ${out.mapId}`);
     assert.deepEqual(errors, [], `出现页面错误：${errors.join("; ")}`);
-    console.log(`PASS 复活削瓶文案：${out.toast}`);
+    if (expectOverflowSafe) {
+      const geo = await page.evaluate(() => {
+        const el = document.getElementById("toast");
+        return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, rectWidth: Math.round(el.getBoundingClientRect().width) };
+      });
+      assert.ok(
+        geo.scrollWidth <= geo.clientWidth + 1,
+        `${viewport.width}×${viewport.height} 下复活 toast 溢出会被裁尾：${JSON.stringify(geo)} text="${out.toast}"`
+      );
+    }
+    console.log(`PASS ${viewport.width}×${viewport.height} 复活削瓶文案：${out.toast}`);
+  } finally {
+    await context.close();
+  }
+}
+
+(async () => {
+  const browser = await chromium.launch(browserLaunchOptions());
+  try {
+    await runOnce(browser, { width: 1440, height: 900 }, false);
+    await runOnce(browser, { width: 640, height: 360 }, true);
   } finally {
     await browser.close();
   }
