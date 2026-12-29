@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.11.444 — 待发布
+
+### 闸门
+
+- `release:preflight` 新增 **soak** 步骤（`soak:short`，180 秒 / 8 次采样），排在 UI 之前，
+  与 UI 共用同一个临时静态服务；汇总行打印 `soak` 与 `deep-band` 耗时。
+- 顺序变为：`syntax/lint` → `three-end` → `budget` → `deep-band`（主力 + 混合）→ `soak` → `ui`。
+
+### 测量
+
+- 真机锚点复测（F40 常规档、`ANCHOR_NO_SKILLS=1 ANCHOR_DIST=220`）：距离 **220→220**、承伤 **46/s**、
+  `bossSpecial` 2×229 —— 与 0.11.440 逐项一致，0.11.442 的系数改动没有波及主力口径。
+- soak 实测合格：8 次采样 heapDrift **0.5MB**、spriteDrift **0.9**、p95Drift **0**、无 console 报错；
+  p50 16.7ms / p95 16.7–16.8ms、贴图 54 张 19.5MB 稳定。
+
 ## 0.11.443 — 待发布
 
 ### 工具 / 闸门

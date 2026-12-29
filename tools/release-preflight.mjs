@@ -14,12 +14,14 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 const args = process.argv.slice(2);
-const unknown = args.filter((arg) => !["--skip-ui", "--strict-three-end"].includes(arg));
+const unknown = args.filter((arg) => !["--skip-ui", "--strict-three-end", "--full-ui"].includes(arg));
 if (unknown.length > 0) {
   console.error(`RELEASE PREFLIGHT FAIL: args（未知参数：${unknown.join(" ")}）`);
   process.exit(1);
 }
 const skipUi = args.includes("--skip-ui");
+// 0.11.444：默认跑 UI 子集（快，适合每轮自检）；发版必须加 `--full-ui` 跑全量 142 条。
+const fullUi = args.includes("--full-ui");
 const strictThreeEnd = args.includes("--strict-three-end");
 
 function seconds(value) {
@@ -139,13 +141,22 @@ if (!deepBand.ok) {
 let ui = { ok: true, elapsed: 0 };
 let server = null;
 let uiFailure = null;
+let soak = { ok: true, elapsed: 0 };
 if (!skipUi) {
   try {
     const started = performance.now();
     server = await startUiServer();
-    const code = await run(NPM, ["run", "test:ui"], { ...process.env, ONEKNIFE_URL: server.url });
+    // 0.11.444：长局 soak（180 秒、8 次采样）排在 UI 之前 —— 两者共用同一个静态服务，
+    // 且 soak 便宜得多：内存/贴图泄漏、掉帧这类问题先暴露，就不用白跑 20 分钟 UI。
+    const soakStarted = performance.now();
+    const soakCode = await run(NPM, ["run", "soak:short"], { ...process.env, ONEKNIFE_URL: server.url });
+    soak = { ok: soakCode === 0, elapsed: performance.now() - soakStarted };
+    const uiScript = fullUi ? "test:ui:all" : "test:ui";
+    const uiArgs = fullUi ? ["run", uiScript, "--", "--retries=1"] : ["run", uiScript];
+    const code = soak.ok ? await run(NPM, uiArgs, { ...process.env, ONEKNIFE_URL: server.url }) : 1;
     ui = { ok: code === 0, elapsed: performance.now() - started };
-    if (!ui.ok) uiFailure = "ui";
+    if (!soak.ok) uiFailure = "soak";
+    else if (!ui.ok) uiFailure = "ui";
   } catch (error) {
     uiFailure = `ui（${error.message}）`;
   } finally {
@@ -161,6 +172,8 @@ const parts = [
   `syntax/lint ${seconds(syntax.elapsed)}`,
   `three-end${strictThreeEnd ? "(strict)" : ""} ${seconds(threeEnd.elapsed)}`,
   `budget ${seconds(budget.elapsed)}`,
-  skipUi ? "ui skipped" : `ui ${seconds(ui.elapsed)}`
+  `deep-band ${seconds(deepBand.elapsed)}`,
+  skipUi ? "soak skipped" : `soak ${seconds(soak.elapsed)}`,
+  skipUi ? "ui skipped" : `ui${fullUi ? "(full)" : ""} ${seconds(ui.elapsed)}`
 ];
 console.log(`RELEASE PREFLIGHT OK | ${parts.join(" | ")}`);
