@@ -51,10 +51,20 @@ const SAVE = path.join(__dirname, "..", "saves", "warrior-100-complete.json");
         api.testApi.usePotion();
         return { entryPotion, maxHp, gain: Math.round(st.player.hp - before), left: st.player.potion };
       };
+      // 0.11.434：非静默换图（= 真实走出口）时，灰烬后段削瓶 toast 必须带上「带 N → M」。
+      const toastFor = async (difficulty, mapId) => {
+        st.difficulty = difficulty;
+        st.abyssBest = 10;
+        st.player.potion = 5;
+        st.threat = null;
+        api.testApi.loadMap(mapId, 480, 780, false);
+        return document.querySelector("#toast")?.textContent || "";
+      };
+      const ashenToast = await toastFor("ashen", "stage_060");
       const normalLate = await sample("normal", "stage_060");
       const ashenLate = await sample("ashen", "stage_060");
       const ashenEarly = await sample("ashen", "stage_030");
-      return { normalLate, ashenLate, ashenEarly };
+      return { normalLate, ashenLate, ashenEarly, ashenToast };
     });
 
     // 1. 常规档基准：不截断、回 32%
@@ -77,8 +87,10 @@ const SAVE = path.join(__dirname, "..", "saves", "warrior-100-complete.json");
     assert.equal(result.ashenEarly.entryPotion, 5, "灰烬档第 30 关不该截断药水");
     assert.ok(Math.abs(result.ashenEarly.gain - base) <= 2, `灰烬档第 30 关应回 ${base} 点，实际 ${result.ashenEarly.gain}`);
 
+    // 4. 削瓶提示必须量化（0.11.434）：灰烬后段「带 5 → 1」，常规档不出现限带文案。
+    assert.ok(/限带 1 瓶药水（带 5 → 1/.test(result.ashenToast), `灰烬后段削瓶提示没带瓶数：${result.ashenToast}`);
     assert.deepEqual(errors, [], `页面不应报错：${errors.join("; ")}`);
-    console.log("灰烬后段药水规则 UI 通过：", JSON.stringify(result));
+    console.log("灰烬后段药水规则 UI 通过（含削瓶量化提示）：", JSON.stringify(result));
   } finally {
     await browser.close();
   }

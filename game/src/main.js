@@ -310,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.433";
+const CURRENT_APP_VERSION = "0.11.434";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -797,7 +797,9 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
       // 0.11.433：只说「限带 N 瓶」玩家不知道自己被削了几瓶（9 瓶变 3 瓶像药水凭空消失）。
       // 把进层前后的瓶数一起记住，由 enterAbyss 的层号 toast 拼成「带 9 → 3」。
       lastPotionCut = state.player.potion;
-    } else if (!silent) showToast(`灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（第 51 关起每瓶回复减半）`);
+    } else if (!silent)
+      // 0.11.434：主线灰烬后段此前只报上限，不说被削了几瓶——与深层同一处伤口，统一带「带 9 → 4」。
+      showToast(`灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（带 ${state.player.potion} → ${potionRule.cap}，第 51 关起每瓶回复减半）`);
     state.player.potion = potionRule.cap;
   }
   if (!silent) {
