@@ -26,3 +26,15 @@ test("保活默认 5 分钟一轮且不主动部署（避免意外覆盖线上�
   assert.doesNotMatch(source, /deploy-instabox\.sh`?\s*\)/, "保活脚本不应自己发起部署");
   assert.match(source, /本脚本不主动部署/, "要在注释里写清这个边界");
 });
+
+// 0.11.446：冒烟脚本必须在开浏览器前先判「未发布」，否则冷却会伪装成代码回归。
+const smokeSource = readFileSync(new URL("../../tools/online-smoke.cjs", import.meta.url), "utf8");
+
+test("online-smoke 开浏览器前先卡「not published」，并给恢复命令、退出码 2", () => {
+  assert.match(smokeSource, /assertPublished/, "要有独立的已发布判定");
+  assert.match(smokeSource, /This URL is not published/, "必须识别冷却正文");
+  assert.match(smokeSource, /process\.exit\(2\)/, "冷却要走快失败退出码");
+  const assertIdx = smokeSource.indexOf("assertPublished(BASE_URL)");
+  const launchIdx = smokeSource.indexOf("chromium.launch(");
+  assert.ok(assertIdx > 0 && launchIdx > assertIdx, "判定必须排在 launch 之前");
+});

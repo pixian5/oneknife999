@@ -39,6 +39,20 @@ const VIEWPORTS = [
 const SHOTS_DIR = (process.argv.find((arg) => arg.startsWith("--shots=")) || "").split("=")[1] || "";
 
 // 免费箱冷却时首探常 000 / 首跳超时（0.11.132 踩过同一坑）：先探活，再带重试进页面。
+// 0.11.446：先判断「箱体是否真的在发布状态」。
+// Instabox 免费箱闲置会取消发布：根路径仍返回 200，但正文只有 `This URL is not published.`，资源全 404。
+// 不先卡这一关，冒烟会花 3 分钟跑浏览器，最后只报「没续上存档 / 超时」，把冷却误判成代码回归。
+async function assertPublished(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
+  const body = await response.text();
+  if (body.includes("This URL is not published")) {
+    console.error("[online-smoke] 线上处于「未发布」状态（沙箱冷却），不是代码问题。");
+    console.error("[online-smoke] 恢复：ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh");
+    process.exit(2);
+  }
+  return body.length;
+}
+
 async function warmPublic(url, attempts = 12) {
   const version = new URL("/VERSION", url).toString();
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -308,6 +322,12 @@ async function runViewport(browser, viewport) {
     return "";
   });
   if (onlineVersion) console.log(`[online-smoke] 线上 VERSION=${onlineVersion}`);
+  // 冷却态快失败：根路径 200 但正文是 not published 时直接退出，不浪费 3 分钟浏览器
+  const rootBytes = await assertPublished(BASE_URL).catch((error) => {
+    console.log(`[online-smoke] 根路径探活失败：${error?.message || error}`);
+    return 0;
+  });
+  if (rootBytes) console.log(`[online-smoke] 根路径 ${rootBytes}B，已发布`);
   const browser = await chromium.launch(browserLaunchOptions());
   const results = [];
   try {
