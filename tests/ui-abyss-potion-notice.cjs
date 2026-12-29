@@ -84,7 +84,9 @@ function abyssSave() {
     const seed = abyssSave();
     seed.player.potion = 9;
     await gotoWithSave(page2, BASE_URL, SAVE_KEY, seed);
-    await page2.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2", null, { timeout: 15000 });
+    // 整套 UI 连跑时首帧偶发慢（本地静态服务 + 多个 Chromium 抢核），读档场景多给一倍时间。
+    await page2.waitForLoadState("domcontentloaded");
+    await page2.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2", null, { timeout: 30000 });
     let bootToasts = [];
     for (let i = 0; i < 20; i += 1) {
       bootToasts = await page2.evaluate(() =>
