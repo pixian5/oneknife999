@@ -1,3 +1,12 @@
+### 0.11.445 当前开发进度（2026-12-30 02:15）
+
+- Instabox 冷却假红根治：根路径 200 但正文 `This URL is not published.`、资源全 404 —— 部署成功≠箱体醒着。
+- 新增 `tools/instabox-keepalive.mjs` / `npm run instabox:alive`：退出码 0 活 / 2 冷 / 1 不可达，保活只报告不部署。
+
+  [当前开发进度](docs/2026-12-30-0215-当前开发进度-豆包.md) · [下一步待实现](docs/2026-12-30-0215-下一步待实现-豆包.md) ·
+  [详细说明](docs/2026-12-30-0215-instabox冷却假红与保活工具-豆包.md) · [0.11.444 发版记录](docs/2026-12-30-0215-0.11.444发版记录-豆包.md) ·
+  [文档索引](文档索引.md)
+
 ### 0.11.444 当前开发进度（2026-12-30 01:40）
 
 - **长局 soak 进闸门**：`release:preflight` 现在跑 `syntax/lint → three-end → budget → deep-band(主力+混合) → soak(180s) → ui`。
