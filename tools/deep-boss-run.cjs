@@ -35,6 +35,8 @@ const POTION_AT = Number(process.env.POTION_AT) || 0.55;
 const TIER = String(process.env.TIER || "").trim();
 // 试探用：POTIONS=N 覆盖携带上限（只用于回答「上限提到 N 就够了吗」，不代表线上规则）。
 const POTIONS = Number(process.env.POTIONS) || 0;
+// 0.11.454：SOLO=1 只留首领（清掉杂兵），用来分离「首领本体」与「杂兵承伤」的贡献。
+const SOLO = process.env.SOLO === "1";
 
 // 判据（抽成纯函数，便于单测覆盖）：闸门只关心「这一层到底能不能打完」。
 // maxSeconds 取 90：F40 烬火实测 37.7s，2.4 倍余量足以吸收机器抖动，又能拦住「首领 HP/承伤翻倍」这类回归。
@@ -113,29 +115,35 @@ async function main() {
     await page.waitForTimeout(600);
 
     // 开局：站到首领 50px 内（法师射程内），满血满药，死亡数清零。
-    const setup = await page.evaluate((potions) => {
-      const api = window.__ONEKNIFE_E2E__;
-      const state = api.testApi.state();
-      const boss = (state.entities || []).find((entity) => entity.boss);
-      if (!boss) return null;
-      state.player.x = boss.x + 50;
-      state.player.y = boss.y;
-      state.player.hp = state.player.maxHp;
-      // 真实携带上限：`state.potionCap > 0` 时按它起手（-1 = 不限带）。
-      const cap = Number(state.potionCap);
-      state.player.potion = potions > 0 ? potions : cap > 0 ? cap : Math.max(9, state.player.potion || 0);
-      state.player.deaths = 0;
-      api.modules.render.renderAll();
-      return {
-        bossName: boss.name,
-        bossMaxHp: Math.round(boss.maxHp),
-        bossAtk: Math.round(boss.attack),
-        playerMaxHp: Math.round(state.player.maxHp),
-        playerLevel: state.player.level,
-        potionStart: state.player.potion,
-        potionCap: Number(state.potionCap)
-      };
-    }, POTIONS);
+    const setup = await page.evaluate(
+      ([potions, solo]) => {
+        const api = window.__ONEKNIFE_E2E__;
+        const state = api.testApi.state();
+        const boss = (state.entities || []).find((entity) => entity.boss);
+        if (!boss) return null;
+        // 0.11.454：SOLO=1 时先把杂兵剔掉（只留首领 / 友军 / NPC），量「首领单独战」。
+        // 用途：F60 承伤 111/秒明显高于 F50 的 87，要判断多出来的部分是不是复活时重建的杂兵。
+        if (solo) state.entities = (state.entities || []).filter((entity) => entity.boss || entity.friendly || entity.npc);
+        state.player.x = boss.x + 50;
+        state.player.y = boss.y;
+        state.player.hp = state.player.maxHp;
+        // 真实携带上限：`state.potionCap > 0` 时按它起手（-1 = 不限带）。
+        const cap = Number(state.potionCap);
+        state.player.potion = potions > 0 ? potions : cap > 0 ? cap : Math.max(9, state.player.potion || 0);
+        state.player.deaths = 0;
+        api.modules.render.renderAll();
+        return {
+          bossName: boss.name,
+          bossMaxHp: Math.round(boss.maxHp),
+          bossAtk: Math.round(boss.attack),
+          playerMaxHp: Math.round(state.player.maxHp),
+          playerLevel: state.player.level,
+          potionStart: state.player.potion,
+          potionCap: Number(state.potionCap)
+        };
+      },
+      [POTIONS, SOLO]
+    );
     if (!setup) {
       console.error(`[boss-run] ${MAP_ID} 上找不到首领实体`);
       await browser.close();

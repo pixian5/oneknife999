@@ -71,3 +71,9 @@ test("驱动必须会跑向首领（死亡复活在营地，站着打空气会�
   assert.match(src, /跑向首领/, "驱动里要有接近首领的定时器");
   assert.match(src, /dist > 200/, "进到 200 以内就应停手交回普攻");
 });
+
+test("SOLO=1 诊断开关：只在进层 setup 阶段剔杂兵，用于分离首领本体与杂兵承伤", () => {
+  const src = readFileSync(new URL("../../tools/deep-boss-run.cjs", import.meta.url), "utf8");
+  assert.match(src, /const SOLO = process\.env\.SOLO === "1"/, "要有 SOLO 环境变量");
+  assert.match(src, /if \(solo\) state\.entities = .*filter/, "只在 setup 里过滤一次，不进采样循环");
+});
