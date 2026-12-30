@@ -29,6 +29,15 @@ const ORDER_ONLY = process.argv.includes("--order");
 const ORDER_STRICT = process.env.ORDER_STRICT === "1";
 // 逐站打印 Tab 序列，用来回答「这一下 Tab 到底跳到哪」。
 const ORDER_VERBOSE = process.env.ORDER_VERBOSE === "1";
+// 0.11.475：视口可覆盖（`ORDER_VIEWPORT=390x844`）。默认桌面 1280×800；
+// 手机档只用改视口，触摸上下文交给场景本身判断——这里量的是 Tab 顺序，与指针类型无关。
+const VIEWPORT = (() => {
+  const [w, h] = String(process.env.ORDER_VIEWPORT || "1280x800")
+    .toLowerCase()
+    .split("x")
+    .map((n) => Number.parseInt(n, 10));
+  return Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 ? { width: w, height: h } : { width: 1280, height: 800 };
+})();
 const SCENE_ARG = (process.argv.find((arg) => arg.startsWith("--scene=")) || "").slice("--scene=".length);
 // 每场景最多按这么多次 Tab（防止焦点陷阱把工具卡死）。
 const MAX_TABS = Number(process.env.FOCUS_MAX_TABS || 60);
@@ -270,7 +279,7 @@ async function shot(page, rect) {
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   // 键盘可达性是桌面口径：固定鼠标指针上下文，视口 1280×800。
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+  const context = await browser.newContext({ viewport: VIEWPORT, serviceWorkers: "block" });
   const rows = [];
   const skipped = [];
   const orders = [];
@@ -326,7 +335,7 @@ async function main() {
     const same = orders.reduce((sum, item) => sum + item.backSame.length, 0);
     const cross = orders.reduce((sum, item) => sum + item.backCross.length, 0);
     process.stdout.write(
-      `\n[order] 视口 1280x800 · 场景 ${SCENES.join("/")} · 同容器逆向 ${same} 处 / 跨容器逆向 ${cross} 处${
+      `\n[order] 视口 ${VIEWPORT.width}x${VIEWPORT.height} · 场景 ${SCENES.join("/")} · 同容器逆向 ${same} 处 / 跨容器逆向 ${cross} 处${
         ORDER_STRICT ? "（严格模式：同容器逆向必须为 0）" : "（只报告，不判红）"
       }\n`
     );
@@ -345,6 +354,7 @@ async function main() {
         strict: ORDER_STRICT,
         report: true,
         scenes: orders.map((item) => item.scene),
+        viewport: `${VIEWPORT.width}x${VIEWPORT.height}`,
         backSame: same,
         backCross: cross,
         detail: orders.map(({ steps, ...rest }) => rest)
