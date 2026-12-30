@@ -23,6 +23,9 @@ const ANCHOR = resolve(HERE, "deep-anchor.cjs");
 const JSON_ONLY = process.argv.includes("--json");
 const FAR = Math.max(60, Number(process.env.ANCHOR_FAR) || 220);
 const NEAR = Math.max(20, Number(process.env.ANCHOR_NEAR) || 50);
+// 0.11.463：PAIR_KITE=1 时多跑一条「远端 + 会走位」。三行并排才看得出
+// 「省下的承伤有多少是站位换来的、多少是走位换来的，代价是不是输出」。
+const WITH_KITE = process.env.PAIR_KITE === "1";
 
 /** 从一次 anchor 输出里抓 ANCHOR {...}。抽成纯函数，单测直接喂文本。 */
 export function parseAnchor(text) {
@@ -88,27 +91,63 @@ export function comparePair(near, far) {
   };
 }
 
-function runAnchor(dist) {
+function runAnchor(dist, kite = false) {
+  const env = { ...process.env, ANCHOR_DIST: String(dist) };
+  if (kite) env.ANCHOR_KITE = "1";
+  else delete env.ANCHOR_KITE;
   const result = spawnSync(process.execPath, [ANCHOR, "--json"], {
     encoding: "utf8",
-    env: { ...process.env, ANCHOR_DIST: String(dist) }
+    env
   });
   const row = parseAnchor(result.stdout);
-  return { dist, code: result.status ?? 1, row, text: `${result.stdout || ""}${result.stderr || ""}` };
+  return { dist, kite, code: result.status ?? 1, row, text: `${result.stdout || ""}${result.stderr || ""}` };
+}
+
+/**
+ * 纯函数：同一起始距离下「站桩 vs 走位」的对照。
+ * 这是 0.11.463 的核心问句——0.11.462 已证明**静止**拉距无效，那么一直在动呢？
+ * 判据看两件事：承伤降了多少（免伤）、输出掉了多少（代价）。只看一边都会得出偏颇结论。
+ */
+export function compareKite(stall, kite) {
+  const problems = [];
+  if (!stall) problems.push("站桩一侧没有读数");
+  if (!kite) problems.push("走位一侧没有读数");
+  if (problems.length) return { ok: false, problems };
+  const inStall = stall.incomingPerSecond || 0;
+  const inKite = kite.incomingPerSecond || 0;
+  const outStall = stall.dealtPerSecond || 0;
+  const outKite = kite.dealtPerSecond || 0;
+  const keep = inStall > 0 ? Number((inKite / inStall).toFixed(2)) : null;
+  const dpsKeep = outStall > 0 ? Number((outKite / outStall).toFixed(2)) : null;
+  const minDist = kite.minDist ?? null;
+  const reach = kite.setup?.bossReach ?? null;
+  const held = typeof minDist === "number" && typeof reach === "number" ? minDist > reach : null;
+  let verdict;
+  if (keep === null) verdict = "站桩侧零承伤，读不出比值";
+  else if (keep >= 0.85) verdict = `走位几乎不免伤（保留 ${keep}）→ 首领贴得住，动也躲不开`;
+  else if (dpsKeep !== null && dpsKeep < 0.9)
+    verdict = `走位省承伤但掉输出（承伤保留 ${keep}，输出保留 ${dpsKeep}）→ 免伤不是白拿，代价是出手窗口`;
+  else verdict = `走位既省承伤又基本不掉输出（承伤保留 ${keep}，输出保留 ${dpsKeep}）→ 动就该动`;
+  return { ok: true, problems, inStall, inKite, outStall, outKite, keep, dpsKeep, minDist, reach, held, verdict };
 }
 
 function main() {
   const log = (line) => process.stdout.write(`${line}\n`);
-  const runs = [NEAR, FAR].map((dist) => {
-    if (!JSON_ONLY) log(`\n[pair] ▶ 锚点 ${dist}px（F${process.env.FLOOR || 40}，${process.env.SECS || 8} 秒）`);
-    const run = runAnchor(dist);
+  const plan = [
+    { dist: NEAR, kite: false, label: "贴脸站桩" },
+    { dist: FAR, kite: false, label: "拉距站桩" }
+  ];
+  if (WITH_KITE) plan.push({ dist: FAR, kite: true, label: "拉距走位" });
+  const runs = plan.map((step) => {
+    if (!JSON_ONLY) log(`\n[pair] ▶ ${step.label} ${step.dist}px（F${process.env.FLOOR || 40}，${process.env.SECS || 8} 秒）`);
+    const run = runAnchor(step.dist, step.kite);
     if (!JSON_ONLY)
       log(
-        `[pair] ${run.row ? (run.row.incomingPerSecond ?? "?") + "/s 承伤 · " + (run.row.dealtPerSecond ?? "?") + "/s 输出" : `无读数（exit ${run.code}）`}`
+        `[pair] ${run.row ? `${run.row.incomingPerSecond ?? "?"}/s 承伤 · ${run.row.dealtPerSecond ?? "?"}/s 输出` : `无读数（exit ${run.code}）`}`
       );
     return run;
   });
-  const [near, far] = runs;
+  const [near, far, kite] = runs;
   // 任何一侧被并发保护拒跑（exit 2）→ 整条按 2 退出，夜间编排记 WARN 而不是 FAIL。
   if (runs.some((run) => run.code === 2)) {
     log("[pair] 有一侧被并发保护拒跑（exit 2），本次不判");
@@ -126,7 +165,22 @@ function main() {
   );
   log(`[pair] 承伤保留 ${verdict.keep} · 输出保留 ${verdict.dpsKeep} · chaseRate ${verdict.farChase}`);
   log(`[pair] 结论：${verdict.verdict}`);
-  const pageErrors = (near.row?.pageErrors || 0) + (far.row?.pageErrors || 0);
+  // 0.11.463：三行矩阵时再给「同距站桩 vs 走位」的对照判词。
+  let kiteVerdict = null;
+  if (WITH_KITE) {
+    kiteVerdict = compareKite(far.row, kite.row);
+    if (kiteVerdict.ok) {
+      log(
+        `[pair] 同距 ${FAR}px 站桩承伤 ${kiteVerdict.inStall}/s 输出 ${kiteVerdict.outStall}/s ` +
+          `→ 走位承伤 ${kiteVerdict.inKite}/s 输出 ${kiteVerdict.outKite}/s（最近 ${kiteVerdict.minDist}px / reach ${kiteVerdict.reach}）`
+      );
+      log(`[pair] 承伤保留 ${kiteVerdict.keep} · 输出保留 ${kiteVerdict.dpsKeep} · 站到 reach 外 ${kiteVerdict.held}`);
+      log(`[pair] 走位结论：${kiteVerdict.verdict}`);
+    } else {
+      log(`[pair] 走位对照 FAIL ${kiteVerdict.problems.join("；")}`);
+    }
+  }
+  const pageErrors = runs.reduce((sum, run) => sum + (run.row?.pageErrors || 0), 0);
   process.stdout.write(
     `PAIR ${JSON.stringify({
       near: NEAR,
@@ -141,10 +195,24 @@ function main() {
       farMinDist: verdict.farMinDist,
       chaseRate: verdict.farChase,
       verdict: verdict.verdict,
+      kite:
+        kiteVerdict && kiteVerdict.ok
+          ? {
+              inStall: kiteVerdict.inStall,
+              inKite: kiteVerdict.inKite,
+              outStall: kiteVerdict.outStall,
+              outKite: kiteVerdict.outKite,
+              keep: kiteVerdict.keep,
+              dpsKeep: kiteVerdict.dpsKeep,
+              minDist: kiteVerdict.minDist,
+              held: kiteVerdict.held,
+              verdict: kiteVerdict.verdict
+            }
+          : null,
       pageErrors
     })}\n`
   );
-  process.exit(pageErrors ? 1 : 0);
+  process.exit(pageErrors || (kiteVerdict && !kiteVerdict.ok) ? 1 : 0);
 }
 
 // 入口保护：单测会 import comparePair / parseAnchor，不能顺手把两次真机测量跑起来。

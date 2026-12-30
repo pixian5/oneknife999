@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { comparePair, parseAnchor } from "../../tools/deep-anchor-pair.mjs";
+import { compareKite, comparePair, parseAnchor } from "../../tools/deep-anchor-pair.mjs";
 
 const row = (dist, incoming, dealt) => ({
   endDist: dist,
@@ -60,4 +60,27 @@ test("入口保护：被 import 时不得自动跑真机测量", () => {
   assert.match(src, /deep-anchor\.cjs/, "只能调用既有工具，不复刻测量逻辑");
   const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
   assert.equal(pkg.scripts["deep:anchor:pair"], "node tools/deep-anchor-pair.mjs");
+});
+
+test("compareKite：同距下「站桩 vs 走位」要同时看承伤与输出", () => {
+  // 0.11.463 实测形态：F40 起始 220px，站桩 161/s 输出 2003/s，走位 57/s 输出 1704/s，最近 115px（reach 104）。
+  const real = compareKite(
+    { ...row(220, 161, 2003), minDist: 1, setup: { startDist: 220, chaseRate: 0, bossReach: 104 } },
+    { ...row(220, 57, 1704), minDist: 115, setup: { startDist: 220, chaseRate: 0, bossReach: 104 } }
+  );
+  assert.equal(real.keep, 0.35);
+  assert.equal(real.dpsKeep, 0.85);
+  assert.equal(real.held, true, "最近 115 > reach 104，探针确实站到了首领射程外");
+  assert.match(real.verdict, /省承伤但掉输出/);
+
+  const free = compareKite(row(220, 161, 2003), row(220, 60, 1990));
+  assert.equal(free.held, null, "缺 minDist/reach 时不能臆断「站到射程外」");
+  assert.match(free.verdict, /既省承伤又基本不掉输出/);
+
+  const useless = compareKite(row(220, 161, 2003), row(220, 155, 1980));
+  assert.match(useless.verdict, /几乎不免伤/);
+
+  const broken = compareKite(row(220, 161, 2003), null);
+  assert.equal(broken.ok, false);
+  assert.match(broken.problems.join(), /走位一侧没有读数/);
 });

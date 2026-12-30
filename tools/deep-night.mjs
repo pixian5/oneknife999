@@ -49,9 +49,10 @@ const PLAN = [
     // 0.11.461：口径对照。deep:band 经常「无信号」，而 anchor 是同一层真机实测量，
     // 两条并排看才知道模拟器偏乐观多少——缺了这条，梯度带的 PASS/无信号都无从解释。
     // 0.11.462：升级成双距离（50px 贴脸 vs 220px 射程边），直接回答「拉距能不能免伤」。
+    // 0.11.463：再加第三行「拉距 + 会走位」——静止拉距已被证明无效，走位才是有意义的那一档。
     name: "anchor",
-    label: "真机锚点（F40 双距离 50/220px，口径对照）",
-    npm: "deep:anchor:pair:json"
+    label: "真机锚点（F40 三行矩阵：贴脸/拉距/走位）",
+    npm: "deep:anchor:matrix:json"
   }
 ];
 
@@ -113,7 +114,9 @@ export function pickSummary(text, code) {
   if (tail.startsWith("PAIR {")) {
     try {
       const data = JSON.parse(tail.slice("PAIR ".length));
-      return `${data.near}px 承伤 ${data.inNear}/s → ${data.far}px ${data.inFar}/s（保留 ${data.keep}）· 输出 ${data.outNear}→${data.outFar}/s`;
+      const base = `${data.near}px 承伤 ${data.inNear}/s → ${data.far}px ${data.inFar}/s（保留 ${data.keep}）· 输出 ${data.outNear}→${data.outFar}/s`;
+      // 0.11.463：三行矩阵时把「走位那一档」也压进同一列，否则汇总里看不出真正的免伤来自哪里。
+      return data.kite ? `${base} · 同距走位 承伤 ${data.kite.inKite}/s（保留 ${data.kite.keep}）/ 输出保留 ${data.kite.dpsKeep}` : base;
     } catch {
       return tail.slice(0, 120);
     }

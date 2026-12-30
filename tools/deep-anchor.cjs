@@ -30,6 +30,15 @@ const SECS = Math.max(3, Number(process.env.SECS) || 8);
 // 0.11.439：起始距离可调（默认 50 = 贴脸）。量 220（法师射程）能区分「真机能靠拉射程免伤」与
 // 「怪物照样追上来打」——模拟器默认让法师永远保持射程，承伤只有 49/秒，这一项必须先证。
 const START_DIST = Number(process.env.ANCHOR_DIST || process.env.DIST) || 50;
+// 0.11.463：ANCHOR_KITE=1 —— 「会走位」的锚点。
+// 0.11.462 的双距离实测发现：摆好位置就不动的探针，起始 220px 也会被首领 8 秒拉到 1px，
+// 承伤和贴脸一样 —— 那是**探针行为**，不是玩法结论。要回答「玩家站射程边边打边撤能不能少挨」，
+// 探针必须一直在动。走位策略与 `deep-boss-run.cjs` 的 DODGE 同源（后撤/跑回射程），只改「站哪儿」。
+const KITE = process.env.ANCHOR_KITE === "1";
+const KEEP = Number(process.env.ANCHOR_KEEP) || 195; // 目标保持距离（法师射程 220 内侧）
+const KEEP_SLACK = Number(process.env.ANCHOR_KEEP_SLACK) || 25;
+const KITE_STEP = Number(process.env.ANCHOR_KITE_STEP) || 24; // 每拍位移
+const KITE_TICK = Number(process.env.ANCHOR_KITE_TICK) || 120; // 每拍间隔 ms
 const SAVE_PATH = process.env.SAVE || path.join(__dirname, "..", "saves", "mage-100-complete.json");
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -125,6 +134,44 @@ async function main() {
   log(
     `[deep-anchor] ${MAP_ID} · 首领 ${setup.bossName}（HP ${setup.bossMaxHp} / 攻 ${setup.bossAtk} / 防 ${setup.bossDef}）· 玩家 Lv${setup.playerLevel} HP ${setup.playerMaxHp}`
   );
+
+  // 0.11.463：KITE=1 时注入走位拍——每个拍把玩家拉回「射程内但不贴身」的带子里。
+  // 只写坐标（与 deep-boss-run 的 DODGE 同一手法），不动任何玩法数值。
+  if (KITE) {
+    await page.evaluate(
+      ({ keep, slack, step, tick }) => {
+        const stat = (window.__anchorKite = { steers: 0, back: 0, forward: 0, minDist: 9999 });
+        window.__anchorKiteTimer = setInterval(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          if (!api) return;
+          const state = api.testApi.state();
+          const boss = (state.entities || []).find((entity) => entity.boss && entity.alive);
+          if (!boss || !state.player) return;
+          const p = state.player;
+          const dx = boss.x - p.x;
+          const dy = boss.y - p.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist < stat.minDist) stat.minDist = Math.round(dist);
+          if (dist < keep - slack) {
+            // 太近：朝背离首领的方向后撤
+            stat.back += 1;
+            p.x -= (dx / dist) * step;
+            p.y -= (dy / dist) * step;
+            stat.steers += 1;
+          } else if (dist > keep + slack * 2) {
+            // 太远（被击退/复活在营地）：跑回射程
+            stat.forward += 1;
+            const toward = Math.min(dist - keep, step);
+            p.x += (dx / dist) * toward;
+            p.y += (dy / dist) * toward;
+            stat.steers += 1;
+          }
+        }, tick);
+      },
+      { keep: KEEP, slack: KEEP_SLACK, step: KITE_STEP, tick: KITE_TICK }
+    );
+    log(`[deep-anchor] 走位开启：目标距离 ${KEEP}±${KEEP_SLACK}px · 每拍 ${KITE_STEP}px / ${KITE_TICK}ms`);
+  }
 
   // 采样循环：每 90ms 按一次 X（真人连点节律），同时读首领/玩家血量。
   const samples = [];
@@ -231,6 +278,8 @@ async function main() {
     const damage = Math.max(0, (b.damage || 0) - (a.damage || 0));
     if (hits || damage) sourceStats[bucket] = { hits, damage, perHit: hits ? Math.round(damage / hits) : 0 };
   }
+  // 0.11.463：走位统计——只看承伤降了不够，还要确认探针真的在动（否则又是「探针没动」的误判）。
+  const kiteStat = KITE ? await page.evaluate(() => window.__anchorKite || null) : null;
   const endDist = samples[samples.length - 1].dist ?? 0;
   const minDist = samples.reduce((min, row) => Math.min(min, row.dist ?? 9999), 9999);
   const result = {
@@ -253,8 +302,14 @@ async function main() {
     incomingPerSecond: Math.round(incoming / seconds),
     bossHpPctEnd: setup.bossMaxHp ? Number((samples[samples.length - 1].bossHp / setup.bossMaxHp).toFixed(3)) : 0,
     playerHpPctEnd: setup.playerMaxHp ? Number((samples[samples.length - 1].hp / setup.playerMaxHp).toFixed(3)) : 0,
+    kite: kiteStat,
     pageErrors: pageErrors.length
   };
+  if (kiteStat) {
+    log(
+      `[deep-anchor] 走位：${kiteStat.steers} 拍在动（后撤 ${kiteStat.back} / 回追 ${kiteStat.forward}）· 最近贴到 ${kiteStat.minDist}px`
+    );
+  }
   log(
     `[deep-anchor] 输出 ${result.dealtPerSecond}/s（每手 ${perSwing} · ${result.swingsPerSecond} 手/秒 · 每击 ${perHit} × ${result.hitsPerSecond}/秒）` +
       ` · chaseRate ${setup.chaseRate} · 距离 ${setup.startDist}→${endDist}（最近 ${minDist}）· 首领半径 ${setup.bossRadius} / reach ${setup.bossReach}` +
