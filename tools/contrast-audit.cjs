@@ -31,7 +31,11 @@ const SAVE_KEY = "oneknife999-prototype-save-v4";
 const JSON_ONLY = process.argv.includes("--json");
 const SHOW_ALL = process.argv.includes("--all");
 const SCENE_ARG = (process.argv.find((arg) => arg.startsWith("--scene=")) || "").slice("--scene=".length);
-const SCENES = SCENE_ARG ? SCENE_ARG.split(",").map((item) => item.trim()).filter(Boolean) : ["title", "hud", "shop"];
+const SCENES = SCENE_ARG
+  ? SCENE_ARG.split(",")
+      .map((item) => item.trim())
+      .filter(Boolean)
+  : ["title", "hud", "shop"];
 const VIEWPORT = (process.env.VIEWPORT || "desktop") === "mobile" ? { width: 390, height: 844 } : { width: 1280, height: 800 };
 
 // 商店场景要玩家站在城里（商店只认 nearTown()），坐标取自灰烬村外的 townRect（150,950,360×300）。
@@ -98,6 +102,24 @@ const MEASURE = async ({ imageBase64, imageWidth, imageHeight, dpr }) => {
     return px[Math.floor(px.length / 2)];
   };
 
+  // 元素中心点若不在最近的可裁剪祖先的可见盒子里，说明它被 overflow 裁掉了（不可见，不该参与度量）。
+  const clippedAway = (el, cx, cy) => {
+    let node = el.parentElement;
+    while (node && node !== document.body) {
+      const style = getComputedStyle(node);
+      const scrollsX = /(auto|scroll|hidden)/.test(style.overflowX);
+      const scrollsY = /(auto|scroll|hidden)/.test(style.overflowY);
+      if (scrollsX || scrollsY) {
+        const box = node.getBoundingClientRect();
+        const insideX = cx >= box.left && cx <= box.right;
+        const insideY = cy >= box.top && cy <= box.bottom;
+        if ((scrollsX && !insideX) || (scrollsY && !insideY)) return true;
+      }
+      node = node.parentElement;
+    }
+    return false;
+  };
+
   const rows = [];
   const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "CANVAS", "SVG", "NOSCRIPT", "TEMPLATE"]);
   const all = Array.from(document.querySelectorAll("body *"));
@@ -115,7 +137,12 @@ const MEASURE = async ({ imageBase64, imageWidth, imageHeight, dpr }) => {
     const rect = el.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) continue;
     if (rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) continue;
-    const bg = backdropAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    // 0.11.465：被滚动容器裁掉的元素不算「读不清」——它的文字在屏幕上根本不可见，
+    // 硬量会把容器下方别的东西（实测是手机底部技能条）当背景，量出 #eef3f4 on #56738d 这种假失败。
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    if (clippedAway(el, cx, cy)) continue;
+    const bg = backdropAt(cx, cy);
     if (!bg) continue;
     let fg = parse(cs.color);
     if (fg.a < 1) fg = over(fg, bg);
@@ -126,7 +153,9 @@ const MEASURE = async ({ imageBase64, imageWidth, imageHeight, dpr }) => {
     const need = large ? 3 : 4.5;
     // 描边/阴影会显著改善可读性：记 WARN 不判 FAIL（避免假失败）。
     const outlined = (cs.textShadow && cs.textShadow !== "none") || (cs.webkitTextStrokeWidth && cs.webkitTextStrokeWidth !== "0px");
-    const tag = el.id ? `#${el.id}` : `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? `.${el.className.split(/\s+/)[0]}` : ""}`;
+    const tag = el.id
+      ? `#${el.id}`
+      : `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? `.${el.className.split(/\s+/)[0]}` : ""}`;
     rows.push({
       target: tag.slice(0, 48),
       text: own.slice(0, 24),
@@ -166,10 +195,13 @@ async function openScene(context, scene) {
   if (scene === "title") {
     // 标题页 = 职业选择弹窗（没有存档时 e2e 入口就停在这里）。
     await page.goto(BASE_URL, { waitUntil: "load" });
-    await page.waitForFunction(() => {
-      const modal = document.querySelector("#classModal");
-      return modal && !modal.classList.contains("hidden");
-    }, { timeout: 30000 });
+    await page.waitForFunction(
+      () => {
+        const modal = document.querySelector("#classModal");
+        return modal && !modal.classList.contains("hidden");
+      },
+      { timeout: 30000 }
+    );
     await page.waitForTimeout(600);
     return page;
   }
@@ -209,7 +241,9 @@ async function main() {
   const warns = all.filter((row) => row.status === "WARN");
   const sorted = [...all].sort((a, b) => a.ratio - b.ratio);
   if (!JSON_ONLY) {
-    process.stdout.write(`\n[contrast] 场景 ${SCENES.join("/")} · 量到 ${all.length} 处文字 · FAIL ${fails.length} · WARN ${warns.length}\n`);
+    process.stdout.write(
+      `\n[contrast] 场景 ${SCENES.join("/")} · 量到 ${all.length} 处文字 · FAIL ${fails.length} · WARN ${warns.length}\n`
+    );
     const shown = SHOW_ALL ? sorted : sorted.slice(0, 12);
     process.stdout.write("[contrast] 最差：\n");
     for (const row of shown) {
