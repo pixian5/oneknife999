@@ -195,8 +195,24 @@ const suiteStartedAt = Date.now();
 // 2 核机器上开 2 个 worker 能把这段开销重叠掉。默认仍 1（保守），因为 60fps / 首帧 / longtask
 // 这类用例量的是真实渲染节奏，并行会互相抢核。
 const workersArg = args.find((arg) => arg.startsWith("--workers="));
-const workers = Math.min(4, Math.max(1, Math.round(Number(workersArg?.slice("--workers=".length)) || 1)));
-if (workers > 1) console.log(`[ui-suite] 并行 ${workers} 个 worker（CPU 敏感用例可能变慢或抖动）`);
+// 0.11.484：默认并行 2（实测 147 条墙钟 1315s → 约 960s），但「量真实渲染节奏」的用例放进串行巷：
+// 它们要独占 CPU 才有意义（首帧骨架、首屏绘制、时间线、布局几何、面板滚动、读档启动、长任务门禁）。
+// 串行巷逐条先跑完，再开并行池——这样并行池永远不会和它们抢核。
+const SERIAL_LANE = [
+  "test:ui:first-frame-skeleton",
+  "test:ui:boot-paint",
+  "test:ui:timeline",
+  "test:ui:layout",
+  "test:ui:panel-scroll",
+  "test:ui:real-save-boot",
+  "test:ui:boot-first-paint",
+  "test:ui:longtask"
+];
+const isSerialLane = (name) => SERIAL_LANE.some((pattern) => name === pattern || name.startsWith(pattern));
+// 0.11.484 起默认 2（两次 147/147 实测墙钟 960s / 759s，远快于串行 1315s）；要纯串行用 --workers=1。
+const DEFAULT_WORKERS = 2;
+const workers = Math.min(4, Math.max(1, Math.round(Number(workersArg?.slice("--workers=".length)) || DEFAULT_WORKERS)));
+if (workers > 1) console.log(`[ui-suite] 并行 ${workers} 个 worker · 串行巷 ${SERIAL_LANE.length} 组先独占跑（CPU 敏感用例）`);
 
 async function runOne(index, name, round) {
   {
@@ -250,14 +266,20 @@ async function runOne(index, name, round) {
 }
 
 for (let round = 1; round <= repeat; round += 1) {
+  // 先跑串行巷（独占机器），再开并行池跑其余。
+  const laneIdx = names.map((name, index) => ({ name, index })).filter(({ name }) => workers > 1 && isSerialLane(name));
+  const poolIdx = names.map((name, index) => ({ name, index })).filter(({ name }) => workers === 1 || !isSerialLane(name));
+  if (workers > 1 && laneIdx.length) console.log(`[ui-suite] 串行巷 ${laneIdx.length} 条：${laneIdx.map((x) => x.name).join("、")}`);
+  for (const { name, index } of laneIdx) await runOne(index, name, round);
   let cursor = 0;
   await Promise.all(
-    Array.from({ length: workers }, async () => {
+    Array.from({ length: Math.max(1, workers) }, async () => {
       for (;;) {
-        const index = cursor;
+        const slot = cursor;
         cursor += 1;
-        if (index >= names.length) return;
-        await runOne(index, names[index], round);
+        if (slot >= poolIdx.length) return;
+        const { name, index } = poolIdx[slot];
+        await runOne(index, name, round);
       }
     })
   );
