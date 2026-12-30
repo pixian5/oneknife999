@@ -52,6 +52,15 @@ function makeSave() {
   return save;
 }
 
+// 0.11.472：启动路径上的无障碍模块改成了「首次动手即加载」（首屏瘦身 -563B br）。
+// 量具必须先把懒包装配完再开始量：否则装配动作（把焦点收进当前浮层）可能正好落在
+// 第一个被测元素的 blur 与聚焦之间，让「失焦截图」也带着焦点环，造假失败。
+async function armLazyA11y(page) {
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  await page.waitForFunction(() => window.__modalFocusInstalled === true, null, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(150);
+}
+
 async function openScene(context, scene) {
   const page = await context.newPage();
   if (scene === "title") {
@@ -64,6 +73,7 @@ async function openScene(context, scene) {
       { timeout: 30000 }
     );
     await page.waitForTimeout(500);
+    await armLazyA11y(page);
     return page;
   }
   const save = makeSave();
@@ -91,6 +101,7 @@ async function openScene(context, scene) {
     await page.waitForFunction((id) => !document.getElementById(id)?.classList.contains("hidden"), modal.slice(1), { timeout: 8000 });
     await page.waitForTimeout(300);
   }
+  await armLazyA11y(page);
   return page;
 }
 

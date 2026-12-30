@@ -9,9 +9,14 @@ const html = readFileSync(new URL("game/index.html", ROOT), "utf8");
 const main = readFileSync(new URL("game/src/main.js", ROOT), "utf8");
 const mod = readFileSync(new URL("game/src/modal-focus.js", ROOT), "utf8");
 
-test("焦点陷阱已挂到启动路径上", () => {
-  assert.match(main, /import \{ installModalFocus \} from "\.\/modal-focus\.js";/);
-  assert.match(main, /installModalFocus\(\);/);
+test("焦点陷阱已挂到启动路径上（0.11.472 起走懒包）", () => {
+  // 首屏预算吃紧，模块不再静态 import：启动时只留一对一次性监听，
+  // 玩家第一次动手（指针或键盘）才 import 并装配。
+  assert.match(main, /import\("\.\/modal-focus\.js"\)/);
+  assert.match(main, /module\.installModalFocus\(\)/);
+  assert.match(main, /addEventListener\("pointerdown", arm, true\)/);
+  assert.match(main, /addEventListener\("keydown", arm, true\)/);
+  assert.doesNotMatch(main, /^import \{ installModalFocus \}/m, "不应回到静态 import（会吃首屏预算）");
 });
 
 test("陷阱覆盖的浮层都在 index.html 里，且都是 aria-modal", () => {
@@ -38,4 +43,12 @@ test("Tab 拦截在捕获阶段，且只拦 Tab", () => {
   assert.match(mod, /addEventListener\("keydown", onKeyDown, true\)/);
   assert.match(mod, /if \(event\.key !== "Tab" \|\| event\.repeat\) return;/);
   assert.match(mod, /event\.preventDefault\(\)/);
+});
+
+test("焦点量具先装配懒包再量（0.11.472）", () => {
+  // 懒加载会让「装配动作」落在测量中间：第一个被测元素的失焦截图也会带焦点环，
+  // 于是被误判成「无可见焦点指示」。量具必须显式等装配完。
+  const audit = readFileSync(new URL("tools/focus-audit.cjs", ROOT), "utf8");
+  assert.match(audit, /__modalFocusInstalled === true/);
+  assert.match(audit, /dispatchEvent\(new PointerEvent\("pointerdown"/);
 });
