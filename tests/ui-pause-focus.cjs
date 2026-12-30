@@ -394,6 +394,47 @@ async function layeredPauseCoverage(browser) {
   return { background: bg.paused, panel: panel.open };
 }
 
+// 0.11.486：暂停中开面板再关掉，焦点必须回到「继续游戏」。
+// 键盘玩家的动线是 Tab → Enter 继续；如果关面板后焦点掉回 body，他得先盲按一次 Tab 才能继续，
+// 更容易按到顶栏的「重置」上。
+async function panelFocusHandoff(browser) {
+  const { context, page } = await openPaused(browser, 1280, 800);
+  await armTrap(page);
+  await page.click("#pauseBtn");
+  await page.waitForTimeout(250);
+  const onPause = await snapshot(page);
+  assert.ok(onPause.inOverlay && onPause.text.includes("继续"), `暂停后焦点不在「继续游戏」上（实际「${onPause.text}」）`);
+  await page.keyboard.press("KeyK");
+  await page.waitForTimeout(300);
+  const inPanel = await page.evaluate(() => {
+    const modal = document.getElementById("skillModal");
+    return { open: !modal.classList.contains("hidden"), focusInside: modal.contains(document.activeElement) };
+  });
+  assert.ok(inPanel.open, "暂停中按 K 没打开技能面板");
+  assert.ok(inPanel.focusInside, "暂停中开面板后焦点没进面板");
+  // 点面板自带的「关闭」
+  await page.evaluate(() => document.querySelector("#skillModal button.icon-button")?.click());
+  await page.waitForTimeout(300);
+  const afterMouseClose = await snapshot(page);
+  // 再用键盘走一次：K 开 → Esc 关
+  await page.keyboard.press("KeyK");
+  await page.waitForTimeout(250);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  const afterEscClose = await snapshot(page);
+  await context.close();
+  // 鼠标点「关闭」：面板收掉、暂停不动、焦点回「继续游戏」（键盘玩家接着按 Enter 就能继续）。
+  assert.ok(afterMouseClose.paused, "点面板「关闭」把世界解冻了");
+  assert.ok(afterMouseClose.overlayHidden === false, "点面板「关闭」后暂停遮罩不见了");
+  assert.ok(
+    afterMouseClose.inOverlay && afterMouseClose.text.includes("继续"),
+    `点面板「关闭」后焦点没回到「继续游戏」（实际「${afterMouseClose.text}」）`
+  );
+  // Esc 是既定行为：暂停中按 Esc 一体地「关面板 + 恢复运行」（0.11.477 起就是这条契约）。
+  assert.ok(!afterEscClose.paused, "暂停中按 Esc 没恢复运行");
+  return { onPause, inPanel, afterMouseClose, afterEscClose };
+}
+
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   const walk = await keyboardContract(browser);
@@ -401,6 +442,7 @@ async function main() {
   const hint = await pausedRegionHint(browser);
   const reset = await resetWhilePaused(browser);
   const layeredPause = await layeredPauseCoverage(browser);
+  const handoff = await panelFocusHandoff(browser);
   await browser.close();
   console.log(
     `PASS 暂停焦点：焦点进「继续游戏」；Tab 圈内 ${walk.slice(0, 6).join("→")}… 无死站；Enter/Esc 继续后还回 F 交互、商店没被带走`
@@ -408,6 +450,9 @@ async function main() {
   console.log(`PASS 暂停卡片几何：${rows.map((r) => `${r.viewport}(裁${r.cardOut}px/${r.button.w}×${r.button.h})`).join(" · ")} 全部可点`);
   console.log(`PASS 暂停中区域提示：「${hint.paused}」→ 继续后「${hint.resumed}」`);
   console.log(`PASS 暂停中重置：二次确认后回到职业页，暂停态/遮罩/按钮态一起清掉，Tab 第 ${reset.stops} 站即职业卡`);
+  console.log(
+    `PASS 面板焦点交接：开面板进面板（${handoff.inPanel.focusInside}）· 关面板后焦点「${handoff.afterMouseClose.text}」/「${handoff.afterEscClose.text}」· 暂停 ${handoff.afterMouseClose.paused}/${handoff.afterEscClose.paused}`
+  );
   console.log(`PASS 暂停分层：后台暂停中重置同样收干净；暂停中开技能面板点暗区/关面板都不解冻（Esc 才恢复）`);
 }
 

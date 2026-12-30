@@ -831,7 +831,11 @@ export function renderSkillModal() {
           return (
             `<div class="skill-row">` +
             `<div class="skill-row-info"><strong>${skill.name}</strong><small>Lv.${level} · 倍率 ${nowMultiplier}%${maxed ? "" : ` → ${nextMultiplier}%`}</small><span>${skill.desc}</span></div>` +
-            `<button class="link-button" data-upgrade-skill="${index}" ${maxed || points < 1 ? "disabled" : ""}${upTitle ? ` title="${upTitle}"` : ""}>${maxed ? "已满级" : "升级（1 点）"}</button>` +
+            // 0.11.486：按钮文字对屏幕阅读器是六行一模一样的「升级（1 点）」，听不出升的是哪个技能。
+            // 补 aria-label 带上技能名与等级；disabled 的「技能点不足」原由已由 title 说明，这里只留等级。
+            `<button class="link-button" data-upgrade-skill="${index}" aria-label="${skill.name} ${
+              maxed ? `已满级（Lv.${level}）` : `升级（Lv.${level} → Lv.${level + 1}）`
+            }" ${maxed || points < 1 ? "disabled" : ""}${upTitle ? ` title="${upTitle}"` : ""}>${maxed ? "已满级" : "升级（1 点）"}</button>` +
             `</div>`
           );
         })

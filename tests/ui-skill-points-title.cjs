@@ -22,7 +22,8 @@ const readRows = (page) =>
       index: Number(btn.dataset.upgradeSkill),
       text: btn.textContent || "",
       disabled: Boolean(btn.disabled),
-      title: btn.getAttribute("title") || ""
+      title: btn.getAttribute("title") || "",
+      aria: btn.getAttribute("aria-label") || ""
     }))
   );
 
@@ -58,6 +59,16 @@ async function openSkillPanel(page, patch) {
     await openSkillPanel(page, { skillPoints: 0, skillLevels: [0, 0, 0, 0] });
     const poor = await readRows(page);
     assert.ok(poor.length >= 3, `技能面板应至少有 3 个技能：${JSON.stringify(poor)}`);
+    // 0.11.486：屏幕阅读器要听得出「升的是哪个技能」，否则六行按钮读起来一模一样。
+    for (const row of poor) {
+      assert.ok(row.aria, `第 ${row.index + 1} 行升级按钮没有 aria-label（读屏只会念「升级（1 点）」）`);
+      assert.ok(/Lv\.\d+/.test(row.aria), `第 ${row.index + 1} 行 aria-label 缺等级：${row.aria}`);
+    }
+    assert.equal(
+      new Set(poor.map((row) => row.aria)).size,
+      poor.length,
+      `各行 aria-label 应互不相同：${JSON.stringify(poor.map((r) => r.aria))}`
+    );
     assert.ok(
       poor.every((row) => row.disabled),
       `0 点时全部升级按钮都应 disabled：${JSON.stringify(poor)}`
