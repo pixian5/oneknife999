@@ -311,7 +311,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.480";
+const CURRENT_APP_VERSION = "0.11.481";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3858,7 +3858,10 @@ export async function loadGame() {
 // （实测：重置后按 Tab 焦点回到 .pause-resume）。清档前把暂停彻底解除：不播「继续游戏」
 // （局都没了，这句话没有意义），也不把焦点还回已经随局消失的 #interactBtn。
 function dropPauseForTeardown() {
-  if (!pauseState.paused) return;
+  // 0.11.481：判据不能只看 pauseState——深层祝福面板这类路径可能先把 body.paused 挂上，
+  // 状态与类名一旦不同步，早退就会把遮罩和 paused 留在职业选择页上（探针实测 bodyCls="paused class-pending"）。
+  // 所以清理动作无条件执行，只有「本来真的在暂停」时才重置计时基准并写日志。
+  const wasPaused = pauseState.paused;
   pauseState.paused = false;
   pauseState.reason = "";
   pauseFocusReturn = null;
@@ -3869,6 +3872,7 @@ function dropPauseForTeardown() {
     button.setAttribute("aria-pressed", "false");
   }
   document.body.classList.remove("paused");
+  if (!wasPaused) return;
   lastTime = performance.now();
   logInfo("pause", "teardown", { frame: frameCount });
 }

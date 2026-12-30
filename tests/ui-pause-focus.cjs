@@ -302,6 +302,29 @@ async function resetWhilePaused(browser) {
   assert.ok(!afterSettingsReset.paused, "从设置面板重置后还停在暂停态");
   assert.ok(tabAfter, "从设置面板重置后按 Tab 没落到职业卡（焦点被面板抢走）");
 
+  // 0.11.481：`body.paused` 与 pauseState 不同步时（深层祝福面板这类路径可能先把类名挂上），
+  // 重置也不能把遮罩和 paused 留在职业页上——清理动作无条件执行。
+  const desync = await openPaused(browser, 1280, 800);
+  const page3 = desync.page;
+  await page3.evaluate(() => {
+    document.getElementById("abyssBlessingModal")?.classList.remove("hidden");
+    document.body.classList.add("paused");
+  });
+  await page3.evaluate(() => document.getElementById("resetBtn")?.click());
+  await page3.waitForTimeout(150);
+  await page3.evaluate(() => document.getElementById("resetBtn")?.click());
+  await page3.waitForTimeout(400);
+  const afterDesync = await page3.evaluate(() => ({
+    bodyCls: document.body.className,
+    blessingHidden: Boolean(document.getElementById("abyssBlessingModal")?.classList.contains("hidden")),
+    classModalHidden: Boolean(document.getElementById("classModal")?.classList.contains("hidden"))
+  }));
+  await desync.context.close();
+
+  assert.ok(!/paused/.test(afterDesync.bodyCls), `类名与暂停态不同步时重置后仍留 paused（body="${afterDesync.bodyCls}"）`);
+  assert.ok(afterDesync.blessingHidden, "重置后深层祝福面板还开着");
+  assert.ok(!afterDesync.classModalHidden, "重置后没有回到职业选择页");
+
   return { stops: walk.findIndex((s) => s.isClass) + 1 };
 }
 
