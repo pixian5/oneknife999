@@ -23,6 +23,8 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
 const JSON_ONLY = process.argv.includes("--json");
 const SHOW_ALL = process.argv.includes("--all");
+// 0.11.473：`--order` 只记录真实 Tab 序列、判「视觉上是不是乱跳」，不截图像、不判红。
+const ORDER_ONLY = process.argv.includes("--order");
 const SCENE_ARG = (process.argv.find((arg) => arg.startsWith("--scene=")) || "").slice("--scene=".length);
 // 每场景最多按这么多次 Tab（防止焦点陷阱把工具卡死）。
 const MAX_TABS = Number(process.env.FOCUS_MAX_TABS || 60);
@@ -59,6 +61,66 @@ async function armLazyA11y(page) {
   await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
   await page.waitForFunction(() => window.__modalFocusInstalled === true, null, { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(150);
+}
+
+// 0.11.473：按真实 Tab 键走一遍，记录每站的几何与所属容器。
+// 只报告，不判红：先量几天噪声，再决定「视觉乱跳」的阈值要不要进门禁。
+const TAB_STEP = () => {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return null;
+  const rect = el.getBoundingClientRect();
+  const box = el.closest('[role="dialog"]') || el.closest("header,main,aside,section,footer") || document.body;
+  const parts = [];
+  for (let node = el; node && node !== document.body; node = node.parentElement) {
+    if (node.id) {
+      parts.unshift(`#${node.id}`);
+      break;
+    }
+    const cls = (node.className || "").toString().split(/\s+/).filter(Boolean)[0];
+    parts.unshift(cls ? `${node.tagName.toLowerCase()}.${cls}` : node.tagName.toLowerCase());
+  }
+  return {
+    path: parts.join(">"),
+    label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 16),
+    top: Math.round(rect.top),
+    left: Math.round(rect.left),
+    h: Math.round(rect.height),
+    box: box.id || box.tagName.toLowerCase()
+  };
+};
+
+async function recordTabOrder(page) {
+  const steps = [];
+  for (let i = 0; i < MAX_TABS; i += 1) {
+    await page.keyboard.press("Tab");
+    const step = await page.evaluate(TAB_STEP);
+    if (!step) break;
+    // 焦点陷阱开着时 Tab 会在面板内打转：一旦回到走过的站点就停，别把 60 次全刷进报告。
+    if (steps.some((item) => item.path === step.path)) break;
+    steps.push(step);
+  }
+  return steps;
+}
+
+function summarizeOrder(scene, steps) {
+  const backJumps = [];
+  const hops = [];
+  for (let i = 1; i < steps.length; i += 1) {
+    const prev = steps[i - 1];
+    const now = steps[i];
+    if (now.box !== prev.box) hops.push(`${prev.box} → ${now.box}`);
+    // 逆向跳跃：下一站整体落在上一站上方 100px 以上，键盘序列和眼睛看到的顺序不一致。
+    if (now.top + now.h <= prev.top - 100) backJumps.push(`${prev.label || prev.path} → ${now.label || now.path}`);
+  }
+  return {
+    scene,
+    stops: steps.length,
+    unique: new Set(steps.map((step) => step.path)).size,
+    looping: steps.length < MAX_TABS,
+    backJumps,
+    hops,
+    steps
+  };
 }
 
 async function openScene(context, scene) {
@@ -196,12 +258,19 @@ async function main() {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
   const rows = [];
   const skipped = [];
+  const orders = [];
   for (const scene of SCENES) {
     const page = await openScene(context, scene);
     // 先按一次 Tab，让 Chromium 进入「键盘模态」——之后 programmatic focus 才会命中 :focus-visible。
     await page.evaluate(() => document.body.focus?.());
     await page.keyboard.press("Tab");
     await page.keyboard.press("Shift+Tab");
+    if (ORDER_ONLY) {
+      const steps = await recordTabOrder(page);
+      orders.push(summarizeOrder(scene, steps));
+      await page.close();
+      continue;
+    }
     const list = await page.evaluate(FOCUSABLES);
     for (const item of list) {
       // 失焦状态截图 → 聚焦 → 再截一次；两张图一致 = 屏幕上没有任何变化。
@@ -237,6 +306,26 @@ async function main() {
         }\n`
       );
     }
+  }
+  if (ORDER_ONLY) {
+    const total = orders.reduce((sum, item) => sum + item.backJumps.length, 0);
+    process.stdout.write(`\n[order] 视口 1280x800 · 场景 ${SCENES.join("/")} · 逆向跳跃 ${total} 处（只报告，不判红）\n`);
+    for (const item of orders) {
+      process.stdout.write(
+        `  ${item.scene.padEnd(12)} 站点 ${String(item.stops).padStart(2)} · 去重 ${String(item.unique).padStart(2)} · 逆向 ${item.backJumps.length} · 跨容器 ${item.hops.length}${item.looping ? " · 循环" : ""}\n`
+      );
+      for (const jump of item.backJumps.slice(0, 5)) process.stdout.write(`    BACK ${jump}\n`);
+    }
+    process.stdout.write(
+      `ORDER ${JSON.stringify({
+        ok: true,
+        report: true,
+        scenes: orders.map((item) => item.scene),
+        backJumps: total,
+        detail: orders.map(({ steps, ...rest }) => rest)
+      })}\n`
+    );
+    process.exit(0);
   }
   process.stdout.write(
     `FOCUS ${JSON.stringify({

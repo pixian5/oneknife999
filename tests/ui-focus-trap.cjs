@@ -125,6 +125,35 @@ async function main() {
     return { inside, closed };
   })();
 
+  // 0.11.473：懒包挂掉时不许拖着游戏一起坏。
+  // ES 模块的失败记录会被 module map 记住，重试同一个 specifier 只会立刻再抛同一个错误
+  // （`?r=N` 这种查询串在构建后也会合并回同一个 chunk URL），所以契约不是「假重试」，
+  // 而是「失败可观测、游戏照常」：计数 +1，图鉴照开，不冒未捕获异常。
+  const offlineCase = await (async () => {
+    const page2 = await context.newPage();
+    const errors = [];
+    page2.on("pageerror", (error) => errors.push(String(error?.message || error)));
+    let blocked = 0;
+    await page2.route(/\/chunks\/modal-focus[^/]*\.js/, async (route) => {
+      blocked += 1;
+      await route.abort("failed");
+    });
+    await enterGame(page2, BASE_URL);
+    await page2.waitForTimeout(300);
+    await page2.evaluate(() => window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+    await page2.waitForTimeout(800);
+    const seen = await page2.evaluate(() => ({
+      failed: window.__oneknifeLazyFailed || 0,
+      installed: window.__modalFocusInstalled === true,
+      booted: window.__oneknifeGameBooted === true
+    }));
+    await page2.click("#bestiaryBtn");
+    await page2.waitForTimeout(200);
+    const panelOpens = await page2.evaluate(() => !document.getElementById("bestiaryModal")?.classList.contains("hidden"));
+    await page2.close();
+    return { ...seen, blocked, panelOpens, errors };
+  })();
+
   await browser.close();
 
   if (sheetCase) {
@@ -132,6 +161,13 @@ async function main() {
     assert.equal(escaped.length, 0, `物品详情条按 Tab 时焦点逃出：${JSON.stringify(escaped.slice(0, 2))}`);
     assert.ok(sheetCase.closed, "Escape 没有关掉物品详情条");
   }
+
+  assert.ok(offlineCase.blocked >= 1, "chunk 请求没被拦到，这条用例没生效");
+  assert.equal(offlineCase.failed, 1, `懒包失败应记一次诊断计数，实际 ${offlineCase.failed}`);
+  assert.equal(offlineCase.installed, false, "chunk 都被掐断了，不该有已装配标记");
+  assert.ok(offlineCase.booted, "懒包失败把游戏启动也拖坏了");
+  assert.ok(offlineCase.panelOpens, "懒包失败后图鉴打不开了");
+  assert.equal(offlineCase.errors.length, 0, `懒包失败冒出了未捕获异常：${offlineCase.errors.slice(0, 2)}`);
 
   for (const row of results) {
     const escaped = [...row.forward, ...row.backward].filter((step) => !step.inside);
@@ -141,7 +177,9 @@ async function main() {
   console.log(
     `PASS 浮层焦点陷阱：${results.length} 个浮层 Tab/Shift+Tab 都不逃出，Escape 关闭后焦点回到触发按钮（${results
       .map((row) => row.modal)
-      .join(" / ")}）${sheetCase ? "；物品详情条同样不逃出且 Escape 能关" : "；物品详情条本档没有可见背包格，跳过"}`
+      .join(
+        " / "
+      )}）${sheetCase ? "；物品详情条同样不逃出且 Escape 能关" : "；物品详情条本档没有可见背包格，跳过"}；懒包被掐断时只记诊断、游戏照常`
   );
 }
 

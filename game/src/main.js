@@ -311,7 +311,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.472";
+const CURRENT_APP_VERSION = "0.11.473";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -4479,10 +4479,17 @@ setupInput();
 // 首屏预算余量只剩约 0.6KB，这 0.5KB 只在玩家第一次动手（按下指针或按键）时才下载。
 // 装好后如果浮层已经开着（点击进浮层的那一下常发生在加载之前），立即补一次激活。
 {
+  // 0.11.473：失败兜底。ES 模块的失败记录会被 module map 记住，重试同一个 specifier 只会立刻再抛
+  // 同一个错误（`?r=N` 这种查询串在构建后也会被合并回同一个 chunk URL），所以这里不做假重试，
+  // 只把失败变成可观测：记一个计数 + 一条 warn。陷阱失效只丢键盘 Tab 循环，游戏本身照常可玩。
+  const fail = () => {
+    window.__oneknifeLazyFailed = (window.__oneknifeLazyFailed || 0) + 1;
+    logWarn("boot", "modal-focus lazy chunk failed", { count: window.__oneknifeLazyFailed });
+  };
   const arm = () => {
     window.removeEventListener("pointerdown", arm, true);
     window.removeEventListener("keydown", arm, true);
-    void import("./modal-focus.js").then((module) => module.installModalFocus()).catch(() => {});
+    void import("./modal-focus.js").then((module) => module.installModalFocus()).catch(fail);
   };
   window.addEventListener("pointerdown", arm, true);
   window.addEventListener("keydown", arm, true);
