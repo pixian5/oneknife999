@@ -1,6 +1,6 @@
 # HANDOFF：一刀999 交接文档
 
-> **2026-12-31 05:35 双通道核验**：腾讯云 `http://43.142.248.245/` 与 Instabox 8080 均返回 `VERSION=0.11.486`，`smoke:online` 3/3、`check-three-end` drift 0（本条会随后续版本刷新）。
+> **2026-12-31 06:15 双通道核验**：腾讯云 `http://43.142.248.245/` 与 Instabox 8080 均返回 `VERSION=0.11.486`，`smoke:online` 3/3、`check-three-end` drift 0（本条会随后续版本刷新）。
 
 > **【历史记录】0.11.290–0.11.321 部署受阻（2026-12-25 04:20）**：Instabox 机器 `m_agqxoy6u363jxgfufg2onqxbm4` 被平台反滥用检查锁定至
 > **2026-12-26 01:18 CST**（`cooldownReason=abuse_network_flows`，`swept port 3000 across 7592 destinations`，数据保留），
