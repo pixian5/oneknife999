@@ -21,31 +21,57 @@ export { ATTACK_SHAPES };
 //   2. 新增 `gateMult`：形态越重，出手后全局闸门越久——重击保留爆发但后摇更长，
 //      持续 DPS 下降，比单纯削伤害更符合「重锤砸下去就该慢一拍」的手感。
 
-export const PASSIVE_IDS = {
-  // ---- 状态类 ----
-  poison: "命中叠加中毒层数（毒牙 / 尾针 / 龙毒 / 腐毒抓 / 熔岩拳灼烧同族）",
-  slow: "命中降低玩家移速（蛛网 / 霜牙 / 冻刃 / 潮刃 / 残甲冲撞）",
-  stun: "命中有概率打断玩家（尖啸 / 机关拳）",
-  // ---- 防御类 ----
-  shieldCycle: "周期获得护盾（寒甲 / 协议护盾 / 堕神甲）",
-  firstHitReduce: "首次受到伤害降低（尸甲 / 无形 / 鳞光）",
-  lowHpReduce: "低血量时受到伤害降低（冰躯 / 守碑姿态）",
-  meleeReflect: "近战命中者受到反伤（铜甲反震 / 炉渣护体）",
-  lethalSave: "首次致命伤保留少量生命（残军意志）",
-  // ---- 成长类 ----
-  enrageLowHp: "玩家低血时增伤 / 加速（嗜血追踪 / 血腥嗅觉 / 处决）",
-  packHunt: "附近同类越多伤害越高（雪线围猎 / 群猎撕咬 / 战忆 / 死者护佑）",
-  rageStack: "命中后越打越快、越打越重（修罗怒）",
-  lowHpDamageUp: "自身生命越低伤害越高（不灭斩）",
-  // ---- 亡语类 ----
-  deathPoison: "死亡时留下毒区（孢子爆裂）",
-  deathRevive: "死亡后短暂复原一次（残星复起）",
-  // ---- 干扰类 ----
-  blind: "短暂降低玩家命中 / 隐藏自身轮廓（无名雾 / 雪隐）",
-  resourceDrain: "降低玩家资源回复（潮歌 / 摄魂）",
-  potionLock: "短暂禁止药水回复（名册封锁）",
-  skillLock: "短暂封锁玩家技能冷却（镇国符）"
-};
+// 被动目录（纯文档：0.11.457 起改成注释，运行时只需要 id 列表，值型描述占总篇幅约 900B br）
+// ---- 状态类 ----
+// poison：命中叠加中毒层数（毒牙 / 尾针 / 龙毒 / 腐毒抓 / 熔岩拳灼烧同族）
+// slow：命中降低玩家移速（蛛网 / 霜牙 / 冻刃 / 潮刃 / 残甲冲撞）
+// stun：命中有概率打断玩家（尖啸 / 机关拳）
+// ---- 防御类 ----
+// shieldCycle：周期获得护盾（寒甲 / 协议护盾 / 堕神甲）
+// firstHitReduce：首次受到伤害降低（尸甲 / 无形 / 鳞光）
+// lowHpReduce：低血量时受到伤害降低（冰躯 / 守碑姿态）
+// meleeReflect：近战命中者受到反伤（铜甲反震 / 炉渣护体）
+// lethalSave：首次致命伤保留少量生命（残军意志）
+// ---- 成长类 ----
+// enrageLowHp：玩家低血时增伤 / 加速（嗜血追踪 / 血腥嗅觉 / 处决）
+// packHunt：附近同类越多伤害越高（雪线围猎 / 群猎撕咬 / 战忆 / 死者护佑）
+// rageStack：命中后越打越快、越打越重（修罗怒）
+// lowHpDamageUp：自身生命越低伤害越高（不灭斩）
+// ---- 亡语类 ----
+// deathPoison：死亡时留下毒区（孢子爆裂）
+// deathRevive：死亡后短暂复原一次（残星复起）
+// ---- 干扰类 ----
+// blind：短暂降低玩家命中 / 隐藏自身轮廓（无名雾 / 雪隐）
+// resourceDrain：降低玩家资源回复（潮歌 / 摄魂）
+// potionLock：短暂禁止药水回复（名册封锁）
+// skillLock：短暂封锁玩家技能冷却（镇国符）
+
+// 运行时唯一需要的是「有哪些合法被动 id」集合（单测用作白名单，结算代码用 id 分支）。
+export const PASSIVE_IDS = [
+  // 状态类
+  "poison",
+  "slow",
+  "stun",
+  // 防御类
+  "shieldCycle",
+  "firstHitReduce",
+  "lowHpReduce",
+  "meleeReflect",
+  "lethalSave",
+  // 成长类
+  "enrageLowHp",
+  "packHunt",
+  "rageStack",
+  "lowHpDamageUp",
+  // 亡语类
+  "deathPoison",
+  "deathRevive",
+  // 干扰类
+  "blind",
+  "resourceDrain",
+  "potionLock",
+  "skillLock"
+];
 
 // ============ 行为表：怪物基础名 → 行为配置 ============
 // 键为 MONSTER_BEHAVIORS 里的基础名（不带章节前缀）；chapter-prefixed 名字由 attachBehaviors 用 suffix 匹配。

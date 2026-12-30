@@ -50,7 +50,7 @@ const CONSUMERS = {
 const passiveIdOf = (item) => (typeof item === "string" ? item : item?.id);
 
 test("行为表：所有被动的 id / 形态 / 亡语都在定义表内", () => {
-  const known = new Set(Object.keys(PASSIVE_IDS));
+  const known = new Set(PASSIVE_IDS);
   for (const [name, cfg] of Object.entries(MONSTER_ABILITIES)) {
     for (const item of cfg.passives || []) {
       assert.ok(known.has(passiveIdOf(item)), `${name} 引用了未定义的被动 ${passiveIdOf(item)}`);
@@ -67,7 +67,7 @@ test("行为表：每个被动至少被一只怪使用，且键名不互为后�
     // 亡语挂在 onDeath 上，同样算「被使用」。
     if (cfg.onDeath) used.add(cfg.onDeath);
   }
-  const unused = Object.keys(PASSIVE_IDS).filter((id) => !used.has(id));
+  const unused = PASSIVE_IDS.filter((id) => !used.has(id));
   assert.deepEqual(unused, [], `有被动定义了却没挂到任何怪：${unused.join(", ")}`);
   const keys = Object.keys(MONSTER_ABILITIES);
   const collided = [];
@@ -76,12 +76,12 @@ test("行为表：每个被动至少被一只怪使用，且键名不互为后�
 });
 
 test("契约：每个被动 id 都登记了消费符号，且符号真的出现在结算代码里", () => {
-  for (const id of Object.keys(PASSIVE_IDS)) {
+  for (const id of PASSIVE_IDS) {
     const entry = CONSUMERS[id];
     assert.ok(entry, `被动 ${id} 未登记消费点（CONSUMERS 里补上）`);
     assert.ok(CONSUME_SRC.includes(entry.symbol), `被动 ${id} 的消费符号 ${entry.symbol} 在结算代码里找不到`);
   }
-  const stale = Object.keys(CONSUMERS).filter((id) => !PASSIVE_IDS[id]);
+  const stale = Object.keys(CONSUMERS).filter((id) => !PASSIVE_IDS.includes(id));
   assert.deepEqual(stale, [], `CONSUMERS 里有已删除的被动：${stale.join(", ")}`);
 });
 
