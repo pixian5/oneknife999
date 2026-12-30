@@ -25,6 +25,10 @@ const JSON_ONLY = process.argv.includes("--json");
 const SHOW_ALL = process.argv.includes("--all");
 // 0.11.473：`--order` 只记录真实 Tab 序列、判「视觉上是不是乱跳」，不截图像、不判红。
 const ORDER_ONLY = process.argv.includes("--order");
+// 0.11.474：`ORDER_STRICT=1` 才判红（同容器逆向 > 0 即失败）；默认仍只报告。
+const ORDER_STRICT = process.env.ORDER_STRICT === "1";
+// 逐站打印 Tab 序列，用来回答「这一下 Tab 到底跳到哪」。
+const ORDER_VERBOSE = process.env.ORDER_VERBOSE === "1";
 const SCENE_ARG = (process.argv.find((arg) => arg.startsWith("--scene=")) || "").slice("--scene=".length);
 // 每场景最多按这么多次 Tab（防止焦点陷阱把工具卡死）。
 const MAX_TABS = Number(process.env.FOCUS_MAX_TABS || 60);
@@ -103,21 +107,32 @@ async function recordTabOrder(page) {
 }
 
 function summarizeOrder(scene, steps) {
-  const backJumps = [];
+  // 0.11.474：逆向按「同容器 / 跨容器」分开记。跨容器（顶栏 → 画布）是设计使然，不算乱序；
+  // 站点只有 2 个的面板不判顺序——难度面板只有「关闭」+「切换」，Tab 必然来回，回跳是循环本身。
+  const backSame = [];
+  const backCross = [];
   const hops = [];
   for (let i = 1; i < steps.length; i += 1) {
     const prev = steps[i - 1];
     const now = steps[i];
     if (now.box !== prev.box) hops.push(`${prev.box} → ${now.box}`);
     // 逆向跳跃：下一站整体落在上一站上方 100px 以上，键盘序列和眼睛看到的顺序不一致。
-    if (now.top + now.h <= prev.top - 100) backJumps.push(`${prev.label || prev.path} → ${now.label || now.path}`);
+    if (now.top + now.h <= prev.top - 100) {
+      const pair = `${prev.label || prev.path} → ${now.label || now.path}`;
+      if (now.box === prev.box) backSame.push(pair);
+      else backCross.push(pair);
+    }
   }
+  const unique = new Set(steps.map((step) => step.path)).size;
+  const trivial = unique <= 2;
   return {
     scene,
     stops: steps.length,
-    unique: new Set(steps.map((step) => step.path)).size,
+    unique,
+    trivial,
     looping: steps.length < MAX_TABS,
-    backJumps,
+    backSame: trivial ? [] : backSame,
+    backCross,
     hops,
     steps
   };
@@ -308,24 +323,34 @@ async function main() {
     }
   }
   if (ORDER_ONLY) {
-    const total = orders.reduce((sum, item) => sum + item.backJumps.length, 0);
-    process.stdout.write(`\n[order] 视口 1280x800 · 场景 ${SCENES.join("/")} · 逆向跳跃 ${total} 处（只报告，不判红）\n`);
+    const same = orders.reduce((sum, item) => sum + item.backSame.length, 0);
+    const cross = orders.reduce((sum, item) => sum + item.backCross.length, 0);
+    process.stdout.write(
+      `\n[order] 视口 1280x800 · 场景 ${SCENES.join("/")} · 同容器逆向 ${same} 处 / 跨容器逆向 ${cross} 处${
+        ORDER_STRICT ? "（严格模式：同容器逆向必须为 0）" : "（只报告，不判红）"
+      }\n`
+    );
     for (const item of orders) {
       process.stdout.write(
-        `  ${item.scene.padEnd(12)} 站点 ${String(item.stops).padStart(2)} · 去重 ${String(item.unique).padStart(2)} · 逆向 ${item.backJumps.length} · 跨容器 ${item.hops.length}${item.looping ? " · 循环" : ""}\n`
+        `  ${item.scene.padEnd(12)} 站点 ${String(item.stops).padStart(2)} · 去重 ${String(item.unique).padStart(2)} · 同容器 ${item.backSame.length} · 跨容器 ${item.backCross.length} · 层跳 ${item.hops.length}${item.looping ? " · 循环" : ""}${item.trivial ? " · 两站不判" : ""}\n`
       );
-      for (const jump of item.backJumps.slice(0, 5)) process.stdout.write(`    BACK ${jump}\n`);
+      if (ORDER_VERBOSE) {
+        for (const step of item.steps) process.stdout.write(`    TAB  ${step.box}/${step.path} 「${step.label}」 y=${step.top}\n`);
+      }
+      for (const jump of [...item.backSame, ...item.backCross].slice(0, 5)) process.stdout.write(`    BACK ${jump}\n`);
     }
     process.stdout.write(
       `ORDER ${JSON.stringify({
-        ok: true,
+        ok: !ORDER_STRICT || same === 0,
+        strict: ORDER_STRICT,
         report: true,
         scenes: orders.map((item) => item.scene),
-        backJumps: total,
+        backSame: same,
+        backCross: cross,
         detail: orders.map(({ steps, ...rest }) => rest)
       })}\n`
     );
-    process.exit(0);
+    process.exit(!ORDER_STRICT || same === 0 ? 0 : 1);
   }
   process.stdout.write(
     `FOCUS ${JSON.stringify({
