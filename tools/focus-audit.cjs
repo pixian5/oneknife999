@@ -58,7 +58,35 @@ const SCENES = SCENE_ARG
   ? SCENE_ARG.split(",")
       .map((item) => item.trim())
       .filter(Boolean)
-  : ["title", "hud", "pause", "shop", "pause-skill", "shop-skill", "shop-settings", "shop-bestiary", ...Object.keys(MODAL_SCENES)];
+  : ["title", "hud", "pause", "shop", "pause-skill", "shop-skill", "shop-settings", "shop-bestiary", "abyss-choice", ...Object.keys(MODAL_SCENES)];
+
+// 0.11.489：深渊三选一的存档夹具（与 tests/ui-abyss-choice.cjs 同源）——清层后必定弹三选一，
+// 是「暂停 + 浮层」之外最后没量过的一种叠层（它同时也让世界暂停，作用域归属需要单独验）。
+function makeAbyssSave() {
+  const save = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "saves", "taoist-100-complete.json"), "utf8"));
+  const floor = 5;
+  save.currentMapId = `abyss-F${floor}`;
+  save.abyssFloor = floor;
+  save.abyssBest = Math.max(floor, Number(save.abyssBest) || 0);
+  save.player.x = 480;
+  save.player.y = 780;
+  save.abyssRun = { seed: 6, blessings: [] };
+  save.mapProgress = save.mapProgress || {};
+  save.mapProgress[`abyss-F${floor}`] = {
+    kills: 5,
+    need: 5,
+    bossDefeated: true,
+    completed: false,
+    rewardClaimed: true,
+    completionAnnounced: false,
+    resourceClaimed: true,
+    siteClaimed: true,
+    killAnnounced: true,
+    echoEarlyDefeated: false,
+    bossMarksAwarded: true
+  };
+  return save;
+}
 
 function makeSave() {
   const save = JSON.parse(JSON.stringify(require("../saves/mage-100-complete.json")));
@@ -99,10 +127,19 @@ const TAB_STEP = () => {
   // 0.11.477：祖先 id 链——判「开屏焦点在不在这个浮层里」不能只看 path 前缀，
   // 深层按钮的 path 只从能取到 id 的那一层开始拼（标题页实测是 #classOptions>button.class-option，
   // 而它确实在 #classModal 里）。
+  // 0.11.489：同一容器的「兄弟按钮」path 原本完全一样（三张祝福卡、六行技能升级按钮），
+  // 去重后会被当成同一站，量到的站点数与真实可聚焦元素数不符。这里把元素自身的标识性
+  // data-* 拼进 path，同一个容器内的兄弟节点就能分开。
+  const DATA_KEYS = ["blessingChoice", "upgradeSkill", "buy", "buyMarks", "equipSlot", "bagSort", "closeSkill", "summonRune"];
+  const dataTag = [];
+  for (const key of DATA_KEYS) {
+    const value = el.dataset?.[key];
+    if (value !== undefined) dataTag.push(`[${key}=${value}]`);
+  }
   const ancestors = [];
   for (let node = el; node && node !== document.body; node = node.parentElement) if (node.id) ancestors.push(node.id);
   return {
-    path: parts.join(">"),
+    path: `${parts.join(">")}${dataTag.join("")}`,
     ancestors,
     label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 16),
     top: Math.round(rect.top),
@@ -111,6 +148,15 @@ const TAB_STEP = () => {
     box: box.id || box.tagName.toLowerCase()
   };
 };
+
+// 自带 context 的场景（目前只有 abyss-choice）要连 context 一起关，否则会漏一个浏览器上下文。
+async function closeScenePage(page) {
+  if (page.__ownContext) {
+    await page.__ownContext.close();
+    return;
+  }
+  await page.close();
+}
 
 async function recordTabOrder(page) {
   const steps = [];
@@ -159,7 +205,21 @@ function summarizeOrder(scene, steps, openFocus) {
 }
 
 async function openScene(context, scene) {
-  const page = await context.newPage();
+  // 0.11.489：addInitScript 挂在 context 上，同一 context 里先前场景注册的存档脚本会一起跑，
+  // 实测最终生效的是先注册那份（mage 城镇档），深渊档写不进去 → abyss-choice 永远等不到三选一。
+  // 所以这一场景单开一个 context，跑完连 context 一起关（见 closeScenePage）。
+  const ownContext =
+    scene === "abyss-choice"
+      ? await context.browser().newContext({
+          viewport: VIEWPORT,
+          serviceWorkers: "block",
+          hasTouch: TOUCH ?? VIEWPORT.width <= 900,
+          isMobile: TOUCH ?? VIEWPORT.width <= 900
+        })
+      : null;
+  const saveContext = ownContext || context;
+  const page = await saveContext.newPage();
+  if (ownContext) page.__ownContext = ownContext;
   if (scene === "title") {
     await page.goto(BASE_URL, { waitUntil: "load" });
     await page.waitForFunction(
@@ -173,8 +233,8 @@ async function openScene(context, scene) {
     await armLazyA11y(page);
     return page;
   }
-  const save = makeSave();
-  await context.addInitScript(
+  const save = scene === "abyss-choice" ? makeAbyssSave() : makeSave();
+  await saveContext.addInitScript(
     ({ key, save }) => {
       if (sessionStorage.getItem("__focusSeeded")) return;
       localStorage.setItem(key, JSON.stringify(save));
@@ -191,6 +251,18 @@ async function openScene(context, scene) {
   } else if (scene === "pause") {
     await page.click("#pauseBtn");
     await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.waitForTimeout(300);
+  } else if (scene === "abyss-choice") {
+    // 0.11.489：三选一浮层自己就是暂停源，等它弹出后再量。
+    // 同一条用例里排在后面的页面会被无头浏览器判成后台页、RAF 被节流，三选一就不弹；
+    // 先置前并手动补一帧（与 tests/ui-abyss-choice.cjs 的 boot 同口径）。
+    await page.bringToFront();
+    await page.evaluate(() => window.__ONEKNIFE_E2E__?.testApi?.renderAll());
+    await page.waitForTimeout(250);
+    await page.waitForFunction(() => {
+      const modal = document.getElementById("abyssBlessingModal");
+      return modal && !modal.classList.contains("hidden");
+    }, null, { timeout: 15000 });
     await page.waitForTimeout(300);
   } else if (scene === "shop-settings") {
     // 0.11.488：商店卡开着再开设置页——两层都不是 role=dialog 的主路径（商店是画布内卡片），
@@ -332,6 +404,7 @@ const ORDER_EXPECT_OPEN_FOCUS = {
   "shop-skill": "#skillModal",
   "shop-settings": "#settingsModal",
   "shop-bestiary": "#bestiaryModal",
+  "abyss-choice": "#abyssBlessingModal",
   bestiary: "#bestiaryModal",
   settings: "#settingsModal",
   skills: "#skillModal",
@@ -361,7 +434,7 @@ async function main() {
       const openFocus = await page.evaluate(TAB_STEP);
       const steps = await recordTabOrder(page);
       orders.push(summarizeOrder(scene, steps, openFocus));
-      await page.close();
+      await closeScenePage(page);
       continue;
     }
     const list = await page.evaluate(FOCUSABLES);
@@ -380,7 +453,7 @@ async function main() {
       const focusShot = await shot(page, focused);
       rows.push({ ...item, scene, changed: !plainShot.equals(focusShot) });
     }
-    await page.close();
+    await closeScenePage(page);
   }
   await browser.close();
 
