@@ -122,6 +122,16 @@ body.class-pending .topbar {
   flex-wrap: nowrap;
   min-width: 0;
 }
+/* 0.11.467：手机上顶栏只有 43 高，按钮本体 53×26 达不到 44 的触摸下限。
+   不动布局：用透明 ::after 把**命中区**上下各扩 9px（26+18=44），视觉与顶栏高度零变化。 */
+.top-actions .icon-button {
+  position: relative;
+}
+.top-actions .icon-button::after {
+  content: "";
+  position: absolute;
+  inset: -9px 0;
+}
 .icon-button,
 .link-button {
   border: 1px solid var(--line);
@@ -132,6 +142,13 @@ body.class-pending .topbar {
   transition: 0.2s ease;
   white-space: nowrap;
   flex: 0 0 auto;
+}
+/* 0.11.467：横屏密集档（844×390）实测弹窗里的「全部展开 / 切换」只有 40×15、148×17，
+   连 WCAG 2.2 AA 的 24 都不到。给弹窗内 link-button 一个 24 的基线；触屏档另有 44 的规则覆盖它。 */
+.skill-modal .link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 .icon-button:hover,
 .link-button:hover {
@@ -2309,6 +2326,7 @@ body {
 .keybind-key {
   flex: 0 0 auto;
   min-width: 64px;
+  min-height: 44px;
   padding: 5px 10px;
   border: 1px solid rgba(231, 179, 107, 0.45);
   background: rgba(231, 179, 107, 0.08);
@@ -3437,7 +3455,7 @@ body {
   display: grid;
   place-items: center;
   width: 46px;
-  height: 42px;
+  height: 44px;
   padding: 2px 0 0;
   border: 1px solid rgba(231, 179, 107, 0.5);
   border-radius: 6px;
@@ -3574,13 +3592,15 @@ body {
   color: var(--ink);
 }
 @media (max-width: 400px) {
+  /* 0.11.467：40×38 达不到触摸下限，收到 44×44（右缘 56，交互键 left 58 仍留 2px 缝）。 */
   .canvas-pause {
-    width: 40px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
   }
-  /* 0.11.61：最窄档暂停收到 40×38，商按钮跟着左移并保 44 高、48 宽。 */
+  /* 0.11.61：最窄档暂停的尺寸按下限给，商按钮跟着左移并保 44 高、48 宽。
+     0.11.467：暂停键 40×38 → 44×44（右缘 56），交互键 left 58 → 60 保住 4px 间距。 */
   .canvas-interact {
-    left: 58px;
+    left: 60px;
     min-width: 48px;
     height: 44px;
   }
@@ -3681,7 +3701,9 @@ body.paused .action-bar {
   .canvas-pause::after {
     content: "";
     position: absolute;
-    inset: -7px -6px;
+    /* 0.11.467：base 34×30，左右各扩不对等——按钮 left:4，左侧最多只能扩 4px（再扩就被
+       .canvas-wrap 的 overflow:hidden 裁掉），右侧补 6px：命中 44×44（原 43×42 差 1–2px）。 */
+    inset: -7px -6px -7px -4px;
   }
   /* 0.11.58：技能弹窗里的「升级（1 点）」「单强/双弱」是 .link-button，pad=0、
      实测只有 58×15 / 42×25；所在技能行本身 113–129px 高，抬按钮不会撑高行。
@@ -3818,25 +3840,27 @@ body.paused .action-bar {
     line-height: 14px;
   }
   .canvas-wrap .canvas-pause {
-    /* 0.11.391：left 2 → 4。命中区伪元素左右各扩 6px，左边到 -2 会被 .canvas-wrap 裁掉，
-       往右让 2px 后命中区正好 0–44（44 宽），右缘 44 仍离交互键 left:50 有 6px。 */
+    /* 0.11.467：原来靠 34×30 + 伪元素扩命中，伪元素左侧被 .canvas-wrap 裁掉后实测只有 42×42，
+       差 2px 过不了 44 下限。改成盒本体就是 44×44（画布 302×69 放得下两枚 44 高键），
+       不再依赖伪元素：left 4 → 右缘 48，与 left:50 的交互键留 2px 缝，两键同底。
+       内容高 13 + 9 = 22，44 高的键里居中仍有余量。 */
     left: 4px;
-    /* 与 44 高的交互键垂直居中对齐（(44-30)/2 = 7），否则两键顶边错位看着像坏了。 */
-    bottom: 7px;
-    width: 34px;
-    height: 30px;
+    bottom: 0;
+    width: 44px;
+    height: 44px;
     border-radius: 5px;
   }
   .canvas-wrap .canvas-pause b {
     font-size: 13px;
   }
-  /* 0.11.396：8px「暂停」在 34×30 的键上读不出，抬到 9px（内容高 13 + 9 = 22 ≤ 30 − 2）。 */
+  /* 0.11.396：8px「暂停」在小键上读不出，抬到 9px（内容高 13 + 9 = 22 ≤ 44 − 2）。 */
   .canvas-wrap .canvas-pause span {
     font-size: 9px;
     line-height: 1;
   }
   .canvas-wrap .canvas-interact {
-    left: 50px;
+    /* 0.11.467：暂停键本体改成 44 宽（右缘 48），交互键 left 50 → 52 保住 4px 间距（UI 契约要求 ≥4）。 */
+    left: 52px;
     bottom: 0;
     min-width: 44px;
     height: 44px;
@@ -5060,7 +5084,7 @@ body.paused .action-bar {
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;

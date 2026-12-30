@@ -14,7 +14,9 @@ const { enterGame, waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 // 旧版（全部展开渲染）在 320×568 实测 2,387px；折叠后应在 700 以内，留出余量但不允许回到长条。
-const MAX_COLLAPSED_SCROLL = 700;
+// 0.11.467：章节标题从 40 抬到 44（触摸下限），10 行合计 +40px，上限从 700 提到 720。
+// 这条断言是「折叠真的生效」的护栏（旧版全部展开 2,387），不是像素长相，按行高重算即可。
+const MAX_COLLAPSED_SCROLL = 720;
 
 const readBestiary = (page) =>
   page.evaluate(() => {
