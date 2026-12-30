@@ -25,6 +25,15 @@ test("陷阱覆盖的浮层都在 index.html 里，且都是 aria-modal", () => 
   }
 });
 
+test("物品详情条也算模态：观察 style、按 display 判开合", () => {
+  // 0.11.471：详情条用 inline display 开关，不挂 .hidden；只看 class 会漏掉它。
+  assert.match(mod, /const SHEET_ID = "itemSheet"/);
+  assert.match(mod, /attributeFilter: \["style"\]/);
+  assert.match(mod, /getComputedStyle\(el\)\.display !== "none"/);
+  assert.match(html, /id="itemSheet"/);
+  assert.match(html, /id="itemSheet"[\s\S]{0,120}role="dialog"/);
+});
+
 test("Tab 拦截在捕获阶段，且只拦 Tab", () => {
   assert.match(mod, /addEventListener\("keydown", onKeyDown, true\)/);
   assert.match(mod, /if \(event\.key !== "Tab" \|\| event\.repeat\) return;/);

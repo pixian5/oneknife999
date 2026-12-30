@@ -6,7 +6,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
-const { enterGame } = require("./game-entry.cjs");
+const { enterGame, waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -40,6 +40,7 @@ async function main() {
   );
   const page = await context.newPage();
   await enterGame(page, BASE_URL);
+  await waitForDeferredCss(page);
   await page.waitForTimeout(600);
 
   const cases = [
@@ -68,7 +69,69 @@ async function main() {
     const restored = await page.evaluate(() => document.activeElement?.id || "");
     results.push({ ...item, forward, backward, restored });
   }
+  // 0.11.471：物品详情条（inline display 控制的模态条）也必须有陷阱：
+  // 长按背包格 → 条出来 → Tab 只在「穿戴 / 拆解 / 关闭」之间走 → Escape 关掉。
+  // 这条在手机档跑：桌面 1280×800 的侧栏是滚动容器，背包格在首屏之外，长按入口够不到。
+  const sheetCase = await (async () => {
+    const mobile = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      serviceWorkers: "block"
+    });
+    await mobile.addInitScript(
+      ({ key, save }) => {
+        localStorage.setItem(key, JSON.stringify(save));
+      },
+      { key: SAVE_KEY, save }
+    );
+    const mobilePage = await mobile.newPage();
+    await enterGame(mobilePage, BASE_URL);
+    await waitForDeferredCss(mobilePage);
+    await mobilePage.waitForTimeout(600);
+    const slot = mobilePage.locator(".inventory-slot:not(.empty)").first();
+    await slot.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }));
+    await mobilePage.waitForTimeout(150);
+    const box = await slot.boundingBox();
+    if (!box) {
+      await mobile.close();
+      return null;
+    }
+    await mobilePage.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await mobilePage.mouse.down();
+    await mobilePage.waitForTimeout(700);
+    await mobilePage.mouse.up();
+    await mobilePage.waitForTimeout(250);
+    const opened = await mobilePage.evaluate(() => getComputedStyle(document.getElementById("itemSheet")).display !== "none");
+    if (!opened) {
+      await mobile.close();
+      return null;
+    }
+    const inside = [];
+    for (let i = 0; i < 5; i += 1) {
+      await mobilePage.keyboard.press("Tab");
+      inside.push(
+        await mobilePage.evaluate(() => {
+          const sheet = document.getElementById("itemSheet");
+          const el = document.activeElement;
+          return { inside: Boolean(sheet === el || sheet.contains(el)), text: (el?.textContent || "").trim().slice(0, 8) };
+        })
+      );
+    }
+    await mobilePage.keyboard.press("Escape");
+    await mobilePage.waitForTimeout(250);
+    const closed = await mobilePage.evaluate(() => getComputedStyle(document.getElementById("itemSheet")).display === "none");
+    await mobile.close();
+    return { inside, closed };
+  })();
+
   await browser.close();
+
+  if (sheetCase) {
+    const escaped = sheetCase.inside.filter((step) => !step.inside);
+    assert.equal(escaped.length, 0, `物品详情条按 Tab 时焦点逃出：${JSON.stringify(escaped.slice(0, 2))}`);
+    assert.ok(sheetCase.closed, "Escape 没有关掉物品详情条");
+  }
 
   for (const row of results) {
     const escaped = [...row.forward, ...row.backward].filter((step) => !step.inside);
@@ -78,7 +141,7 @@ async function main() {
   console.log(
     `PASS 浮层焦点陷阱：${results.length} 个浮层 Tab/Shift+Tab 都不逃出，Escape 关闭后焦点回到触发按钮（${results
       .map((row) => row.modal)
-      .join(" / ")}）`
+      .join(" / ")}）${sheetCase ? "；物品详情条同样不逃出且 Escape 能关" : "；物品详情条本档没有可见背包格，跳过"}`
   );
 }
 

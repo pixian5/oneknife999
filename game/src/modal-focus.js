@@ -13,6 +13,10 @@
 // 只处理 Tab 与焦点复位，Escape / 点击遮罩关闭仍走 input.js 原有路径，避免两套逻辑打架。
 const MODAL_IDS = ["classModal", "bestiaryModal", "settingsModal", "skillModal", "difficultyModal", "abyssBlessingModal"];
 
+// 0.11.471：物品详情条不走 `.hidden` 类，它用 inline `display` 开关（见 input.js closeItemSheet）。
+// 单独观察它的 style 属性，打开判定为 computed display !== "none"。
+const SHEET_ID = "itemSheet";
+
 const FOCUSABLE =
   'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -29,8 +33,17 @@ function focusablesIn(root) {
   return out;
 }
 
-// 当前最上层的可见浮层：按 DOM 顺序取最后一个可见的（这几个浮层互斥，不会同时开两个）。
+// 详情条此刻是不是开着的（inline display 控制的「模态条」）。
+function sheetOpen() {
+  const el = document.getElementById(SHEET_ID);
+  if (!el) return null;
+  return getComputedStyle(el).display !== "none" ? el : null;
+}
+
+// 当前最上层的可见面板：详情条压在上面时优先它，其余按 DOM 顺序取最后一个可见的。
 function topModal() {
+  const sheet = sheetOpen();
+  if (sheet) return sheet;
   let found = null;
   for (const id of MODAL_IDS) {
     const el = document.getElementById(id);
@@ -85,6 +98,11 @@ export function installModalFocus() {
   const observer = new MutationObserver((records) => {
     for (const record of records) {
       const el = record.target;
+      if (el.id === SHEET_ID) {
+        if (sheetOpen()) activate(el);
+        else deactivate(el);
+        continue;
+      }
       if (!MODAL_IDS.includes(el.id)) continue;
       const open = !el.classList.contains("hidden");
       if (open) activate(el);
@@ -95,6 +113,8 @@ export function installModalFocus() {
     const el = document.getElementById(id);
     if (el) observer.observe(el, { attributes: true, attributeFilter: ["class"] });
   }
+  const sheet = document.getElementById(SHEET_ID);
+  if (sheet) observer.observe(sheet, { attributes: true, attributeFilter: ["style"] });
   // 捕获阶段：比 input.js / abyss 面板的 keydown 更早，Tab 不会漏到后台按钮上。
   window.addEventListener("keydown", onKeyDown, true);
   // 首次加载时职业卡就是开着的（classModal 不带 .hidden），补一次激活。
