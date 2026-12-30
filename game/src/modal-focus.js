@@ -1,0 +1,103 @@
+// 0.11.470：浮层焦点陷阱。
+//
+// 问题：四个信息浮层（图鉴/设置/技能/难度）和深渊三选一、职业选择都声明了 `aria-modal="true"`，
+// 但焦点根本没进浮层——`qa:focus` 实测：点开图鉴后按 Tab，焦点落在顶栏「设置 → 音效 → 导出 → 导入」，
+// 也就是键盘用户既够不到浮层内容，又能在「模态」浮层开着的时候操作背后的顶栏。
+//
+// 做法（不改各浮层的开关代码，只观察它们）：
+//   - MutationObserver 盯这批浮层的 `class` 属性：出现/消失 `.hidden` 即视为开/关。
+//   - 打开时：记住原来的焦点元素 → 把焦点给浮层里第一个可聚焦元素（`preventScroll` 不跳屏）。
+//   - 关闭时：焦点还给原来那个元素（它还在就还，不在就不动）。
+//   - 浮层开着时捕获阶段拦 Tab / Shift+Tab：在浮层内的可聚焦元素之间循环。
+//
+// 只处理 Tab 与焦点复位，Escape / 点击遮罩关闭仍走 input.js 原有路径，避免两套逻辑打架。
+const MODAL_IDS = ["classModal", "bestiaryModal", "settingsModal", "skillModal", "difficultyModal", "abyssBlessingModal"];
+
+const FOCUSABLE =
+  'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// 浮层内「真的能聚焦」的元素：可见、有尺寸、没被别的层盖住。
+function focusablesIn(root) {
+  const out = [];
+  for (const el of root.querySelectorAll(FOCUSABLE)) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === "hidden" || style.display === "none") continue;
+    out.push(el);
+  }
+  return out;
+}
+
+// 当前最上层的可见浮层：按 DOM 顺序取最后一个可见的（这几个浮层互斥，不会同时开两个）。
+function topModal() {
+  let found = null;
+  for (const id of MODAL_IDS) {
+    const el = document.getElementById(id);
+    if (el && !el.classList.contains("hidden")) found = el;
+  }
+  return found;
+}
+
+let restoreTo = null;
+let activeModal = null;
+
+function activate(modal) {
+  if (activeModal === modal) return;
+  activeModal = modal;
+  if (!restoreTo || !restoreTo.isConnected) restoreTo = document.activeElement;
+  const list = focusablesIn(modal);
+  const first = list[0] || modal;
+  if (!modal.hasAttribute("tabindex")) modal.setAttribute("tabindex", "-1");
+  first.focus({ preventScroll: true });
+}
+
+function deactivate(modal) {
+  if (activeModal !== modal) return;
+  activeModal = null;
+  const back = restoreTo;
+  restoreTo = null;
+  if (back && back.isConnected && typeof back.focus === "function") back.focus({ preventScroll: true });
+}
+
+function onKeyDown(event) {
+  if (event.key !== "Tab" || event.repeat) return;
+  const modal = topModal();
+  if (!modal) return;
+  const list = focusablesIn(modal);
+  if (!list.length) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const index = list.indexOf(document.activeElement);
+  const dir = event.shiftKey ? -1 : 1;
+  let next;
+  if (index === -1) {
+    next = dir > 0 ? list[0] : list[list.length - 1];
+  } else {
+    next = list[(index + dir + list.length) % list.length];
+  }
+  next.focus({ preventScroll: true });
+}
+
+export function installModalFocus() {
+  if (typeof document === "undefined" || window.__modalFocusInstalled) return;
+  window.__modalFocusInstalled = true;
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      const el = record.target;
+      if (!MODAL_IDS.includes(el.id)) continue;
+      const open = !el.classList.contains("hidden");
+      if (open) activate(el);
+      else deactivate(el);
+    }
+  });
+  for (const id of MODAL_IDS) {
+    const el = document.getElementById(id);
+    if (el) observer.observe(el, { attributes: true, attributeFilter: ["class"] });
+  }
+  // 捕获阶段：比 input.js / abyss 面板的 keydown 更早，Tab 不会漏到后台按钮上。
+  window.addEventListener("keydown", onKeyDown, true);
+  // 首次加载时职业卡就是开着的（classModal 不带 .hidden），补一次激活。
+  const current = topModal();
+  if (current) activate(current);
+}

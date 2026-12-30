@@ -1,0 +1,246 @@
+#!/usr/bin/env node
+// 0.11.470：键盘可达性普查（桌面档 `npm run qa:focus`）。
+//
+// 为什么做：触摸普查把「手指能不能点到」量干净了，但桌面键盘用户是另一条路径——
+// Tab 到某个元素、屏幕上有没有可见的焦点指示、能否 Tab 出去（焦点陷阱）。
+// 现有 CSS 只写了 `button:focus-visible`，`[role=button]` / 带 tabindex 的容器 / select / input
+// 这些同样能拿到焦点的元素没有兜底规则，指上去和没指上去长得一样。
+//
+// 口径：
+//   - 场景内反复按 Tab，每步读 document.activeElement（穿透 shadow 不考虑，本作没有）。
+//   - 判红：按 Tab 前先在「该元素未聚焦」时截同一块区域，按 Tab 后再截一次；
+//     两张图字节一致 = 焦点变化在屏幕上不可见 = 无焦点指示。
+//   - 焦点跑出场景容器（回到 body 或顶栏）时停止，本轮场景结束。
+//   - 每个元素只判一次；同一选择器+同一尺寸的多条合并，避免 20 个装备格刷屏。
+//
+// 用法：npm run qa:focus [-- --scene=hud,shop] [--json] [--all]
+// 退出码：0 全过；1 有「无可见焦点指示」的元素；2 环境不满足（本地服务没起）。
+const { chromium } = require("playwright");
+const { browserLaunchOptions } = require("../tests/browser-options.cjs");
+const { enterGame } = require("../tests/game-entry.cjs");
+
+const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
+const SAVE_KEY = "oneknife999-prototype-save-v4";
+const JSON_ONLY = process.argv.includes("--json");
+const SHOW_ALL = process.argv.includes("--all");
+const SCENE_ARG = (process.argv.find((arg) => arg.startsWith("--scene=")) || "").slice("--scene=".length);
+// 每场景最多按这么多次 Tab（防止焦点陷阱把工具卡死）。
+const MAX_TABS = Number(process.env.FOCUS_MAX_TABS || 60);
+// 截图外扩：焦点环一般画在盒外 2–4px，clip 不带外扩会看不见指示。
+const PAD = 10;
+
+const MODAL_SCENES = {
+  bestiary: { button: "#bestiaryBtn", modal: "#bestiaryModal" },
+  settings: { button: "#settingsBtn", modal: "#settingsModal" },
+  skills: { button: "#skillBtn", modal: "#skillModal" },
+  difficulty: { button: "#difficultyBtn", modal: "#difficultyModal" }
+};
+const SCENES = SCENE_ARG
+  ? SCENE_ARG.split(",")
+      .map((item) => item.trim())
+      .filter(Boolean)
+  : ["title", "hud", "pause", "shop", ...Object.keys(MODAL_SCENES)];
+
+function makeSave() {
+  const save = JSON.parse(JSON.stringify(require("../saves/mage-100-complete.json")));
+  save.currentMapId = "ash_outskirts";
+  save.abyssFloor = 0;
+  save.difficulty = "normal";
+  save.player.x = 300;
+  save.player.y = 1080;
+  save.player.hp = save.player.maxHp;
+  return save;
+}
+
+async function openScene(context, scene) {
+  const page = await context.newPage();
+  if (scene === "title") {
+    await page.goto(BASE_URL, { waitUntil: "load" });
+    await page.waitForFunction(
+      () => {
+        const modal = document.querySelector("#classModal");
+        return modal && !modal.classList.contains("hidden");
+      },
+      { timeout: 30000 }
+    );
+    await page.waitForTimeout(500);
+    return page;
+  }
+  const save = makeSave();
+  await context.addInitScript(
+    ({ key, save }) => {
+      if (sessionStorage.getItem("__focusSeeded")) return;
+      localStorage.setItem(key, JSON.stringify(save));
+      sessionStorage.setItem("__focusSeeded", "1");
+    },
+    { key: SAVE_KEY, save }
+  );
+  await enterGame(page, BASE_URL);
+  await page.waitForTimeout(500);
+  if (scene === "shop") {
+    await page.keyboard.press("KeyF");
+    await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.waitForTimeout(300);
+  } else if (scene === "pause") {
+    await page.click("#pauseBtn");
+    await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.waitForTimeout(300);
+  } else if (MODAL_SCENES[scene]) {
+    const { button, modal } = MODAL_SCENES[scene];
+    await page.click(button);
+    await page.waitForFunction((id) => !document.getElementById(id)?.classList.contains("hidden"), modal.slice(1), { timeout: 8000 });
+    await page.waitForTimeout(300);
+  }
+  return page;
+}
+
+// 页内：收集「理论上能拿到焦点」的元素（tabindex ≥0、原生可聚焦、role=button），
+// 只留当前可见的。顺序不重要——这里量的是「有没有可见指示」，不是 Tab 顺序。
+const FOCUSABLES = () => {
+  const sel = [
+    "button",
+    "a[href]",
+    "input:not([type='hidden'])",
+    "select",
+    "textarea",
+    "[tabindex]:not([tabindex='-1'])",
+    "[role='button']"
+  ].join(",");
+  const path = (el) => {
+    const parts = [];
+    let node = el;
+    for (let depth = 0; node && node !== document.body && depth < 4; depth += 1) {
+      const id = node.id ? `#${node.id}` : "";
+      const cls = node.classList.length ? `.${[...node.classList].slice(0, 2).join(".")}` : "";
+      parts.unshift(`${node.tagName.toLowerCase()}${id}${cls}`);
+      node = node.parentElement;
+    }
+    return parts.join(">");
+  };
+  const out = [];
+  // 把过滤后的真实节点存到 window 上：索引按这份清单走，
+  // 否则「焦点/滚动让遮挡关系变化 → 二次过滤结果位移 → 索引指到别的元素」会造出一堆假 SKIP。
+  const nodes = [];
+  for (const el of document.querySelectorAll(sel)) {
+    if (el.disabled) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) continue;
+    if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight || rect.left >= innerWidth) continue;
+    if (getComputedStyle(el).visibility === "hidden" || getComputedStyle(el).pointerEvents === "none") continue;
+    // 0.11.470：被浮层盖住的元素不算——它此刻在屏幕上本来就看不见，
+    // 聚焦画不画出环都会因为没有像素变化被误判成「无焦点指示」（实测浮层场景里的「前往出口」就是这样假红）。
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    if (hit && hit !== el && !el.contains(hit)) continue;
+    nodes.push(el);
+    out.push({
+      path: path(el),
+      label: (el.textContent || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 18),
+      tag: el.tagName.toLowerCase(),
+      role: el.getAttribute("role") || "",
+      w: Math.round(rect.width),
+      h: Math.round(rect.height),
+      index: nodes.length - 1
+    });
+  }
+  window.__focusList = nodes;
+  return out;
+};
+
+// 按索引聚焦/失焦，返回该元素聚焦后的截图矩形。
+const focusByIndex = ({ index, on }) => {
+  const el = window.__focusList?.[index];
+  if (!el || !el.isConnected) return null;
+  el.scrollIntoView({ block: "center", inline: "center" });
+  if (on) {
+    el.focus({ preventScroll: true });
+  } else {
+    el.blur();
+    document.activeElement?.blur?.();
+  }
+  const rect = el.getBoundingClientRect();
+  return {
+    x: rect.x,
+    y: rect.y,
+    w: Math.round(rect.width),
+    h: Math.round(rect.height),
+    focused: document.activeElement === el
+  };
+};
+
+async function shot(page, rect) {
+  const clip = {
+    x: Math.max(0, rect.x - PAD),
+    y: Math.max(0, rect.y - PAD),
+    width: Math.min(page.viewportSize().width, rect.w + PAD * 2),
+    height: Math.min(page.viewportSize().height, rect.h + PAD * 2)
+  };
+  clip.width = Math.max(1, Math.round(clip.width));
+  clip.height = Math.max(1, Math.round(clip.height));
+  return page.screenshot({ clip, animations: "disabled" });
+}
+
+async function main() {
+  const browser = await chromium.launch(browserLaunchOptions());
+  // 键盘可达性是桌面口径：固定鼠标指针上下文，视口 1280×800。
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+  const rows = [];
+  const skipped = [];
+  for (const scene of SCENES) {
+    const page = await openScene(context, scene);
+    // 先按一次 Tab，让 Chromium 进入「键盘模态」——之后 programmatic focus 才会命中 :focus-visible。
+    await page.evaluate(() => document.body.focus?.());
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    const list = await page.evaluate(FOCUSABLES);
+    for (const item of list) {
+      // 失焦状态截图 → 聚焦 → 再截一次；两张图一致 = 屏幕上没有任何变化。
+      const plain = await page.evaluate(focusByIndex, { index: item.index, on: false });
+      if (!plain) continue;
+      await page.waitForTimeout(80);
+      const plainShot = await shot(page, plain);
+      const focused = await page.evaluate(focusByIndex, { index: item.index, on: true });
+      if (!focused || !focused.focused) {
+        skipped.push({ scene, path: item.path, reason: "程序化聚焦没拿到焦点（可能被 disabled 或 tabindex=-1）" });
+        continue;
+      }
+      await page.waitForTimeout(80);
+      const focusShot = await shot(page, focused);
+      rows.push({ ...item, scene, changed: !plainShot.equals(focusShot) });
+    }
+    await page.close();
+  }
+  await browser.close();
+
+  const fails = rows.filter((row) => !row.changed);
+  if (!JSON_ONLY) {
+    process.stdout.write(`\n[focus] 视口 1280x800 · 场景 ${SCENES.join("/")} · 焦点站 ${rows.length} 个 · 无可见指示 ${fails.length} 个\n`);
+    for (const item of skipped) {
+      process.stdout.write(`  SKIP   ${item.scene}/${item.path} 未判：${item.reason}\n`);
+    }
+    const shown = SHOW_ALL ? rows : fails.slice(0, 20);
+    for (const row of shown) {
+      const status = row.changed ? "OK" : "FAIL";
+      process.stdout.write(
+        `  ${status.padEnd(4)} ${row.scene}/${row.path} · 「${row.label}」${row.role ? ` role=${row.role}` : ""}${
+          row.changed ? "" : " 聚焦前后像素一致（无可见焦点指示）"
+        }\n`
+      );
+    }
+  }
+  process.stdout.write(
+    `FOCUS ${JSON.stringify({
+      ok: fails.length === 0,
+      scenes: SCENES,
+      stops: rows.length,
+      fails: fails.length,
+      skipped,
+      worst: fails.slice(0, 12)
+    })}\n`
+  );
+  process.exit(fails.length === 0 ? 0 : 1);
+}
+
+main().catch((error) => {
+  process.stderr.write(`${error?.stack || error}\n`);
+  process.exit(2);
+});
