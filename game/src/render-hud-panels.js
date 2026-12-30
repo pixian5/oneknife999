@@ -565,7 +565,7 @@ export function renderShopPanel() {
     const current = state.player.equipment?.[def.slot];
     const diff = def.power - (current ? effectiveItemPower(current) : 0);
     const cmp = !current ? " · 该部位空着" : diff > 0 ? ` · 比当前 +${diff}` : diff < 0 ? ` · 比当前 −${-diff}` : " · 与当前同级";
-    return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}${cmp}</small></div><button class="link-button" data-buy-marks="${def.slot}" ${affordable ? "" : "disabled"}${marksTitle ? ` title="${marksTitle}"` : ""}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
+    return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}${cmp}</small></div><button class="link-button" data-buy-marks="${def.slot}" aria-label="${owned ? `已兑换 ${def.name}` : `${def.name} · ${MARKS_SET_PRICE} 印记`}" ${affordable ? "" : "disabled"}${marksTitle ? ` title="${marksTitle}"` : ""}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
   }).join("");
   // 0.11.421：药水行要按「本图携带上限」显示已满态，所以 potion / potionCap 进缓存签名。
   const potionCap = Number.isFinite(state.potionCap) ? state.potionCap : -1;
@@ -605,7 +605,7 @@ export function renderShopPanel() {
           good.effect === "potion"
             ? `<button class="link-button" data-buy-full="potion" ${bulk.ok ? "" : "disabled"}${bulk.ok ? "" : ` title="${full ? `本图最多携带 ${potionCap} 瓶` : "金币不足"}"`}>${bulk.ok ? `买满 ${bulk.count} 瓶` : "买不动"}</button>`
             : "";
-        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}${deepNote}${capNote}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${full ? "已带满" : `${price} 金币`}</button>${bulkButton}</div>`;
+        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}${deepNote}${capNote}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" aria-label="${good.name} · ${full ? "已带满" : `${price} 金币`}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${full ? "已带满" : `${price} 金币`}</button>${bulkButton}</div>`;
       }),
       marksRows
     ].join("")
