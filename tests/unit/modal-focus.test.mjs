@@ -52,3 +52,19 @@ test("焦点量具先装配懒包再量（0.11.472）", () => {
   assert.match(audit, /__modalFocusInstalled === true/);
   assert.match(audit, /dispatchEvent\(new PointerEvent\("pointerdown"/);
 });
+
+test("暂停遮罩也是键盘作用域：Tab 只圈「继续键 + 顶栏」（0.11.477）", () => {
+  // 暂停时动作条/区域列表全被 input.js 拒绝，只弹一条「游戏已暂停」提示；
+  // Tab 落进去就是死站（实测 8 个），所以圈的范围必须显式排除它们。
+  assert.match(mod, /const PAUSE_ID = "pauseOverlay"/);
+  assert.match(mod, /function pauseScope\(\)/);
+  assert.match(mod, /document\.querySelector\("\.top-actions"\)/);
+  const input = readFileSync(new URL("game/src/input.js", ROOT), "utf8");
+  const overlayKeys = input.slice(
+    input.indexOf('$("pauseOverlay").addEventListener("keydown"'),
+    input.indexOf('document.addEventListener("visibilitychange"')
+  );
+  assert.match(overlayKeys, /event\.preventDefault\(\)/, "遮罩内的 Enter/空格没有拦默认行为");
+  assert.match(overlayKeys, /event\.stopPropagation\(\)/, "遮罩内的 Enter/空格会冒泡到全局按键，继续的同时触发一个游戏动作");
+  assert.match(html, /class="pause-resume" type="button"/, "暂停卡片里没有「继续游戏」按钮，键盘焦点没有可见落点");
+});

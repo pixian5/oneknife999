@@ -17,6 +17,15 @@ const MODAL_IDS = ["classModal", "bestiaryModal", "settingsModal", "skillModal",
 // 单独观察它的 style 属性，打开判定为 computed display !== "none"。
 const SHEET_ID = "itemSheet";
 
+// 0.11.477：暂停遮罩（#pauseOverlay）也算键盘作用域。
+// 它是个普通 div（role=button、tabindex=0），开关只切 `.hidden`，不在 MODAL_IDS 里；
+// 但暂停时 `body.paused` 只关掉了动作条的 pointer-events，Tab 照样能落进去：
+// 实测暂停后 Tab 一路是「区域列表 → 普攻 → 五个技能键」，全是按了没反应的死站，
+// 键盘用户要从暂停里出来只能盲按 Esc。
+// 这里只借它的可见性「圈住 Tab」；开合时的焦点交接仍由 main.js 的 setPaused 独占（0.11.476），
+// 不把遮罩塞进 activate/deactivate，避免两套逻辑抢同一份 restoreTo。
+const PAUSE_ID = "pauseOverlay";
+
 const FOCUSABLE =
   'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -40,6 +49,13 @@ function sheetOpen() {
   return getComputedStyle(el).display !== "none" ? el : null;
 }
 
+// 暂停遮罩此刻是不是开着的（只切 `.hidden`）。
+function pauseOpen() {
+  const el = document.getElementById(PAUSE_ID);
+  if (!el || el.classList.contains("hidden")) return null;
+  return el;
+}
+
 // 当前最上层的可见面板：详情条压在上面时优先它，其余按 DOM 顺序取最后一个可见的。
 function topModal() {
   const sheet = sheetOpen();
@@ -50,6 +66,19 @@ function topModal() {
     if (el && !el.classList.contains("hidden")) found = el;
   }
   return found;
+}
+
+// 暂停时真正「按了有用」的东西：遮罩里的继续键 + 顶栏（设置/音效/面板在暂停中一律放行，
+// 见 input.js 的 panelOnly）。动作条与区域列表暂停时全被拒绝（只弹一条「游戏已暂停」提示），
+// 所以不能把它们算进 Tab 序列——那就是 0.11.477 前实测的 8 个死站。
+function pauseScope() {
+  const overlay = pauseOpen();
+  if (!overlay) return null;
+  const list = focusablesIn(overlay);
+  const top = document.querySelector(".top-actions");
+  if (top) list.push(...focusablesIn(top));
+  if (!list.length && overlay.matches(FOCUSABLE)) list.push(overlay);
+  return list;
 }
 
 let restoreTo = null;
@@ -75,9 +104,12 @@ function deactivate(modal) {
 
 function onKeyDown(event) {
   if (event.key !== "Tab" || event.repeat) return;
-  const modal = topModal();
-  if (!modal) return;
-  const list = focusablesIn(modal);
+  // 暂停优先：只圈「继续键 + 顶栏」，跳过动作条/区域列表这些暂停中按了没反应的死站。
+  const paused = pauseScope();
+  const modal = paused ? null : topModal();
+  if (!paused && !modal) return;
+  const list = paused || focusablesIn(modal);
+  if (!list.length && modal && modal.matches(FOCUSABLE)) list.push(modal);
   if (!list.length) return;
   event.preventDefault();
   event.stopPropagation();

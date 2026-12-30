@@ -92,8 +92,14 @@ const TAB_STEP = () => {
     const cls = (node.className || "").toString().split(/\s+/).filter(Boolean)[0];
     parts.unshift(cls ? `${node.tagName.toLowerCase()}.${cls}` : node.tagName.toLowerCase());
   }
+  // 0.11.477：祖先 id 链——判「开屏焦点在不在这个浮层里」不能只看 path 前缀，
+  // 深层按钮的 path 只从能取到 id 的那一层开始拼（标题页实测是 #classOptions>button.class-option，
+  // 而它确实在 #classModal 里）。
+  const ancestors = [];
+  for (let node = el; node && node !== document.body; node = node.parentElement) if (node.id) ancestors.push(node.id);
   return {
     path: parts.join(">"),
+    ancestors,
     label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 16),
     top: Math.round(rect.top),
     left: Math.round(rect.left),
@@ -277,6 +283,18 @@ async function shot(page, rect) {
   return page.screenshot({ clip, animations: "disabled" });
 }
 
+// 0.11.477：信息浮层的「开屏焦点必须在浮层里」。焦点陷阱装好时会把焦点送进浮层，
+// 但如果浮层自己没声明 tabindex，或装好时玩家已经在别处，焦点就会留在后面——键盘用户
+// 看到浮层却没落进去。这张表把「哪个场景应该落在哪个容器」写死，严格模式据此判红。
+const ORDER_EXPECT_OPEN_FOCUS = {
+  title: "#classModal",
+  pause: "#pauseOverlay",
+  bestiary: "#bestiaryModal",
+  settings: "#settingsModal",
+  skills: "#skillModal",
+  difficulty: "#difficultyModal"
+};
+
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   // 键盘可达性是桌面口径：固定鼠标指针上下文，视口 1280×800。
@@ -337,6 +355,14 @@ async function main() {
   if (ORDER_ONLY) {
     const same = orders.reduce((sum, item) => sum + item.backSame.length, 0);
     const cross = orders.reduce((sum, item) => sum + item.backCross.length, 0);
+    const openFocusMiss = [];
+    for (const item of orders) {
+      const want = ORDER_EXPECT_OPEN_FOCUS[item.scene];
+      if (!want) continue;
+      const got = item.openFocus?.path || "";
+      const chain = item.openFocus?.ancestors || [];
+      if (!chain.includes(want.slice(1))) openFocusMiss.push({ scene: item.scene, want, got: got || "（无）" });
+    }
     process.stdout.write(
       `\n[order] 视口 ${VIEWPORT.width}x${VIEWPORT.height} · 场景 ${SCENES.join("/")} · 同容器逆向 ${same} 处 / 跨容器逆向 ${cross} 处${
         ORDER_STRICT ? "（严格模式：同容器逆向必须为 0）" : "（只报告，不判红）"
@@ -351,19 +377,24 @@ async function main() {
       }
       for (const jump of [...item.backSame, ...item.backCross].slice(0, 5)) process.stdout.write(`    BACK ${jump}\n`);
     }
+    for (const item of openFocusMiss) {
+      process.stdout.write(`  OPENFOCUS ${item.scene} 焦点不在「${item.want}」里，实际 ${item.got}\n`);
+    }
+    const ok = !ORDER_STRICT || (same === 0 && openFocusMiss.length === 0);
     process.stdout.write(
       `ORDER ${JSON.stringify({
-        ok: !ORDER_STRICT || same === 0,
+        ok,
         strict: ORDER_STRICT,
         report: true,
         scenes: orders.map((item) => item.scene),
         viewport: `${VIEWPORT.width}x${VIEWPORT.height}`,
         backSame: same,
         backCross: cross,
+        openFocusMiss,
         detail: orders.map(({ steps, ...rest }) => rest)
       })}\n`
     );
-    process.exit(!ORDER_STRICT || same === 0 ? 0 : 1);
+    process.exit(ok ? 0 : 1);
   }
   process.stdout.write(
     `FOCUS ${JSON.stringify({

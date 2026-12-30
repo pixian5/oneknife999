@@ -619,8 +619,14 @@ export function setupInput() {
     renderAll();
   });
   $("pauseOverlay").addEventListener("click", () => setPaused(false));
+  // 0.11.477：遮罩/「继续游戏」拿到焦点后，Enter/空格只许继续游戏，不能再冒泡到全局按键——
+  // 否则「继续」这一下会顺手触发一个游戏动作（实测站在城里按 Enter = 继续 + 立刻开商店，
+  // 商店又把自己暂停回去，玩家看到的是「按 Enter 继续，结果没继续」）。
   $("pauseOverlay").addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") setPaused(false);
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    event.stopPropagation();
+    setPaused(false);
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && state && !pauseState.paused) setPaused(true, "background");
