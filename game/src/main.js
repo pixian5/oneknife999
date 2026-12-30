@@ -311,7 +311,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.475";
+const CURRENT_APP_VERSION = "0.11.476";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3586,6 +3586,9 @@ export function coveredPauseReason() {
 
 // 0.8.45 暂停/继续：清空输入残留，避免恢复后角色继续沿暂停前的方向走。
 // reason=settings / panel 时暂停覆盖层不显示，因为对应的弹窗本身已经盖住画面。
+// 0.11.476：暂停焦点要还回的元素（Esc 暂停 → 遮罩 → Esc 继续 → 回到原按钮）。
+let pauseFocusReturn = null;
+
 export function setPaused(paused, reason = "manual") {
   let next = Boolean(paused);
   // 0.11.171 / 0.11.172 / 0.11.174：只要还有浮层盖着画面，就一律不许恢复跑动。
@@ -3624,6 +3627,21 @@ export function setPaused(paused, reason = "manual") {
   }
   const overlay = $("pauseOverlay");
   if (overlay) overlay.classList.toggle("hidden", !next || PAUSE_OVERLAY_SUPPRESSED_REASONS.has(reason));
+  // 0.11.476：暂停时把焦点交给遮罩。按 Esc 暂停后焦点原本还留在动作键上，
+  // 键盘用户要继续就得自己再 Tab 回遮罩；遮罩本身是 tabindex=0 + Enter/空格继续。
+  // 只在「遮罩真的显示」且焦点不在它里面时接管（settings/panel/shop/sheet 四类遮罩是暗的，不抢焦点），
+  // 恢复时再还回原元素；原元素不在了（面板重渲染）就留在原处。
+  if (overlay) {
+    const visible = !overlay.classList.contains("hidden");
+    if (visible && !overlay.contains(document.activeElement)) {
+      pauseFocusReturn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      overlay.focus({ preventScroll: true });
+    } else if (!visible && pauseFocusReturn) {
+      const back = pauseFocusReturn;
+      pauseFocusReturn = null;
+      if (back.isConnected) back.focus({ preventScroll: true });
+    }
+  }
   // 暂停时动作栏整体禁用，避免玩家点攻击/药水却没有任何反应的“假按钮”。
   document.body.classList.toggle("paused", next);
   const button = $("pauseBtn");

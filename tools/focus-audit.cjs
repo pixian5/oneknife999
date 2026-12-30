@@ -115,7 +115,7 @@ async function recordTabOrder(page) {
   return steps;
 }
 
-function summarizeOrder(scene, steps) {
+function summarizeOrder(scene, steps, openFocus) {
   // 0.11.474：逆向按「同容器 / 跨容器」分开记。跨容器（顶栏 → 画布）是设计使然，不算乱序；
   // 站点只有 2 个的面板不判顺序——难度面板只有「关闭」+「切换」，Tab 必然来回，回跳是循环本身。
   const backSame = [];
@@ -136,6 +136,7 @@ function summarizeOrder(scene, steps) {
   const trivial = unique <= 2;
   return {
     scene,
+    openFocus,
     stops: steps.length,
     unique,
     trivial,
@@ -290,8 +291,10 @@ async function main() {
     await page.keyboard.press("Tab");
     await page.keyboard.press("Shift+Tab");
     if (ORDER_ONLY) {
+      // 0.11.476：面板打开那一瞬间焦点落在哪（焦点陷阱装配时的第一站），单独记一列。
+      const openFocus = await page.evaluate(TAB_STEP);
       const steps = await recordTabOrder(page);
-      orders.push(summarizeOrder(scene, steps));
+      orders.push(summarizeOrder(scene, steps, openFocus));
       await page.close();
       continue;
     }
@@ -341,7 +344,7 @@ async function main() {
     );
     for (const item of orders) {
       process.stdout.write(
-        `  ${item.scene.padEnd(12)} 站点 ${String(item.stops).padStart(2)} · 去重 ${String(item.unique).padStart(2)} · 同容器 ${item.backSame.length} · 跨容器 ${item.backCross.length} · 层跳 ${item.hops.length}${item.looping ? " · 循环" : ""}${item.trivial ? " · 两站不判" : ""}\n`
+        `  ${item.scene.padEnd(12)} 开屏 ${(item.openFocus?.label || "（无）").slice(0, 10).padEnd(10)} 站点 ${String(item.stops).padStart(2)} · 去重 ${String(item.unique).padStart(2)} · 同容器 ${item.backSame.length} · 跨容器 ${item.backCross.length} · 层跳 ${item.hops.length}${item.looping ? " · 循环" : ""}${item.trivial ? " · 两站不判" : ""}\n`
       );
       if (ORDER_VERBOSE) {
         for (const step of item.steps) process.stdout.write(`    TAB  ${step.box}/${step.path} 「${step.label}」 y=${step.top}\n`);
