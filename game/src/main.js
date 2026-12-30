@@ -310,7 +310,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.452";
+const CURRENT_APP_VERSION = "0.11.453";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -801,6 +801,19 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
       // 0.11.434：主线灰烬后段此前只报上限，不说被削了几瓶——与深层同一处伤口，统一带「带 9 → 4」。
       showToast(`灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（带 ${state.player.potion} → ${potionRule.cap}，第 51 关起每瓶回复减半）`);
     state.player.potion = potionRule.cap;
+  }
+  // 0.11.453：深层死亡复活补给 2 瓶。
+  // 依据（0.11.452 真机读数）：F40 烬火法师带 4 瓶、90 秒 → 剩 9% / 2 死；同一配置跑 180 秒 → 剩 26% / 7 死。
+  // 也就是「第一次死得早 ⇒ 药水耗尽 ⇒ 复活后裸奔 ⇒ 再死」的死亡螺旋：首领不因死亡回血
+  // （loadMap 走 restoreDamagedBoss），但玩家一瓶药都没有，跑回首领的路上就被磨死，时间越长越差。
+  // 补给只到 2 瓶、且不超过本层上限，跑尸/时间/金币的死亡代价都还在，不属于把难度调软。
+  if (keepBossHp && (map.abyssFloor || 0) > 0) {
+    const revivePotion = potionRule.cap >= 0 ? Math.min(2, potionRule.cap) : 2;
+    if ((state.player.potion || 0) < revivePotion) {
+      const gained = revivePotion - (state.player.potion || 0);
+      state.player.potion = revivePotion;
+      log(`<b>复活补给</b>：生命药水 +${gained}（当前 ${revivePotion} 瓶）。`, "loot");
+    }
   }
   if (!silent) {
     log(`进入 <b>${map.name}</b>：推荐 Lv.${map.levelMin}-${map.levelMax}，${map.dangerLabel}。`, "loot");

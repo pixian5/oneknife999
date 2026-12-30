@@ -39,12 +39,15 @@ test("空结果不崩也不误判通过", () => {
   assert.equal(judgeBossRun(undefined).ok, false);
 });
 
-test("闸门接线：deep:boss 跑烬火 F30（真实携带上限下唯一稳定可完成档），preflight 串进发版流程且可显式跳过", () => {
+test("闸门接线：deep:boss 跑烬火 F40（探针修好「跑向首领」后稳定 57s / 1 死可完成），preflight 串进发版流程且可显式跳过", () => {
   assert.match(pkg.scripts["deep:boss"], /TIER=ember/, "闸门必须跑真实主力档");
   // 锚点层选 F30 而不是 F40：0.11.451 实测 F30 32.0/32.1s 0 死（真实 3 瓶上限），
   // F40 在真实上限下 90s 未击杀、死 3 次 —— 那是「待决调参」，不适合当闸门。
-  assert.match(pkg.scripts["deep:boss"], /FLOOR=30/, "闸门锚点层是 F30");
-  assert.match(pkg.scripts["deep:boss"], /MAX_SECONDS=60/, "阈值 60s（实测 32s 的 1.87 倍余量）");
+  assert.match(pkg.scripts["deep:boss"], /FLOOR=40/, "闸门锚点层是 F40（真实墙在 F60）");
+  assert.match(pkg.scripts["deep:boss"], /MAX_SECONDS=90/, "阈值 90s（实测 57s 的 1.58 倍余量）");
+  assert.match(pkg.scripts["deep:boss"], /MAX_DEATHS=2/, "允许 2 死（实测 1 死，跑尸代价可接受）");
+  assert.match(pkg.scripts["deep:boss:wall"], /FLOOR=60/, "F60 真实墙留观察脚本");
+
   assert.match(preflight, /run", "deep:boss"/, "preflight 要真的执行 deep:boss");
   // 2 核机器上真机读数会随 CPU 竞争漂移 2–3 倍，所以这一段只能是报告段：失败打 WARN 不阻断。
   assert.match(preflight, /WARN: deep-boss 未通过（仅报告，不阻断）/, "deep-boss 在 preflight 里必须 warn-only");
@@ -61,4 +64,10 @@ test("驱动必须在页面内跑（node 往返驱动会让同一层量出 837 �
   // 采样循环里不允许再出现按键驱动（keyboard.press 会让节律被 Playwright 往返拉长）。
   const sampleLoop = src.slice(src.indexOf("const startedAt = Date.now();"));
   assert.doesNotMatch(sampleLoop, /keyboard\.press/, "采样循环里不能再按键（读数会被往返延迟污染）");
+});
+
+test("驱动必须会跑向首领（死亡复活在营地，站着打空气会量出 DPS 310 的假局）", () => {
+  const src = readFileSync(new URL("../../tools/deep-boss-run.cjs", import.meta.url), "utf8");
+  assert.match(src, /跑向首领/, "驱动里要有接近首领的定时器");
+  assert.match(src, /dist > 200/, "进到 200 以内就应停手交回普攻");
 });

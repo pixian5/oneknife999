@@ -179,6 +179,26 @@ async function main() {
           }
         }, 500)
       );
+      // 0.11.453：补「跑向首领」。原驱动只会原地普攻——死亡后被送回安全营地，首领却在层内，
+      // 于是复活瞬间 DPS 归零，直到超时才结束：同一配置 90 秒能剩 9%，跑 180 秒反而剩 26%
+      // （180 秒版 DPS 只有 310，全是站着打空气）。真实玩家会跑回去，探针不跑就等于测了个假局。
+      // 这里按玩家速度每 300ms 前进 60 单位（≈200/s），进到 200 以内就交回普攻/技能。
+      timers.push(
+        setInterval(() => {
+          const s = st();
+          if (!s || !s.player) return;
+          const boss = (s.entities || []).find((entity) => entity.boss && entity.alive) || (s.entities || []).find((entity) => entity.boss);
+          if (!boss) return;
+          const dx = boss.x - s.player.x;
+          const dy = boss.y - s.player.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 200 && dist > 1) {
+            const step = Math.min(dist - 180, 60);
+            s.player.x += (dx / dist) * step;
+            s.player.y += (dy / dist) * step;
+          }
+        }, 300)
+      );
       window.__bossDriverTimers = timers;
     }, POTION_AT);
 
