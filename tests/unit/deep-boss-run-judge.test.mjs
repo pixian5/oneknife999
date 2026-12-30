@@ -43,10 +43,10 @@ test("闸门接线：deep:boss 跑烬火 F40（探针修好「跑向首领」后
   assert.match(pkg.scripts["deep:boss"], /TIER=ember/, "闸门必须跑真实主力档");
   // 锚点层选 F30 而不是 F40：0.11.451 实测 F30 32.0/32.1s 0 死（真实 3 瓶上限），
   // F40 在真实上限下 90s 未击杀、死 3 次 —— 那是「待决调参」，不适合当闸门。
-  assert.match(pkg.scripts["deep:boss"], /FLOOR=40/, "闸门锚点层是 F40（真实墙在 F60）");
-  assert.match(pkg.scripts["deep:boss"], /MAX_SECONDS=90/, "阈值 90s（实测 57s 的 1.58 倍余量）");
-  assert.match(pkg.scripts["deep:boss"], /MAX_DEATHS=2/, "允许 2 死（实测 1 死，跑尸代价可接受）");
-  assert.match(pkg.scripts["deep:boss:wall"], /FLOOR=60/, "F60 真实墙留观察脚本");
+  assert.match(pkg.scripts["deep:boss"], /FLOOR=60/, "闸门锚点层是 F60（跑尸修好后实测 59.4/59.8s）");
+  assert.match(pkg.scripts["deep:boss"], /MAX_SECONDS=90/, "阈值 90s（实测 59.6s 的 1.5 倍余量）");
+  assert.match(pkg.scripts["deep:boss"], /MAX_DEATHS=3/, "允许 3 死（实测 3 死）");
+  assert.match(pkg.scripts["deep:boss:wall"], /FLOOR=80/, "F80 更深的观察点");
 
   assert.match(preflight, /run", "deep:boss"/, "preflight 要真的执行 deep:boss");
   // 2 核机器上真机读数会随 CPU 竞争漂移 2–3 倍，所以这一段只能是报告段：失败打 WARN 不阻断。

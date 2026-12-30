@@ -156,59 +156,76 @@ async function main() {
     // 0.11.452：驱动改到**页面内**（setInterval 调生产函数），node 侧只做低频采样。
     // 原因：原实现每次按键/攻击都要一次 Playwright 往返（本机 2 核 + 浏览器游戏，往返 50–150ms），
     // 实际节律被拉长成 200–300ms，同一层同一存档量出 DPS 837 与 1,975 两种结果——读数不稳定到无法验收。
-    await page.evaluate((potionAt) => {
-      const api = window.__ONEKNIFE_E2E__;
-      const st = () => api.testApi.state();
-      let skill = 0;
-      const timers = [];
-      timers.push(
-        setInterval(() => {
-          try {
-            api.testApi.normalAttack();
-          } catch {}
-        }, 90)
-      );
-      timers.push(
-        setInterval(() => {
-          try {
-            api.testApi.castSkill(skill % 3);
-          } catch {}
-          skill += 1;
-        }, 400)
-      );
-      timers.push(
-        setInterval(() => {
-          const s = st();
-          if (!s || !s.player) return;
-          if (s.player.potion > 0 && s.player.hp > 0 && s.player.hp / s.player.maxHp < potionAt) {
+    await page.evaluate(
+      ([potionAt, solo]) => {
+        const api = window.__ONEKNIFE_E2E__;
+        const st = () => api.testApi.state();
+        let skill = 0;
+        const timers = [];
+        timers.push(
+          setInterval(() => {
             try {
-              api.testApi.usePotion();
+              api.testApi.normalAttack();
             } catch {}
-          }
-        }, 500)
-      );
-      // 0.11.453：补「跑向首领」。原驱动只会原地普攻——死亡后被送回安全营地，首领却在层内，
-      // 于是复活瞬间 DPS 归零，直到超时才结束：同一配置 90 秒能剩 9%，跑 180 秒反而剩 26%
-      // （180 秒版 DPS 只有 310，全是站着打空气）。真实玩家会跑回去，探针不跑就等于测了个假局。
-      // 这里按玩家速度每 300ms 前进 60 单位（≈200/s），进到 200 以内就交回普攻/技能。
-      timers.push(
-        setInterval(() => {
-          const s = st();
-          if (!s || !s.player) return;
-          const boss = (s.entities || []).find((entity) => entity.boss && entity.alive) || (s.entities || []).find((entity) => entity.boss);
-          if (!boss) return;
-          const dx = boss.x - s.player.x;
-          const dy = boss.y - s.player.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist > 200 && dist > 1) {
-            const step = Math.min(dist - 180, 60);
-            s.player.x += (dx / dist) * step;
-            s.player.y += (dy / dist) * step;
-          }
-        }, 300)
-      );
-      window.__bossDriverTimers = timers;
-    }, POTION_AT);
+          }, 90)
+        );
+        timers.push(
+          setInterval(() => {
+            try {
+              api.testApi.castSkill(skill % 3);
+            } catch {}
+            skill += 1;
+          }, 400)
+        );
+        timers.push(
+          setInterval(() => {
+            const s = st();
+            if (!s || !s.player) return;
+            if (s.player.potion > 0 && s.player.hp > 0 && s.player.hp / s.player.maxHp < potionAt) {
+              try {
+                api.testApi.usePotion();
+              } catch {}
+            }
+          }, 500)
+        );
+        // 0.11.453：补「跑向首领」。原驱动只会原地普攻——死亡后被送回安全营地，首领却在层内，
+        // 于是复活瞬间 DPS 归零，直到超时才结束：同一配置 90 秒能剩 9%，跑 180 秒反而剩 26%
+        // （180 秒版 DPS 只有 310，全是站着打空气）。真实玩家会跑回去，探针不跑就等于测了个假局。
+        // 这里按玩家速度每 300ms 前进 60 单位（≈200/s），进到 200 以内就交回普攻/技能。
+        timers.push(
+          setInterval(() => {
+            const s = st();
+            if (!s || !s.player) return;
+            const boss =
+              (s.entities || []).find((entity) => entity.boss && entity.alive) || (s.entities || []).find((entity) => entity.boss);
+            if (!boss) return;
+            const dx = boss.x - s.player.x;
+            const dy = boss.y - s.player.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 200 && dist > 1) {
+              const step = Math.min(dist - 180, 60);
+              s.player.x += (dx / dist) * step;
+              s.player.y += (dy / dist) * step;
+            }
+          }, 300)
+        );
+        // 0.11.454：SOLO=1 要**持续**剔杂兵——死亡复活会走 loadMap，按 respawnTrashLimit 把杂兵重建回来，
+        // 只在 setup 剔一次等于没剔（0.11.453 的 SOLO 实验就是踩了这个坑，结论作废）。
+        if (solo) {
+          timers.push(
+            setInterval(() => {
+              const s = st();
+              if (!s || !Array.isArray(s.entities)) return;
+              const before = s.entities.length;
+              s.entities = s.entities.filter((entity) => entity.boss || entity.friendly || entity.npc);
+              if (s.entities.length !== before) window.__bossSoloTrimmed = (window.__bossSoloTrimmed || 0) + 1;
+            }, 300)
+          );
+        }
+        window.__bossDriverTimers = timers;
+      },
+      [POTION_AT, SOLO]
+    );
 
     const startedAt = Date.now();
     let killed = false;
@@ -221,6 +238,11 @@ async function main() {
     let lastPotion = setup.potionStart;
     let deaths = 0;
     let lastDeaths = 0;
+    // 0.11.454：分段读数。F60 的 DPS 只有 F40 的 1/3（310–418 vs 1,300），
+    // 但「平均值低」既可能是全程慢、也可能是某几个阶段完全打不动（阶段免伤/复活空转）。
+    // 每 10 秒记一次剩余血量百分比，结束时分段输出，直接看曲线形状。
+    const segments = [];
+    let nextSegAt = 0;
     while (Date.now() - startedAt < SECS * 1000) {
       const now = Date.now();
       const row = await page.evaluate(() => {
@@ -251,6 +273,14 @@ async function main() {
         killElapsedMs = now - startedAt;
         break;
       }
+      if (now - startedAt >= nextSegAt) {
+        segments.push({
+          s: Math.round((now - startedAt) / 1000),
+          pct: Math.round((row.bossHp / Math.max(1, setup.bossMaxHp)) * 100),
+          deaths
+        });
+        nextSegAt += 10000;
+      }
       if (!JSON_ONLY && (now - startedAt) % 30000 < 260) {
         log(
           `[boss-run] +${Math.round((now - startedAt) / 1000)}s 首领 ${Math.round((row.bossHp / Math.max(1, setup.bossMaxHp)) * 100)}% · HP ${row.hp}/${row.maxHp} 药 ${row.potion} 死 ${deaths}`
@@ -274,6 +304,7 @@ async function main() {
       incomingPerSecond: Math.round(damageTaken / Math.max(1, (Date.now() - startedAt) / 1000)),
       potionsUsed,
       deaths,
+      segments,
       tier: TIER || save.difficulty || "normal",
       pageErrors: pageErrors.length
     };

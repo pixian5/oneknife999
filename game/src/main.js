@@ -23,6 +23,7 @@ import {
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, loadMaps, mapsLoaded, ensureAbyssMap, mapsStats } from "./maps-store.js";
 import { campaignGrowth, ABYSS_MAP_PREFIX, abyssFloorFromId, aggroRangeFor } from "./maps-core.js";
 import { $, clamp, distance, rand } from "./util.js";
+import { deepRevivePoint } from "./revive-point.js";
 import {
   state,
   setState,
@@ -310,7 +311,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.453";
+const CURRENT_APP_VERSION = "0.11.454";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2666,7 +2667,9 @@ export function tryEmberGuard() {
 export function die() {
   const mapId = state.currentMapId;
   const t = activeMap().townRect;
-  const safeSpawn = { x: t.x + t.w / 2, y: t.y + t.h / 2 };
+  const home = { x: t.x + t.w / 2, y: t.y + t.h / 2 };
+  const liveBoss = (state.entities || []).find((entity) => entity.boss && entity.alive);
+  const safeSpawn = state.abyssFloor > 0 && liveBoss ? deepRevivePoint(home, liveBoss) : home;
   state.player.deaths = ~~state.player.deaths + 1;
   // 0.8.6 死亡上下文诊断：只记录「死亡瞬间玩家看到的世界」，用于回答
   // 「为什么死」——是首领残血阶段的爆发、毒层叠满，还是脚下正好有红圈。
