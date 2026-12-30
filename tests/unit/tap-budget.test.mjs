@@ -21,6 +21,25 @@ test("npm 脚本齐全：qa:tap 与五个视口变体 + 滚到底档", () => {
   assert.match(pkg.scripts["qa:tap:land"], /TAP_MIN=24/);
 });
 
+test("手机档必须是触屏上下文：视口窄 ≠ pointer: coarse", () => {
+  // 0.11.469：0.11.467/468 用默认上下文量手机视口，`@media (pointer: coarse)` 的一批 44 规则没生效。
+  assert.match(tool, /const TOUCH =[\s\S]{0,120}VIEWPORT\.width <= 900/);
+  assert.match(tool, /hasTouch: TOUCH/);
+  assert.match(tool, /isMobile: TOUCH/);
+  assert.match(tool, /process\.env\.TAP_TOUCH === "1" \? true/);
+});
+
+test("临时态场景：暂停遮罩与物品详情条必须量到，打不开要登记 skip", () => {
+  assert.match(tool, /const DYNAMIC_SCENES = \{/);
+  for (const scene of ["pause", "itemSheet"]) {
+    assert.ok(tool.includes(`${scene}: {`), `DYNAMIC_SCENES 缺 ${scene}`);
+  }
+  const html = readFileSync(new URL("../../game/index.html", import.meta.url), "utf8");
+  assert.match(html, /id="pauseOverlay"/);
+  assert.match(html, /id="itemSheet"/);
+  assert.match(tool, /skipped\.push\(\{ scene, reason/);
+});
+
 test("滚到底趟与首屏合并：同键只留一条", () => {
   assert.match(tool, /const SCROLL_PASS = process\.env\.TAP_SCROLL === "1"/);
   assert.match(tool, /const merged = new Map\(\)/);
@@ -29,7 +48,7 @@ test("滚到底趟与首屏合并：同键只留一条", () => {
 
 test("默认阈值仍是 44，且允许多场景一次跑完", () => {
   assert.match(tool, /TAP_MIN \|\| 44/);
-  assert.match(tool, /\["title", "hud", "shop", \.\.\.Object\.keys\(MODAL_SCENES\)\]/);
+  assert.match(tool, /\["title", "hud", "shop", \.\.\.Object\.keys\(MODAL_SCENES\), \.\.\.Object\.keys\(DYNAMIC_SCENES\)\]/);
 });
 
 test("白名单每条都必须写理由", () => {

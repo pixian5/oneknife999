@@ -35,6 +35,10 @@ function pickViewport() {
   return (process.env.VIEWPORT || "mobile") === "desktop" ? { width: 1280, height: 800 } : { width: 390, height: 844 };
 }
 const VIEWPORT = pickViewport();
+// 0.11.469：视口窄不等于触屏。0.11.467/468 用默认（fine pointer）上下文量手机视口，
+// `@media (pointer: coarse)` 的一批 44 规则根本没生效——量出来的「44 全绿」有一半是量具口径错。
+// 现在手机档（宽 ≤900）默认开 hasTouch/isMobile，桌面档仍用鼠标口径；`TAP_TOUCH=0|1` 可强制。
+const TOUCH = process.env.TAP_TOUCH === "1" ? true : process.env.TAP_TOUCH === "0" ? false : VIEWPORT.width <= 900;
 
 const MODAL_SCENES = {
   bestiary: { button: "#bestiaryBtn", modal: "#bestiaryModal" },
@@ -42,11 +46,39 @@ const MODAL_SCENES = {
   skills: { button: "#skillBtn", modal: "#skillModal" },
   difficulty: { button: "#difficultyBtn", modal: "#difficultyModal" }
 };
+// 0.11.469：临时态场景。静态场景量不到「战斗中才会出现的按钮」——
+// 暂停遮罩、物品详情条、商店购买浮层这些要么几秒就消失，要么要先做一步操作才出现。
+const DYNAMIC_SCENES = {
+  // 暂停：点画布暂停键 → 全屏遮罩（本身 role=button，整块可点）。
+  pause: {
+    modal: "#pauseOverlay",
+    hiddenClass: "hidden",
+    open: async (page) => {
+      await page.click("#pauseBtn");
+    }
+  },
+  // 物品详情条：「穿戴 / 拆解 / 关闭」在触屏是长按背包格才出来（0.11.164）。
+  itemSheet: {
+    modal: "#itemSheet",
+    open: async (page) => {
+      const slot = page.locator(".inventory-slot:not(.empty)").first();
+      await slot.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }));
+      await page.waitForTimeout(120);
+      const box = await slot.boundingBox();
+      if (!box) return { skip: "本档没有可见的背包格（面板折叠），量不到详情条" };
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(700);
+      await page.mouse.up();
+      await page.waitForTimeout(150);
+    }
+  }
+};
 const SCENES = SCENE_ARG
   ? SCENE_ARG.split(",")
       .map((item) => item.trim())
       .filter(Boolean)
-  : ["title", "hud", "shop", ...Object.keys(MODAL_SCENES)];
+  : ["title", "hud", "shop", ...Object.keys(MODAL_SCENES), ...Object.keys(DYNAMIC_SCENES)];
 
 // 例外：视觉上是小图标/小胶囊，但命中盒由父级代理或被 44 高行包住，手指实际不会点空。
 // 每条都必须写清理由；新增白名单要同步在 docs 里说明。
@@ -201,6 +233,22 @@ async function openScene(context, scene) {
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
     await page.waitForTimeout(300);
+  } else if (DYNAMIC_SCENES[scene]) {
+    const { modal, hiddenClass, open } = DYNAMIC_SCENES[scene];
+    const opened = await open(page);
+    if (opened && opened.skip) return { page, skip: opened.skip };
+    // 两种约定：浮层用 .hidden 类，详情条用 inline display。
+    await page.waitForFunction(
+      ({ id, cls }) => {
+        const el = document.getElementById(id);
+        if (!el) return false;
+        if (cls) return !el.classList.contains(cls);
+        return getComputedStyle(el).display !== "none" && el.offsetHeight > 0;
+      },
+      { id: modal.slice(1), cls: hiddenClass || "" },
+      { timeout: 10000 }
+    );
+    await page.waitForTimeout(300);
   } else if (MODAL_SCENES[scene]) {
     const { button, modal } = MODAL_SCENES[scene];
     await page.click(button);
@@ -212,10 +260,22 @@ async function openScene(context, scene) {
 
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
-  const context = await browser.newContext({ viewport: VIEWPORT, serviceWorkers: "block" });
+  const context = await browser.newContext({
+    viewport: VIEWPORT,
+    serviceWorkers: "block",
+    hasTouch: TOUCH,
+    isMobile: TOUCH
+  });
   const all = [];
+  const skipped = [];
   for (const scene of SCENES) {
-    const page = await openScene(context, scene);
+    const opened = await openScene(context, scene);
+    if (opened && opened.skip) {
+      skipped.push({ scene, reason: opened.skip });
+      await opened.page.close();
+      continue;
+    }
+    const page = opened;
     const rows = await page.evaluate(MEASURE, { min: MIN, exempt: TAP_EXEMPT });
     all.push(...rows.map((row) => ({ ...row, scene, pass: "top" })));
     if (SCROLL_PASS) {
@@ -249,9 +309,12 @@ async function main() {
   const sorted = [...all].sort((a, b) => Math.min(a.hitW, a.hitH) - Math.min(b.hitW, b.hitH));
   if (!JSON_ONLY) {
     process.stdout.write(
-      `\n[tap] 视口 ${VIEWPORT.width}x${VIEWPORT.height} · 场景 ${SCENES.join("/")} · 归并后 ${all.length} 组 · 小于 ${MIN}px ${fails.length} 组 · 白名单 ${warns.length} 组\n`
+      `\n[tap] 视口 ${VIEWPORT.width}x${VIEWPORT.height}${TOUCH ? "（触屏）" : "（鼠标）"} · 场景 ${SCENES.join("/")} · 归并后 ${all.length} 组 · 小于 ${MIN}px ${fails.length} 组 · 白名单 ${warns.length} 组\n`
     );
     const shown = SHOW_ALL ? sorted : sorted.filter((row) => row.tiny).slice(0, 16);
+    for (const item of skipped) {
+      process.stdout.write(`  SKIP   场景 ${item.scene} 未测量：${item.reason}\n`);
+    }
     for (const row of shown) {
       const status = row.exempt ? "EXEMPT" : row.tiny ? "FAIL" : "OK";
       process.stdout.write(
@@ -266,6 +329,8 @@ async function main() {
       min: MIN,
       scenes: SCENES,
       scrollPass: SCROLL_PASS,
+      touch: TOUCH,
+      skipped,
       groups: all.length,
       fails: fails.length,
       warns: warns.length,
