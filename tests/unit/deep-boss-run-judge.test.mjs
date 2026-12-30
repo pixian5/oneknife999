@@ -43,7 +43,11 @@ test("闸门接线：deep:boss 跑烬火 F40（探针修好「跑向首领」后
   assert.match(pkg.scripts["deep:boss"], /TIER=ember/, "闸门必须跑真实主力档");
   // 锚点层选 F30 而不是 F40：0.11.451 实测 F30 32.0/32.1s 0 死（真实 3 瓶上限），
   // F40 在真实上限下 90s 未击杀、死 3 次 —— 那是「待决调参」，不适合当闸门。
-  assert.match(pkg.scripts["deep:boss"], /FLOOR=100/, "闸门锚点层是 F100（跑尸修好后实测 78.9s / 4 死）");
+  assert.match(pkg.scripts["deep:boss"], /FLOOR=100/, "闸门锚点层是 F100");
+  // 0.11.459：主闸门换风筝口径（会躲圈 + 拉距离），站桩口径降级为 deep:boss:stall 回归用。
+  assert.match(pkg.scripts["deep:boss"], /DODGE=1/, "主闸门必须是风筝口径（真人会走位）");
+  assert.match(pkg.scripts["deep:boss"], /SOLO=1/, "主闸门只留首领，分离杂兵承伤");
+  assert.doesNotMatch(pkg.scripts["deep:boss:stall"], /DODGE=1/, "站桩口径必须保留且不开走位（回归「没变松」）");
   assert.match(pkg.scripts["deep:boss"], /MAX_SECONDS=120/, "阈值 120s（实测 78.9s 的 1.5 倍余量）");
   assert.match(pkg.scripts["deep:boss"], /MAX_DEATHS=5/, "允许 5 死（实测 4 死）");
   assert.match(pkg.scripts["deep:boss:wall"], /FLOOR=300/, "F300 全段最深的观察点（F200 已被矩阵证实可完成）");
