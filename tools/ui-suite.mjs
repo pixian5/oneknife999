@@ -190,8 +190,16 @@ function runAttempt(name, attemptEnv) {
 }
 
 const results = [];
-for (let round = 1; round <= repeat; round += 1) {
-  for (const [index, name] of names.entries()) {
+const suiteStartedAt = Date.now();
+// 0.11.483：可选并行。串行跑 147 条约 1315s，其中每条约 1–2s 花在 node 启动 + chromium 冷启，
+// 2 核机器上开 2 个 worker 能把这段开销重叠掉。默认仍 1（保守），因为 60fps / 首帧 / longtask
+// 这类用例量的是真实渲染节奏，并行会互相抢核。
+const workersArg = args.find((arg) => arg.startsWith("--workers="));
+const workers = Math.min(4, Math.max(1, Math.round(Number(workersArg?.slice("--workers=".length)) || 1)));
+if (workers > 1) console.log(`[ui-suite] 并行 ${workers} 个 worker（CPU 敏感用例可能变慢或抖动）`);
+
+async function runOne(index, name, round) {
+  {
     let attempts = 0;
     let run = null;
     let seconds = 0;
@@ -241,10 +249,28 @@ for (let round = 1; round <= repeat; round += 1) {
   }
 }
 
+for (let round = 1; round <= repeat; round += 1) {
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      for (;;) {
+        const index = cursor;
+        cursor += 1;
+        if (index >= names.length) return;
+        await runOne(index, names[index], round);
+      }
+    })
+  );
+}
+
 const failed = results.filter((item) => !item.ok);
 const flaky = results.filter((item) => item.flaky);
+const sumSeconds = Math.round(results.reduce((sum, item) => sum + item.seconds, 0));
+const wallSeconds = Math.round((Date.now() - suiteStartedAt) / 1000);
 console.log(
-  `\n[ui-suite] 通过 ${results.length - failed.length}/${results.length}，用时 ${Math.round(results.reduce((sum, item) => sum + item.seconds, 0))}s`
+  `\n[ui-suite] 通过 ${results.length - failed.length}/${results.length}，用时 ${sumSeconds}s${
+    workers > 1 ? `（墙钟 ${wallSeconds}s，${workers} workers 并行，单条耗时含互相抢占）` : `（墙钟 ${wallSeconds}s）`
+  }`
 );
 if (flaky.length) console.log(`[ui-suite] 重试后通过（首跑失败）：${flaky.map((item) => item.name).join("、")}`);
 if (failed.length) console.log(`[ui-suite] 失败：${failed.map((item) => item.name).join("、")}`);
