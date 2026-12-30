@@ -49,14 +49,20 @@ test("summary 能从 BOSS-RUN / MATRIX 行里抽成一句话", () => {
     0
   );
   assert.match(anchor, /F40 输出 1470\/s · 承伤 161\/s · 1\.13 手\/秒 · 距 50→50/);
+  // 0.11.462：锚点升级成双距离对照，汇总列要能把「保留几分之几」直接说出来。
+  const pair = pickSummary(
+    'noise\nPAIR {"near":50,"far":220,"inNear":160,"inFar":96,"outNear":1928,"outFar":1810,"keep":0.6,"dpsKeep":0.94}',
+    0
+  );
+  assert.match(pair, /50px 承伤 160\/s → 220px 96\/s（保留 0\.6）· 输出 1928→1810\/s/);
 });
 
 test("编排表：精简 5 条、全量再加 3 条，且都用 npm 脚本（不复刻测量逻辑）", () => {
   const src = readFileSync(new URL("../../tools/deep-night.mjs", import.meta.url), "utf8");
   const plan = [...src.matchAll(/npm: "([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(plan.slice(0, 4), ["deep:boss:stall", "deep:boss", "deep:boss:matrix:dodge", "deep:band:fast"]);
-  // 0.11.461：第 5 条是口径对照（真机锚点），它在 lite 里，所以 full 的三条排在它后面。
-  assert.equal(plan[4], "deep:anchor:json", "lite 要带真机锚点做口径对照");
+  // 0.11.461/462：第 5 条是口径对照（真机锚点，0.11.462 起双距离），它在 lite 里，full 的三条排在它后面。
+  assert.equal(plan[4], "deep:anchor:pair:json", "lite 要带真机锚点双距离做口径对照");
   assert.deepEqual(plan.slice(5), ["deep:boss:matrix", "deep:boss:matrix:full:dodge", "deep:band:night"]);
   assert.doesNotMatch(src, /playwright|deep-boss-run\.cjs/, "聚合脚本不得自己起浏览器（口径只能有一份）");
 });

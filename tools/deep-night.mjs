@@ -48,9 +48,10 @@ const PLAN = [
   {
     // 0.11.461：口径对照。deep:band 经常「无信号」，而 anchor 是同一层真机实测量，
     // 两条并排看才知道模拟器偏乐观多少——缺了这条，梯度带的 PASS/无信号都无从解释。
+    // 0.11.462：升级成双距离（50px 贴脸 vs 220px 射程边），直接回答「拉距能不能免伤」。
     name: "anchor",
-    label: "真机锚点（F40 贴脸 8 秒，口径对照）",
-    npm: "deep:anchor:json"
+    label: "真机锚点（F40 双距离 50/220px，口径对照）",
+    npm: "deep:anchor:pair:json"
   }
 ];
 
@@ -89,7 +90,7 @@ export function pickSummary(text, code) {
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
-  const markers = ["BOSS-RUN {", "[matrix] PASS", "[matrix] FAIL", "[deep-band]", "MATRIX {", "ANCHOR {"];
+  const markers = ["BOSS-RUN {", "[matrix] PASS", "[matrix] FAIL", "[deep-band]", "MATRIX {", "ANCHOR {", "PAIR {"];
   const hits = lines.filter((line) => markers.some((marker) => line.includes(marker)));
   const tail = hits.length ? hits[hits.length - 1] : lines[lines.length - 1] || "";
   if (tail.startsWith("BOSS-RUN {")) {
@@ -105,6 +106,14 @@ export function pickSummary(text, code) {
     try {
       const data = JSON.parse(tail.slice("ANCHOR ".length));
       return `F${data.floor} 输出 ${data.dealtPerSecond}/s · 承伤 ${data.incomingPerSecond}/s · ${data.swingsPerSecond} 手/秒 · 距 ${data.setup?.startDist}→${data.endDist}`;
+    } catch {
+      return tail.slice(0, 120);
+    }
+  }
+  if (tail.startsWith("PAIR {")) {
+    try {
+      const data = JSON.parse(tail.slice("PAIR ".length));
+      return `${data.near}px 承伤 ${data.inNear}/s → ${data.far}px ${data.inFar}/s（保留 ${data.keep}）· 输出 ${data.outNear}→${data.outFar}/s`;
     } catch {
       return tail.slice(0, 120);
     }

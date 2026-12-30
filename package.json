@@ -1,6 +1,6 @@
 {
   "name": "oneknife999",
-  "version": "0.11.461",
+  "version": "0.11.462",
   "private": true,
   "type": "module",
   "description": "《一刀999》浏览器百图原型：十章 100 图纵向切片，纯前端 Canvas 实现",
@@ -20,6 +20,8 @@
     "deep:band:bound": "ENGAGE=melee node tools/deep-band.mjs --mono=0 --max-deaths=2.5",
     "deep:anchor": "node tools/deep-anchor.cjs",
     "deep:anchor:json": "node tools/deep-anchor.cjs --json",
+    "deep:anchor:pair": "node tools/deep-anchor-pair.mjs",
+    "deep:anchor:pair:json": "node tools/deep-anchor-pair.mjs --json",
     "main:band": "node tools/main-band.mjs",
     "deep:band:full": "node tools/deep-band.mjs --from=1 --to=330 --seeds=2",
     "check:doc-links": "node tools/check-doc-links.mjs",
