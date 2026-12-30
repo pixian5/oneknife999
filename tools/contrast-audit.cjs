@@ -10,7 +10,7 @@
 //   2. 背景不靠猜：先藏字截整页图，再在页面里把这张图 drawImage 到离屏 canvas 取像素。
 //      这样半透明浮层、渐变、背后立绘/战斗画面都是**真实合成结果**，不需要读背景链。
 //   3. 前景取 computed `color`，alpha<1 时先与背景合成。
-//   4. 只扫当前活动层（`--scene=title|hud|shop`），浮层打开时不会把被遮住的元素收进来。
+//   4. 只扫当前活动层（`--scene=title|hud|shop|bestiary|settings|skills|difficulty`），浮层打开时不会把被遮住的元素收进来。
 //   5. 阈值：大字（≥24px，或 ≥18.66px 且 bold）3.0，其余 4.5。
 //   6. 有描边/阴影的文字（`text-shadow` 非 none 或 `-webkit-text-stroke`）单独记 WARN：
 //      描边会显著改善可读性，直接按 AA 判 FAIL 会制造假失败。
@@ -31,11 +31,19 @@ const SAVE_KEY = "oneknife999-prototype-save-v4";
 const JSON_ONLY = process.argv.includes("--json");
 const SHOW_ALL = process.argv.includes("--all");
 const SCENE_ARG = (process.argv.find((arg) => arg.startsWith("--scene=")) || "").slice("--scene=".length);
+// 0.11.466：场景从 3 个扩到 7 个——浮层里的小字最多（图鉴章节、键位、难度说明），
+// 只量主界面会漏掉最容易踩线的部分。每个浮层用「点标题栏按钮 → 等 modal 去掉 hidden」打开。
+const MODAL_SCENES = {
+  bestiary: { button: "#bestiaryBtn", modal: "#bestiaryModal" },
+  settings: { button: "#settingsBtn", modal: "#settingsModal" },
+  skills: { button: "#skillBtn", modal: "#skillModal" },
+  difficulty: { button: "#difficultyBtn", modal: "#difficultyModal" }
+};
 const SCENES = SCENE_ARG
   ? SCENE_ARG.split(",")
       .map((item) => item.trim())
       .filter(Boolean)
-  : ["title", "hud", "shop"];
+  : ["title", "hud", "shop", ...Object.keys(MODAL_SCENES)];
 const VIEWPORT = (process.env.VIEWPORT || "desktop") === "mobile" ? { width: 390, height: 844 } : { width: 1280, height: 800 };
 
 // 商店场景要玩家站在城里（商店只认 nearTown()），坐标取自灰烬村外的 townRect（150,950,360×300）。
@@ -220,6 +228,11 @@ async function openScene(context, scene) {
   if (scene === "shop") {
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.waitForTimeout(400);
+  } else if (MODAL_SCENES[scene]) {
+    const { button, modal } = MODAL_SCENES[scene];
+    await page.click(button);
+    await page.waitForFunction((id) => !document.getElementById(id)?.classList.contains("hidden"), modal.slice(1), { timeout: 8000 });
     await page.waitForTimeout(400);
   }
   return page;
