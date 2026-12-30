@@ -85,3 +85,29 @@ test("矩阵闸门接线：deep:boss:matrix 默认三层、full 六层，且不�
   const preflight = readFileSync(new URL("../../tools/release-preflight.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(preflight, /deep:boss:matrix/, "矩阵约 4 分钟，不能进 preflight");
 });
+
+test("DODGE=1 会躲危险圈，且不得把喝药定时器包进 !dodge 分支", () => {
+  const src = readFileSync(new URL("../../tools/deep-boss-run.cjs", import.meta.url), "utf8");
+  assert.match(src, /const DODGE = process\.env\.DODGE === "1"/, "要有 DODGE 开关");
+  assert.match(src, /__bossDodge/, "要统计走位拍数");
+  const start = src.indexOf("if (!dodge) {");
+  const end = src.indexOf("// 0.11.458：DODGE=1 的统一移动拍");
+  assert.ok(start > 0 && end > start, "两段代码都要在");
+  const blocked = src.slice(start, end);
+  assert.doesNotMatch(blocked, /usePotion/, "喝药必须两条策略都在场（0.11.458 曾把它误包进 !dodge）");
+  assert.match(blocked, /跑向首领/, "!dodge 分支保留原「跑向首领」");
+});
+
+test("走位口径脚本存在，且风筝距离与法师射程对齐", () => {
+  assert.ok(pkg.scripts["deep:boss:dodge"].includes("DODGE=1"), "走位档要开 DODGE");
+  assert.ok(pkg.scripts["deep:boss:dodge"].includes("SOLO=1"), "走位档要只留首领，分离杂兵承伤");
+  assert.match(pkg.scripts["deep:boss:matrix:dodge"], /DODGE=1/, "走位矩阵要透传 DODGE");
+  const src = readFileSync(new URL("../../tools/deep-boss-run.cjs", import.meta.url), "utf8");
+  const keep = Number(/const KEEP_DIST = Number\(process\.env\.KEEP\) \|\| (\d+)/.exec(src)?.[1]);
+  const mageRange = Number(
+    /^\s*range: (\d+),$/m.exec(readFileSync(new URL("../../game/src/classes/mage.js", import.meta.url), "utf8"))?.[1]
+  );
+  assert.equal(mageRange, 220, "法师普攻射程 220（classes/mage.js）");
+  assert.ok(keep > 0 && keep < mageRange, `风筝距离 ${keep} 必须落在射程内但远离近战范围`);
+  assert.ok(mageRange - keep <= 30, `风筝距离要贴射程边缘（余量 ${mageRange - keep} ≤ 30，防首领走位出射程）`);
+});

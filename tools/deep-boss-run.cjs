@@ -37,6 +37,17 @@ const TIER = String(process.env.TIER || "").trim();
 const POTIONS = Number(process.env.POTIONS) || 0;
 // 0.11.454：SOLO=1 只留首领（清掉杂兵），用来分离「首领本体」与「杂兵承伤」的贡献。
 const SOLO = process.env.SOLO === "1";
+// 0.11.458：DODGE=1 —— 会躲红圈的探针。
+// 起因：0.11.457 记过「F200 死 7 次，但探针从不躲危险圈」，而真人会走位，
+// 于是「深层偏难」这个判断站在了一个不代表玩家的口径上。
+// 这一档把「站桩硬吃」换成「看到危险圈就朝外走」，用来回答：死亡数里有多少是探针笨出来的。
+const DODGE = process.env.DODGE === "1";
+// 走位速度按真人量级：主循环玩家移速约 200/秒（见 runtime.speed），120ms 一拍即 24 单位。
+const DODGE_STEP = Number(process.env.DODGE_STEP) || 24;
+const DODGE_TICK = 120;
+// 风筝距离：法师射程 220，留 25 余量防首领走位出射程，所以保持 195；slack 之内站定输出。
+const KEEP_DIST = Number(process.env.KEEP) || 195;
+const KEEP_SLACK = Number(process.env.KEEP_SLACK) || 25;
 
 // 判据（抽成纯函数，便于单测覆盖）：闸门只关心「这一层到底能不能打完」。
 // maxSeconds 取 90：F40 烬火实测 37.7s，2.4 倍余量足以吸收机器抖动，又能拦住「首领 HP/承伤翻倍」这类回归。
@@ -157,7 +168,7 @@ async function main() {
     // 原因：原实现每次按键/攻击都要一次 Playwright 往返（本机 2 核 + 浏览器游戏，往返 50–150ms），
     // 实际节律被拉长成 200–300ms，同一层同一存档量出 DPS 837 与 1,975 两种结果——读数不稳定到无法验收。
     await page.evaluate(
-      ([potionAt, solo]) => {
+      ([potionAt, solo, dodge, step, tick, keep, keepSlack]) => {
         const api = window.__ONEKNIFE_E2E__;
         const st = () => api.testApi.state();
         let skill = 0;
@@ -177,6 +188,7 @@ async function main() {
             skill += 1;
           }, 400)
         );
+        // 喝药：两条策略都要保命，永远在场。
         timers.push(
           setInterval(() => {
             const s = st();
@@ -188,27 +200,102 @@ async function main() {
             }
           }, 500)
         );
-        // 0.11.453：补「跑向首领」。原驱动只会原地普攻——死亡后被送回安全营地，首领却在层内，
-        // 于是复活瞬间 DPS 归零，直到超时才结束：同一配置 90 秒能剩 9%，跑 180 秒反而剩 26%
-        // （180 秒版 DPS 只有 310，全是站着打空气）。真实玩家会跑回去，探针不跑就等于测了个假局。
-        // 这里按玩家速度每 300ms 前进 60 单位（≈200/s），进到 200 以内就交回普攻/技能。
-        timers.push(
-          setInterval(() => {
-            const s = st();
-            if (!s || !s.player) return;
-            const boss =
-              (s.entities || []).find((entity) => entity.boss && entity.alive) || (s.entities || []).find((entity) => entity.boss);
-            if (!boss) return;
-            const dx = boss.x - s.player.x;
-            const dy = boss.y - s.player.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 200 && dist > 1) {
-              const step = Math.min(dist - 180, 60);
-              s.player.x += (dx / dist) * step;
-              s.player.y += (dy / dist) * step;
-            }
-          }, 300)
-        );
+        // 0.11.453 原策略（站桩 + 硬跑向首领）：DODGE=0 时原样保留，基线读数不变。
+        if (!dodge) {
+          // 0.11.453：补「跑向首领」。原驱动只会原地普攻——死亡后被送回安全营地，首领却在层内，
+          // 于是复活瞬间 DPS 归零，直到超时才结束：同一配置 90 秒能剩 9%，跑 180 秒反而剩 26%
+          // （180 秒版 DPS 只有 310，全是站着打空气）。真实玩家会跑回去，探针不跑就等于测了个假局。
+          // 这里按玩家速度每 300ms 前进 60 单位（≈200/s），进到 200 以内就交回普攻/技能。
+          timers.push(
+            setInterval(() => {
+              const s = st();
+              if (!s || !s.player) return;
+              const boss =
+                (s.entities || []).find((entity) => entity.boss && entity.alive) || (s.entities || []).find((entity) => entity.boss);
+              if (!boss) return;
+              const dx = boss.x - s.player.x;
+              const dy = boss.y - s.player.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist > 200 && dist > 1) {
+                const step = Math.min(dist - 180, 60);
+                s.player.x += (dx / dist) * step;
+                s.player.y += (dy / dist) * step;
+              }
+            }, 300)
+          );
+        }
+
+        // 0.11.458：DODGE=1 的统一移动拍（120ms）。
+        // 优先级：先脱离危险圈，安全了再跑向首领——真实玩家也是这么做的。
+        if (dodge) {
+          timers.push(
+            setInterval(() => {
+              const s = st();
+              if (!s || !s.player) return;
+              const p = s.player;
+              const stat = (window.__bossDodge = window.__bossDodge || { steers: 0, inside: 0, escaped: 0, maxHaz: 0, nearMiss: 0 });
+              // 诊断：危险圈最多同时几个、最近一次贴到多近（判「死亡是否真由红圈造成」）。
+              const hazCount = (s.hazards || []).filter((h) => h.life > 0).length;
+              if (hazCount > stat.maxHaz) stat.maxHaz = hazCount;
+              // 找「约束最紧」的在生效危险圈（玩家到圈边界的距离最小）
+              let worst = null;
+              for (const h of s.hazards || []) {
+                if (!(h.life > 0) || !(h.r > 0)) continue;
+                const rad = h.r + 24; // 24 = 贴身余量，站边缘也算危险
+                const d = Math.hypot(p.x - h.x, p.y - h.y);
+                if (d < rad) {
+                  const margin = d - rad;
+                  if (!worst || margin < worst.margin) worst = { h, d, rad, margin };
+                }
+                const gap = d - rad;
+                if (gap >= 0 && gap < 30) stat.nearMiss += 1;
+              }
+              let tx = null;
+              let ty = null;
+              if (worst) {
+                stat.inside += 1;
+                stat.steers += 1;
+                // 朝远离圆心的方向走；若正好压圆心，退到圈外沿
+                const dx = p.x - worst.h.x;
+                const dy = p.y - worst.h.y;
+                const len = Math.hypot(dx, dy);
+                const ux = len > 0.5 ? dx / len : 1;
+                const uy = len > 0.5 ? dy / len : 0;
+                tx = p.x + ux * step;
+                ty = p.y + uy * step;
+                if (len + step >= worst.rad) stat.escaped += 1;
+              } else {
+                const boss =
+                  (s.entities || []).find((entity) => entity.boss && entity.alive) ||
+                  (s.entities || []).find((entity) => entity.boss);
+                if (!boss) return;
+                const dx = boss.x - p.x;
+                const dy = boss.y - p.y;
+                const dist = Math.hypot(dx, dy) || 1;
+                // 0.11.458：风筝（kiting）。法师普攻射程 220（classes/mage.js），
+                // 但 0.11.453 的驱动把玩家硬贴到首领 50px 处 —— 等于把远程当近战用，
+                // 首领普攻/技能全打在脸上。真人法师会站在射程内、远离近战范围，一边输出一边后撤。
+                // 诊断支撑：F200 危险圈 maxHaz 只有 1、探针 120 拍从未进圈 —— 死亡不是红圈造成的，
+                // 是站桩吃满首领单体伤害造成的，所以这里只改「站哪儿」，不动任何玩法数值。
+                if (dist < keep - keepSlack) {
+                  // 太近：后撤（朝背离首领的方向）
+                  stat.kiteBack = (stat.kiteBack || 0) + 1;
+                  tx = p.x - (dx / dist) * step;
+                  ty = p.y - (dy / dist) * step;
+                } else if (dist > keep + keepSlack * 2) {
+                  // 太远（死亡复活在营地/被击退）：跑回射程
+                  const stepToward = Math.min(dist - keep, step);
+                  tx = p.x + (dx / dist) * stepToward;
+                  ty = p.y + (dy / dist) * stepToward;
+                }
+              }
+              if (tx === null) return;
+              p.x = tx;
+              p.y = ty;
+            }, tick)
+          );
+        }
+
         // 0.11.454：SOLO=1 要**持续**剔杂兵——死亡复活会走 loadMap，按 respawnTrashLimit 把杂兵重建回来，
         // 只在 setup 剔一次等于没剔（0.11.453 的 SOLO 实验就是踩了这个坑，结论作废）。
         if (solo) {
@@ -224,7 +311,7 @@ async function main() {
         }
         window.__bossDriverTimers = timers;
       },
-      [POTION_AT, SOLO]
+      [POTION_AT, SOLO, DODGE, DODGE_STEP, DODGE_TICK, KEEP_DIST, KEEP_SLACK]
     );
 
     const startedAt = Date.now();
@@ -308,6 +395,13 @@ async function main() {
       tier: TIER || save.difficulty || "normal",
       pageErrors: pageErrors.length
     };
+    // 0.11.458：DODGE=1 时把走位统计带出去——只看死亡数不够，还要知道「探针有几个拍在躲」。
+    if (DODGE) {
+      result.dodge = await page.evaluate(() => window.__bossDodge || { steers: 0, inside: 0, escaped: 0 });
+      log(
+        `[boss-run] 走位：躲 ${result.dodge.steers} 拍（危险圈内 ${result.dodge.inside} 拍，单拍即出圈 ${result.dodge.escaped} 次）`
+      );
+    }
     // --json 下也必须输出结果行（这是给脚本吃的唯一一行）。
     console.log(`BOSS-RUN ${JSON.stringify(result)}`);
     // 闸门口径：击杀 + 不超时 + 不超死 → 0；否则 3（调用方只看非零）。
