@@ -22,6 +22,10 @@ import { resolve } from "node:path";
 
 const NPM = process.env.NPM_BIN || "npm";
 const FULL = process.argv.includes("--full");
+// 0.11.464：加「快速档」。lite 已经到 470s 量级，巡检每轮都跑不起；
+// quick 只留「能判红/绿的最小集」（站桩回归 + 风筝主闸门 + 梯度带），约 180s，
+// 口径对照（锚点三行矩阵）留给 lite —— 它只在要解释「模拟器偏乐观多少」时才需要。
+const QUICK = process.argv.includes("--quick") || process.env.NIGHT_TIER === "quick";
 
 // 顺序有讲究：先跑「读数更差」的站桩口径，再跑风筝口径——万一中途崩了，先拿到的就是保守读数。
 const PLAN = [
@@ -55,6 +59,9 @@ const PLAN = [
     npm: "deep:anchor:matrix:json"
   }
 ];
+
+// 顺序同 lite：先站桩（读数更保守）再风筝。梯度带放最后（最便宜，失败也不影响前两条）。
+const QUICK_PLAN = [PLAN[0], PLAN[1], PLAN[3]];
 
 const FULL_EXTRA = [
   { name: "stall-matrix", label: "站桩三层矩阵（对照）", npm: "deep:boss:matrix" },
@@ -160,7 +167,9 @@ function runOne(item) {
 // 顶层若直接执行就会在 `node --test` 里真去跑 8 分钟的深层测量。
 // 0.11.460 踩过一次：单测 import 直接把整晚的测量跑起来了。
 function main() {
-  const plan = FULL ? [...PLAN, ...FULL_EXTRA] : PLAN;
+  // 三档互斥：--quick 优先，其次 --full，默认 lite。
+  const plan = QUICK ? QUICK_PLAN : FULL ? [...PLAN, ...FULL_EXTRA] : PLAN;
+  const mode = QUICK ? "quick" : FULL ? "full" : "lite";
   const items = [];
   const startedAll = Date.now();
   for (const item of plan) items.push(runOne(item));
@@ -178,7 +187,7 @@ function main() {
   process.stdout.write(
     `NIGHT ${JSON.stringify({
       ok: verdict.ok,
-      mode: FULL ? "full" : "lite",
+      mode,
       totalSeconds,
       items: items.map(({ name, status, code, seconds, summary }) => ({ name, status, code, seconds, summary })),
       warnings: verdict.warnings,

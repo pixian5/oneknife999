@@ -79,3 +79,22 @@ test("npm 脚本接线", () => {
   assert.match(pkg.scripts["deep:night:full"], /--full/);
   assert.match(pkg.scripts["deep:boss:matrix:full:dodge"], /DODGE=1/, "六层风筝矩阵要透传 DODGE");
 });
+
+test("0.11.464：quick 档只留「能判红绿的最小集」，不重复 lite/full 的对照项", () => {
+  const src = readFileSync(new URL("../../tools/deep-night.mjs", import.meta.url), "utf8");
+  const plan = [...src.matchAll(/npm: "([^"]+)"/g)].map((match) => match[1]);
+  // QUICK_PLAN 由 PLAN 的下标组合而成：站桩回归 + 风筝主闸门 + 梯度带。
+  assert.match(src, /const QUICK_PLAN = \[PLAN\[0\], PLAN\[1\], PLAN\[3\]\]/);
+  assert.deepEqual([plan[0], plan[1], plan[3]], ["deep:boss:stall", "deep:boss", "deep:band:fast"], "quick 三件套必须是这三条");
+  assert.ok(!/QUICK_PLAN[\s\S]{0,80}anchor/.test(src), "quick 不跑锚点（那是解释用的，不是判红绿用的）");
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  assert.equal(pkg.scripts["deep:night:quick"], "node tools/deep-night.mjs --quick");
+});
+
+test("0.11.464：三档互斥且 mode 如实上报", () => {
+  const src = readFileSync(new URL("../../tools/deep-night.mjs", import.meta.url), "utf8");
+  assert.match(src, /const QUICK = process\.argv\.includes\("--quick"\) \|\| process\.env\.NIGHT_TIER === "quick"/);
+  assert.match(src, /const plan = QUICK \? QUICK_PLAN : FULL \? \[\.\.\.PLAN, \.\.\.FULL_EXTRA\] : PLAN/);
+  assert.match(src, /const mode = QUICK \? "quick" : FULL \? "full" : "lite"/);
+  assert.match(src, /mode,/);
+});
