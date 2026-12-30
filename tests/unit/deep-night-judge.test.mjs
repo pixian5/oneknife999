@@ -1,0 +1,62 @@
+// 0.11.460：夜间档聚合的判据与编排契约。
+// 判据只看退出码（数字由各工具自己判），所以这里重点是「0/2/其它」三种语义不能混。
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { judgeNight, pickSummary } from "../../tools/deep-night.mjs";
+
+const item = (code, seconds = 10) => ({ name: `x${code}`, label: `用例 ${code}`, code, seconds });
+
+test("全 0 → PASS，且无 warning", () => {
+  const out = judgeNight([item(0), item(0)]);
+  assert.equal(out.ok, true);
+  assert.deepEqual(out.problems, []);
+  assert.deepEqual(out.warnings, []);
+});
+
+test("退出码 1 → FAIL", () => {
+  const out = judgeNight([item(0), item(1)]);
+  assert.equal(out.ok, false);
+  assert.match(out.problems[0], /用例 1/);
+});
+
+test("退出码 2 → 只记 WARN，不判失败（deep:band 无信号档）", () => {
+  const out = judgeNight([item(0), item(2)]);
+  assert.equal(out.ok, true, "2 是不可判定，不是失败");
+  assert.equal(out.warnings.length, 1);
+});
+
+test("空编排 / 缺退出码 都要红", () => {
+  assert.equal(judgeNight([]).ok, false);
+  const out = judgeNight([{ name: "y", label: "被中断", code: undefined, seconds: 1 }]);
+  assert.equal(out.ok, false);
+  assert.match(out.problems[0], /没有退出码/);
+});
+
+test("单条超时只警告，不判失败", () => {
+  const out = judgeNight([item(0, 999)], { maxTotalSeconds: 600 });
+  assert.equal(out.ok, true);
+  assert.match(out.warnings[0], /抢 CPU/);
+});
+
+test("summary 能从 BOSS-RUN / MATRIX 行里抽成一句话", () => {
+  const boss = pickSummary('noise\nBOSS-RUN {"floor":100,"killed":true,"killSeconds":80.9,"deaths":2,"incomingPerSecond":90}', 0);
+  assert.match(boss, /F100 80\.9s · 死 2 · 承伤 90/);
+  const matrix = pickSummary('noise\nMATRIX {"rows":[{"floor":60,"killSeconds":58.5,"deaths":2}],"problems":[]}', 0);
+  assert.match(matrix, /F60 58\.5s\/2死/);
+});
+
+test("编排表：精简 4 条、全量再加 3 条，且都用 npm 脚本（不复刻测量逻辑）", () => {
+  const src = readFileSync(new URL("../../tools/deep-night.mjs", import.meta.url), "utf8");
+  const plan = [...src.matchAll(/npm: "([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(plan.slice(0, 4), ["deep:boss:stall", "deep:boss", "deep:boss:matrix:dodge", "deep:band:fast"]);
+  assert.deepEqual(plan.slice(4), ["deep:boss:matrix", "deep:boss:matrix:full:dodge", "deep:band:night"]);
+  assert.doesNotMatch(src, /playwright|deep-boss-run\.cjs/, "聚合脚本不得自己起浏览器（口径只能有一份）");
+});
+
+test("npm 脚本接线", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  assert.ok(pkg.scripts["deep:night"], "要有 deep:night");
+  assert.match(pkg.scripts["deep:night:full"], /--full/);
+  assert.match(pkg.scripts["deep:boss:matrix:full:dodge"], /DODGE=1/, "六层风筝矩阵要透传 DODGE");
+});
