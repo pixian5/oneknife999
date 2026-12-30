@@ -435,6 +435,43 @@ async function panelFocusHandoff(browser) {
   return { onPause, inPanel, afterMouseClose, afterEscClose };
 }
 
+// 0.11.488：商店认领的暂停不能被上层面板带走。
+// 商店开着（reason=shop）再按 K 叠技能面板，关掉面板时如果 reason 直接清空，
+// 玩家就会在商店还开着的情况下被怪贴脸打——0.11.171 起这条契约没进过门禁。
+async function shopReasonHandoff(browser) {
+  const { context, page } = await openPaused(browser, 1280, 800);
+  await armTrap(page);
+  // 先离开暂停，再用 F 开店（F 在暂停里被守卫拒绝，属设计）
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  await page.keyboard.press("KeyF");
+  await page.waitForTimeout(350);
+  const shopOpen = await snapshot(page);
+  await page.keyboard.press("KeyK");
+  await page.waitForTimeout(300);
+  const layered = await page.evaluate(() => {
+    const modal = document.getElementById("skillModal");
+    return { open: !modal.classList.contains("hidden"), focusInside: modal.contains(document.activeElement) };
+  });
+  await page.evaluate(() => document.querySelector("#skillModal button.icon-button")?.click());
+  await page.waitForTimeout(300);
+  const afterClose = await snapshot(page);
+  await page.keyboard.press("KeyF");
+  await page.waitForTimeout(350);
+  const afterShopClose = await snapshot(page);
+  await context.close();
+
+  assert.ok(shopOpen.shopOpen, "按 F 没打开商店卡");
+  assert.ok(shopOpen.paused, "开商店没有让世界停下来（0.11.171 契约）");
+  assert.ok(layered.open, "商店开着按 K 没叠上技能面板");
+  assert.ok(layered.focusInside, "商店 + 面板时焦点没进面板");
+  assert.ok(afterClose.paused, "关掉面板后世界自己跑起来了——商店还开着，玩家会被怪贴脸打");
+  assert.ok(afterClose.shopOpen, "关掉面板顺手把商店也关了");
+  assert.ok(!afterShopClose.shopOpen, "按 F 没关掉商店");
+  assert.ok(!afterShopClose.paused, "关掉商店后世界没恢复运行");
+  return { layered, afterClose };
+}
+
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   const walk = await keyboardContract(browser);
@@ -443,6 +480,7 @@ async function main() {
   const reset = await resetWhilePaused(browser);
   const layeredPause = await layeredPauseCoverage(browser);
   const handoff = await panelFocusHandoff(browser);
+  const shopHandoff = await shopReasonHandoff(browser);
   await browser.close();
   console.log(
     `PASS 暂停焦点：焦点进「继续游戏」；Tab 圈内 ${walk.slice(0, 6).join("→")}… 无死站；Enter/Esc 继续后还回 F 交互、商店没被带走`
@@ -452,6 +490,9 @@ async function main() {
   console.log(`PASS 暂停中重置：二次确认后回到职业页，暂停态/遮罩/按钮态一起清掉，Tab 第 ${reset.stops} 站即职业卡`);
   console.log(
     `PASS 面板焦点交接：开面板进面板（${handoff.inPanel.focusInside}）· 关面板后焦点「${handoff.afterMouseClose.text}」/「${handoff.afterEscClose.text}」· 暂停 ${handoff.afterMouseClose.paused}/${handoff.afterEscClose.paused}`
+  );
+  console.log(
+    `PASS 商店认领：面板叠在商店上（焦点进面板 ${shopHandoff.layered.focusInside}）· 关面板后仍按商店暂停 ${shopHandoff.afterClose.paused}、商店 ${shopHandoff.afterClose.shopOpen}`
   );
   console.log(`PASS 暂停分层：后台暂停中重置同样收干净；暂停中开技能面板点暗区/关面板都不解冻（Esc 才恢复）`);
 }

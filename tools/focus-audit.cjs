@@ -58,7 +58,7 @@ const SCENES = SCENE_ARG
   ? SCENE_ARG.split(",")
       .map((item) => item.trim())
       .filter(Boolean)
-  : ["title", "hud", "pause", "shop", "pause-skill", "shop-skill", ...Object.keys(MODAL_SCENES)];
+  : ["title", "hud", "pause", "shop", "pause-skill", "shop-skill", "shop-settings", "shop-bestiary", ...Object.keys(MODAL_SCENES)];
 
 function makeSave() {
   const save = JSON.parse(JSON.stringify(require("../saves/mage-100-complete.json")));
@@ -192,6 +192,24 @@ async function openScene(context, scene) {
     await page.click("#pauseBtn");
     await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
     await page.waitForTimeout(300);
+  } else if (scene === "shop-settings") {
+    // 0.11.488：商店卡开着再开设置页——两层都不是 role=dialog 的主路径（商店是画布内卡片），
+    // 焦点作用域应归最后打开的设置浮层。
+    await page.keyboard.press("KeyF");
+    await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.waitForTimeout(200);
+    await page.click("#settingsBtn");
+    await page.waitForFunction(() => !document.getElementById("settingsModal")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.waitForTimeout(300);
+  } else if (scene === "shop-bestiary") {
+    // 0.11.488：商店卡开着点顶栏「图鉴」——商店是画布内卡片（不挡顶栏），图鉴浮层盖上来后
+    // 焦点作用域必须归图鉴。反过来的「图鉴 + 设置」在鼠标路径下不成立：图鉴是全屏浮层，顶栏点不到。
+    await page.keyboard.press("KeyF");
+    await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.waitForTimeout(200);
+    await page.click("#bestiaryBtn");
+    await page.waitForFunction(() => !document.getElementById("bestiaryModal")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.waitForTimeout(300);
   } else if (scene === "shop-skill") {
     // 0.11.486：商店卡开着再按 K 叠技能面板。这里是「reason 停在下面一层」的历史问题区
     // （暂停由 shop 认领，面板又要盖在商店上），焦点作用域归最上层面板才正确。
@@ -312,6 +330,8 @@ const ORDER_EXPECT_OPEN_FOCUS = {
   pause: "#pauseOverlay",
   "pause-skill": "#skillModal",
   "shop-skill": "#skillModal",
+  "shop-settings": "#settingsModal",
+  "shop-bestiary": "#bestiaryModal",
   bestiary: "#bestiaryModal",
   settings: "#settingsModal",
   skills: "#skillModal",
