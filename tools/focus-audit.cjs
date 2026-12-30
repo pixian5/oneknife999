@@ -31,6 +31,10 @@ const ORDER_STRICT = process.env.ORDER_STRICT === "1";
 const ORDER_VERBOSE = process.env.ORDER_VERBOSE === "1";
 // 0.11.475：视口可覆盖（`ORDER_VIEWPORT=390x844`）。默认桌面 1280×800；
 // 手机档只用改视口，触摸上下文交给场景本身判断——这里量的是 Tab 顺序，与指针类型无关。
+// 0.11.478：视口窄不等于触屏。`qa:tap` 早就按「宽 ≤900 默认触控上下文」量了，
+// 这里却一直用鼠标口径（fine pointer），于是 `@media (pointer:coarse)` 那一批规则在手机档根本没生效——
+// 同一个页面两套口径，读数自然对不上。`ORDER_TOUCH=0|1` 可强制。
+const TOUCH = process.env.ORDER_TOUCH === "1" ? true : process.env.ORDER_TOUCH === "0" ? false : null;
 const VIEWPORT = (() => {
   const [w, h] = String(process.env.ORDER_VIEWPORT || "1280x800")
     .toLowerCase()
@@ -298,7 +302,12 @@ const ORDER_EXPECT_OPEN_FOCUS = {
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   // 键盘可达性是桌面口径：固定鼠标指针上下文，视口 1280×800。
-  const context = await browser.newContext({ viewport: VIEWPORT, serviceWorkers: "block" });
+  const context = await browser.newContext({
+    viewport: VIEWPORT,
+    serviceWorkers: "block",
+    hasTouch: TOUCH ?? VIEWPORT.width <= 900,
+    isMobile: TOUCH ?? VIEWPORT.width <= 900
+  });
   const rows = [];
   const skipped = [];
   const orders = [];
@@ -388,6 +397,7 @@ async function main() {
         report: true,
         scenes: orders.map((item) => item.scene),
         viewport: `${VIEWPORT.width}x${VIEWPORT.height}`,
+        touch: TOUCH ?? VIEWPORT.width <= 900,
         backSame: same,
         backCross: cross,
         openFocusMiss,

@@ -3605,11 +3605,12 @@ body {
     padding: 6px;
     overflow: auto;
   }
-  .pause-card {
-    gap: 4px;
-    padding: 8px 12px;
+  .pause-overlay .pause-card {
+    /* 选择器要压过下面 `@media (max-width:400px)` 的 18px 20px——同权重靠源序，那条在后面。 */
+    gap: 2px;
+    padding: 4px 10px;
   }
-  .pause-card strong {
+  .pause-overlay .pause-card strong {
     font-size: 16px;
     letter-spacing: 0.08em;
   }

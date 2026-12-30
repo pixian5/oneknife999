@@ -1,11 +1,16 @@
 // 0.11.476：暂停时焦点交给遮罩。
 // 0.11.477：遮罩里补「继续游戏」按钮（焦点落它，看得见焦点环），并把 Tab 圈在「继续键 + 顶栏」。
+// 0.11.478：把「暂停卡片在各视口里装得下、点得到」也做成门禁——0.11.477 就是这么发现
+//   320×480 的画布只有 104px、卡片 155px，按钮中心落到遮罩外（elementFromPoint 命中卡片文字），
+//   鼠标根本点不到「继续游戏」的。
 // 注意本作的口径：**Esc 只恢复、不暂停**（input.js 里 Esc = 关面板 + setPaused(false)），
 // 暂停入口是画布上的「Ⅱ暂停」按钮（click / 键盘 Enter）。
 // 契约：
 //   1) 焦点在「F 交互」时点暂停 → 焦点自动进 #pauseOverlay 里的「继续游戏」（Enter 直接继续）；
 //   2) 暂停中按 Tab 只在「遮罩 + 顶栏」里循环，绝不落到暂停时被拒绝的动作条/区域列表上；
-//   3) Esc 继续 → 焦点还回暂停前的「F 交互」，世界恢复跑动。
+//   3) Enter 继续时不许顺手触发一次游戏动作（城里暂停会直接开商店）；
+//   4) Esc 继续 → 焦点还回暂停前的「F 交互」，世界恢复跑动；
+//   5) 5 个视口（含 320×480 极矮档）下卡片完整在遮罩内、按钮中心确实能被点到。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -13,6 +18,13 @@ const { enterGame, waitForDeferredCss } = require("./game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
+const GEOMETRY_VIEWPORTS = [
+  [320, 480],
+  [360, 640],
+  [390, 844],
+  [844, 390],
+  [1280, 800]
+];
 
 const snapshot = (page) =>
   page.evaluate(() => {
@@ -32,13 +44,14 @@ const snapshot = (page) =>
     };
   });
 
-async function main() {
-  const browser = await chromium.launch(browserLaunchOptions());
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+async function openPaused(browser, width, height) {
+  const touch = width <= 900;
+  const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block", hasTouch: touch, isMobile: touch });
   const save = JSON.parse(JSON.stringify(require("../saves/mage-100-complete.json")));
   save.currentMapId = "ash_outskirts";
   save.abyssFloor = 0;
   save.difficulty = "normal";
+  // 站在城里（300,1080）——这里暂停后按 Enter 会撞上「顺手开商店」的那条路径，正好当回归样本。
   save.player.x = 300;
   save.player.y = 1080;
   save.player.hp = save.player.maxHp;
@@ -47,39 +60,49 @@ async function main() {
   await enterGame(page, BASE_URL);
   await waitForDeferredCss(page);
   await page.waitForTimeout(400);
-  // 0.11.472 起焦点陷阱是懒包：玩家第一次动手才装。这里显式「动一次手」并等装配完成，
-  // 否则下面全用 evaluate 触发，陷阱根本没装，Tab 会漏到后台按钮上（会误判成缺陷）。
+  return { context, page };
+}
+
+// 焦点陷阱是懒包（0.11.472）：玩家第一次动手才装配。这里显式「动一次手」并等装配完成，
+// 否则下面全用 evaluate 触发，陷阱根本没装，Tab 会漏到后台按钮上（会把缺陷判成「不存在」或反过来）。
+async function armTrap(page) {
   await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
   await page.waitForFunction(() => window.__modalFocusInstalled === true, null, { timeout: 5000 });
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(150);
+}
 
-  // 先把焦点放到画布上的「F 交互」键，再点「Ⅱ暂停」——模拟键盘用户在战斗中暂停。
+async function keyboardContract(browser) {
+  const { context, page } = await openPaused(browser, 1280, 800);
+  await armTrap(page);
+
   await page.evaluate(() => document.getElementById("interactBtn")?.focus());
   const before = await snapshot(page);
-
   await page.evaluate(() => document.getElementById("pauseBtn")?.click());
   await page.waitForTimeout(250);
   const paused = await snapshot(page);
 
-  // 暂停中一路 Tab：每一步都必须是「继续键」或顶栏，绝不能再落进动作条/区域列表。
   const walk = [paused];
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press("Tab");
     await page.waitForTimeout(60);
     walk.push(await snapshot(page));
   }
-  // Shift+Tab 反向：往回一格，仍须在圈内。
   await page.keyboard.press("Shift+Tab");
   await page.waitForTimeout(60);
   const back = await snapshot(page);
 
-  // 回到「继续游戏」再按 Enter 继续。
   await page.evaluate(() => document.querySelector(".pause-resume")?.focus());
   await page.keyboard.press("Enter");
   await page.waitForTimeout(250);
   const resumed = await snapshot(page);
 
-  await browser.close();
+  await page.evaluate(() => document.getElementById("interactBtn")?.focus());
+  await page.evaluate(() => document.getElementById("pauseBtn")?.click());
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  const escResumed = await snapshot(page);
+  await context.close();
 
   assert.equal(before.id, "interactBtn", `准备阶段焦点没到交互键，实际「${before.id}」`);
   assert.ok(paused.paused, "点暂停按钮后 body 没进 paused 态");
@@ -95,11 +118,65 @@ async function main() {
   assert.ok(back.inOverlay || back.inTop, `Shift+Tab 反向漏出作用域，实际「${back.id || back.cls}」`);
 
   assert.ok(!resumed.paused, "按 Enter 没继续游戏");
-  // 0.11.477：Enter 只许继续，不许顺手触发一次游戏动作（实测会在城里直接开商店，把玩家再暂停回去）。
-  assert.ok(!resumed.shopOpen, "按 Enter 继续时顺手把商店打开了：按键冒泡没拦住");
   assert.equal(resumed.id, "interactBtn", `继续后焦点应还回交互键，实际「${resumed.id}」`);
   assert.ok(resumed.overlayHidden, "继续后遮罩应隐藏");
-  console.log(`PASS 暂停焦点：焦点进「继续游戏」；Tab 圈内 ${seen.slice(0, 6).join("→")}… 无死站；Enter 继续后还回 F 交互`);
+  // 0.11.477：Enter 只许继续，不许顺手触发一次游戏动作（实测会在城里直接开商店，把玩家再暂停回去）。
+  assert.ok(!resumed.shopOpen, "按 Enter 继续时顺手把商店打开了：按键冒泡没拦住");
+  assert.ok(!escResumed.paused && escResumed.overlayHidden, "Esc 没能继续游戏");
+  assert.equal(escResumed.id, "interactBtn", `Esc 继续后焦点应还回交互键，实际「${escResumed.id}」`);
+
+  return seen;
+}
+
+async function geometryMatrix(browser) {
+  const rows = [];
+  for (const [width, height] of GEOMETRY_VIEWPORTS) {
+    const { context, page } = await openPaused(browser, width, height);
+    const geo = await page.evaluate(() => {
+      document.getElementById("pauseBtn")?.click();
+      const btn = document.querySelector(".pause-resume");
+      const overlay = document.getElementById("pauseOverlay");
+      const card = document.querySelector(".pause-card");
+      const b = btn.getBoundingClientRect();
+      const o = overlay.getBoundingClientRect();
+      const c = card.getBoundingClientRect();
+      const cx = Math.round(b.x + b.width / 2);
+      const cy = Math.round(b.y + b.height / 2);
+      const hit = document.elementFromPoint(cx, cy);
+      return {
+        button: { w: Math.round(b.width), h: Math.round(b.height) },
+        cardOut: Math.round(Math.max(0, o.top - c.top) + Math.max(0, c.bottom - o.bottom)),
+        hitOk: hit === btn,
+        hitName: hit?.className || hit?.tagName || "（空）",
+        cx,
+        cy
+      };
+    });
+    await page.mouse.click(geo.cx, geo.cy);
+    await page.waitForTimeout(200);
+    const after = await page.evaluate(() => ({
+      paused: document.body.classList.contains("paused"),
+      hidden: document.getElementById("pauseOverlay").classList.contains("hidden")
+    }));
+    await context.close();
+    rows.push({ viewport: `${width}x${height}`, ...geo, resumed: !after.paused && after.hidden });
+    assert.ok(geo.hitOk, `${width}x${height}：「继续游戏」中心点不到，elementFromPoint 命中「${geo.hitName}」`);
+    assert.ok(geo.cardOut <= 1, `${width}x${height}：暂停卡片被遮罩裁掉 ${geo.cardOut}px（画布太矮时卡片要收）`);
+    assert.ok(geo.button.h >= 44 && geo.button.w >= 44, `${width}x${height}：继续键 ${geo.button.w}×${geo.button.h} 小于 44`);
+    assert.ok(!after.paused && after.hidden, `${width}x${height}：点「继续游戏」没继续（paused=${after.paused}）`);
+  }
+  return rows;
+}
+
+async function main() {
+  const browser = await chromium.launch(browserLaunchOptions());
+  const walk = await keyboardContract(browser);
+  const rows = await geometryMatrix(browser);
+  await browser.close();
+  console.log(
+    `PASS 暂停焦点：焦点进「继续游戏」；Tab 圈内 ${walk.slice(0, 6).join("→")}… 无死站；Enter/Esc 继续后还回 F 交互、商店没被带走`
+  );
+  console.log(`PASS 暂停卡片几何：${rows.map((r) => `${r.viewport}(裁${r.cardOut}px/${r.button.w}×${r.button.h})`).join(" · ")} 全部可点`);
 }
 
 main().catch((error) => {

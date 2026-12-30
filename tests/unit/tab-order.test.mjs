@@ -25,7 +25,9 @@ test("默认只报告，严格模式才判红（0.11.474）", () => {
   // 默认（ORDER_STRICT 未设）必须退出码 0：报告模式不许把无关场景卡成红。
   assert.equal(pkg.scripts?.["qa:order:strict"], "ORDER_STRICT=1 node tools/focus-audit.cjs --order");
   assert.match(tool, /const ORDER_STRICT = process\.env\.ORDER_STRICT === "1"/);
-  assert.match(tool, /process\.exit\(!ORDER_STRICT \|\| same === 0 \? 0 : 1\)/);
+  // 0.11.478：判红条件扩成「同容器逆向 0 且开屏焦点都在浮层里」，两者合成 ok 再退出。
+  assert.match(tool, /const ok = !ORDER_STRICT \|\| \(same === 0 && openFocusMiss\.length === 0\)/);
+  assert.match(tool, /process\.exit\(ok \? 0 : 1\)/);
   // 两站面板没有顺序自由度，必须被排除，否则难度面板永远红。
   assert.match(tool, /const trivial = unique <= 2/);
   assert.match(tool, /if \(now\.box === prev\.box\) backSame\.push/);
