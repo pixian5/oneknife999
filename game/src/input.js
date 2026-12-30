@@ -499,26 +499,13 @@ export function setupInput() {
     return handler;
   }
 
-  // 0.11.480：设置面板里也有「重置」入口，而清档后回到的是职业选择页——
-  // 不先把面板收掉，玩家看到的就是「职业页 + 设置页」两层叠着，Tab 还会落回设置页的关闭键。
-  // 这里按面板自己的关闭口径收（顺带清掉键位捕获态，否则残留的捕获会吃掉下一局的头一个按键）。
-  function closeOverlaysForReset() {
-    keybindCapture.action = null;
-    ["settingsModal", "skillModal", "bestiaryModal", "difficultyModal", "abyssBlessingModal"].forEach((id) =>
-      $(id)?.classList.add("hidden")
-    );
-    document.body.classList.remove("sheet-open");
-    renderKeybindPanel();
-  }
-
   // 重置：resetGame() 直接 clearStorage + 回选职业页，不可逆，必须两段式。
+  // 0.11.482：收浮层 / 清暂停 / 清键位捕获态都挪进 main.js 的 endRun()——拆局只有一处实现，
+  // 这里只负责「两次点击」这一层，不再复制清理步骤。
   const handleResetIntent = createTwoStageConfirm({
     selector: '#resetBtn, [data-save-action="reset"]',
     message: "再点一次「重置」会清除本地存档，无法恢复",
-    onConfirm: () => {
-      closeOverlaysForReset();
-      resetGame();
-    }
+    onConfirm: resetGame
   });
   // 导入：选定文件后会**覆盖**当前存档，和重置同级，同样两段式（真正的文件选择放在第二次点击之后）。
   const handleImportIntent = createTwoStageConfirm({

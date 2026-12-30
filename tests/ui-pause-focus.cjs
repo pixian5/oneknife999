@@ -328,12 +328,79 @@ async function resetWhilePaused(browser) {
   return { stops: walk.findIndex((s) => s.isClass) + 1 };
 }
 
+// 0.11.482：两条手工验证过、原先没有门禁的路径——
+//   1) 后台暂停（visibilitychange）期间重置，同样要收干净（reason=background 有自己的入口）；
+//   2) 手动暂停中打开技能面板：面板浮在遮罩上，点面板外暗区/关面板都不许把世界「偷偷解冻」。
+async function layeredPauseCoverage(browser) {
+  const background = await openPaused(browser, 1280, 800);
+  const page = background.page;
+  await armTrap(page);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForTimeout(250);
+  const bg = await snapshot(page);
+  await page.evaluate(() => document.getElementById("resetBtn")?.click());
+  await page.waitForTimeout(150);
+  await page.evaluate(() => document.getElementById("resetBtn")?.click());
+  await page.waitForTimeout(400);
+  const afterBgReset = await page.evaluate(() => ({
+    bodyCls: document.body.className,
+    overlayHidden: Boolean(document.getElementById("pauseOverlay")?.classList.contains("hidden")),
+    classModalHidden: Boolean(document.getElementById("classModal")?.classList.contains("hidden"))
+  }));
+  await background.context.close();
+
+  assert.ok(bg.paused, "切到后台没有自动暂停");
+  assert.ok(!/paused/.test(afterBgReset.bodyCls), `后台暂停中重置后仍留 paused（body="${afterBgReset.bodyCls}"）`);
+  assert.ok(afterBgReset.overlayHidden, "后台暂停中重置后遮罩还盖着");
+  assert.ok(!afterBgReset.classModalHidden, "后台暂停中重置后没有回到职业选择页");
+
+  const layered = await openPaused(browser, 1280, 800);
+  const page2 = layered.page;
+  await armTrap(page2);
+  await page2.evaluate(() => document.getElementById("pauseBtn")?.click());
+  await page2.waitForTimeout(250);
+  await page2.evaluate(() => document.getElementById("skillBtn")?.click());
+  await page2.waitForTimeout(300);
+  const panel = await page2.evaluate(() => {
+    const modal = document.getElementById("skillModal");
+    const r = modal.getBoundingClientRect();
+    return {
+      open: !modal.classList.contains("hidden"),
+      paused: document.body.classList.contains("paused"),
+      outside: { x: Math.max(6, r.x - 40), y: Math.max(6, r.y - 30) }
+    };
+  });
+  assert.ok(panel.open, "暂停中点「技能」没打开技能面板");
+  await page2.mouse.click(panel.outside.x, panel.outside.y);
+  await page2.waitForTimeout(250);
+  const afterOutside = await snapshot(page2);
+  await page2.evaluate(() => document.querySelector("#skillModal button.icon-button")?.click());
+  await page2.waitForTimeout(250);
+  const afterClose = await snapshot(page2);
+  await page2.keyboard.press("Escape");
+  await page2.waitForTimeout(250);
+  const afterEsc = await snapshot(page2);
+  await layered.context.close();
+
+  assert.ok(panel.paused, "暂停中开面板把暂停解掉了");
+  assert.ok(afterOutside.paused, "点面板外暗区把世界偷偷解冻了");
+  assert.ok(!afterClose.shopOpen, "关面板顺手开了商店");
+  assert.ok(afterClose.paused, "关掉面板后世界自己跑起来了（玩家没按继续）");
+  assert.ok(!afterEsc.paused, "Esc 关面板后世界应当恢复运行");
+
+  return { background: bg.paused, panel: panel.open };
+}
+
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   const walk = await keyboardContract(browser);
   const rows = await geometryMatrix(browser);
   const hint = await pausedRegionHint(browser);
   const reset = await resetWhilePaused(browser);
+  const layeredPause = await layeredPauseCoverage(browser);
   await browser.close();
   console.log(
     `PASS 暂停焦点：焦点进「继续游戏」；Tab 圈内 ${walk.slice(0, 6).join("→")}… 无死站；Enter/Esc 继续后还回 F 交互、商店没被带走`
@@ -341,6 +408,7 @@ async function main() {
   console.log(`PASS 暂停卡片几何：${rows.map((r) => `${r.viewport}(裁${r.cardOut}px/${r.button.w}×${r.button.h})`).join(" · ")} 全部可点`);
   console.log(`PASS 暂停中区域提示：「${hint.paused}」→ 继续后「${hint.resumed}」`);
   console.log(`PASS 暂停中重置：二次确认后回到职业页，暂停态/遮罩/按钮态一起清掉，Tab 第 ${reset.stops} 站即职业卡`);
+  console.log(`PASS 暂停分层：后台暂停中重置同样收干净；暂停中开技能面板点暗区/关面板都不解冻（Esc 才恢复）`);
 }
 
 main().catch((error) => {

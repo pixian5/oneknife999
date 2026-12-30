@@ -51,6 +51,7 @@ import {
   isRedName,
   setBonuses,
   pauseState,
+  keybindCapture,
   fx,
   clearHostileStatus,
   abyssCachePotionGain
@@ -76,6 +77,7 @@ import {
   floatYAbovePlayer,
   spark,
   renderAll,
+  renderKeybindPanel,
   renderTarget,
   renderPlayer,
   renderInventory,
@@ -311,7 +313,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.481";
+const CURRENT_APP_VERSION = "0.11.482";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3877,20 +3879,34 @@ function dropPauseForTeardown() {
   logInfo("pause", "teardown", { frame: frameCount });
 }
 
-export function resetGame() {
-  dropPauseForTeardown();
+// 0.11.482：「这一局结束」只有这一条路。0.11.480/0.11.481 把清理拆在两处（main 里清暂停、input 里收浮层），
+// 谁再加第三个拆局出口（放弃本局 / 换档 / 强制回标题）就容易只抄一半。
+// 收的口径按「玩家看得见的东西」列：暂停态与遮罩、盖在画面上的五个浮层、焦点归还目标、
+// 键盘捕获态、存档与运行态、职业选择页。
+export function endRun(reason = "reset") {
   logWarn("save", "reset", {
+    reason,
     map: state?.currentMapId || null,
     classId: state?.classId || null,
     level: state?.player?.level || null
   });
+  dropPauseForTeardown();
+  keybindCapture.action = null;
+  ["settingsModal", "skillModal", "bestiaryModal", "difficultyModal", "abyssBlessingModal"].forEach((id) => $(id)?.classList.add("hidden"));
+  document.body.classList.remove("sheet-open");
   clearStorage();
   setState(null);
   $("classModal").classList.remove("hidden");
   document.body.classList.add("class-pending");
+  renderKeybindPanel();
   // 0.11.480：确认态那句「再点一次『重置』…」还在队列里，排在「已清除」之前——玩家先读到的
   // 是那句旧提示。这条是拆局的收尾语，用前挡播（清空队列），保证它是玩家看到的第一句。
   showToast("旧存档已清除，请选择职业开始新的边境旅程", true);
+}
+
+// 保留这个名字：input.js 的两段式确认回调、历史文档都按 resetGame 说事，语义就是「清档回职业页」。
+export function resetGame() {
+  endRun("reset");
 }
 
 export function setupClasses() {
