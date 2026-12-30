@@ -148,6 +148,9 @@ body.class-pending .topbar {
 .skill-modal .link-button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  /* 0.11.468：桌面档「切换」只有 20×24，横向也补到 24（WCAG 2.2 AA 2.5.8 要求 24×24）。 */
+  min-width: 24px;
   min-height: 24px;
 }
 .icon-button:hover,

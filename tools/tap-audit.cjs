@@ -24,6 +24,9 @@ const JSON_ONLY = process.argv.includes("--json");
 const SHOW_ALL = process.argv.includes("--all");
 const SCENE_ARG = (process.argv.find((arg) => arg.startsWith("--scene=")) || "").slice("--scene=".length);
 const MIN = Number(process.env.TAP_MIN || 44);
+// 0.11.468：TAP_SCROLL=1 时，每场景先量首屏，再把可见滚动容器拉到底量一次——
+// 长列表（图鉴/设置/技能/难度/商店）的下半段元素平时没人看见，最容易残留小目标。
+const SCROLL_PASS = process.env.TAP_SCROLL === "1";
 // 视口：VIEWPORT=desktop|mobile（默认 mobile 390×844），或直接给 TAP_VIEWPORT=360x640 指定尺寸——
 // 0.11.369 压过 ≤560 高那一档的顶栏，小屏是最可能踩线的地方，必须能逐档量。
 function pickViewport() {
@@ -153,6 +156,21 @@ const MEASURE = ({ min, exempt }) => {
   return [...buckets.values()];
 };
 
+// 把页面上所有「真的能滚、且滚得动」的容器一次拉到底（不等动画，直接给 scrollTop）。
+const SCROLL_ALL = () => {
+  let moved = 0;
+  for (const el of document.querySelectorAll("*")) {
+    const style = getComputedStyle(el);
+    if (!/(auto|scroll)/.test(style.overflowY)) continue;
+    if (el.scrollHeight - el.clientHeight < 40) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 40 || rect.height < 40) continue;
+    el.scrollTop = el.scrollHeight;
+    moved += 1;
+  }
+  return moved;
+};
+
 async function openScene(context, scene) {
   const page = await context.newPage();
   page.on("pageerror", () => {});
@@ -199,9 +217,31 @@ async function main() {
   for (const scene of SCENES) {
     const page = await openScene(context, scene);
     const rows = await page.evaluate(MEASURE, { min: MIN, exempt: TAP_EXEMPT });
+    all.push(...rows.map((row) => ({ ...row, scene, pass: "top" })));
+    if (SCROLL_PASS) {
+      const moved = await page.evaluate(SCROLL_ALL);
+      if (moved > 0) {
+        await page.waitForTimeout(400);
+        const bottom = await page.evaluate(MEASURE, { min: MIN, exempt: TAP_EXEMPT });
+        all.push(...bottom.map((row) => ({ ...row, scene, pass: "bottom" })));
+      }
+    }
     await page.close();
-    all.push(...rows.map((row) => ({ ...row, scene })));
   }
+  // 首屏/滚到底两趟会把同一元素量两次：同选择器同尺寸合并成一条，只在标签上记 pass。
+  const merged = new Map();
+  for (const row of all) {
+    const key = `${row.scene}|${row.selector}|${row.w}x${row.h}|${row.hitW}x${row.hitH}`;
+    const hit = merged.get(key);
+    if (hit) {
+      hit.count += row.count;
+      hit.passes.add(row.pass);
+      continue;
+    }
+    merged.set(key, { ...row, passes: new Set([row.pass]) });
+  }
+  all.length = 0;
+  for (const row of merged.values()) all.push({ ...row, passes: [...row.passes] });
   await browser.close();
 
   const fails = all.filter((row) => row.tiny && !row.exempt);
@@ -215,7 +255,7 @@ async function main() {
     for (const row of shown) {
       const status = row.exempt ? "EXEMPT" : row.tiny ? "FAIL" : "OK";
       process.stdout.write(
-        `  ${status.padEnd(6)} 命中 ${row.hitW}×${row.hitH}（盒 ${row.w}×${row.h}）${row.count > 1 ? ` ×${row.count}` : ""} ${row.scene}/${row.selector} · 「${row.text}」\n`
+        `  ${status.padEnd(6)} 命中 ${row.hitW}×${row.hitH}（盒 ${row.w}×${row.h}）${row.count > 1 ? ` ×${row.count}` : ""} ${row.scene}/${row.selector} · 「${row.text}」${row.passes.includes("bottom") ? " · 滚到底" : ""}\n`
       );
     }
   }
@@ -225,6 +265,7 @@ async function main() {
       viewport: `${VIEWPORT.width}x${VIEWPORT.height}`,
       min: MIN,
       scenes: SCENES,
+      scrollPass: SCROLL_PASS,
       groups: all.length,
       fails: fails.length,
       warns: warns.length,

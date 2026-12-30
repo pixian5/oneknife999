@@ -8,15 +8,23 @@ const ROOT = new URL("../../", import.meta.url);
 const pkg = JSON.parse(readFileSync(new URL("package.json", ROOT), "utf8"));
 const tool = readFileSync(new URL("tools/tap-audit.cjs", ROOT), "utf8");
 
-test("npm 脚本齐全：qa:tap 与四个视口变体", () => {
-  for (const name of ["qa:tap", "qa:tap:small", "qa:tap:xs", "qa:tap:mid", "qa:tap:land"]) {
+test("npm 脚本齐全：qa:tap 与五个视口变体 + 滚到底档", () => {
+  for (const name of ["qa:tap", "qa:tap:small", "qa:tap:xs", "qa:tap:mid", "qa:tap:land", "qa:tap:desk", "qa:tap:scroll"]) {
     assert.ok(pkg.scripts[name], `缺少 npm 脚本 ${name}`);
   }
   assert.match(pkg.scripts["qa:tap"], /tap-audit\.cjs/);
   // 竖屏两档要按 44 判（默认），横屏密集档按 24 判（WCAG 2.2 AA 的 Target Size Minimum）。
   assert.match(pkg.scripts["qa:tap:small"], /TAP_VIEWPORT=320x480/);
   assert.match(pkg.scripts["qa:tap:xs"], /TAP_VIEWPORT=320x568/);
+  assert.match(pkg.scripts["qa:tap:desk"], /TAP_VIEWPORT=1280x800 TAP_MIN=24/);
+  assert.match(pkg.scripts["qa:tap:scroll"], /TAP_SCROLL=1/);
   assert.match(pkg.scripts["qa:tap:land"], /TAP_MIN=24/);
+});
+
+test("滚到底趟与首屏合并：同键只留一条", () => {
+  assert.match(tool, /const SCROLL_PASS = process\.env\.TAP_SCROLL === "1"/);
+  assert.match(tool, /const merged = new Map\(\)/);
+  assert.match(tool, /hit\.passes\.add\(row\.pass\)/);
 });
 
 test("默认阈值仍是 44，且允许多场景一次跑完", () => {
