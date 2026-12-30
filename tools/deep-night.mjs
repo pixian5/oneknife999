@@ -44,6 +44,13 @@ const PLAN = [
     name: "band-fast",
     label: "梯度带（4 种子，模拟器口径）",
     npm: "deep:band:fast"
+  },
+  {
+    // 0.11.461：口径对照。deep:band 经常「无信号」，而 anchor 是同一层真机实测量，
+    // 两条并排看才知道模拟器偏乐观多少——缺了这条，梯度带的 PASS/无信号都无从解释。
+    name: "anchor",
+    label: "真机锚点（F40 贴脸 8 秒，口径对照）",
+    npm: "deep:anchor:json"
   }
 ];
 
@@ -82,7 +89,7 @@ export function pickSummary(text, code) {
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
-  const markers = ["BOSS-RUN {", "[matrix] PASS", "[matrix] FAIL", "[deep-band]", "MATRIX {"];
+  const markers = ["BOSS-RUN {", "[matrix] PASS", "[matrix] FAIL", "[deep-band]", "MATRIX {", "ANCHOR {"];
   const hits = lines.filter((line) => markers.some((marker) => line.includes(marker)));
   const tail = hits.length ? hits[hits.length - 1] : lines[lines.length - 1] || "";
   if (tail.startsWith("BOSS-RUN {")) {
@@ -90,6 +97,14 @@ export function pickSummary(text, code) {
       const data = JSON.parse(tail.slice("BOSS-RUN ".length));
       const deaths = data.deaths ?? 0;
       return `F${data.floor} ${data.killed ? `${data.killSeconds}s` : "未击杀"} · 死 ${deaths} · 承伤 ${data.incomingPerSecond}`;
+    } catch {
+      return tail.slice(0, 120);
+    }
+  }
+  if (tail.startsWith("ANCHOR {")) {
+    try {
+      const data = JSON.parse(tail.slice("ANCHOR ".length));
+      return `F${data.floor} 输出 ${data.dealtPerSecond}/s · 承伤 ${data.incomingPerSecond}/s · ${data.swingsPerSecond} 手/秒 · 距 ${data.setup?.startDist}→${data.endDist}`;
     } catch {
       return tail.slice(0, 120);
     }
@@ -133,34 +148,33 @@ function runOne(item) {
 // 顶层若直接执行就会在 `node --test` 里真去跑 8 分钟的深层测量。
 // 0.11.460 踩过一次：单测 import 直接把整晚的测量跑起来了。
 function main() {
-const plan = FULL ? [...PLAN, ...FULL_EXTRA] : PLAN;
-const items = [];
-const startedAll = Date.now();
-for (const item of plan) items.push(runOne(item));
-const totalSeconds = Math.round((Date.now() - startedAll) / 1000);
+  const plan = FULL ? [...PLAN, ...FULL_EXTRA] : PLAN;
+  const items = [];
+  const startedAll = Date.now();
+  for (const item of plan) items.push(runOne(item));
+  const totalSeconds = Math.round((Date.now() - startedAll) / 1000);
 
-const verdict = judgeNight(items, { maxTotalSeconds: Number(process.env.NIGHT_MAX_ITEM_SECONDS) || 900 });
+  const verdict = judgeNight(items, { maxTotalSeconds: Number(process.env.NIGHT_MAX_ITEM_SECONDS) || 900 });
 
-process.stdout.write("\n[night] ── 汇总 ──\n");
-for (const item of items) {
-  process.stdout.write(`  ${item.status.padEnd(4)} ${item.label.padEnd(34)} ${String(item.seconds).padStart(4)}s  ${item.summary}\n`);
+  process.stdout.write("\n[night] ── 汇总 ──\n");
+  for (const item of items) {
+    process.stdout.write(`  ${item.status.padEnd(4)} ${item.label.padEnd(34)} ${String(item.seconds).padStart(4)}s  ${item.summary}\n`);
+  }
+  for (const warning of verdict.warnings) process.stdout.write(`  WARN ${warning}\n`);
+  for (const problem of verdict.problems) process.stdout.write(`  FAIL ${problem}\n`);
+  process.stdout.write(`[night] 总用时 ${totalSeconds}s · ${verdict.ok ? "PASS" : "FAIL"}\n`);
+  process.stdout.write(
+    `NIGHT ${JSON.stringify({
+      ok: verdict.ok,
+      mode: FULL ? "full" : "lite",
+      totalSeconds,
+      items: items.map(({ name, status, code, seconds, summary }) => ({ name, status, code, seconds, summary })),
+      warnings: verdict.warnings,
+      problems: verdict.problems
+    })}\n`
+  );
+  process.exit(verdict.ok ? 0 : 3);
 }
-for (const warning of verdict.warnings) process.stdout.write(`  WARN ${warning}\n`);
-for (const problem of verdict.problems) process.stdout.write(`  FAIL ${problem}\n`);
-process.stdout.write(`[night] 总用时 ${totalSeconds}s · ${verdict.ok ? "PASS" : "FAIL"}\n`);
-process.stdout.write(
-  `NIGHT ${JSON.stringify({
-    ok: verdict.ok,
-    mode: FULL ? "full" : "lite",
-    totalSeconds,
-    items: items.map(({ name, status, code, seconds, summary }) => ({ name, status, code, seconds, summary })),
-    warnings: verdict.warnings,
-    problems: verdict.problems
-  })}\n`
-);
-process.exit(verdict.ok ? 0 : 3);
-}
 
-const invokedDirectly =
-  process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (invokedDirectly) main();

@@ -44,13 +44,20 @@ test("summary 能从 BOSS-RUN / MATRIX 行里抽成一句话", () => {
   assert.match(boss, /F100 80\.9s · 死 2 · 承伤 90/);
   const matrix = pickSummary('noise\nMATRIX {"rows":[{"floor":60,"killSeconds":58.5,"deaths":2}],"problems":[]}', 0);
   assert.match(matrix, /F60 58\.5s\/2死/);
+  const anchor = pickSummary(
+    'noise\nANCHOR {"floor":40,"dealtPerSecond":1470,"incomingPerSecond":161,"swingsPerSecond":1.13,"endDist":50,"setup":{"startDist":50}}',
+    0
+  );
+  assert.match(anchor, /F40 输出 1470\/s · 承伤 161\/s · 1\.13 手\/秒 · 距 50→50/);
 });
 
-test("编排表：精简 4 条、全量再加 3 条，且都用 npm 脚本（不复刻测量逻辑）", () => {
+test("编排表：精简 5 条、全量再加 3 条，且都用 npm 脚本（不复刻测量逻辑）", () => {
   const src = readFileSync(new URL("../../tools/deep-night.mjs", import.meta.url), "utf8");
   const plan = [...src.matchAll(/npm: "([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(plan.slice(0, 4), ["deep:boss:stall", "deep:boss", "deep:boss:matrix:dodge", "deep:band:fast"]);
-  assert.deepEqual(plan.slice(4), ["deep:boss:matrix", "deep:boss:matrix:full:dodge", "deep:band:night"]);
+  // 0.11.461：第 5 条是口径对照（真机锚点），它在 lite 里，所以 full 的三条排在它后面。
+  assert.equal(plan[4], "deep:anchor:json", "lite 要带真机锚点做口径对照");
+  assert.deepEqual(plan.slice(5), ["deep:boss:matrix", "deep:boss:matrix:full:dodge", "deep:band:night"]);
   assert.doesNotMatch(src, /playwright|deep-boss-run\.cjs/, "聚合脚本不得自己起浏览器（口径只能有一份）");
 });
 
