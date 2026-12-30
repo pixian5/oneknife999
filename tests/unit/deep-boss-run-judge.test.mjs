@@ -46,7 +46,8 @@ test("闸门接线：deep:boss 跑烬火 F40（探针修好「跑向首领」后
   assert.match(pkg.scripts["deep:boss"], /FLOOR=100/, "闸门锚点层是 F100（跑尸修好后实测 78.9s / 4 死）");
   assert.match(pkg.scripts["deep:boss"], /MAX_SECONDS=120/, "阈值 120s（实测 78.9s 的 1.5 倍余量）");
   assert.match(pkg.scripts["deep:boss"], /MAX_DEATHS=5/, "允许 5 死（实测 4 死）");
-  assert.match(pkg.scripts["deep:boss:wall"], /FLOOR=200/, "F200 更深的观察点");
+  assert.match(pkg.scripts["deep:boss:wall"], /FLOOR=300/, "F300 全段最深的观察点（F200 已被矩阵证实可完成）");
+  assert.match(pkg.scripts["deep:boss:matrix"], /deep-boss-matrix/, "矩阵闸门脚本要走新工具");
 
   assert.match(preflight, /run", "deep:boss"/, "preflight 要真的执行 deep:boss");
   // 2 核机器上真机读数会随 CPU 竞争漂移 2–3 倍，所以这一段只能是报告段：失败打 WARN 不阻断。
@@ -76,4 +77,11 @@ test("SOLO=1 诊断开关：只在进层 setup 阶段剔杂兵，用于分离首
   const src = readFileSync(new URL("../../tools/deep-boss-run.cjs", import.meta.url), "utf8");
   assert.match(src, /const SOLO = process\.env\.SOLO === "1"/, "要有 SOLO 环境变量");
   assert.match(src, /if \(solo\) state\.entities = .*filter/, "只在 setup 里过滤一次，不进采样循环");
+});
+
+test("矩阵闸门接线：deep:boss:matrix 默认三层、full 六层，且不进 preflight（太慢）", () => {
+  assert.ok(pkg.scripts["deep:boss:matrix"], "要有矩阵脚本");
+  assert.match(pkg.scripts["deep:boss:matrix:full"], /FLOORS=60,100,130,150,200,300/, "full 跑六层");
+  const preflight = readFileSync(new URL("../../tools/release-preflight.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(preflight, /deep:boss:matrix/, "矩阵约 4 分钟，不能进 preflight");
 });
