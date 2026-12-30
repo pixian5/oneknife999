@@ -642,6 +642,14 @@ $("regionList").addEventListener("click", (event) => {
     hudToast(`尚未通关：普通怪 ${progress.kills}/${progress.need}，${rule.boss}${progress.bossDefeated ? "已击败" : "未击败"}`);
     return;
   }
+  // 0.11.479：暂停时这条提示会把玩家带沟里——「请走到出口触发切换」的前提是能走，
+  // 而暂停中移动全被 `input.js` 拦住，点一下只会得到一句做不到的指令。
+  // 键盘侧同一次「前往某区域」走的是 travel 动作、有暂停守卫（会给出 pauseHintFor 的文案），
+  // 鼠标侧原来完全没有这一层，这里补齐；判据用 body.paused（与 CSS 同一信号，不必跨模块取暂停态）。
+  if (document.body.classList.contains("paused")) {
+    hudToast(`游戏已暂停：按 Esc 或点「继续游戏」后再走向 ${target.name} 的出口`);
+    return;
+  }
   hudToast(`${target.name} 在场景边缘的发光出口处，请走到出口触发切换`);
 });
 

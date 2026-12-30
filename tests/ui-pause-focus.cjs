@@ -168,15 +168,71 @@ async function geometryMatrix(browser) {
   return rows;
 }
 
+// 0.11.479：暂停中鼠标点「区域列表」给的是「请走到出口触发切换」——暂停里根本走不了，
+// 这句指令做不到。鼠标侧原来完全没有暂停守卫（键盘侧 travel 动作有），这里把它补上并锁住。
+async function pausedRegionHint(browser) {
+  const { context, page } = await openPaused(browser, 1280, 800);
+  const read = () =>
+    page.evaluate(() => {
+      const toast = document.querySelector(".toast");
+      return {
+        toast: toast && !toast.classList.contains("hidden") ? toast.textContent.trim() : "",
+        paused: document.body.classList.contains("paused")
+      };
+    });
+  await page.evaluate(() => document.getElementById("pauseBtn")?.click());
+  await page.waitForTimeout(250);
+  const spot = await page.evaluate(() => {
+    const nodes = [...document.querySelectorAll(".region-node")].filter((n) => n.dataset?.mapId);
+    const target = nodes.find((n) => !n.classList.contains("current"));
+    if (!target) return null;
+    const r = target.getBoundingClientRect();
+    // 节点文案是「001 · 灰烬村外」这种带序号的，取「·」后面那段才是地图名。
+    const raw = (target.textContent || "").replace(/\s+/g, " ").trim();
+    const name = (raw.match(/\d+\s*·\s*([^\s·]+)/)?.[1] || raw).trim().slice(0, 6);
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, name };
+  });
+  assert.ok(spot, "区域列表里没找到可点的非当前区域");
+  await page.mouse.click(spot.x, spot.y);
+  await page.waitForTimeout(250);
+  const whilePaused = await read();
+  await page.evaluate(() => document.querySelector(".pause-resume")?.focus());
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(250);
+  await page.mouse.click(spot.x, spot.y);
+  // 提示是排队播的（队列 5 条、逐条 2s 左右），刚点完读到的可能还是上一条暂停提示，等它换掉。
+  await page.waitForFunction(
+    () => {
+      const t = document.querySelector(".toast");
+      const text = t?.textContent || "";
+      return Boolean(t) && !/游戏已暂停/.test(text) && /出口/.test(text);
+    },
+    null,
+    { timeout: 12000 }
+  );
+  const afterResume = await read();
+  await context.close();
+
+  assert.ok(whilePaused.paused, "点区域列表不该把暂停解掉");
+  assert.match(whilePaused.toast, /游戏已暂停/, `暂停中点头部区域给的提示不对：「${whilePaused.toast}」`);
+  assert.ok(whilePaused.toast.includes(spot.name), `暂停提示里没带目标区域名（${spot.name}）：「${whilePaused.toast}」`);
+  assert.ok(!afterResume.paused, "继续之后世界应当恢复运行");
+  assert.doesNotMatch(afterResume.toast, /游戏已暂停/, `继续之后还残留暂停提示：「${afterResume.toast}」`);
+  assert.match(afterResume.toast, /出口/, `继续之后点击区域应回到「走到出口」的指引：「${afterResume.toast}」`);
+  return { paused: whilePaused.toast, resumed: afterResume.toast };
+}
+
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   const walk = await keyboardContract(browser);
   const rows = await geometryMatrix(browser);
+  const hint = await pausedRegionHint(browser);
   await browser.close();
   console.log(
     `PASS 暂停焦点：焦点进「继续游戏」；Tab 圈内 ${walk.slice(0, 6).join("→")}… 无死站；Enter/Esc 继续后还回 F 交互、商店没被带走`
   );
   console.log(`PASS 暂停卡片几何：${rows.map((r) => `${r.viewport}(裁${r.cardOut}px/${r.button.w}×${r.button.h})`).join(" · ")} 全部可点`);
+  console.log(`PASS 暂停中区域提示：「${hint.paused}」→ 继续后「${hint.resumed}」`);
 }
 
 main().catch((error) => {
