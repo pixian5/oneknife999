@@ -104,9 +104,12 @@ function deactivate(modal) {
 
 function onKeyDown(event) {
   if (event.key !== "Tab" || event.repeat) return;
-  // 暂停优先：只圈「继续键 + 顶栏」，跳过动作条/区域列表这些暂停中按了没反应的死站。
-  const paused = pauseScope();
-  const modal = paused ? null : topModal();
+  // 0.11.485：暂停 + 浮层叠着时，作用域是那个浮层。
+  // 之前是「暂停优先」（paused ? null : topModal()），于是暂停里按 K 开技能面板后，
+  // Tab 序列只有「继续游戏 → 顶栏 9 个按钮」，画面最上层的面板内容一个都够不到，只能盲按 Esc。
+  // 浮层 z-index 10 恒高于遮罩 z-index 8，可见浮层存在即说明它盖在遮罩之上，作用域归它。
+  const modal = topModal();
+  const paused = modal ? null : pauseScope();
   if (!paused && !modal) return;
   const list = paused || focusablesIn(modal);
   if (!list.length && modal && modal.matches(FOCUSABLE)) list.push(modal);

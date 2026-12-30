@@ -58,7 +58,7 @@ const SCENES = SCENE_ARG
   ? SCENE_ARG.split(",")
       .map((item) => item.trim())
       .filter(Boolean)
-  : ["title", "hud", "pause", "shop", ...Object.keys(MODAL_SCENES)];
+  : ["title", "hud", "pause", "shop", "pause-skill", ...Object.keys(MODAL_SCENES)];
 
 function makeSave() {
   const save = JSON.parse(JSON.stringify(require("../saves/mage-100-complete.json")));
@@ -192,6 +192,14 @@ async function openScene(context, scene) {
     await page.click("#pauseBtn");
     await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
     await page.waitForTimeout(300);
+  } else if (scene === "pause-skill") {
+    // 0.11.485：暂停中打开技能面板。暂停时顶栏被遮罩盖住点不到，只能走快捷键（默认 K）。
+    // 这一层是「暂停 + 面板」叠着的形态，历史缺陷（面板开着但 Tab 逃到遮罩/暂停没解冻）都出在这里。
+    await page.click("#pauseBtn");
+    await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.keyboard.press("KeyK");
+    await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.waitForTimeout(300);
   } else if (MODAL_SCENES[scene]) {
     const { button, modal } = MODAL_SCENES[scene];
     await page.click(button);
@@ -293,6 +301,7 @@ async function shot(page, rect) {
 const ORDER_EXPECT_OPEN_FOCUS = {
   title: "#classModal",
   pause: "#pauseOverlay",
+  "pause-skill": "#skillModal",
   bestiary: "#bestiaryModal",
   settings: "#settingsModal",
   skills: "#skillModal",
