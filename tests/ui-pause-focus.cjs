@@ -222,17 +222,102 @@ async function pausedRegionHint(browser) {
   return { paused: whilePaused.toast, resumed: afterResume.toast };
 }
 
+// 0.11.480：暂停里点「重置」并二次确认，这一局就没了——暂停态必须跟着一起消失，
+// 否则遮罩盖在职业选择页上、Tab 只圈「继续游戏 + 顶栏」，键盘玩家按不到职业卡。
+async function resetWhilePaused(browser) {
+  const { context, page } = await openPaused(browser, 1280, 800);
+  await armTrap(page);
+  await page.evaluate(() => document.getElementById("pauseBtn")?.click());
+  await page.waitForTimeout(250);
+  const paused = await snapshot(page);
+
+  // 两段式确认：第一次只进确认态，第二次才清档。
+  await page.evaluate(() => document.getElementById("resetBtn")?.click());
+  await page.waitForTimeout(150);
+  const armed = await page.evaluate(() => document.getElementById("resetBtn")?.classList.contains("confirming"));
+  await page.evaluate(() => document.getElementById("resetBtn")?.click());
+  await page.waitForTimeout(400);
+  const afterReset = await page.evaluate(() => ({
+    paused: document.body.classList.contains("paused"),
+    bodyCls: document.body.className,
+    overlayHidden: Boolean(document.getElementById("pauseOverlay")?.classList.contains("hidden")),
+    classModalHidden: Boolean(document.getElementById("classModal")?.classList.contains("hidden")),
+    pauseBtnActive: Boolean(document.getElementById("pauseBtn")?.classList.contains("active")),
+    save: localStorage.getItem("oneknife999-prototype-save-v4"),
+    toast: document.querySelector(".toast")?.textContent || ""
+  }));
+
+  // 重置后 Tab 必须能走到职业卡：暂停态的 Tab 作用域只含「继续游戏 + 顶栏」。
+  const walk = [];
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(70);
+    walk.push(
+      await page.evaluate(() => {
+        const el = document.activeElement;
+        return { cls: (el?.className || "").toString(), isClass: Boolean(el?.classList?.contains("class-option")) };
+      })
+    );
+  }
+  await context.close();
+
+  assert.ok(paused.paused, "点暂停按钮后 body 没进 paused 态");
+  assert.ok(armed, "第一次点「重置」没进确认态");
+  assert.ok(!afterReset.paused, `重置后还停在暂停态（body="${afterReset.bodyCls}"）——职业卡按不到`);
+  assert.ok(afterReset.overlayHidden, "重置后暂停遮罩还盖着画面");
+  assert.ok(!afterReset.classModalHidden, "重置后没有回到职业选择页");
+  assert.ok(!afterReset.pauseBtnActive, "重置后「暂停」按钮还是激活态");
+  assert.equal(afterReset.save, null, "重置后本地存档没被清掉");
+  // 确认态那句提示不能被「已清除」盖住后就再翻回来（0.11.480 用前挡播）。
+  assert.match(afterReset.toast, /旧存档已清除/, `重置后第一句提示应是「旧存档已清除」：「${afterReset.toast}」`);
+  assert.ok(
+    walk.some((stop) => stop.isClass),
+    `重置后 Tab 6 次都没到职业卡，实际：${walk.map((s) => s.cls).join(" → ")}`
+  );
+  // 设置面板入口：面板里也有「重置」，清档后若面板还盖着，职业页会被压住、Tab 落回面板关闭键。
+  const settings = await openPaused(browser, 1280, 800);
+  const page2 = settings.page;
+  await armTrap(page2);
+  await page2.evaluate(() => document.getElementById("settingsBtn")?.click());
+  await page2.waitForTimeout(300);
+  const settingsOpen = await page2.evaluate(() => !document.getElementById("settingsModal")?.classList.contains("hidden"));
+  const sel = '#settingsModal [data-save-action="reset"]';
+  await page2.evaluate((s) => document.querySelector(s)?.click(), sel);
+  await page2.waitForTimeout(150);
+  await page2.evaluate((s) => document.querySelector(s)?.click(), sel);
+  await page2.waitForTimeout(400);
+  const afterSettingsReset = await page2.evaluate(() => ({
+    paused: document.body.classList.contains("paused"),
+    settingsHidden: Boolean(document.getElementById("settingsModal")?.classList.contains("hidden")),
+    classModalHidden: Boolean(document.getElementById("classModal")?.classList.contains("hidden"))
+  }));
+  await page2.keyboard.press("Tab");
+  await page2.waitForTimeout(80);
+  const tabAfter = await page2.evaluate(() => Boolean(document.activeElement?.classList?.contains("class-option")));
+  await settings.context.close();
+
+  assert.ok(settingsOpen, "设置面板没打开，这条用例前提不成立");
+  assert.ok(afterSettingsReset.settingsHidden, "从设置面板重置后，设置面板还盖在职业选择页上");
+  assert.ok(!afterSettingsReset.classModalHidden, "从设置面板重置后没有回到职业选择页");
+  assert.ok(!afterSettingsReset.paused, "从设置面板重置后还停在暂停态");
+  assert.ok(tabAfter, "从设置面板重置后按 Tab 没落到职业卡（焦点被面板抢走）");
+
+  return { stops: walk.findIndex((s) => s.isClass) + 1 };
+}
+
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   const walk = await keyboardContract(browser);
   const rows = await geometryMatrix(browser);
   const hint = await pausedRegionHint(browser);
+  const reset = await resetWhilePaused(browser);
   await browser.close();
   console.log(
     `PASS 暂停焦点：焦点进「继续游戏」；Tab 圈内 ${walk.slice(0, 6).join("→")}… 无死站；Enter/Esc 继续后还回 F 交互、商店没被带走`
   );
   console.log(`PASS 暂停卡片几何：${rows.map((r) => `${r.viewport}(裁${r.cardOut}px/${r.button.w}×${r.button.h})`).join(" · ")} 全部可点`);
   console.log(`PASS 暂停中区域提示：「${hint.paused}」→ 继续后「${hint.resumed}」`);
+  console.log(`PASS 暂停中重置：二次确认后回到职业页，暂停态/遮罩/按钮态一起清掉，Tab 第 ${reset.stops} 站即职业卡`);
 }
 
 main().catch((error) => {

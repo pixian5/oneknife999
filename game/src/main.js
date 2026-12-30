@@ -311,7 +311,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.479";
+const CURRENT_APP_VERSION = "0.11.480";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3853,7 +3853,28 @@ export async function loadGame() {
     return false;
   }
 }
+// 0.11.480：暂停里点「重置」并二次确认后，这一局已经不存在了，暂停态却还留着——
+// 遮罩盖在职业选择页上、`body.paused` 里 Tab 只圈「继续游戏 + 顶栏」，键盘玩家按不到职业卡
+// （实测：重置后按 Tab 焦点回到 .pause-resume）。清档前把暂停彻底解除：不播「继续游戏」
+// （局都没了，这句话没有意义），也不把焦点还回已经随局消失的 #interactBtn。
+function dropPauseForTeardown() {
+  if (!pauseState.paused) return;
+  pauseState.paused = false;
+  pauseState.reason = "";
+  pauseFocusReturn = null;
+  $("pauseOverlay")?.classList.add("hidden");
+  const button = $("pauseBtn");
+  if (button) {
+    button.classList.remove("active");
+    button.setAttribute("aria-pressed", "false");
+  }
+  document.body.classList.remove("paused");
+  lastTime = performance.now();
+  logInfo("pause", "teardown", { frame: frameCount });
+}
+
 export function resetGame() {
+  dropPauseForTeardown();
   logWarn("save", "reset", {
     map: state?.currentMapId || null,
     classId: state?.classId || null,
@@ -3863,7 +3884,9 @@ export function resetGame() {
   setState(null);
   $("classModal").classList.remove("hidden");
   document.body.classList.add("class-pending");
-  showToast("旧存档已清除，请选择职业开始新的边境旅程");
+  // 0.11.480：确认态那句「再点一次『重置』…」还在队列里，排在「已清除」之前——玩家先读到的
+  // 是那句旧提示。这条是拆局的收尾语，用前挡播（清空队列），保证它是玩家看到的第一句。
+  showToast("旧存档已清除，请选择职业开始新的边境旅程", true);
 }
 
 export function setupClasses() {
