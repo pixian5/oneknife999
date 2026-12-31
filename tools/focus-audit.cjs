@@ -33,6 +33,12 @@ const ORDER_STRICT = process.env.ORDER_STRICT === "1";
 const ORDER_VERBOSE = process.env.ORDER_VERBOSE === "1";
 // 0.11.497：逐站清单落盘。给了这个参数才写文件，平时不多产生文件。
 const DUMP_PATH = (process.argv.find((arg) => arg.startsWith("--dump=")) || "").slice("--dump=".length);
+// 0.11.509：`--dump` 只写指定的 dump 文件，**不再自动写** dist/focus-dump/ 的门禁归档；
+// 门禁基线只有显式 `--archive` 才会写（发布门禁 focus-dump-release.sh / qa:order:dump 用），`--no-archive` 优先。
+// 教训（0.11.508）：手工探针 `--dump=…` 会自动归档，探针换一套场景集（6→14 全量）就把门禁基线的口径改了。
+const ARCHIVE_FLAG = process.argv.includes("--archive");
+const NO_ARCHIVE = process.argv.includes("--no-archive");
+const WRITE_ARCHIVE = Boolean(DUMP_PATH) && ARCHIVE_FLAG && !NO_ARCHIVE;
 // 0.11.475：视口可覆盖（`ORDER_VIEWPORT=390x844`）。默认桌面 1280×800；
 // 手机档只用改视口，触摸上下文交给场景本身判断——这里量的是 Tab 顺序，与指针类型无关。
 // 0.11.478：视口窄不等于触屏。`qa:tap` 早就按「宽 ≤900 默认触控上下文」量了，
@@ -1080,6 +1086,13 @@ async function main() {
       };
       const dumpText = `${JSON.stringify(payload, null, 2)}\n`;
       require("node:fs").writeFileSync(DUMP_PATH, dumpText, "utf8");
+      // 0.11.509：归档默认关闭。dump 文件照写（`.tmp-logs/` 这类临时位置），
+      // 只有带 `--archive`（且没带 `--no-archive`）才会更新 dist/focus-dump/ 里的门禁基线。
+      if (!WRITE_ARCHIVE) {
+        process.stdout.write(
+          `ARCHIVE 跳过：--dump 默认不写门禁归档（要更新门禁基线请加 --archive）${ARCHIVE_FLAG && NO_ARCHIVE ? "；--no-archive 优先" : ""}\n`
+        );
+      } else {
       // 0.11.500：同一份清单再归档到 dist/focus-dump/<版本>-<视口>.json，只留最近 10 份。
       // 以前 dump 都落在 .tmp-logs/（gitignore），跨版本比对只能靠人翻历史文件。
       const archive = require("node:path").join("dist", "focus-dump");
@@ -1126,6 +1139,7 @@ async function main() {
         );
       } catch (error) {
         process.stdout.write(`ARCHIVE 归档失败（不影响判定）：${error?.message || error}\n`);
+      }
       }
       process.stdout.write(`DUMP ${DUMP_PATH} · 站点 ${payload.stops} 个 · 漏站 ${missedAll.length} 个\n`);
     }

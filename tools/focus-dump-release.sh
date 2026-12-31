@@ -24,6 +24,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG="$ROOT/.tmp-logs/focus-release-$PORT.log"
 mkdir -p "$ROOT/.tmp-logs"
 
+# 0.11.509：传 `--archive` —— 0.11.509 起 focus-audit 的 `--dump` 默认不写门禁归档（防手工探针顶掉基线），
+# 只有显式 `--archive` 才更新 dist/focus-dump/<版本>-<视口>.json；发布门禁是唯一该带这个参数的调用点。
+#
 # 0.11.508：四档一律跑 focus-audit 的默认全量场景（14 个）。
 # 0.11.502 起小屏 320×480 沿用了 `qa:order:small` 的 6 场景，当时的理由是「弹层被裁得只剩一两站，全量跑既慢又没额外信息量」；
 # 0.11.508 实测推翻了这个假设：全量 14 场景 52s、121 站（6 场景 10s、54 站），
@@ -73,7 +76,7 @@ for VP in "${VP_LIST[@]}"; do
   [ -z "$VP" ] && continue
   echo "[focus-release] 严格档 $VP（默认全量场景）"
   ORDER_STRICT=1 ORDER_VIEWPORT="$VP" ONEKNIFE_URL="http://127.0.0.1:$PORT/?e2e=1" \
-    node tools/focus-audit.cjs --order --dump="$ROOT/.tmp-logs/focus-release-$VP.json"
+    node tools/focus-audit.cjs --order --archive --dump="$ROOT/.tmp-logs/focus-release-$VP.json"
   RC=$?
   if [ "$RC" != "0" ]; then
     echo "[focus-release] $VP 严格档没通过（站点/漏站/遮挡等），退出码 $RC"

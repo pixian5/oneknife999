@@ -44,3 +44,29 @@ test("diff 在场景集不一致时判不通过（退出码 1 且有说明）", 
   assert.match(src, /pair\.stale/);
   assert.match(src, /本次门禁的归档没有落盘/);
 });
+
+// 0.11.509：--dump 默认不写门禁归档（只有显式 --archive 才写，--no-archive 优先）。
+// 0.11.508 现场：手工探针 `--dump=…` 走了自动归档，换了套场景集就把 320×480 的门禁基线口径从 6 场景改成 14 场景，
+// 换口径还得把上一版基线也重跑一遍。现在 dump 只是日志，门禁基线只有发布门禁能写。
+test("0.11.509 归档开关：--dump 默认不归档，--archive 才写且 --no-archive 优先", () => {
+  const src = read("tools/focus-audit.cjs");
+  assert.match(src, /const ARCHIVE_FLAG = process\.argv\.includes\("--archive"\)/);
+  assert.match(src, /const NO_ARCHIVE = process\.argv\.includes\("--no-archive"\)/);
+  assert.match(src, /const WRITE_ARCHIVE = Boolean\(DUMP_PATH\) && ARCHIVE_FLAG && !NO_ARCHIVE/);
+  assert.match(src, /if \(!WRITE_ARCHIVE\) \{/);
+  assert.match(src, /\} else \{/);
+  assert.match(src, /ARCHIVE 跳过：--dump 默认不写门禁归档/);
+});
+
+test("0.11.509 调用点：发布门禁与 qa:order:dump 必须带 --archive，其它入口不能偷偷归档", () => {
+  const release = read("tools/focus-dump-release.sh");
+  assert.match(release, /focus-audit\.cjs --order --archive --dump=/);
+  const pkg = JSON.parse(read("package.json"));
+  assert.match(pkg.scripts["qa:order:dump"], /--archive/);
+  // 其它 qa:order* / tab-order 入口都是只读门禁或探针，不许带 --archive
+  for (const [name, cmd] of Object.entries(pkg.scripts)) {
+    if (name === "qa:order:dump") continue;
+    if (!/focus-audit\.cjs/.test(cmd)) continue;
+    assert.equal(/--archive/.test(cmd), false, `${name} 不该带 --archive`);
+  }
+});
