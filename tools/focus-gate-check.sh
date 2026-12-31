@@ -28,7 +28,11 @@ if [ "${1:-}" = "--print-sha" ]; then
 fi
 
 CURRENT_SHA="$(artifact_sha)"
-VIEWPORTS="${FOCUS_VIEWPORTS:-1280x800,320x480}"
+# 默认档位必须与 tools/focus-dump-release.sh 一致（同一份收据用同一个视口集合去校验）
+VIEWPORTS="${FOCUS_VIEWPORTS:-1280x800,320x480,844x390,390x844}"
+if [ "$VIEWPORTS" = "all" ]; then
+  VIEWPORTS="1280x800,320x480,844x390,390x844"
+fi
 
 if [ "${FOCUS_GATE_FORCE:-0}" = "1" ]; then
   echo "[gate-reuse] FOCUS_GATE_FORCE=1，强制重跑门禁"

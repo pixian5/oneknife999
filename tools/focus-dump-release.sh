@@ -9,8 +9,8 @@
 # 每档用各自的历史场景集（小屏沿用 `qa:order:small` 的 6 场景），逐档 diff，任一档有消失站/新增漏站即失败。
 #
 # 用法：
-#   bash tools/focus-dump-release.sh                       # 默认两档：1280x800,320x480
-#   FOCUS_VIEWPORTS=all bash tools/focus-dump-release.sh   # 四档全跑（+ 844x390、390x844，发布前较慢）
+#   bash tools/focus-dump-release.sh                       # 默认四档：1280x800,320x480,844x390,390x844
+#   FOCUS_VIEWPORTS=1280x800,320x480 bash tools/focus-dump-release.sh   # 只跑两档（快速自查）
 #   FOCUS_VIEWPORTS=320x480 bash tools/focus-dump-release.sh
 #   ORDER_VIEWPORT=390x844 bash tools/focus-dump-release.sh  # 兼容旧用法（单档）
 # 0.11.505：跑通后落一张收据 dist/focus-gate.json（产物内容 sha + 视口集合），
@@ -33,7 +33,10 @@ scenes_for(){
   esac
 }
 
-VIEWPORTS="${FOCUS_VIEWPORTS:-${ORDER_VIEWPORT:-1280x800,320x480}}"
+# 0.11.506：四档常态化。结果复用（0.11.505）之后每次发布门禁只跑一次，
+# 844x390（横屏动作条贴底）与 390x844（竖屏长面板）各约 50s，四档合计约 180s，可以接受。
+# 默认值必须与 tools/focus-gate-check.sh 里的默认值一致，否则收据永远对不上（有契约测试盯着）。
+VIEWPORTS="${FOCUS_VIEWPORTS:-${ORDER_VIEWPORT:-1280x800,320x480,844x390,390x844}}"
 if [ "$VIEWPORTS" = "all" ]; then
   VIEWPORTS="1280x800,320x480,844x390,390x844"
 fi

@@ -107,3 +107,18 @@ test("两条部署通道都先问收据，且门禁脚本会落收据", () => {
   assert.match(release, /artifactSha/, "收据里必须有产物 sha");
   assert.match(release, /viewports/, "收据里必须有视口集合");
 });
+
+test("两个脚本的默认视口集合必须一致，且是四档（0.11.506 四档常态化）", () => {
+  // 不一致的后果很隐蔽：收据写的是四档、校验按两档算，永远对不上，就退化成「每次都重跑」，
+  // 或者更糟——校验按两档算、收据按两档写，四档的结论被当成两档的绿。
+  const pick = (rel) => {
+    const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    const hit = src.match(/FOCUS_VIEWPORTS:-\$\{ORDER_VIEWPORT:-([^}]+)\}/) || src.match(/FOCUS_VIEWPORTS:-([0-9x,]+)/);
+    return hit ? hit[1] : "";
+  };
+  const releaseDefault = pick("tools/focus-dump-release.sh");
+  const checkDefault = pick("tools/focus-gate-check.sh");
+  assert.ok(releaseDefault, "解析不到 focus-dump-release.sh 的默认视口");
+  assert.equal(checkDefault, releaseDefault, "两个脚本默认视口集合不一致");
+  assert.deepEqual(releaseDefault.split(","), ["1280x800", "320x480", "844x390", "390x844"]);
+});
