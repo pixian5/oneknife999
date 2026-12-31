@@ -7,6 +7,7 @@
 // 用法：
 //   node tools/focus-dump-diff.mjs <a.json> <b.json>
 //   node tools/focus-dump-diff.mjs            # 自动取 dist/focus-dump 里同一视口最新的两份
+//   node tools/focus-dump-diff.mjs --viewport=320x480   # 指定视口取最新两份（0.11.502：多档门禁按视口比）
 //   npm run qa:dump:diff
 import fs from "node:fs";
 import path from "node:path";
@@ -32,7 +33,9 @@ function loadDump(file) {
   return { payload, byScene, file };
 }
 
-function pickLatestPair() {
+// 0.11.502：指定视口时按视口取最新两份；该视口不足两份（首次归档）返回 null，让调用方按「跳过」处理，
+// 而不是当成环境错误 —— 多档门禁里新加一档必然先只有一份。
+function pickLatestPair(wantedViewport = "") {
   if (!fs.existsSync(ARCHIVE)) {
     throw new Error(`没有 ${ARCHIVE}/ 归档。先跑一次：npm run qa:order:dump`);
   }
@@ -41,18 +44,27 @@ function pickLatestPair() {
     .filter((name) => name.endsWith(".json"))
     .map((name) => ({ name, at: fs.statSync(path.join(ARCHIVE, name)).mtimeMs }))
     .sort((a, b) => b.at - a.at);
-  if (files.length < 2) throw new Error(`${ARCHIVE}/ 里不足两份清单（现有 ${files.length} 份）`);
+  // 指定视口时不按「全目录不足两份」判死：某个视口可能刚加进多档门禁，本来就只有一份。
+  if (files.length < 2 && !wantedViewport) throw new Error(`${ARCHIVE}/ 里不足两份清单（现有 ${files.length} 份）`);
   // 同一视口取最新的两份，避免拿桌面档跟小屏档比
   const viewOf = (name) => (name.match(/(\d+x\d+)\.json$/) || [])[1] || "?";
-  const viewport = viewOf(files[0].name);
+  const viewport = wantedViewport || viewOf(files[0].name);
   const same = files.filter((item) => viewOf(item.name) === viewport).slice(0, 2);
-  if (same.length < 2) throw new Error(`${ARCHIVE}/ 里视口 ${viewport} 只有一份清单`);
+  if (same.length < 2) {
+    if (wantedViewport) return { viewport, firstArchive: same.length };
+    throw new Error(`${ARCHIVE}/ 里视口 ${viewport} 只有一份清单`);
+  }
   return { a: path.join(ARCHIVE, same[1].name), b: path.join(ARCHIVE, same[0].name) };
 }
 
 function main() {
   const argv = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
-  const pair = argv.length >= 2 ? { a: argv[0], b: argv[1] } : pickLatestPair();
+  const viewportArg = (process.argv.find((arg) => arg.startsWith("--viewport=")) || "").slice("--viewport=".length);
+  const pair = argv.length >= 2 ? { a: argv[0], b: argv[1] } : pickLatestPair(viewportArg);
+  if (pair && pair.firstArchive !== undefined) {
+    process.stdout.write(`[diff] ${pair.viewport} 只有 ${pair.firstArchive} 份归档（首次归档），跳过跨版本比对\n`);
+    process.exit(0);
+  }
   const A = loadDump(pair.a);
   const B = loadDump(pair.b);
 
@@ -62,6 +74,7 @@ function main() {
   let moved = 0;
   let missedDelta = 0;
 
+  lines.push(`[视口 ${A.payload.viewport || "?"}]`);
   lines.push(`A ${A.file}（${A.payload.viewport || "?"} · ${A.payload.stops} 站）`);
   lines.push(`B ${B.file}（${B.payload.viewport || "?"} · ${B.payload.stops} 站）`);
   if ((A.payload.viewport || "") !== (B.payload.viewport || "")) {

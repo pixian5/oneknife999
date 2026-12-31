@@ -126,3 +126,19 @@ test("漏站打印带几何诊断（视口外 / 被哪个 overflow 祖先裁掉�
   assert.match(src, /clippedBy = node\.id \? `#\$\{node\.id\}`/);
   assert.match(src, /被 \$\{miss\.clippedBy\} 裁掉/);
 });
+
+test("发布门禁默认比两档视口，小屏用独立场景集，逐档 diff（0.11.502）", () => {
+  // 0.11.500 的真回归（技能栏第 6 键 320×480 走不到）桌面档全绿，只比 1280×800 的门禁恰好漏掉它。
+  const script = readFileSync(fileURLToPath(new URL("../../tools/focus-dump-release.sh", import.meta.url)), "utf8");
+  // 默认两档，不是只跑桌面
+  assert.match(script, /FOCUS_VIEWPORTS:-.*1280x800,320x480/, "门禁默认档必须包含小屏 320x480");
+  // 小屏场景集与 qa:order:small 保持一致（6 场景），不要另造一套
+  const smallScenes = pkg.scripts?.["qa:order:small"]?.match(/--scene=(\S+)/)?.[1];
+  assert.ok(smallScenes, "qa:order:small 必须有 --scene");
+  assert.match(script, new RegExp(`320x480\\) printf '%s' "${smallScenes.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`), "小屏档场景集应与 qa:order:small 一致");
+  // 逐档 diff，且把视口传给 diff 工具
+  assert.match(script, /node tools\/focus-dump-diff\.mjs "--viewport=\$VP"/);
+  // 任一档有消失站/新增漏站都要让整条门禁失败
+  assert.match(script, /GATE_FAIL=1/);
+  assert.match(script, /汇总：\$\{SUMMARY\[\*\]\}/);
+});

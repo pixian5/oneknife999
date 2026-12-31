@@ -22,6 +22,21 @@ function dump({ tabs, missed = [], scene = "hud", viewport = "1280x800" }) {
   };
 }
 
+// 0.11.502：多档门禁要「按视口」取那份归档，而不是永远跟着最新一份的视口走。
+function runArchive(files, args) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dumparch-"));
+  fs.mkdirSync(path.join(dir, "dist", "focus-dump"), { recursive: true });
+  for (const [name, payload] of files) {
+    fs.writeFileSync(path.join(dir, "dist", "focus-dump", name), JSON.stringify(payload));
+  }
+  try {
+    const out = execFileSync(process.execPath, [TOOL, ...args], { encoding: "utf8", cwd: dir });
+    return { status: 0, out };
+  } catch (error) {
+    return { status: error.status ?? 1, out: `${error.stdout || ""}` };
+  }
+}
+
 function run(a, b) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dumpdiff-"));
   const fa = path.join(dir, "a.json");
@@ -114,4 +129,30 @@ test("同一 path 但 label 不同的兄弟，仍要能分出消失与新增", (
   const { status, out } = run(before, after);
   assert.equal(status, 1, out);
   assert.match(out, /- 消失站 #skillBar>button.skill-button「焰痕地带」/, out);
+});
+
+test("--viewport= 指定视口时按该视口取最新两份，不跟着最新文件的视口走（0.11.502）", () => {
+  const smallOld = dump({ viewport: "320x480", tabs: [{ path: "#a", key: "a", label: "甲", top: 1, left: 1 }] });
+  const smallNew = dump({ viewport: "320x480", tabs: [{ path: "#a", key: "a", label: "甲", top: 1, left: 1 }] });
+  const deskNew = dump({ viewport: "1280x800", tabs: [{ path: "#a", key: "a", label: "甲", top: 1, left: 1 }] });
+  const { status, out } = runArchive(
+    [
+      ["0.11.501-1280x800.json", deskNew],
+      ["0.11.502-320x480.json", smallNew],
+      ["0.11.500-320x480.json", smallOld]
+    ],
+    ["--viewport=320x480"]
+  );
+  assert.equal(status, 0, out);
+  assert.match(out, /\[视口 320x480\]/, out);
+  assert.match(out, /0\.11\.500-320x480\.json/, out);
+  assert.match(out, /0\.11\.502-320x480\.json/, out);
+  assert.equal(/1280x800\.json（1280x800/.test(out), false, "不该拿桌面档跟小屏档比");
+});
+
+test("--viewport= 指定视口只有一份归档时按「首次归档」跳过，不算失败（0.11.502）", () => {
+  const only = dump({ viewport: "390x844", tabs: [{ path: "#a", key: "a", label: "甲", top: 1, left: 1 }] });
+  const { status, out } = runArchive([["0.11.502-390x844.json", only]], ["--viewport=390x844"]);
+  assert.equal(status, 0, out);
+  assert.match(out, /首次归档/, out);
 });
