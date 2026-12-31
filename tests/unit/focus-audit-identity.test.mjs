@@ -100,6 +100,29 @@ test("重渲染换掉节点后现场补号，兄弟不能退化成同一个 path
   assert.match(src, /const lazilyNumbered = \(\) => \{/);
   assert.match(src, /key: el\.__focusAuditKey \|\| lazilyNumbered\(\)/);
   // 补号必须与 MARK_FOCUSABLES 同一套过滤：disabled / tabindex=-1 / 尺寸不足都不算
-  assert.match(src, /if \(cand\.disabled \|\| cand\.getAttribute\("tabindex"\) === "-1"\) continue;/);
-  assert.match(src, /return index > 0 \? \(index === 1 \? selfPath : `\$\{selfPath\}~\$\{index\}`\) : selfPath;/);
+  assert.match(src, /if \(sib\.tagName !== targetTag \|\| first\(sib\) !== targetCls\) continue;/);
+  // 0.11.501：补号改成「同父同标签同 class 同 data-* 的结构顺位」，与 MARK_FOCUSABLES 一致
+  assert.match(src, /return index > 1 \? `\$\{selfPath\}~\$\{index\}` : selfPath;/);
+});
+
+test("发布门禁接在两条部署通道上（有消失站/新增漏站就中止发布）", () => {
+  // 0.11.501：dump diff 只有真的挂进发布流程才拦得住回归。0.11.496「qa:focus 120 vs qa:order 121」
+  // 那类问题查了两轮，就是因为发版时没人跑跨版本比对。
+  assert.equal(pkg.scripts?.["qa:release-gate"], "bash tools/focus-dump-release.sh");
+  const tencent = readFileSync(fileURLToPath(new URL("../../tools/deploy-tencent.sh", import.meta.url)), "utf8");
+  const instabox = readFileSync(fileURLToPath(new URL("../../tools/deploy-instabox.sh", import.meta.url)), "utf8");
+  for (const [name, script] of [["腾讯云", tencent], ["Instabox", instabox]]) {
+    assert.match(script, /SKIP_FOCUS_GATE/, `${name}通道缺少门禁开关`);
+    assert.match(script, /focus-dump-release\.sh/, `${name}通道没接发布门禁`);
+    // 门禁失败必须中止发布（die / exit 1），不能只打印一句警告就继续发
+    assert.match(script, /键盘可达性门禁未通过/, `${name}通道门禁失败没中止`);
+  }
+});
+
+test("漏站打印带几何诊断（视口外 / 被哪个 overflow 祖先裁掉）", () => {
+  // 0.11.501：只说「这一站没走到」没法判断是不是布局问题，带上 inView/clippedBy 才能一眼分清。
+  assert.match(src, /inView,?\n?\s*clippedBy/);
+  assert.match(src, /const inView =/);
+  assert.match(src, /clippedBy = node\.id \? `#\$\{node\.id\}`/);
+  assert.match(src, /被 \$\{miss\.clippedBy\} 裁掉/);
 });

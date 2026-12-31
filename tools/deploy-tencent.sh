@@ -79,6 +79,21 @@ for f in game/index.html.gz game/main.js.gz game/game.css.gz; do
 done
 log "预压缩校验通过：index $(stat -c%s game/index.html.gz)B / main $(stat -c%s game/main.js.gz)B"
 
+# 0.11.501：发布门禁 —— 键盘可达性（qa:order 严格档）与上一版归档比 diff，
+# 有消失站/新增漏站就中止发布（这是 0.11.496「120 站 vs 121 站」那类回归唯一能自动拦住的地方）。
+# SKIP_FOCUS_GATE=1 可临时跳过（例如只发一个与 UI 无关的热修），但默认必须过。
+if [[ "${SKIP_FOCUS_GATE:-0}" != "1" ]]; then
+  log "键盘可达性门禁（qa:release-gate）..."
+  if bash tools/focus-dump-release.sh; then
+    log "门禁通过：没有消失站/新增漏站"
+  else
+    gate_rc=$?
+    die "键盘可达性门禁未通过（退出码 $gate_rc）：确认是设计变化后，用 SKIP_FOCUS_GATE=1 显式跳过"
+  fi
+else
+  log "已按 SKIP_FOCUS_GATE=1 跳过键盘可达性门禁"
+fi
+
 # 0.11.349：远端站点目录可能还不存在（全新机器），裸 mkdir 会被拒（Permission denied），
 # 这里用 install -d 一次把目录建好并交回部署用户，后续 rsync 才不需要 sudo。
 "${SSH[@]}" "sudo -n install -d -m 755 -o $USER_NAME -g $USER_NAME $REMOTE_WWW" \

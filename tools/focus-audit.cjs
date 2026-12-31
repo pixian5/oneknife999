@@ -189,11 +189,30 @@ const MARK_FOCUSABLES = () => {
     const path = pathOf(el);
     const seen = structuralIndex(el) - 1;    const key = seen === 0 ? path : `${path}~${seen + 1}`;
     el.__focusAuditKey = key;
+    // 0.11.501：每站带上几何诊断，漏站时能直接看出「为什么走不到」，不用另写探针：
+    // inView=是否在视口内、clippedBy=被哪个 overflow 祖先裁掉、offscreenRun=露在视口外的边。
+    const inView =
+      rect.bottom > 0 && rect.right > 0 && rect.top < window.innerHeight && rect.left < window.innerWidth;
+    let clippedBy = "";
+    for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      const cs = getComputedStyle(node);
+      const clipsX = cs.overflowX !== "visible";
+      const clipsY = cs.overflowY !== "visible";
+      if (!clipsX && !clipsY) continue;
+      const box = node.getBoundingClientRect();
+      if ((clipsX && (rect.left < box.left || rect.right > box.right)) || (clipsY && (rect.top < box.top || rect.bottom > box.bottom))) {
+        clippedBy = node.id ? `#${node.id}` : `${node.tagName.toLowerCase()}.${(node.className || "").toString().split(/\s+/).filter(Boolean)[0] || ""}`;
+        break;
+      }
+    }
     out.push({
       path,
       key,
       opened: el === activeEl,
-      label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 16)
+      label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 16),
+      box: `${Math.round(rect.left)},${Math.round(rect.top)} ${Math.round(rect.width)}x${Math.round(rect.height)}`,
+      inView,
+      clippedBy
     });
   }
   return { overlay: openOverlay.id || openOverlay.tagName.toLowerCase(), dom: out };
@@ -1033,7 +1052,14 @@ async function main() {
     }
     const missedAll = orders.flatMap((item) => (item.dump?.missed || []).map((miss) => ({ scene: item.scene, ...miss })));
     for (const miss of missedAll.slice(0, 12)) {
-      process.stdout.write(`  MISS ${miss.scene} DOM 可聚焦但 Tab 没走到：${miss.path} 「${miss.label}」\n`);
+      // 0.11.501：漏站打印带上诊断（是否在视口内、被哪个 overflow 祖先裁掉），
+      // 一眼能分清「真漏站」和「这站本来就在滚动区外 / 被裁掉」。
+      const why = [miss.inView === false ? "视口外" : "", miss.clippedBy ? `被 ${miss.clippedBy} 裁掉` : ""]
+        .filter(Boolean)
+        .join(" · ");
+      process.stdout.write(
+        `  MISS ${miss.scene} DOM 可聚焦但 Tab 没走到：${miss.path} 「${miss.label}」${miss.box ? ` @${miss.box}` : ""}${why ? `（${why}）` : ""}\n`
+      );
     }
     if (DUMP_PATH) {
       const payload = {

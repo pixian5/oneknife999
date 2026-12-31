@@ -19,7 +19,14 @@ function loadDump(file) {
   const byScene = new Map();
   for (const scene of payload.scenes || []) {
     const tabs = new Map();
-    for (const tab of scene.tabs || []) tabs.set(tab.key || tab.path, tab);
+    // 0.11.501：站点身份用「path + label」而不是 key。
+    // key 里的 `~N` 是兄弟序号，编号规则一变（0.11.500 就从「按候选顺序」改成「结构顺位」），
+    // 同一棵树会整批对不上：实测 0.11.500 → 0.11.501 报「消失 66 / 新增 26」，全是编号位移，不是真消失。
+    // path + label 与编号无关，改的是「哪一站」而不是「第几号」。
+    for (const tab of scene.tabs || []) {
+      const id = `${tab.path || ""}|${tab.label || ""}`;
+      tabs.set(id, { ...tab, id });
+    }
     byScene.set(scene.scene, { tabs, missed: new Set(scene.missed || []) });
   }
   return { payload, byScene, file };
@@ -77,15 +84,16 @@ function main() {
       const dy = Math.abs((tabB.top || 0) - (tabA.top || 0));
       const dx = Math.abs((tabB.left || 0) - (tabA.left || 0));
       if (dy > MOVE_THRESHOLD || dx > MOVE_THRESHOLD) {
-        moves.push(`${key}：(${tabA.left},${tabA.top}) → (${tabB.left},${tabB.top}) 位移 ${Math.max(dx, dy)}px`);
+        moves.push(`${tabB.path}「${(tabB.label || "").trim()}」：(${tabA.left},${tabA.top}) → (${tabB.left},${tabB.top}) 位移 ${Math.max(dx, dy)}px`);
       }
     }
     const missedAdds = [...b.missed].filter((key) => !a.missed.has(key));
     const missedRems = [...a.missed].filter((key) => !b.missed.has(key));
     if (!adds.length && !rems.length && !moves.length && !missedAdds.length && !missedRems.length) continue;
     lines.push(`\n[${scene}] A ${a.tabs.size} 站 → B ${b.tabs.size} 站`);
-    for (const key of adds) lines.push(`  + 新增站 ${key}「${(b.tabs.get(key).label || "").trim()}」`);
-    for (const key of rems) lines.push(`  - 消失站 ${key}「${(a.tabs.get(key).label || "").trim()}」`);
+    const show = (tab) => `${tab.path}「${(tab.label || "").trim()}」`;
+    for (const key of adds) lines.push(`  + 新增站 ${show(b.tabs.get(key))}`);
+    for (const key of rems) lines.push(`  - 消失站 ${show(a.tabs.get(key))}`);
     for (const move of moves) lines.push(`  ~ 位移 ${move}`);
     for (const key of missedAdds) lines.push(`  ! 新增漏站 ${key}`);
     for (const key of missedRems) lines.push(`  ! 修复漏站 ${key}`);

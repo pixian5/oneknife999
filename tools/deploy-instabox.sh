@@ -90,6 +90,21 @@ for f in "${SEVEN[@]}" "$PANEL"; do
     exit 1
   fi
 done
+
+# 0.11.501：发布门禁 —— 键盘可达性严格档 + 与上一版归档 diff（消失站/新增漏站即中止）。
+# 与腾讯云通道同一道闸：两条通道发的是同一份产物，门禁不能只有一条通道有。
+if [[ "${SKIP_FOCUS_GATE:-0}" != "1" ]]; then
+  echo "[gate] 键盘可达性门禁（qa:release-gate）..."
+  if bash tools/focus-dump-release.sh; then
+    echo "[gate] 通过：没有消失站/新增漏站"
+  else
+    gate_rc=$?
+    echo "错误：键盘可达性门禁未通过（退出码 ${gate_rc}）；确认是设计变化后用 SKIP_FOCUS_GATE=1 显式跳过" >&2
+    exit 1
+  fi
+else
+  echo "[gate] 已按 SKIP_FOCUS_GATE=1 跳过"
+fi
 if [[ ! -f "$SIDECARS" ]]; then
   echo "错误：缺少共享侧车脚本 $SIDECARS" >&2
   exit 1

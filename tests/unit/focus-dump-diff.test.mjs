@@ -52,9 +52,10 @@ test("新增站 / 消失站 / 位移 / 漏站变化都能报出来，且有消�
   });
   const { status, out } = run(base, next);
   assert.equal(status, 1, "有消失站 + 新增漏站时应当返回 1，才能当守卫挂进脚本");
-  assert.match(out, /\+ 新增站 k3「丙」/, out);
-  assert.match(out, /- 消失站 k2「乙」/, out);
-  assert.match(out, /~ 位移 k1：\(10,40\) → \(10,64\) 位移 24px/, out);
+  // 0.11.501：站点身份改成「path + label」（编号 ~N 会随规则变化，按 key 比会把整批站判成消失+新增）
+  assert.match(out, /\+ 新增站 #a>button「丙」/, out);
+  assert.match(out, /- 消失站 #a>button「乙」/, out);
+  assert.match(out, /~ 位移 #a>button「甲」：\(10,40\) → \(10,64\) 位移 24px/, out);
   assert.match(out, /! 新增漏站 #a>button~9/, out);
   assert.match(out, /DIFF 新增 1 \/ 消失 1 \/ 位移 1 \/ 漏站变化 \+1/, out);
 });
@@ -78,4 +79,39 @@ test("视口不同要显式警告（避免拿桌面档跟小屏档比站点数�
   const mobile = dump({ tabs: [{ path: "#b>button", key: "k9", label: "丁", top: 40, left: 10, h: 24 }], viewport: "390x844" });
   const { out } = run(desktop, mobile);
   assert.match(out, /视口不同/, out);
+});
+
+test("编号规则变化（key 全变、站点不变）不应判成消失 + 新增", () => {
+  // 0.11.500 把兄弟编号从「按候选顺序」改成「结构顺位」，实测 0.11.500 → 0.11.501 按 key 比会报
+  // 「消失 66 / 新增 26」，全是编号位移。身份用 path + label 后这类变化必须安静通过。
+  const before = dump({
+    tabs: [
+      { path: "#keybindList>button.keybind-key", key: "#keybindList>button.keybind-key", label: "1", top: 281, left: 824, h: 24 },
+      { path: "#keybindList>button.keybind-key~2", key: "#keybindList>button.keybind-key~2", label: "2", top: 287, left: 824, h: 24 }
+    ]
+  });
+  const after = dump({
+    tabs: [
+      { path: "#keybindList>button.keybind-key", key: "#keybindList>button.keybind-key~3", label: "1", top: 281, left: 824, h: 24 },
+      { path: "#keybindList>button.keybind-key~2", key: "#keybindList>button.keybind-key~2", label: "2", top: 287, left: 824, h: 24 }
+    ]
+  });
+  const { status, out } = run(before, after);
+  assert.equal(status, 0, out);
+  assert.match(out, /DIFF 新增 0 \/ 消失 0 \/ 位移 0/, out);
+});
+
+test("同一 path 但 label 不同的兄弟，仍要能分出消失与新增", () => {
+  const before = dump({
+    tabs: [
+      { path: "#skillBar>button.skill-button", key: "a", label: "雷矛术", top: 10, left: 10, h: 24 },
+      { path: "#skillBar>button.skill-button", key: "b", label: "焰痕地带", top: 10, left: 60, h: 24 }
+    ]
+  });
+  const after = dump({
+    tabs: [{ path: "#skillBar>button.skill-button", key: "a", label: "雷矛术", top: 10, left: 10, h: 24 }]
+  });
+  const { status, out } = run(before, after);
+  assert.equal(status, 1, out);
+  assert.match(out, /- 消失站 #skillBar>button.skill-button「焰痕地带」/, out);
 });
