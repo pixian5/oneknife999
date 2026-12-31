@@ -1,0 +1,81 @@
+// 0.11.500：跨版本 dump 比对的契约。
+// 为什么要单测：这工具的价值全在「三类变化都看得出来」——新增站、消失站、位移（漏站变化另算）。
+// 只要有一条哑了，跨版本核对就又会退回到人工翻 JSON。
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+const ROOT = path.resolve(import.meta.dirname, "..", "..");
+const TOOL = path.join(ROOT, "tools", "focus-dump-diff.mjs");
+
+function dump({ tabs, missed = [], scene = "hud", viewport = "1280x800" }) {
+  return {
+    viewport,
+    touch: false,
+    at: "2026-12-31T00:00:00.000Z",
+    stops: tabs.length,
+    missed,
+    scenes: [{ scene, stops: tabs.length, unique: tabs.length, overlay: "none", domCount: tabs.length, tabs, missed }]
+  };
+}
+
+function run(a, b) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dumpdiff-"));
+  const fa = path.join(dir, "a.json");
+  const fb = path.join(dir, "b.json");
+  fs.writeFileSync(fa, JSON.stringify(a));
+  fs.writeFileSync(fb, JSON.stringify(b));
+  try {
+    const out = execFileSync(process.execPath, [TOOL, fa, fb], { encoding: "utf8" });
+    return { status: 0, out };
+  } catch (error) {
+    return { status: error.status ?? 1, out: `${error.stdout || ""}` };
+  }
+}
+
+test("新增站 / 消失站 / 位移 / 漏站变化都能报出来，且有消失站时退出码为 1", () => {
+  const base = dump({
+    tabs: [
+      { path: "#a>button", key: "k1", label: "甲", top: 40, left: 10, h: 24 },
+      { path: "#a>button", key: "k2", label: "乙", top: 80, left: 10, h: 24 }
+    ]
+  });
+  const next = dump({
+    tabs: [
+      { path: "#a>button", key: "k1", label: "甲", top: 64, left: 10, h: 24 },
+      { path: "#a>button", key: "k3", label: "丙", top: 120, left: 10, h: 24 }
+    ],
+    missed: ["#a>button~9"]
+  });
+  const { status, out } = run(base, next);
+  assert.equal(status, 1, "有消失站 + 新增漏站时应当返回 1，才能当守卫挂进脚本");
+  assert.match(out, /\+ 新增站 k3「丙」/, out);
+  assert.match(out, /- 消失站 k2「乙」/, out);
+  assert.match(out, /~ 位移 k1：\(10,40\) → \(10,64\) 位移 24px/, out);
+  assert.match(out, /! 新增漏站 #a>button~9/, out);
+  assert.match(out, /DIFF 新增 1 \/ 消失 1 \/ 位移 1 \/ 漏站变化 \+1/, out);
+});
+
+test("两份完全一样时安静通过（退出码 0、不编造差异）", () => {
+  const same = dump({ tabs: [{ path: "#a>button", key: "k1", label: "甲", top: 40, left: 10, h: 24 }] });
+  const { status, out } = run(same, same);
+  assert.equal(status, 0, out);
+  assert.match(out, /DIFF 新增 0 \/ 消失 0 \/ 位移 0 \/ 漏站变化 0/, out);
+});
+
+test("小于位移阈值（4px）的抖动不算位移", () => {
+  const base = dump({ tabs: [{ path: "#a>button", key: "k1", label: "甲", top: 40, left: 10, h: 24 }] });
+  const jitter = dump({ tabs: [{ path: "#a>button", key: "k1", label: "甲", top: 43, left: 12, h: 24 }] });
+  const { out } = run(base, jitter);
+  assert.doesNotMatch(out, /位移 k1/, out);
+});
+
+test("视口不同要显式警告（避免拿桌面档跟小屏档比站点数）", () => {
+  const desktop = dump({ tabs: [{ path: "#a>button", key: "k1", label: "甲", top: 40, left: 10, h: 24 }] });
+  const mobile = dump({ tabs: [{ path: "#b>button", key: "k9", label: "丁", top: 40, left: 10, h: 24 }], viewport: "390x844" });
+  const { out } = run(desktop, mobile);
+  assert.match(out, /视口不同/, out);
+});

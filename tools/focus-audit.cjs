@@ -876,7 +876,26 @@ async function main() {
           missed: item.dump?.missed || []
         }))
       };
-      require("node:fs").writeFileSync(DUMP_PATH, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+      const dumpText = `${JSON.stringify(payload, null, 2)}\n`;
+      require("node:fs").writeFileSync(DUMP_PATH, dumpText, "utf8");
+      // 0.11.500：同一份清单再归档到 dist/focus-dump/<版本>-<视口>.json，只留最近 10 份。
+      // 以前 dump 都落在 .tmp-logs/（gitignore），跨版本比对只能靠人翻历史文件。
+      const archive = require("node:path").join("dist", "focus-dump");
+      try {
+        require("node:fs").mkdirSync(archive, { recursive: true });
+        const version = require("node:fs").readFileSync("VERSION", "utf8").trim() || "unknown";
+        const name = `${version}-${VIEWPORT.width}x${VIEWPORT.height}.json`;
+        require("node:fs").writeFileSync(require("node:path").join(archive, name), dumpText, "utf8");
+        const kept = require("node:fs")
+          .readdirSync(archive)
+          .filter((file) => file.endsWith(".json"))
+          .map((file) => ({ file, at: require("node:fs").statSync(require("node:path").join(archive, file)).mtimeMs }))
+          .sort((a, b) => b.at - a.at);
+        for (const stale of kept.slice(10)) require("node:fs").unlinkSync(require("node:path").join(archive, stale.file));
+        process.stdout.write(`ARCHIVE ${require("node:path").join(archive, name)} · 归档 ${Math.min(kept.length, 10)} 份\n`);
+      } catch (error) {
+        process.stdout.write(`ARCHIVE 归档失败（不影响判定）：${error?.message || error}\n`);
+      }
       process.stdout.write(`DUMP ${DUMP_PATH} · 站点 ${payload.stops} 个 · 漏站 ${missedAll.length} 个\n`);
     }
     const ok = !ORDER_STRICT || (same === 0 && escapes === 0 && scopeMiss === 0 && occludedCount === 0 && missCount === 0 && openFocusMiss.length === 0);
