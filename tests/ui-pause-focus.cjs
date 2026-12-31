@@ -621,6 +621,62 @@ async function shopPanelLayering(browser) {
   return { panel: panelHit.label, shopHit: shopOnly.label };
 }
 
+// 0.11.494：小屏商店卡盖住顶栏。
+// 商店卡在小屏（portrait）是整张 fixed 卡片，原先 `top: 8px` —— 而小屏顶栏只有 33–43px 高，商店一开，
+// 「技能 / 难度 / 图鉴 / 设置 / 音效」五个按钮全被卡片压在下面。键盘还能 Tab 到它们（0.11.491 把顶栏
+// 纳入了商店作用域），手指却点不到，同一件事两种可达性。修法是把顶栏实测高度写进 `--topbar-h`，
+// 商店卡从顶栏下沿展开。本段在三个视口各量一次：商店开着时顶栏 5 个按钮的中心必须命中按钮自己。
+async function shopTopbarReachable(browser) {
+  const rows = [];
+  for (const [width, height] of [
+    [320, 480],
+    [390, 844],
+    [844, 390]
+  ]) {
+    const { context, page } = await openPaused(browser, width, height);
+    await armTrap(page);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(250);
+    await page.keyboard.press("KeyF");
+    await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.waitForTimeout(300);
+    const row = await page.evaluate((viewport) => {
+      const ids = ["skillBtn", "difficultyBtn", "bestiaryBtn", "settingsBtn", "muteBtn"];
+      const blocked = [];
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        const box = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        if (!hit || !el.contains(hit)) {
+          blocked.push(`${id}<-${hit ? `${hit.tagName.toLowerCase()}${hit.id ? `#${hit.id}` : ""}` : "(空)"}`);
+        }
+      }
+      return {
+        viewport,
+        topbarH: Math.round(document.querySelector(".topbar").getBoundingClientRect().height),
+        cardTop: Math.round(document.getElementById("shopCard").getBoundingClientRect().top),
+        blocked
+      };
+    }, `${width}x${height}`);
+    rows.push(row);
+    await context.close();
+  }
+  const bad = rows.filter((row) => row.blocked.length);
+  assert.deepEqual(
+    bad.map((row) => `${row.viewport}：${row.blocked.join("、")}`),
+    [],
+    "商店开着时顶栏按钮被商店卡盖住，触摸点不到（键盘却能 Tab 到）"
+  );
+  // 卡片必须真的从顶栏下沿开始，否则「没被盖住」可能只是按钮恰好压在卡片边缘之外。
+  for (const row of rows) {
+    assert.ok(
+      row.cardTop >= row.topbarH,
+      `${row.viewport} 商店卡 top=${row.cardTop} 没有从顶栏下沿（${row.topbarH}）开始`
+    );
+  }
+  return rows.map((row) => `${row.viewport}(顶栏${row.topbarH}/卡${row.cardTop})`).join(" · ");
+}
+
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   const walk = await keyboardContract(browser);
@@ -633,6 +689,7 @@ async function main() {
   const shopScope = await shopTabScope(browser);
   const shopReveal = await shopScrollReveal(browser);
   const layering = await shopPanelLayering(browser);
+  const topbarReach = await shopTopbarReachable(browser);
   await browser.close();
   console.log(
     `PASS 暂停焦点：焦点进「继续游戏」；Tab 圈内 ${walk.slice(0, 6).join("→")}… 无死站；Enter/Esc 继续后还回 F 交互、商店没被带走`
@@ -651,6 +708,7 @@ async function main() {
   );
   console.log(`PASS 商店滚动保可见：320×480 下商店卡 ${shopReveal.stops} 站全部落在滚动容器可视区内`);
   console.log(`PASS 商店叠面板层级：320×480 商店卡不再压住浮层（「${layering.panel}」中心可点、关掉后商店仍在）；只剩商店时「${layering.shopHit}」照旧在最上层`);
+  console.log(`PASS 商店里顶栏可点：${topbarReach}，5 个顶栏按钮中心全部命中自身`);
   console.log(`PASS 暂停分层：后台暂停中重置同样收干净；暂停中开技能面板点暗区/关面板都不解冻（Esc 才恢复）`);
 }
 

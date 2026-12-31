@@ -37,3 +37,38 @@ export function trackActionBarHeight(root = document.documentElement) {
   }
   window.addEventListener("resize", () => syncActionBarHeight(root), { passive: true });
 }
+
+// 0.11.494：顶栏高度同样写进 CSS 变量 `--topbar-h`。
+//
+// 背景：小屏（portrait）商店卡是整张 `position: fixed` 卡片、`top: 8px`，而小屏顶栏只有 33–43px 高，
+// 于是商店一开，顶栏「技能 / 难度 / 图鉴 / 设置 / 音效」五个按钮全被卡片盖住——键盘还能 Tab 到它们
+// （0.11.491 把顶栏纳入了商店作用域），手指却点不到，同一件事两种可达性。
+// 做法：把顶栏实测高度写成 `--topbar-h`，商店卡的 `top` 改成 `calc(var(--topbar-h) + 6px)`，卡片从顶栏
+// 下方开始，顶栏按钮重新可点。横屏（顶栏 36px）同样适用；顶栏在小屏会换行，所以用 ResizeObserver 跟着改。
+
+const TOP_BAR_SELECTOR = ".topbar";
+const DEFAULT_TOP_BAR_HEIGHT = 0; // 与 CSS 兜底值一致：没测到时卡片仍贴顶 6px，不至于突然下掉一截
+
+let lastTopBarHeight = -1;
+
+function syncTopBarHeight(root = document.documentElement) {
+  const bar = document.querySelector(TOP_BAR_SELECTOR);
+  if (!bar) return null;
+  const height = Math.round(bar.getBoundingClientRect().height) || DEFAULT_TOP_BAR_HEIGHT;
+  if (height === lastTopBarHeight) return height;
+  lastTopBarHeight = height;
+  root.style.setProperty("--topbar-h", `${height}px`);
+  return height;
+}
+
+// 启动时挂上：先同步一次，再跟随顶栏尺寸（换设备方向、小屏顶栏换行都会触发）。
+export function trackTopBarHeight(root = document.documentElement) {
+  const bar = document.querySelector(TOP_BAR_SELECTOR);
+  if (!bar) return;
+  syncTopBarHeight(root);
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(() => syncTopBarHeight(root));
+    observer.observe(bar);
+  }
+  window.addEventListener("resize", () => syncTopBarHeight(root), { passive: true });
+}

@@ -4140,7 +4140,8 @@ body.paused .action-bar {
   }
   .side-panel > section.shop-card:not(.hidden) {
     position: fixed;
-    top: 8px;
+    /* 0.11.494：从顶栏下方展开，否则横屏商店卡会盖住右侧顶栏按钮（键盘能 Tab 到、手指点不到）。 */
+    top: calc(var(--topbar-h, 0px) + 8px);
     right: 8px;
     bottom: 8px;
     display: flex;
@@ -4773,7 +4774,8 @@ body.paused .action-bar {
   @media (orientation: portrait) {
     .side-panel > section.shop-card:not(.hidden) {
       position: fixed;
-      top: max(8px, env(safe-area-inset-top));
+      /* 0.11.494：小屏顶栏只有 33–43px 高，卡片原先 top:8px 会把它整条盖住；改成贴顶栏下沿。 */
+      top: calc(var(--topbar-h, 0px) + max(6px, env(safe-area-inset-top)));
       right: 8px;
       bottom: calc(var(--actionbar-h, 88px) + 8px);
       left: 8px;

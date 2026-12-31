@@ -313,7 +313,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.493";
+const CURRENT_APP_VERSION = "0.11.494";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -4561,7 +4561,13 @@ setupInput();
 // 0.11.168：能力条高度写入 --actionbar-h，toast 才能贴到能力条上方而不是压在按键上。
 // 0.11.303：量高度这件事只在「toast 要定位」时才有意义，而首帧不会有 toast——下沉成懒包
 // （源码 1.4KB）。量不到时 CSS 兜底值 88px 仍在，最坏是与能力条贴边，不影响可玩性。
-void import("./overlay-metrics.js").then((module) => module.trackActionBarHeight()).catch(() => {});
+void import("./overlay-metrics.js")
+  .then((module) => {
+    module.trackActionBarHeight();
+    // 0.11.494：顶栏高度 → `--topbar-h`，小屏商店卡从顶栏下方展开（否则顶栏五个按钮被卡片盖住）。
+    module.trackTopBarHeight();
+  })
+  .catch(() => {});
 // 0.11.180：四个信息弹窗挂滚动提示；只绑一次监听，面板开合 / 懒渲染 / 尺寸变化都会重算。
 // 0.11.239：改走懒包——提示只在弹窗里可见，首帧不需要这 2.6KB；失败时静默（提示缺失不影响可玩性）。
 void import("./scroll-hint.js").then((module) => module.initScrollHints()).catch(() => {});
