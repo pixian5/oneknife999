@@ -10,6 +10,11 @@
 //   node tools/focus-dump-diff.mjs --viewport=320x480   # 指定视口取最新两份（0.11.502：多档门禁按视口比）
 //   npm run qa:dump:diff
 //
+// 0.11.510：自动选档比对时多打一行 `BASELINE <旧> → <新>`（如 `BASELINE 0.11.508 → 0.11.509`），
+// 首次归档打 `BASELINE 首档`；显式传两份文件或文件名不是「纯数字版本-视口」时不打这一行。
+// 由来：门禁汇总行只印 `1280x800 PASS`，一眼看不出比的是哪两份归档（0.11.507 就出现过「比的是旧档还报绿」）；
+// 现在发布门禁脚本把这一行解析进汇总（`1280x800 PASS（0.11.508→0.11.509）`）与收据 `baselines`。
+//
 // 0.11.507：场景集必须两边一致，缺场景的比对不算通过。
 // 由来：临时探针（如 `--scene=hud,pause --dump=…`）会把同版本的归档覆盖成只含 2 个场景的小清单；
 // 下一版拿完整 14 场景去比时，缺的 12 个场景只会打印一句「A 里没有这个场景」就 continue，
@@ -79,6 +84,12 @@ function versionOfArchive(name) {
   return (name.match(/^(.+?)-\d+x\d+\.json$/) || [])[1] || "";
 }
 
+// 0.11.510：只有「纯数字点分版本」（0.11.508 / 1.0 这种）才算版本号，
+// 统一把 `.tmp-logs/focus-release-320x480.json` 这种临时 dump 错认成版本 `focus-release`。
+function isVersionString(value) {
+  return /^\d+(\.\d+)*$/.test(String(value || ""));
+}
+
 // 版本号按数值段比较（0.11.10 > 0.11.9，不能按字符串比）；解析不出数字的段按 0
 function cmpVersion(a, b) {
   const pa = String(a || "").split(".").map((seg) => Number(seg) || 0);
@@ -116,7 +127,9 @@ function main() {
     process.exit(1);
   }
   if (pair && pair.firstArchive !== undefined) {
-    process.stdout.write(`[diff] ${pair.viewport} 只有 ${pair.firstArchive} 份归档（首次归档），跳过跨版本比对\n`);
+    process.stdout.write(
+      `[diff] ${pair.viewport} 只有 ${pair.firstArchive} 份归档（首次归档），跳过跨版本比对\nBASELINE 首档\n`
+    );
     process.exit(0);
   }
   const A = loadDump(pair.a);
@@ -135,6 +148,12 @@ function main() {
   lines.push(`[视口 ${A.payload.viewport || "?"}]`);
   lines.push(`A ${A.file}（${A.payload.viewport || "?"} · ${A.payload.stops} 站）`);
   lines.push(`B ${B.file}（${B.payload.viewport || "?"} · ${B.payload.stops} 站）`);
+  // 0.11.510：两份归档文件名都是「版本-视口.json」时，明确打出比的哪两个版本，供门禁脚本解析进汇总/收据
+  const verA = versionOfArchive(path.basename(A.file));
+  const verB = versionOfArchive(path.basename(B.file));
+  if (isVersionString(verA) && isVersionString(verB)) {
+    lines.push(`BASELINE ${verA} → ${verB}`);
+  }
   if ((A.payload.viewport || "") !== (B.payload.viewport || "")) {
     lines.push(`!! 视口不同（${A.payload.viewport} vs ${B.payload.viewport}），站点数差异多半只是布局变化`);
   }

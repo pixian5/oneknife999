@@ -235,3 +235,45 @@ test("首次归档（当前版本只有一份）仍然放行", () => {
   assert.equal(status, 0, out);
   assert.match(out, /首次归档/, out);
 });
+
+// 0.11.510：汇总行要知道「比的哪两份」。自动选档时必打 `BASELINE 旧 → 新`（首档 `BASELINE 首档`），
+// 显式传两份非归档命名的文件时不乱打（别把 focus-release-320x480.json 认成版本 focus-release）。
+test("自动选档：打印 BASELINE 旧版 → 新版（0.11.510）", () => {
+  const base = dump({ viewport: "320x480", tabs: [{ path: "#a", key: "a", label: "甲", top: 1, left: 1 }] });
+  const { status, out } = runArchive(
+    [
+      ["0.11.509-320x480.json", base],
+      ["0.11.508-320x480.json", base]
+    ],
+    ["--viewport=320x480"],
+    "0.11.509"
+  );
+  assert.equal(status, 0, out);
+  assert.match(out, /^BASELINE 0\.11\.508 → 0\.11\.509$/m, out);
+});
+
+test("首次归档：打印 BASELINE 首档（0.11.510）", () => {
+  const only = dump({ viewport: "320x480", tabs: [{ path: "#a", key: "a", label: "甲", top: 1, left: 1 }] });
+  const { status, out } = runArchive([["0.11.509-320x480.json", only]], ["--viewport=320x480"], "0.11.509");
+  assert.equal(status, 0, out);
+  assert.match(out, /^BASELINE 首档$/m, out);
+});
+
+test("显式传两份文件：文件名不是版本号时不得编造 BASELINE 行（0.11.510）", () => {
+  const a = dump({ tabs: [{ path: "#a", key: "a", label: "甲", top: 1, left: 1 }] });
+  const { status, out } = run(a, a);
+  assert.equal(status, 0, out);
+  assert.equal(/BASELINE/.test(out), false, out);
+  // 临时 dump 名（focus-release-320x480.json）里的 focus-release 也不能被当成版本号
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dumpprobe-"));
+  const fa = path.join(dir, "focus-release-320x480.json");
+  const fb = path.join(dir, "0.11.509-320x480.json");
+  fs.writeFileSync(fa, JSON.stringify(a));
+  fs.writeFileSync(fb, JSON.stringify(a));
+  try {
+    const out2 = execFileSync(process.execPath, [TOOL, fa, fb], { encoding: "utf8" });
+    assert.equal(/BASELINE/.test(out2), false, out2);
+  } catch (error) {
+    assert.fail(error.stdout || error.message);
+  }
+});

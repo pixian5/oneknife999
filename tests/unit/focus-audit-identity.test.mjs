@@ -144,3 +144,22 @@ test("发布门禁默认比两档视口，小屏用独立场景集，逐档 diff
   assert.match(script, /GATE_FAIL=1/);
   assert.match(script, /汇总：\$\{SUMMARY\[\*\]\}/);
 });
+
+test("门禁汇总行带基线版本、收据记 baselines（0.11.510）", () => {
+  // 0.11.507 的旧档假绿教训：汇总只印 `1280x800 PASS`，看不出比的是 0.11.508→0.11.509 还是旧档。
+  const script = readFileSync(fileURLToPath(new URL("../../tools/focus-dump-release.sh", import.meta.url)), "utf8");
+  // diff 输出先收进变量再原样打印，从中解析 BASELINE 行
+  assert.match(script, /DIFF_OUT="\$\(node tools\/focus-dump-diff\.mjs "--viewport=\$VP"\)"/);
+  assert.match(script, /BASE="\$\(printf '%s\\n' "\$DIFF_OUT" \| sed -n 's\/\^BASELINE \/\/p' \| head -1\)"/);
+  // 汇总元素带基线：`$VP PASS（$BASE）`；无 BASELINE 行时退回纯 PASS
+  assert.match(script, /SUMMARY\+=\("\$VP PASS（\$BASE）"\)/);
+  assert.match(script, /SUMMARY\+=\("\$VP PASS"\)/);
+  // 收据里写 baselines 字段
+  assert.match(script, /baselines/);
+  assert.match(script, /BASELINES="\$\(IFS=';'; echo "\$\{BASE_PAIRS\[\*\]\}"\)"/);
+  // diff 工具本身：自动选档打 BASELINE 行、首档打 BASELINE 首档、只认纯数字点分版本
+  const diffTool = readFileSync(fileURLToPath(new URL("../../tools/focus-dump-diff.mjs", import.meta.url)), "utf8");
+  assert.match(diffTool, /lines\.push\(`BASELINE \$\{verA\} → \$\{verB\}`\)/);
+  assert.match(diffTool, /BASELINE 首档/);
+  assert.match(diffTool, /function isVersionString\(value\)/);
+});

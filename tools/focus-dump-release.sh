@@ -8,6 +8,10 @@
 # 只比 1280×800 的门禁，恰恰漏掉最容易坏的那一档。现在默认比 1280x800 + 320x480 两档，
 # 每档用各自的历史场景集（小屏沿用 `qa:order:small` 的 6 场景），逐档 diff，任一档有消失站/新增漏站即失败。
 #
+# 0.11.510：汇总行带基线版本。diff 工具在归档自动选档时打一行 `BASELINE 旧 → 新`（首档打 `BASELINE 首档`），
+# 这里把它解析出来写进汇总（`1280x800 PASS（0.11.508→0.11.509）`）和收据的 `baselines` 字段 ——
+# 不再出现「只看到 PASS 却不知道比的是哪两份归档」（0.11.507 的旧档假绿教训）。
+#
 # 用法：
 #   bash tools/focus-dump-release.sh                       # 默认四档：1280x800,320x480,844x390,390x844
 #   FOCUS_VIEWPORTS=1280x800,320x480 bash tools/focus-dump-release.sh   # 只跑两档（快速自查）
@@ -92,15 +96,26 @@ if [ "${#AUDIT_FAIL[@]}" -gt 0 ]; then
 fi
 
 SUMMARY=()
+BASE_PAIRS=()
 GATE_FAIL=0
 for VP in "${VP_LIST[@]}"; do
   VP="$(printf '%s' "$VP" | tr -d ' ')"
   [ -z "$VP" ] && continue
   echo "[focus-release] 跨版本 diff（$VP 最新两份）"
-  node tools/focus-dump-diff.mjs "--viewport=$VP"
+  # 0.11.510：先收进变量再原样打印，从里面解析 diff 工具打的 `BASELINE 旧 → 新`（或 `BASELINE 首档`）
+  DIFF_OUT="$(node tools/focus-dump-diff.mjs "--viewport=$VP")"
   RC=$?
+  printf '%s\n' "$DIFF_OUT"
+  BASE="$(printf '%s\n' "$DIFF_OUT" | sed -n 's/^BASELINE //p' | head -1)"
   case "$RC" in
-    0) SUMMARY+=("$VP PASS") ;;
+    0)
+      if [ -n "$BASE" ]; then
+        SUMMARY+=("$VP PASS（$BASE）")
+        BASE_PAIRS+=("$VP=$BASE")
+      else
+        SUMMARY+=("$VP PASS")
+      fi
+      ;;
     *) SUMMARY+=("$VP 有消失站/新增漏站") ; GATE_FAIL=1 ;;
   esac
 done
@@ -112,12 +127,22 @@ if [ "$GATE_FAIL" = "0" ]; then
   ARTIFACT_SHA="$( cd "$ROOT" && find game -type f \( -name '*.js' -o -name '*.html' -o -name '*.json' -o -name '*.css' \) -print0 \
     | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1 )"
   mkdir -p "$(dirname "$RECEIPT")"
+  # 0.11.510：收据增记 `baselines`（视口 → 「旧 → 新」/「首档」），供部署日志/事后审计看比的是哪两份
+  BASELINES=""
+  if [ "${#BASE_PAIRS[@]}" -gt 0 ]; then
+    BASELINES="$(IFS=';'; echo "${BASE_PAIRS[*]}")"
+  fi
   node -e '
     const fs = require("node:fs");
-    const [file, version, sha, viewports] = process.argv.slice(1);
-    fs.writeFileSync(file, JSON.stringify({ version, artifactSha: sha, viewports, at: new Date().toISOString() }, null, 2) + "\n");
-  ' "$RECEIPT" "$(cat "$ROOT/VERSION")" "$ARTIFACT_SHA" "$VIEWPORTS"
-  echo "[focus-release] 收据已写：$RECEIPT（产物 sha ${ARTIFACT_SHA:0:12} · 视口 $VIEWPORTS）"
+    const [file, version, sha, viewports, baselineRaw] = process.argv.slice(1);
+    const baselines = {};
+    for (const part of String(baselineRaw || "").split(";")) {
+      const idx = part.indexOf("=");
+      if (idx > 0) baselines[part.slice(0, idx)] = part.slice(idx + 1);
+    }
+    fs.writeFileSync(file, JSON.stringify({ version, artifactSha: sha, viewports, baselines, at: new Date().toISOString() }, null, 2) + "\n");
+  ' "$RECEIPT" "$(cat "$ROOT/VERSION")" "$ARTIFACT_SHA" "$VIEWPORTS" "$BASELINES"
+  echo "[focus-release] 收据已写：$RECEIPT（产物 sha ${ARTIFACT_SHA:0:12} · 视口 $VIEWPORTS${BASELINES:+ · 基线 $BASELINES}）"
   echo "[focus-release] PASS：各视口与上一版相比都没有消失站/新增漏站"
   exit 0
 fi
