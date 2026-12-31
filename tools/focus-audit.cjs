@@ -214,6 +214,8 @@ function summarizeOrder(scene, steps, openFocus) {
   // 直接走到顶栏和画布上，照样显示「N 站、0 逆向」全绿。实测在没装陷阱的页面上量过：
   // 三张祝福卡之后 Tab 落到 body 再到顶栏，报告仍然漂亮。
   // `pause` 豁免：暂停的作用域是「遮罩 + 顶栏」（见 modal-focus.js 的 pauseScope），跨到顶栏是设计。
+  const allowed = ORDER_EXPECT_SCOPE[scene];
+  const outsideScope = allowed ? steps.filter((step) => !allowed.includes(step.box)).map((step) => `${step.box}/${step.label || step.path}`) : [];
   const scope = openFocus?.box || null;
   const trapped = scope && ORDER_TRAP_SCOPES.has(scope);
   const escapes = trapped ? steps.filter((step) => step.box !== scope).map((step) => `${step.box}/${step.label || step.path}`) : [];
@@ -229,6 +231,7 @@ function summarizeOrder(scene, steps, openFocus) {
     hops,
     wraps,
     escapes,
+    outsideScope,
     steps
   };
 }
@@ -429,6 +432,15 @@ async function shot(page, rect) {
 // 0.11.490：逃逸检测只对「真模态」生效。焦点陷阱（modal-focus.js）管的容器只有下面这些：
 // 六个 aria-modal 浮层 + 暂停遮罩 + 物品详情条。商店卡 `#shopCard`、侧栏、顶栏、动作条都
 // 不是模态，Tab 在其中穿行本来就是正常路径——把它算成逃逸会让 `shop` 场景假红 8 站。
+// 0.11.491：作用域白名单——比「开屏焦点落在哪」更贴产品语义的一层断言。
+// `shop` 开店后 Tab 必须留在「商店卡 + 顶栏」：动作条（普攻/六个技能/大招/传送）在 reason=shop 时
+// 全被 input.js 拒绝，落进去就是死站；背包格/装备格/区域节点同理不进作用域。
+// 值用 TAB_STEP 的 `box`（closest 到 role=dialog / header,main,aside,section,footer 的那一层，
+// 有 id 时取 id）：商店卡是 `section#shopCard` → `shopCard`，顶栏是 `header`。
+const ORDER_EXPECT_SCOPE = {
+  shop: ["shopCard", "header"]
+};
+
 const ORDER_TRAP_SCOPES = new Set([
   "classModal",
   "bestiaryModal",
@@ -520,6 +532,7 @@ async function main() {
     const same = orders.reduce((sum, item) => sum + item.backSame.length, 0);
     const cross = orders.reduce((sum, item) => sum + item.backCross.length, 0);
     const escapes = orders.reduce((sum, item) => sum + item.escapes.length, 0);
+    const scopeMiss = orders.reduce((sum, item) => sum + item.outsideScope.length, 0);
     const openFocusMiss = [];
     for (const item of orders) {
       const want = ORDER_EXPECT_OPEN_FOCUS[item.scene];
@@ -529,8 +542,8 @@ async function main() {
       if (!chain.includes(want.slice(1))) openFocusMiss.push({ scene: item.scene, want, got: got || "（无）" });
     }
     process.stdout.write(
-      `\n[order] 视口 ${VIEWPORT.width}x${VIEWPORT.height} · 场景 ${SCENES.join("/")} · 同容器逆向 ${same} 处 / 跨容器逆向 ${cross} 处 / 逃逸 ${escapes} 站${
-        ORDER_STRICT ? "（严格模式：同容器逆向与逃逸必须为 0）" : "（只报告，不判红）"
+      `\n[order] 视口 ${VIEWPORT.width}x${VIEWPORT.height} · 场景 ${SCENES.join("/")} · 同容器逆向 ${same} 处 / 跨容器逆向 ${cross} 处 / 逃逸 ${escapes} 站 / 越界 ${scopeMiss} 站${
+        ORDER_STRICT ? "（严格模式：同容器逆向、逃逸与越界必须为 0）" : "（只报告，不判红）"
       }\n`
     );
     for (const item of orders) {
@@ -542,11 +555,14 @@ async function main() {
       }
       for (const jump of [...item.backSame, ...item.backCross].slice(0, 5)) process.stdout.write(`    BACK ${jump}\n`);
       for (const escape of item.escapes.slice(0, 5)) process.stdout.write(`    ESCAPE ${item.scene} 焦点跑到「${item.openFocus.box}」外：${escape}\n`);
+      for (const out of item.outsideScope.slice(0, 5)) {
+        process.stdout.write(`    SCOPE ${item.scene} 焦点越出作用域（${ORDER_EXPECT_SCOPE[item.scene].join(" / ")}）：${out}\n`);
+      }
     }
     for (const item of openFocusMiss) {
       process.stdout.write(`  OPENFOCUS ${item.scene} 焦点不在「${item.want}」里，实际 ${item.got}\n`);
     }
-    const ok = !ORDER_STRICT || (same === 0 && escapes === 0 && openFocusMiss.length === 0);
+    const ok = !ORDER_STRICT || (same === 0 && escapes === 0 && scopeMiss === 0 && openFocusMiss.length === 0);
     process.stdout.write(
       `ORDER ${JSON.stringify({
         ok,
@@ -558,6 +574,7 @@ async function main() {
         backSame: same,
         backCross: cross,
         escapes,
+        scopeMiss,
         openFocusMiss,
         detail: orders.map(({ steps, ...rest }) => rest)
       })}\n`

@@ -26,6 +26,15 @@ const SHEET_ID = "itemSheet";
 // 不把遮罩塞进 activate/deactivate，避免两套逻辑抢同一份 restoreTo。
 const PAUSE_ID = "pauseOverlay";
 
+// 0.11.491：商店卡（`#shopCard`）开着时也是「暂停 + 不能乱按」的形态，但它的暂停遮罩被抑制
+// （`PAUSE_OVERLAY_SUPPRESSED_REASONS` 含 `shop`），于是 `pauseScope()` 返回 null、Tab 完全不设圈：
+// 实测按 F 开店后 Tab 能一路走到动作条 —— 普攻 / 六个技能 / 大招 / 传送在 reason=shop 时全被 input.js
+// 拒绝，只弹一条「游戏已暂停」，跟 0.11.477 修掉的暂停 8 个死站是同一类问题。
+// 作用域与暂停完全同构：商店卡内可操作 + 顶栏（设置 / 图鉴 / 音效 / 技能面板暂停中仍放行）。
+// 背包格、装备格、区域节点不纳入：背包/装备是纯 click 交互，但在暂停里配它们缺少可用性理由，
+// 关店后操作即可；区域节点的传送在暂停中被拒，属死站。
+const SHOP_ID = "shopCard";
+
 const FOCUSABLE =
   'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -66,6 +75,22 @@ function topModal() {
     if (el && !el.classList.contains("hidden")) found = el;
   }
   return found;
+}
+
+// 商店作用域：商店卡 + 顶栏（与 pauseScope 同构，理由见 SHOP_ID 上方注释）。
+function shopOpen() {
+  const el = document.getElementById(SHOP_ID);
+  if (!el || el.classList.contains("hidden")) return null;
+  return el;
+}
+
+function shopScope() {
+  const shop = shopOpen();
+  if (!shop) return null;
+  const list = focusablesIn(shop);
+  const top = document.querySelector(".top-actions");
+  if (top) list.push(...focusablesIn(top));
+  return list;
 }
 
 // 暂停时真正「按了有用」的东西：遮罩里的继续键 + 顶栏（设置/音效/面板在暂停中一律放行，
@@ -110,8 +135,10 @@ function onKeyDown(event) {
   // 浮层 z-index 10 恒高于遮罩 z-index 8，可见浮层存在即说明它盖在遮罩之上，作用域归它。
   const modal = topModal();
   const paused = modal ? null : pauseScope();
-  if (!paused && !modal) return;
-  const list = paused || focusablesIn(modal);
+  // 0.11.491：商店卡没有遮罩（reason=shop 时遮罩被抑制），暂停作用域取不到它，单独补一层。
+  const shop = modal || paused ? null : shopScope();
+  if (!paused && !shop && !modal) return;
+  const list = paused || shop || focusablesIn(modal);
   if (!list.length && modal && modal.matches(FOCUSABLE)) list.push(modal);
   if (!list.length) return;
   event.preventDefault();
@@ -150,6 +177,9 @@ export function installModalFocus() {
   }
   const sheet = document.getElementById(SHEET_ID);
   if (sheet) observer.observe(sheet, { attributes: true, attributeFilter: ["style"] });
+  // 0.11.491：商店卡只切 `.hidden`。开合时不动焦点（它不像模态那样接管焦点），只让 Tab 圈跟着变。
+  const shop = document.getElementById(SHOP_ID);
+  if (shop) observer.observe(shop, { attributes: true, attributeFilter: ["class"] });
   // 捕获阶段：比 input.js / abyss 面板的 keydown 更早，Tab 不会漏到后台按钮上。
   window.addEventListener("keydown", onKeyDown, true);
   // 首次加载时职业卡就是开着的（classModal 不带 .hidden），补一次激活。

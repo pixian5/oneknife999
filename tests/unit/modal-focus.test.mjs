@@ -68,3 +68,27 @@ test("暂停遮罩也是键盘作用域：Tab 只圈「继续键 + 顶栏」（0
   assert.match(overlayKeys, /event\.stopPropagation\(\)/, "遮罩内的 Enter/空格会冒泡到全局按键，继续的同时触发一个游戏动作");
   assert.match(html, /class="pause-resume" type="button"/, "暂停卡片里没有「继续游戏」按钮，键盘焦点没有可见落点");
 });
+
+test("商店卡也是键盘作用域：Tab 只圈「商店卡 + 顶栏」（0.11.491）", () => {
+  // reason=shop 的暂停遮罩被抑制，pauseScope() 返回 null，于是 Tab 一路走到动作条——
+  // 普攻/技能/大招/传送在 input.js 的暂停守卫里全被拒绝，只弹「游戏已暂停」，是死站。
+  assert.match(mod, /const SHOP_ID = "shopCard"/);
+  assert.match(mod, /function shopScope\(\)/);
+  // 作用域必须和暂停同构：商店卡内可操作 + 顶栏（设置/图鉴/音效/技能面板暂停中仍放行）。
+  assert.match(mod, /const list = focusablesIn\(shop\);/);
+  assert.match(mod, /const top = document\.querySelector\("\.top-actions"\)/);
+  // 优先级：模态浮层 > 暂停遮罩 > 商店卡（浮层永远盖在上面）。
+  assert.match(mod, /const shop = modal \|\| paused \? null : shopScope\(\);/);
+  assert.match(mod, /const list = paused \|\| shop \|\| focusablesIn\(modal\);/);
+  // 商店卡只切 .hidden：要观察它的 class 才能让 Tab 圈跟着开合。
+  assert.match(mod, /observer\.observe\(shop, \{ attributes: true, attributeFilter: \["class"\] \}\)/);
+});
+
+test("商店 Tab 作用域有真实浏览器门禁（0.11.491）", () => {
+  // 静态契约挡不住「作用域写错方向」：必须有一条真进游戏、真按 Tab 的断言。
+  const ui = readFileSync(new URL("tests/ui-pause-focus.cjs", ROOT), "utf8");
+  assert.match(ui, /async function shopTabScope\(browser\)/);
+  assert.match(ui, /assert\.equal\(inActions\.length, 0/);
+  assert.match(ui, /商店开着时 Tab 跑出了「商店卡 \+ 顶栏」作用域/);
+  assert.match(ui, /const shopScope = await shopTabScope\(browser\);/);
+});

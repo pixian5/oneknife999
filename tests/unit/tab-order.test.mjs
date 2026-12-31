@@ -27,7 +27,11 @@ test("默认只报告，严格模式才判红（0.11.474）", () => {
   assert.match(tool, /const ORDER_STRICT = process\.env\.ORDER_STRICT === "1"/);
   // 0.11.478：判红条件扩成「同容器逆向 0 且开屏焦点都在浮层里」，两者合成 ok 再退出。
   // 0.11.490：再加一条「逃逸 0」——焦点陷阱没装时序列会走出浮层，旧口径照样全绿。
-  assert.match(tool, /const ok = !ORDER_STRICT \|\| \(same === 0 && escapes === 0 && openFocusMiss\.length === 0\)/);
+  // 0.11.491：再加「越界 0」（作用域白名单），判红条件最终长这样。
+  assert.match(
+    tool,
+    /const ok = !ORDER_STRICT \|\| \(same === 0 && escapes === 0 && scopeMiss === 0 && openFocusMiss\.length === 0\)/
+  );
   assert.match(tool, /process\.exit\(ok \? 0 : 1\)/);
   // 两站面板没有顺序自由度，必须被排除，否则难度面板永远红。
   assert.match(tool, /const trivial = unique <= 2/);
@@ -62,4 +66,12 @@ test("焦点掉到 body 不能再静默收工（0.11.490）", () => {
   // 现在补一条 @body 哨兵站，逃逸检测才看得见「屏幕上已经没有焦点框」这种最糟的形态。
   assert.match(tool, /if \(!step\) \{[\s\S]*?path: "@body"[\s\S]*?break;/);
   assert.match(tool, /label: "焦点掉到页面根"/);
+});
+
+test("作用域白名单：商店开着时 Tab 只能停在商店卡与顶栏（0.11.491）", () => {
+  // 比「开屏焦点落在哪」更贴产品语义：它不是 DOM 顺序，而是「按了有用」的边界。
+  assert.match(tool, /const ORDER_EXPECT_SCOPE = \{[\s\S]*?shop: \["shopCard", "header"\]/);
+  assert.match(tool, /const outsideScope = allowed \? steps\.filter\(\(step\) => !allowed\.includes\(step\.box\)\)/);
+  assert.match(tool, /const ok = !ORDER_STRICT \|\| \(same === 0 && escapes === 0 && scopeMiss === 0 && openFocusMiss\.length === 0\)/);
+  assert.match(tool, /SCOPE \$\{item\.scene\} 焦点越出作用域/);
 });

@@ -472,6 +472,47 @@ async function shopReasonHandoff(browser) {
   return { layered, afterClose };
 }
 
+// 0.11.491：商店开着时（reason=shop，遮罩被抑制）Tab 必须留在「商店卡 + 顶栏」。
+// 之前 Tab 能一路走到动作条：普攻 / 六个技能 / 大招 / 传送在 reason=shop 时全被 input.js 拒绝，
+// 只弹一条「游戏已暂停」——和 0.11.477 修掉的暂停 8 个死站是同一类问题。
+async function shopTabScope(browser) {
+  const { context, page } = await openPaused(browser, 1280, 800);
+  await armTrap(page);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  await page.keyboard.press("KeyF");
+  await page.waitForTimeout(350);
+  const stops = [];
+  for (let i = 0; i < 16; i += 1) {
+    await page.keyboard.press("Tab");
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return null;
+      return {
+        inShop: Boolean(el.closest("#shopCard")),
+        inTop: Boolean(el.closest(".top-actions")),
+        inActions: Boolean(el.closest(".action-bar")),
+        label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 8)
+      };
+    });
+    if (!stop) break;
+    stops.push(stop);
+  }
+  const shopStillOpen = await page.evaluate(() => !document.getElementById("shopCard")?.classList.contains("hidden"));
+  const paused = await page.evaluate(() => document.body.classList.contains("paused"));
+  await context.close();
+
+  assert.ok(stops.length >= 6, `商店开着时 Tab 只量到 ${stops.length} 站，量具没接上`);
+  const inActions = stops.filter((stop) => stop.inActions);
+  assert.equal(inActions.length, 0, `商店开着时 Tab 落进了动作条死站：${inActions.map((s) => s.label).join("/")}`);
+  const outside = stops.filter((stop) => !stop.inShop && !stop.inTop);
+  assert.deepEqual(outside.map((stop) => stop.label), [], "商店开着时 Tab 跑出了「商店卡 + 顶栏」作用域");
+  assert.ok(stops.some((stop) => stop.inShop), "Tab 一站都没进商店卡");
+  assert.ok(shopStillOpen, "量 Tab 的过程中商店被关了");
+  assert.ok(paused, "商店开着却没有暂停（0.11.171 契约）");
+  return { stops: stops.length, shops: stops.filter((stop) => stop.inShop).length, top: stops.filter((stop) => stop.inTop).length };
+}
+
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   const walk = await keyboardContract(browser);
@@ -481,6 +522,7 @@ async function main() {
   const layeredPause = await layeredPauseCoverage(browser);
   const handoff = await panelFocusHandoff(browser);
   const shopHandoff = await shopReasonHandoff(browser);
+  const shopScope = await shopTabScope(browser);
   await browser.close();
   console.log(
     `PASS 暂停焦点：焦点进「继续游戏」；Tab 圈内 ${walk.slice(0, 6).join("→")}… 无死站；Enter/Esc 继续后还回 F 交互、商店没被带走`
@@ -493,6 +535,9 @@ async function main() {
   );
   console.log(
     `PASS 商店认领：面板叠在商店上（焦点进面板 ${shopHandoff.layered.focusInside}）· 关面板后仍按商店暂停 ${shopHandoff.afterClose.paused}、商店 ${shopHandoff.afterClose.shopOpen}`
+  );
+  console.log(
+    `PASS 商店 Tab 作用域：${shopScope.stops} 站 = 商店卡 ${shopScope.shops} + 顶栏 ${shopScope.top}，动作条 0 站、越界 0 站`
   );
   console.log(`PASS 暂停分层：后台暂停中重置同样收干净；暂停中开技能面板点暗区/关面板都不解冻（Esc 才恢复）`);
 }
