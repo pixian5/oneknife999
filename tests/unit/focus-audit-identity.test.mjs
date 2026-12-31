@@ -37,6 +37,19 @@ test("小屏严格档有独立入口，跑的就是 320×480 那六个场景", (
   );
 });
 
+test("详情条两条叠层场景进了默认场景集，四档视口都有严格入口", () => {
+  // 0.11.498：qa:tap 一直有 itemSheet 场景，键盘档没有；详情条又在陷阱白名单里 ⇒「管没管住」没人量过。
+  assert.match(src, /scene === "item-sheet"/);
+  assert.match(src, /scene === "pause-sheet"/);
+  assert.match(src, /\["title", "hud", "pause", "shop", "pause-skill", "shop-skill", "shop-settings", "shop-bestiary", "abyss-choice", "item-sheet"/);
+  // 两条场景都要单开 context：它们的夹具多塞了一件可装备件，同 context 会被先注册的存档覆盖。
+  assert.match(src, /scene === "abyss-choice" \|\| scene === "item-sheet" \|\| scene === "pause-sheet"/);
+  // 量不到 ≠ 判红：SKIP 前缀要走跳过分支，不能把整轮跑成异常退出。
+  assert.match(src, /message\.startsWith\("SKIP:"\)/);
+  assert.equal(pkg.scripts?.["qa:order:land"], "ORDER_STRICT=1 ORDER_VIEWPORT=844x390 node tools/focus-audit.cjs --order");
+  assert.equal(pkg.scripts?.["qa:order:tall"], "ORDER_STRICT=1 ORDER_VIEWPORT=390x844 node tools/focus-audit.cjs --order");
+});
+
 test("严格判据包含漏站与遮挡，且命中祖先不算遮挡", () => {
   assert.match(src, /missCount === 0/);
   assert.match(src, /hit\.contains\(el\)/);

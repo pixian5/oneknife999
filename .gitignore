@@ -119,3 +119,7 @@ release/rollback/
 
 # 0.11.497：本机临时探针（量具调试用，不入库）
 .tmp-probe-*.cjs
+
+# 0.11.498：一次性包体剖析脚本，不入库
+.tmp-*.mjs
+.tmp-*.cjs

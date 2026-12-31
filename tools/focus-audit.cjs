@@ -62,7 +62,7 @@ const SCENES = SCENE_ARG
   ? SCENE_ARG.split(",")
       .map((item) => item.trim())
       .filter(Boolean)
-  : ["title", "hud", "pause", "shop", "pause-skill", "shop-skill", "shop-settings", "shop-bestiary", "abyss-choice", ...Object.keys(MODAL_SCENES)];
+  : ["title", "hud", "pause", "shop", "pause-skill", "shop-skill", "shop-settings", "shop-bestiary", "abyss-choice", "item-sheet", ...Object.keys(MODAL_SCENES)];
 
 // 0.11.489：深渊三选一的存档夹具（与 tests/ui-abyss-choice.cjs 同源）——清层后必定弹三选一，
 // 是「暂停 + 浮层」之外最后没量过的一种叠层（它同时也让世界暂停，作用域归属需要单独验）。
@@ -369,8 +369,11 @@ async function openScene(context, scene) {
   // 0.11.489：addInitScript 挂在 context 上，同一 context 里先前场景注册的存档脚本会一起跑，
   // 实测最终生效的是先注册那份（mage 城镇档），深渊档写不进去 → abyss-choice 永远等不到三选一。
   // 所以这一场景单开一个 context，跑完连 context 一起关（见 closeScenePage）。
+  // 0.11.498：item-sheet / pause-sheet 也要单开 context——它们的存档夹具多塞了一件可装备长锋，
+  // 而同一 context 里 addInitScript 是「先注册的那份生效」（0.11.489 的三选一坑），
+  // 联跑时会被前面场景的 mage 存档覆盖掉，于是「前 8 格没有可装备件」直接报错。
   const ownContext =
-    scene === "abyss-choice"
+    scene === "abyss-choice" || scene === "item-sheet" || scene === "pause-sheet"
       ? await context.browser().newContext({
           viewport: VIEWPORT,
           serviceWorkers: "block",
@@ -395,6 +398,25 @@ async function openScene(context, scene) {
     return page;
   }
   const save = scene === "abyss-choice" ? makeAbyssSave() : makeSave();
+  if (scene === "item-sheet" || scene === "pause-sheet") {
+    // 夹具（mage-100-complete）的背包里 13 件全是材料，「穿戴」键不出现 → 详情条只剩关闭键 1 站，
+    // 量不到 穿戴/拆解/关闭 三点环。这里塞一件可装备的长锋进去，只为把三键形态摆出来。
+    save.inventory = [
+      {
+        id: "audit-focus-blade",
+        name: "审计长锋",
+        slot: "weapon",
+        quality: "orange",
+        glyph: "刃",
+        power: 100,
+        value: 100,
+        color: "#e7b36b",
+        desc: "量具夹具 · 仅用于摆出可穿戴的详情条",
+        count: 1
+      },
+      ...(save.inventory || [])
+    ];
+  }
   await saveContext.addInitScript(
     ({ key, save }) => {
       if (sessionStorage.getItem("__focusSeeded")) return;
@@ -460,6 +482,60 @@ async function openScene(context, scene) {
     await page.keyboard.press("KeyK");
     await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
     await page.waitForTimeout(300);
+  } else if (scene === "item-sheet") {
+    // 0.11.498：物品详情条（#itemSheet）打开时的键盘环。触摸档（qa:tap）一直有这条场景，
+    // 键盘档从来没有——而详情条在 ORDER_TRAP_SCOPES 白名单里，意味着「陷阱应该管住它」是既定口径，
+    // 却一直没有被量过：条内只有「穿戴 / 拆解 / 关闭」三个 44px 按钮，Tab 是绕圈还是逃到背后顶栏，
+    // 之前完全靠猜（Escape 关闭走 input.js，不在这条链路上）。
+    // 夹具第一个非空格往往是材料（「穿戴」键被隐藏，条内只剩关闭键 = 1 站）。
+    // 逐个试开，直到出现带「穿戴」的可装备件，才能量到 穿戴 / 拆解 / 关闭 三点环。
+    const openSheet = async (index) => {
+      const slot = page.locator(".inventory-slot:not(.empty)").nth(index);
+      await slot.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }));
+      await page.waitForTimeout(120);
+      const box = await slot.boundingBox();
+      if (!box) return false;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(700);
+      await page.mouse.up();
+      await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(150);
+      return true;
+    };
+    const slotTotal = await page.locator(".inventory-slot:not(.empty)").count();
+    if (!slotTotal) throw new Error("SKIP:item-sheet 本档没有可见的非空背包格（面板折叠）");
+    let found = false;
+    for (let i = 0; i < Math.min(slotTotal, 8); i += 1) {
+      if (!(await openSheet(i))) continue;
+      found = await page.evaluate(() => {
+        const equip = document.getElementById("itemSheetEquip");
+        return Boolean(equip && equip.checkVisibility && equip.checkVisibility({ checkVisibilityCSS: true, checkOpacity: false }));
+      });
+      if (found) break;
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(200);
+    }
+    if (!found) throw new Error("SKIP:item-sheet 前 8 个背包格里没有可装备件");
+  } else if (scene === "pause-sheet") {
+    // 0.11.498：「暂停 + 详情条」叠层。详情条 z-index 26 压在暂停遮罩 8 之上，而暂停时的
+    // 作用域口径是「遮罩里的继续键 + 顶栏」（pauseScope）——两层同时开着时 Tab 该归谁，
+    // 历史上（0.11.485 技能面板、0.11.491 商店）都是在这一类叠层上翻车的，这里补量。
+    await page.click("#pauseBtn");
+    await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await page.waitForTimeout(200);
+    const slotP = page.locator(".inventory-slot:not(.empty)").first();
+    if (!(await slotP.count())) throw new Error("SKIP:pause-sheet 本档没有可见的非空背包格（面板折叠）");
+    await slotP.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }));
+    await page.waitForTimeout(120);
+    const boxP = await slotP.boundingBox();
+    if (!boxP) throw new Error("pause-sheet 场景取不到背包格坐标");
+    await page.mouse.move(boxP.x + boxP.width / 2, boxP.y + boxP.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+    await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 8000 });
+    await page.waitForTimeout(200);
   } else if (MODAL_SCENES[scene]) {
     const { button, modal } = MODAL_SCENES[scene];
     await page.click(button);
@@ -608,7 +684,19 @@ async function main() {
   const skipped = [];
   const orders = [];
   for (const scene of SCENES) {
-    const page = await openScene(context, scene);
+    // 0.11.498：openScene 抛 `SKIP:` 前缀 = 这一档量不到该场景（例如 844×390 背包面板折叠，
+    // 没有可见的背包格就长按不出详情条）。跳过 ≠ 判红，但要单独记一条，别让它静默消失。
+    let page;
+    try {
+      page = await openScene(context, scene);
+    } catch (error) {
+      const message = String(error?.message || error);
+      if (message.startsWith("SKIP:")) {
+        skipped.push({ scene, reason: message.slice(5) });
+        continue;
+      }
+      throw error;
+    }
     // 先按一次 Tab，让 Chromium 进入「键盘模态」——之后 programmatic focus 才会命中 :focus-visible。
     await page.evaluate(() => document.body.focus?.());
     await page.keyboard.press("Tab");
@@ -654,7 +742,9 @@ async function main() {
   if (!JSON_ONLY) {
     process.stdout.write(`\n[focus] 视口 1280x800 · 场景 ${SCENES.join("/")} · 焦点站 ${rows.length} 个 · 无可见指示 ${fails.length} 个\n`);
     for (const item of skipped) {
-      process.stdout.write(`  SKIP   ${item.scene}/${item.path} 未判：${item.reason}\n`);
+      // 0.11.498：整场景跳过（量不到）与「某个元素跳过」两种都要能读出来，前者没有 path。
+      const where = item.path ? `${item.scene}/${item.path}` : item.scene;
+      process.stdout.write(`  SKIP   ${where} 未判：${item.reason}\n`);
     }
     const shown = SHOW_ALL ? rows : fails.slice(0, 20);
     for (const row of shown) {
@@ -750,6 +840,7 @@ async function main() {
         missCount,
         gridWrap: gridWrapCount,
         openFocusMiss,
+        skipped,
         detail: orders.map(({ steps, ...rest }) => rest)
       })}\n`
     );
