@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-01 05:38（0.11.513 首屏余量进部署日志 + bootBr 趋势入档）
+> 更新时间：2027-01-01 06:15（0.11.513 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -19,17 +19,17 @@
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
 | 当前版本     | **0.11.513**                                                                         |
-| 发布状态     | 开发中（0.11.513 待发布）                        |
+| 发布状态     | **已发布（2027-01-01 06:15 双通道，smoke 3/3、三端 drift 0）**                        |
 | 上轮发布     | 0.11.512（2027-01-01 05:33 双通道，四档耗时监控；smoke 3/3、drift 0）                      |
-| 本轮发布     | 0.11.513（待发布）                   |
+| 本轮发布     | 0.11.513（已完成：腾讯云 IP 通道 + Instabox（先 restore.sh 8/8）两通道均带 gate 收据摘要，PASS 行新增 `bootMargin=757B bootLimit=77000B`）                   |
 | 本轮主题     | 首屏余量进部署日志：`boot-history.mjs` 记 `dist/boot-history.json`，DEPLOY PASS 加 `bootMargin=…B bootLimit=…B` | |
-| 代码提交     | 见本轮提交（boot-history 模块 + 部署脚本 + 6 条契约）                                |
-| Tag          | `v0.11.513`（待打；上一版 `v0.11.512` 三端同名）                                    |
+| 代码提交     | `10f6be3b`（boot-history 模块 + 部署脚本 + 6 条契约）                                |
+| Tag          | `v0.11.513`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.512（线上）** → 0.11.513 待发布                                              |
+| 线上内容版本 | **0.11.513（线上，两通道）**                                                         |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` drift 0（gitcode / github / local 同 sha）          |
-| 首屏预算     | **76,243B / 77,000B**（6 请求 br 合计，0.11.513 本地实测，余量 757B；线上待回填）        |
+| 首屏预算     | **76,243B / 77,000B**（6 请求 br 合计，0.11.513 Instabox 线上实测，余量 757B）        |
 | 开局三包     | **56,433B br**（3 请求合计，main 36,867B）                                           |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）

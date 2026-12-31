@@ -3,6 +3,8 @@
 **首屏余量进部署日志 + 线上 bootBr 趋势入档**。新增 `tools/boot-history.mjs`（读 `tools/boot-budget.json` 算余量，按版本去重写 `dist/boot-history.json`）；
 `deploy-instabox.sh` 的 `DEPLOY PASS` 行在 `bootReqs=$COUNT` 后加 `bootMargin=…B bootLimit=…B`，另打一行「较上版 ±ΔB / 低于预警线则预警」；记录失败只降级 `bootMargin=unknown`。
 首屏预算 **76,243B / 77,000B（余量 757B）**；四档门禁 **207.7s** 全 PASS（收据 sha `e977e4ff0453`、`totalMs 207733`、归档 40 份 / tag 保护 36 份），四档 diff 全 0；单测 **956/956**（+6 条）、check 19/19、开局三包 56,433B br、全量 UI **149/149**（墙钟 1367s）。
+
+已发布（2027-01-01 06:15 双通道）：腾讯云 `DEPLOY OK v0.11.513 … gate=reuse sha=e977e4ff0453 views=4 baselines=0.11.512→0.11.513`（备份 `yidao-0.11.512-20270101-060844.tar.gz`）+ Instabox `DEPLOY PASS … bootBr=76243 bootReqs=6 bootMargin=757B bootLimit=77000B … gate=reuse …`（首发撞沙箱重启 502，`restore.sh` 8/8 后重发成功，`[boot-history] 0.11.513 bootBr=76243B（门限 77000B / 余量 757B / 预警线 600B）首版 · 新增` 写入 `dist/boot-history.json`），`smoke:online` 3/3、三端 drift 0。
 [当前开发进度](docs/2027-01-01-0545-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-01-0545-下一步待实现-豆包.md) ·
 [首屏余量进部署日志](docs/2027-01-01-0545-首屏余量进部署日志-豆包.md) · [文档索引](文档索引.md)
 
