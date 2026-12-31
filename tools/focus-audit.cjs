@@ -153,20 +153,41 @@ const MARK_FOCUSABLES = () => {
   const activeEl = document.activeElement;
   const candidates = openOverlay.querySelectorAll('button, [href], input, select, textarea, [tabindex]');
   const out = [];
-  const pathCounts = new Map();
+  // 0.11.500：编号从「按候选顺序计数」改成「结构顺位」——只看「同父、同标签、同 class、同 data-*」的
+  // DOM 顺位，不看这个元素此刻是否 disabled / 尺寸是否为 0。
+  // 旧口径按候选顺序数：技能键上了冷却被 disabled 就从候选里掉出去，前面少一个 → 后面所有兄弟的序号
+  // 整体前移一位（实测第 6 个键拿到 ~5、被当成「第 5 号已走过」，报成漏站；同一棵 DOM 冷却一过又绿）。
+  // 顺位只看结构，冷却、重排、重渲染都不影响。
+  const DATA_TAGS = ["blessingChoice", "upgradeSkill", "buy", "buyMarks", "equipSlot", "bagSort", "closeSkill", "summonRune"];
+  const firstClass = (node) => (node.className || "").toString().split(/\s+/).filter(Boolean)[0] || "";
+  const tagsOf = (node) => {
+    const out = [];
+    for (const key of DATA_TAGS) {
+      const value = node.dataset?.[key];
+      if (value !== undefined) out.push(`[${key}=${value}]`);
+    }
+    return out.join("");
+  };
+  const structuralIndex = (el) => {
+    const parent = el.parentElement;
+    if (!parent) return 1;
+    const selfTags = tagsOf(el);
+    let index = 0;
+    for (const sib of parent.children) {
+      if (sib.tagName !== el.tagName || firstClass(sib) !== firstClass(el)) continue;
+      if (tagsOf(sib) !== selfTags) continue;
+      index += 1;
+      if (sib === el) break;
+    }
+    return index || 1;
+  };
   for (const el of candidates) {
     if (el.disabled) continue;
     if (el.getAttribute("tabindex") === "-1") continue;
     const rect = el.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) continue; // display:none / 尺寸为 0 = 不参与 Tab
     const path = pathOf(el);
-    const seen = pathCounts.get(path) || 0;
-    pathCounts.set(path, seen + 1);
-    // 0.11.497：key 在这里一次性按 DOM 顺序定死（同 path 的兄弟按出现顺序编号），
-    // 并且打到元素上。Tab 序列也读这个 key —— 之前按「Tab 依次遇到的第几个」编号，
-    // 开屏焦点不在 DOM 第一个时（标题页聚焦在第二张职业卡）整圈编号整体错位，
-    // 对差就把「符道士」误报成漏站。
-    const key = seen === 0 ? path : `${path}~${seen + 1}`;
+    const seen = structuralIndex(el) - 1;    const key = seen === 0 ? path : `${path}~${seen + 1}`;
     el.__focusAuditKey = key;
     out.push({
       path,
@@ -179,6 +200,58 @@ const MARK_FOCUSABLES = () => {
 };
 // 名字保留给老调用点（报告与 --dump 都是这个口径）。
 const DOM_FOCUSABLES = MARK_FOCUSABLES;
+// 0.11.500：「此刻不可达」的站 —— disabled / tabindex=-1 的元素本来就不进 Tab 环，
+// 但游戏是活的：技能键上冷却会 disabled，冷却一过又恢复。走一圈的 1–2 秒里，
+// 一个键可能在「走的时候 disabled、读完已经 enabled」，于是被报成漏站（实测 320×480 的「1雷矛术」，
+// 同一棵 DOM 冷却一过就绿）。这里的口径是：走前、走后各采一次不可达清单，两次的并集算「本来就走不到」，
+// 从漏站里剔除并单独计数 skippedDisabled —— 既不放过真漏站，也不把冷却噪声当缺陷。
+const DOM_DISABLED_KEYS = () => {
+  const DATA_KEYS = ["blessingChoice", "upgradeSkill", "buy", "buyMarks", "equipSlot", "bagSort", "closeSkill", "summonRune"];
+  const firstClass = (node) => (node.className || "").toString().split(/\s+/).filter(Boolean)[0] || "";
+  const tagsOf = (node) => {
+    const out = [];
+    for (const key of DATA_KEYS) {
+      const value = node.dataset?.[key];
+      if (value !== undefined) out.push(`[${key}=${value}]`);
+    }
+    return out.join("");
+  };
+  const pathOf = (el) => {
+    const parts = [];
+    for (let node = el; node && node !== document.body; node = node.parentElement) {
+      if (node.id) {
+        parts.unshift(`#${node.id}`);
+        break;
+      }
+      const cls = firstClass(node);
+      parts.unshift(cls ? `${node.tagName.toLowerCase()}.${cls}` : node.tagName.toLowerCase());
+    }
+    return `${parts.join(">")}${tagsOf(el)}`;
+  };
+  const structuralIndex = (el) => {
+    const parent = el.parentElement;
+    if (!parent) return 1;
+    const selfTags = tagsOf(el);
+    let index = 0;
+    for (const sib of parent.children) {
+      if (sib.tagName !== el.tagName || firstClass(sib) !== firstClass(el)) continue;
+      if (tagsOf(sib) !== selfTags) continue;
+      index += 1;
+      if (sib === el) break;
+    }
+    return index || 1;
+  };
+  const out = [];
+  for (const el of document.querySelectorAll('button, [href], input, select, textarea, [tabindex]')) {
+    const unreachable = el.disabled === true || el.getAttribute("tabindex") === "-1";
+    if (!unreachable) continue;
+    const path = pathOf(el);
+    const index = structuralIndex(el);
+    out.push(index === 1 ? path : `${path}~${index}`);
+  }
+  return out;
+};
+
 
 
 // 0.11.473：按真实 Tab 键走一遍，记录每站的几何与所属容器。
@@ -288,37 +361,40 @@ const TAB_STEP = () => {
   // 后面的站（实测 320×480 的「6雷狱」）被误报成漏站。这里现场按「同 path 兄弟的 DOM 序号」补号，
   // 编号规则与 MARK_FOCUSABLES 一致（跳过 disabled / tabindex=-1 / 尺寸不足）。
   const lazilyNumbered = () => {
-    const all = document.querySelectorAll('button, [href], input, select, textarea, [tabindex]');
+    // 0.11.500：按「同父下同 path 的 DOM 顺位」补号 —— 与 MARK_FOCUSABLES 同一套规则。
+    // 不能再按「全局可见候选计数」补：那一刻被重排成 0 尺寸的兄弟会被漏数，补出来的序号撞上别人。
+    const parent = el.parentElement;
+    if (!parent) return selfPath;
+    const first = (node) => (node.className || "").toString().split(/\s+/).filter(Boolean)[0] || "";
+    const targetTag = el.tagName;
+    const targetCls = first(el);
     let index = 0;
-    for (const cand of all) {
-      if (cand.disabled || cand.getAttribute("tabindex") === "-1") continue;
-      const rect = cand.getBoundingClientRect();
-      if (rect.width < 2 || rect.height < 2) continue;
-      // 与 TAB_STEP 拼 path 同一套规则：从最近的 id 祖先往下拼 + data-* 标识
-      const segs = [];
-      for (let node = cand; node && node !== document.body; node = node.parentElement) {
-        if (node.id) {
-          segs.unshift(`#${node.id}`);
-          break;
-        }
-        const cls = (node.className || "").toString().split(/\s+/).filter(Boolean)[0];
-        segs.unshift(cls ? `${node.tagName.toLowerCase()}.${cls}` : node.tagName.toLowerCase());
-      }
+    for (const sib of parent.children) {
+      if (sib.tagName !== targetTag || first(sib) !== targetCls) continue;
+      // 结构顺位要连 data-* 一起比：装备格同父同 class，但 equipSlot 不同 → path 不同，各算第一站。
       const tags = [];
       for (const key of ["blessingChoice", "upgradeSkill", "buy", "buyMarks", "equipSlot", "bagSort", "closeSkill", "summonRune"]) {
-        const value = cand.dataset?.[key];
+        const value = sib.dataset?.[key];
         if (value !== undefined) tags.push(`[${key}=${value}]`);
       }
-      if (`${segs.join(">")}${tags.join("")}` !== selfPath) continue;
+      const tagsSelf = [];
+      for (const key of ["blessingChoice", "upgradeSkill", "buy", "buyMarks", "equipSlot", "bagSort", "closeSkill", "summonRune"]) {
+        const value = el.dataset?.[key];
+        if (value !== undefined) tagsSelf.push(`[${key}=${value}]`);
+      }
+      if (tags.join("") !== tagsSelf.join("")) continue;
       index += 1;
-      if (cand === el) break;
+      if (sib === el) break;
     }
-    return index > 0 ? (index === 1 ? selfPath : `${selfPath}~${index}`) : selfPath;
+    return index > 1 ? `${selfPath}~${index}` : selfPath;
   };
+  const lazy = !el.__focusAuditKey;
   return {
     path: selfPath,
     // 元素身上已经有 DOM 顺序定死的 key 就用它（见 MARK_FOCUSABLES）；被重渲染换掉的就现场补号。
     key: el.__focusAuditKey || lazilyNumbered(),
+    parent: el.parentElement ? el.parentElement.id || el.parentElement.tagName.toLowerCase() : "none",
+    lazy,
     repeat,
     ancestors,
     label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 16),
@@ -342,6 +418,41 @@ async function closeScenePage(page) {
     return;
   }
   await page.close();
+}
+
+
+// 0.11.500：HUD 进游戏后并不是一次画齐 —— 技能栏、区域列表、装备格、背包工具条分批长出来。
+// 以前 enterGame 后只等 500ms 就开始按 Tab，2 核并行跑时会撞上「第 6 个技能键刚补上来」或
+// 「技能栏整体重渲染」，于是出现两种假数：
+//   1) 走的时候只有 5 个技能键，走完 DOM 读成 6 个 → 第 6 站永远漏（实测 320×480「6雷狱」）；
+//   2) 走到一半按钮被换掉，预标 key 丢失、两个兄弟撞同一个补号 → 站点 38 / 去重 37。
+// 这里等「四个会异步长的容器数量连续 400ms 不变」再开始走，把「DOM 还在变」这个变量从测量里摘掉。
+const HUD_SIGNATURE = () =>
+  [
+    document.querySelectorAll("#skillBar>button.skill-button").length,
+    document.querySelectorAll("#regionList>button.region-node").length,
+    document.querySelectorAll("#equipmentGrid .equipment-slot").length,
+    document.querySelectorAll("#inventoryGrid .bag-tools button").length
+  ].join("/");
+
+async function waitForHudSettled(page) {
+  await page
+    .waitForFunction(
+      (signatureSource) => {
+        // 传进来的是函数源码：页内重新编译一份，避免依赖外部作用域。
+        const signature = new Function(`return (${signatureSource})()`)();
+        const state = window.__focusHudSettle || (window.__focusHudSettle = { sig: null, at: 0 });
+        if (state.sig !== signature) {
+          state.sig = signature;
+          state.at = Date.now();
+          return false;
+        }
+        return Date.now() - state.at >= 400;
+      },
+      HUD_SIGNATURE.toString(),
+      { timeout: 10000 }
+    )
+    .catch(() => {});
 }
 
 async function recordTabOrder(page) {
@@ -481,6 +592,8 @@ async function openScene(context, scene) {
       { timeout: 30000 }
     );
     await page.waitForTimeout(500);
+  // 等 HUD 长齐再开始测（见 waitForHudSettled 注释）。
+  await waitForHudSettled(page);
     await armLazyA11y(page);
     return page;
   }
@@ -806,15 +919,28 @@ async function main() {
         }
         // 0.11.476：面板打开那一瞬间焦点落在哪（焦点陷阱装配时的第一站），单独记一列。
         const openFocus = await page.evaluate(TAB_STEP);
+        const disabledBefore = new Set(await page.evaluate(DOM_DISABLED_KEYS));
         const steps = await recordTabOrder(page);
+        const disabledAfter = new Set(await page.evaluate(DOM_DISABLED_KEYS));
         const summary = summarizeOrder(scene, steps, openFocus);
+        // ORDER_TRACE=1：把这一圈的站点序列打出来（定位「某站为什么走不到」时不用另写探针）。
+        if (process.env.ORDER_TRACE) {
+          console.log(`[trace] ${scene} attempt=${attempt} steps=${steps.length}`);
+          steps.forEach((item, index) => {
+            console.log(`  ${String(index + 1).padStart(2)} ${item.repeat ? "R" : " "} ${item.key} parent=${item.parent || ""} 补齐=${item.lazy ? "是" : "否"} 「${item.label}」`);
+          });
+        }
         // 0.11.500：漏站清单无条件读（只读 DOM，成本一次 evaluate）。
         // 以前这段包在 `if (DUMP_PATH)` 里，于是不带 `--dump` 的严格档 `missCount` 恒为 0——
         // 「漏站进严格判据」实际上只在带 dump 时成立，`qa:order:strict` 一直是假严格。
         const dom = await page.evaluate(DOM_FOCUSABLES);
         const visited = new Set(steps.map((item) => item.key || item.path).filter((item) => item && item !== "@body"));
-        const missed = dom.dom.filter((item) => !item.opened && !visited.has(item.key || item.path));
-        summary.dump = { overlay: dom.overlay, dom: DUMP_PATH ? dom.dom : dom.dom.length, missed };
+        const unreachable = new Set([...disabledBefore, ...disabledAfter]);
+        const missed = dom.dom.filter(
+          (item) => !item.opened && !visited.has(item.key || item.path) && !unreachable.has(item.key || item.path)
+        );
+        const skippedDisabled = dom.dom.filter((item) => unreachable.has(item.key || item.path)).length;
+        summary.dump = { overlay: dom.overlay, dom: DUMP_PATH ? dom.dom : dom.dom.length, missed, skippedDisabled };
         const missedCount = summary.dump?.missed?.length || 0;
         if (attempt > 0) summary.retried = true;
         if (!best || missedCount < (best.dump?.missed?.length || 0)) best = summary;
