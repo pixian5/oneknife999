@@ -36,12 +36,11 @@ function run(dir, args = [], env = {}) {
   }
 }
 
-function writeReceipt(dir, sha, viewports = "1280x800,320x480") {
+function writeReceipt(dir, sha, viewports = "1280x800,320x480", baselines) {
   fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
-  fs.writeFileSync(
-    path.join(dir, "dist", "focus-gate.json"),
-    JSON.stringify({ version: "9.9.9", artifactSha: sha, viewports, at: "2026-01-01T00:00:00.000Z" })
-  );
+  const receipt = { version: "9.9.9", artifactSha: sha, viewports, at: "2026-01-01T00:00:00.000Z" };
+  if (baselines) receipt.baselines = baselines;
+  fs.writeFileSync(path.join(dir, "dist", "focus-gate.json"), JSON.stringify(receipt));
 }
 
 test("没有收据时必须重跑，且提示里说清原因", () => {
@@ -121,4 +120,72 @@ test("两个脚本的默认视口集合必须一致，且是四档（0.11.506 �
   assert.ok(releaseDefault, "解析不到 focus-dump-release.sh 的默认视口");
   assert.equal(checkDefault, releaseDefault, "两个脚本默认视口集合不一致");
   assert.deepEqual(releaseDefault.split(","), ["1280x800", "320x480", "844x390", "390x844"]);
+});
+
+// 0.11.511：收据摘要（--summary）供部署日志使用：只读收据、不算产物 sha、不判复用，退出码恒 0。
+test("--summary：读出 sha12 / 档数 / 归一化后的基线（0.11.511）", () => {
+  const dir = scaffold();
+  const sha = "a6504c86a340c5111f537aedb508aa3fc23948b56853c508317ee1fac74386ed";
+  writeReceipt(dir, sha, "1280x800,320x480,844x390,390x844", {
+    "1280x800": "0.11.509 → 0.11.510",
+    "320x480": "0.11.509 → 0.11.510",
+    "844x390": "0.11.509 → 0.11.510",
+    "390x844": "0.11.509 → 0.11.510"
+  });
+  const { status, out } = run(dir, ["--summary"], { FOCUS_VIEWPORTS: "1280x800,320x480" });
+  assert.equal(status, 0, out);
+  assert.equal(out, "sha=a6504c86a340 views=4 baselines=0.11.509→0.11.510");
+});
+
+test("--summary：基线不一致/首档/无 baselines 字段各有说法（0.11.511）", () => {
+  const dir = scaffold();
+  const sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  writeReceipt(dir, sha, "1280x800,320x480", { "1280x800": "0.11.509 → 0.11.510", "320x480": "首档" });
+  let res = run(dir, ["--summary"], {});
+  assert.equal(res.status, 0, res.out);
+  assert.equal(res.out, "sha=0123456789ab views=2 baselines=1280x800:0.11.509→0.11.510,320x480:首档");
+
+  // 旧收据（0.11.510 以前）没有 baselines 字段 → unknown，不报错
+  writeReceipt(dir, sha, "1280x800,320x480");
+  res = run(dir, ["--summary"], {});
+  assert.equal(res.status, 0, res.out);
+  assert.equal(res.out, "sha=0123456789ab views=2 baselines=unknown");
+});
+
+test("--summary：没有收据或收据坏了给占位，退出码仍为 0（0.11.511）", () => {
+  const dir = scaffold();
+  let res = run(dir, ["--summary"], {});
+  assert.equal(res.status, 0, res.out);
+  assert.equal(res.out, "sha=? views=? baselines=?");
+  fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "dist", "focus-gate.json"), "{ not json");
+  res = run(dir, ["--summary"], {});
+  assert.equal(res.status, 0, res.out);
+  assert.equal(res.out, "sha=? views=? baselines=?");
+});
+
+test("两条部署通道的 DEPLOY 行都带 gate 收据摘要（0.11.511）", () => {
+  const tencent = fs.readFileSync(path.join(ROOT, "tools", "deploy-tencent.sh"), "utf8");
+  const instabox = fs.readFileSync(path.join(ROOT, "tools", "deploy-instabox.sh"), "utf8");
+  for (const [name, script] of [["腾讯云", tencent], ["Instabox", instabox]]) {
+    // 三种模式：复用 reuse / 现场跑 run / 跳过 skip（默认 skip）
+    assert.match(script, /GATE_MODE="reuse"/, `${name}通道没记录复用模式`);
+    assert.match(script, /GATE_MODE="run"/, `${name}通道没记录重跑模式`);
+    assert.match(script, /GATE_FIELDS="gate=skip"/, `${name}通道跳过时没有 gate=skip 兜底`);
+    assert.match(
+      script,
+      /GATE_FIELDS="gate=\$GATE_MODE \$\(bash tools\/focus-gate-check\.sh --summary\)"/,
+      `${name}通道没把 --summary 拼进 GATE_FIELDS`
+    );
+  }
+  assert.match(
+    tencent,
+    /DEPLOY OK v\$TARGET_VERSION \| \$BASE_URL \| server_name=\$SERVER_NAME \| \$GATE_FIELDS \| 备份/,
+    "腾讯云 DEPLOY OK 行没带 GATE_FIELDS"
+  );
+  assert.match(
+    instabox,
+    /DEPLOY PASS version=\$VERSION commit=\$COMMIT bootBr=\$ACTUAL_BYTES bootReqs=\$COUNT host=\$HOST \$GATE_FIELDS/,
+    "Instabox DEPLOY PASS 行没带 GATE_FIELDS"
+  );
 });

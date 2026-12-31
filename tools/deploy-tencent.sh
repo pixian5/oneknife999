@@ -86,14 +86,24 @@ if [[ "${SKIP_FOCUS_GATE:-0}" != "1" ]]; then
   # 0.11.505：先问收据「是不是就是这份产物」——两条通道发同一份字节，同一道闸不该跑两遍。
   if bash tools/focus-gate-check.sh; then
     log "门禁复用：产物与视口都与收据一致，跳过重跑"
+    GATE_MODE="reuse"
   elif bash tools/focus-dump-release.sh; then
     log "门禁通过：没有消失站/新增漏站"
+    GATE_MODE="run"
   else
     gate_rc=$?
     die "键盘可达性门禁未通过（退出码 $gate_rc）：确认是设计变化后，用 SKIP_FOCUS_GATE=1 显式跳过"
   fi
 else
   log "已按 SKIP_FOCUS_GATE=1 跳过键盘可达性门禁"
+fi
+
+# 0.11.511：把门禁收据摘要写进部署日志（DEPLOY OK 行）。
+# 以前终端只有一行「复用门禁结果…」，最终 DEPLOY OK 行看不出发前跑没跑门禁、产物 sha 与基线版本是什么，
+# 事后翻日志对不上账。现在统一成 `gate=reuse|run sha=<12位> views=<档数> baselines=<旧→新>`（跳过则只有 gate=skip）。
+GATE_FIELDS="gate=skip"
+if [ "${GATE_MODE:-skip}" != "skip" ]; then
+  GATE_FIELDS="gate=$GATE_MODE $(bash tools/focus-gate-check.sh --summary)"
 fi
 
 # 0.11.349：远端站点目录可能还不存在（全新机器），裸 mkdir 会被拒（Permission denied），
@@ -216,4 +226,4 @@ else
   log "HTTPS 证书剩余 ≥14 天 | HTTP 入口 ${RED}"
 fi
 
-log "DEPLOY OK v$TARGET_VERSION | $BASE_URL | server_name=$SERVER_NAME | 备份 /var/backups/yidao-$REMOTE_VERSION-$TS.tar.gz"
+log "DEPLOY OK v$TARGET_VERSION | $BASE_URL | server_name=$SERVER_NAME | $GATE_FIELDS | 备份 /var/backups/yidao-$REMOTE_VERSION-$TS.tar.gz"

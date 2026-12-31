@@ -97,8 +97,10 @@ if [[ "${SKIP_FOCUS_GATE:-0}" != "1" ]]; then
   # 0.11.505：收据命中就复用（腾讯云通道通常已跑过一次同一份产物）
   if bash tools/focus-gate-check.sh; then
     echo "[gate] 复用门禁结果：产物与视口都与收据一致"
+    GATE_MODE="reuse"
   elif bash tools/focus-dump-release.sh; then
     echo "[gate] 通过：没有消失站/新增漏站"
+    GATE_MODE="run"
   else
     gate_rc=$?
     echo "错误：键盘可达性门禁未通过（退出码 ${gate_rc}）；确认是设计变化后用 SKIP_FOCUS_GATE=1 显式跳过" >&2
@@ -106,6 +108,13 @@ if [[ "${SKIP_FOCUS_GATE:-0}" != "1" ]]; then
   fi
 else
   echo "[gate] 已按 SKIP_FOCUS_GATE=1 跳过"
+fi
+
+# 0.11.511：门禁收据摘要写进 DEPLOY PASS 行（与腾讯云通道同一口径）：
+# `gate=reuse|run sha=<12位> views=<档数> baselines=<旧→新>`；跳过时只有 `gate=skip`。
+GATE_FIELDS="gate=skip"
+if [[ "${GATE_MODE:-skip}" != "skip" ]]; then
+  GATE_FIELDS="gate=$GATE_MODE $(bash tools/focus-gate-check.sh --summary)"
 fi
 if [[ ! -f "$SIDECARS" ]]; then
   echo "错误：缺少共享侧车脚本 $SIDECARS" >&2
@@ -282,4 +291,4 @@ if [[ "$DRY_RUN" != "1" ]]; then
   fi
 fi
 
-echo "DEPLOY PASS version=$VERSION commit=$COMMIT bootBr=$ACTUAL_BYTES bootReqs=$COUNT host=$HOST"
+echo "DEPLOY PASS version=$VERSION commit=$COMMIT bootBr=$ACTUAL_BYTES bootReqs=$COUNT host=$HOST $GATE_FIELDS"
