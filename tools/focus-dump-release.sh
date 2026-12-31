@@ -13,6 +13,9 @@
 #   FOCUS_VIEWPORTS=all bash tools/focus-dump-release.sh   # 四档全跑（+ 844x390、390x844，发布前较慢）
 #   FOCUS_VIEWPORTS=320x480 bash tools/focus-dump-release.sh
 #   ORDER_VIEWPORT=390x844 bash tools/focus-dump-release.sh  # 兼容旧用法（单档）
+# 0.11.505：跑通后落一张收据 dist/focus-gate.json（产物内容 sha + 视口集合），
+# 让第二条部署通道直接复用结果（同一份产物不再被同一道闸验两遍，省约 80s/通道）。
+#
 # 退出码：0 = 所有档都没有消失站/新增漏站；1 = 有（要人看一眼是不是设计变化）；2 = 环境问题（服务起不来等）
 set -u
 
@@ -106,6 +109,17 @@ done
 
 echo "[focus-release] 汇总：${SUMMARY[*]}"
 if [ "$GATE_FAIL" = "0" ]; then
+  # 0.11.505：写收据，供另一条部署通道复用（sha 或视口集合一变，收据自动失效）
+  RECEIPT="${FOCUS_GATE_RECEIPT:-$ROOT/dist/focus-gate.json}"
+  ARTIFACT_SHA="$( cd "$ROOT" && find game -type f \( -name '*.js' -o -name '*.html' -o -name '*.json' -o -name '*.css' \) -print0 \
+    | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1 )"
+  mkdir -p "$(dirname "$RECEIPT")"
+  node -e '
+    const fs = require("node:fs");
+    const [file, version, sha, viewports] = process.argv.slice(1);
+    fs.writeFileSync(file, JSON.stringify({ version, artifactSha: sha, viewports, at: new Date().toISOString() }, null, 2) + "\n");
+  ' "$RECEIPT" "$(cat "$ROOT/VERSION")" "$ARTIFACT_SHA" "$VIEWPORTS"
+  echo "[focus-release] 收据已写：$RECEIPT（产物 sha ${ARTIFACT_SHA:0:12} · 视口 $VIEWPORTS）"
   echo "[focus-release] PASS：各视口与上一版相比都没有消失站/新增漏站"
   exit 0
 fi

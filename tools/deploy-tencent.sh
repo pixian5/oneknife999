@@ -83,8 +83,10 @@ log "预压缩校验通过：index $(stat -c%s game/index.html.gz)B / main $(sta
 # 有消失站/新增漏站就中止发布（这是 0.11.496「120 站 vs 121 站」那类回归唯一能自动拦住的地方）。
 # SKIP_FOCUS_GATE=1 可临时跳过（例如只发一个与 UI 无关的热修），但默认必须过。
 if [[ "${SKIP_FOCUS_GATE:-0}" != "1" ]]; then
-  log "键盘可达性门禁（qa:release-gate）..."
-  if bash tools/focus-dump-release.sh; then
+  # 0.11.505：先问收据「是不是就是这份产物」——两条通道发同一份字节，同一道闸不该跑两遍。
+  if bash tools/focus-gate-check.sh; then
+    log "门禁复用：产物与视口都与收据一致，跳过重跑"
+  elif bash tools/focus-dump-release.sh; then
     log "门禁通过：没有消失站/新增漏站"
   else
     gate_rc=$?

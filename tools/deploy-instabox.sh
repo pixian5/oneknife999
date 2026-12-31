@@ -94,8 +94,10 @@ done
 # 0.11.501：发布门禁 —— 键盘可达性严格档 + 与上一版归档 diff（消失站/新增漏站即中止）。
 # 与腾讯云通道同一道闸：两条通道发的是同一份产物，门禁不能只有一条通道有。
 if [[ "${SKIP_FOCUS_GATE:-0}" != "1" ]]; then
-  echo "[gate] 键盘可达性门禁（qa:release-gate）..."
-  if bash tools/focus-dump-release.sh; then
+  # 0.11.505：收据命中就复用（腾讯云通道通常已跑过一次同一份产物）
+  if bash tools/focus-gate-check.sh; then
+    echo "[gate] 复用门禁结果：产物与视口都与收据一致"
+  elif bash tools/focus-dump-release.sh; then
     echo "[gate] 通过：没有消失站/新增漏站"
   else
     gate_rc=$?
