@@ -163,3 +163,21 @@ test("门禁汇总行带基线版本、收据记 baselines（0.11.510）", () =>
   assert.match(diffTool, /BASELINE 首档/);
   assert.match(diffTool, /function isVersionString\(value\)/);
 });
+
+test("四档耗时监控：每档耗时进日志 / 收据 durationsMs / 历史 jsonl（0.11.512）", () => {
+  // 加档位或场景前要先知道现在多慢：每档前后取纳秒时间，耗时写进日志、收据与本地历史。
+  const script = readFileSync(fileURLToPath(new URL("../../tools/focus-dump-release.sh", import.meta.url)), "utf8");
+  assert.match(script, /T0="\$\(date \+%s%N\)"/);
+  assert.match(script, /T1="\$\(date \+%s%N\)"/);
+  assert.match(script, /VP_MS=\$\(\( \(T1 - T0\) \/ 1000000 \)\)/);
+  assert.match(script, /TOTAL_MS=\$\(\( TOTAL_MS \+ VP_MS \)\)/);
+  assert.match(script, /DUR_PAIRS\+=\("\$VP=\$\{VP_MS\}ms"\)/);
+  assert.match(script, /严格档 \$VP 耗时 \$\{VP_MS\}ms/);
+  assert.match(script, /严格档耗时合计 \$\{TOTAL_MS\}ms/);
+  assert.match(script, /DURATIONS="\$\(IFS=';'; echo "\$\{DUR_PAIRS\[\*\]\}"\)"/);
+  // 收据字段 + 历史文件
+  assert.match(script, /durationsMs/);
+  assert.match(script, /totalMs/);
+  assert.match(script, /focus-gate-history\.jsonl/);
+  assert.match(script, /· 耗时 \$\{TOTAL_MS\}ms/);
+});

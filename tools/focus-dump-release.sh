@@ -12,6 +12,10 @@
 # 这里把它解析出来写进汇总（`1280x800 PASS（0.11.508→0.11.509）`）和收据的 `baselines` 字段 ——
 # 不再出现「只看到 PASS 却不知道比的是哪两份归档」（0.11.507 的旧档假绿教训）。
 #
+# 0.11.512：四档耗时监控。每档严格档前后取 `date +%s%N`，耗时打进日志（`严格档 1280x800 耗时 51234ms` + 合计行），
+# 同时写进收据 `durationsMs` / `totalMs`，并把每次 PASS 的摘要追加到 `dist/focus-gate-history.jsonl`（本地趋势，进 .gitignore）。
+# 由来：四档门禁约 180–210s，是发布链最重的一步；「再加档位/再加场景前先量清楚现在多慢」不能只靠记忆里的「大概 200 秒」。
+#
 # 用法：
 #   bash tools/focus-dump-release.sh                       # 默认四档：1280x800,320x480,844x390,390x844
 #   FOCUS_VIEWPORTS=1280x800,320x480 bash tools/focus-dump-release.sh   # 只跑两档（快速自查）
@@ -75,13 +79,22 @@ cd "$ROOT" || { stop_server; exit 2; }
 
 IFS=',' read -r -a VP_LIST <<< "$VIEWPORTS"
 AUDIT_FAIL=()
+DUR_PAIRS=()
+TOTAL_MS=0
 for VP in "${VP_LIST[@]}"; do
   VP="$(printf '%s' "$VP" | tr -d ' ')"
   [ -z "$VP" ] && continue
   echo "[focus-release] 严格档 $VP（默认全量场景）"
+  # 0.11.512：每档严格档耗时（毫秒），进日志 / 收据 / 历史
+  T0="$(date +%s%N)"
   ORDER_STRICT=1 ORDER_VIEWPORT="$VP" ONEKNIFE_URL="http://127.0.0.1:$PORT/?e2e=1" \
     node tools/focus-audit.cjs --order --archive --dump="$ROOT/.tmp-logs/focus-release-$VP.json"
   RC=$?
+  T1="$(date +%s%N)"
+  VP_MS=$(( (T1 - T0) / 1000000 ))
+  TOTAL_MS=$(( TOTAL_MS + VP_MS ))
+  DUR_PAIRS+=("$VP=${VP_MS}ms")
+  echo "[focus-release] 严格档 $VP 耗时 ${VP_MS}ms"
   if [ "$RC" != "0" ]; then
     echo "[focus-release] $VP 严格档没通过（站点/漏站/遮挡等），退出码 $RC"
     AUDIT_FAIL+=("$VP")
@@ -89,6 +102,10 @@ for VP in "${VP_LIST[@]}"; do
 done
 
 stop_server
+
+if [ "${#DUR_PAIRS[@]}" -gt 0 ]; then
+  echo "[focus-release] 严格档耗时合计 ${TOTAL_MS}ms（${DUR_PAIRS[*]}）"
+fi
 
 if [ "${#AUDIT_FAIL[@]}" -gt 0 ]; then
   echo "[focus-release] FAIL：这些视口严格档没通过：${AUDIT_FAIL[*]}；diff 不再比"
@@ -132,17 +149,36 @@ if [ "$GATE_FAIL" = "0" ]; then
   if [ "${#BASE_PAIRS[@]}" -gt 0 ]; then
     BASELINES="$(IFS=';'; echo "${BASE_PAIRS[*]}")"
   fi
+  # 0.11.512：每档耗时 `1280x800=51234ms;…` → 收据 `durationsMs` / `totalMs`，并追加一行历史 `focus-gate-history.jsonl`
+  DURATIONS=""
+  if [ "${#DUR_PAIRS[@]}" -gt 0 ]; then
+    DURATIONS="$(IFS=';'; echo "${DUR_PAIRS[*]}")"
+  fi
   node -e '
     const fs = require("node:fs");
-    const [file, version, sha, viewports, baselineRaw] = process.argv.slice(1);
+    const path = require("node:path");
+    const [file, version, sha, viewports, baselineRaw, durRaw] = process.argv.slice(1);
     const baselines = {};
     for (const part of String(baselineRaw || "").split(";")) {
       const idx = part.indexOf("=");
       if (idx > 0) baselines[part.slice(0, idx)] = part.slice(idx + 1);
     }
-    fs.writeFileSync(file, JSON.stringify({ version, artifactSha: sha, viewports, baselines, at: new Date().toISOString() }, null, 2) + "\n");
-  ' "$RECEIPT" "$(cat "$ROOT/VERSION")" "$ARTIFACT_SHA" "$VIEWPORTS" "$BASELINES"
-  echo "[focus-release] 收据已写：$RECEIPT（产物 sha ${ARTIFACT_SHA:0:12} · 视口 $VIEWPORTS${BASELINES:+ · 基线 $BASELINES}）"
+    const durationsMs = {};
+    for (const part of String(durRaw || "").split(";")) {
+      const idx = part.indexOf("=");
+      if (idx > 0) durationsMs[part.slice(0, idx)] = parseInt(part.slice(idx + 1), 10) || 0;
+    }
+    const totalMs = Object.values(durationsMs).reduce((sum, ms) => sum + ms, 0);
+    const at = new Date().toISOString();
+    fs.writeFileSync(file, JSON.stringify({ version, artifactSha: sha, viewports, baselines, durationsMs, totalMs, at }, null, 2) + "\n");
+    try {
+      const history = path.join(path.dirname(file), "focus-gate-history.jsonl");
+      fs.appendFileSync(history, JSON.stringify({ version, sha: String(sha).slice(0, 12), viewports, totalMs, durationsMs, at }) + "\n");
+    } catch (error) {
+      // 历史只是趋势记录，写失败不影响门禁结论
+    }
+  ' "$RECEIPT" "$(cat "$ROOT/VERSION")" "$ARTIFACT_SHA" "$VIEWPORTS" "$BASELINES" "$DURATIONS"
+  echo "[focus-release] 收据已写：$RECEIPT（产物 sha ${ARTIFACT_SHA:0:12} · 视口 $VIEWPORTS${BASELINES:+ · 基线 $BASELINES} · 耗时 ${TOTAL_MS}ms）"
   echo "[focus-release] PASS：各视口与上一版相比都没有消失站/新增漏站"
   exit 0
 fi
