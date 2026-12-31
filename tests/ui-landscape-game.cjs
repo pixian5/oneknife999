@@ -37,6 +37,10 @@ async function enterGame(page) {
   await ensureDeferredCss(page);
   // 0.11.202：目标卡停靠是懒包，量几何前等它就绪。
   await page.waitForFunction(() => document.documentElement.dataset.objectiveDock === "1", { timeout: 5000 }).catch(() => {});
+  // 0.11.500：新手引导条由首帧渲染后才挂上，负载高时比 250ms 的等待更晚。等它真的出现再量。
+  await page
+    .waitForFunction(() => !document.querySelector("#guideBanner")?.classList.contains("hidden"), { timeout: 10000 })
+    .catch(() => {});
 }
 
 function readLayout(page) {
@@ -216,6 +220,9 @@ function readToast(page) {
     for (const viewport of VIEWPORTS) {
       const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
       const page = await context.newPage();
+      // 0.11.500：并行跑时新页是后台页 → RAF 被节流，引导条等首帧渲染的东西迟迟不出现
+      // （实测 landscape-480x320 报「新档未显示新手引导」，同一视口单跑正常）。进前台再量。
+      await page.bringToFront();
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });

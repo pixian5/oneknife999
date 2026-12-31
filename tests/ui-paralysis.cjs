@@ -104,6 +104,8 @@ async function read(page, id) {
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  // 0.11.500：并行跑时后台页 RAF 被节流，游戏时间推进远慢于墙钟；进前台再测。
+  await page.bringToFront();
   try {
     await enterMage(page);
     const target = await prepare(page);
@@ -131,7 +133,20 @@ async function read(page, id) {
     assert.ok(Math.abs(frozen.cooldown - start.cooldown) < 0.06, "麻痹期间攻击冷却应冻结");
     assert.equal(frozen.windup, 0, "麻痹期间不能重新起手");
 
-    await sleep(1250);
+    // 0.11.500：固定 sleep(1250) 在满载时会读到还没到点的麻痹（实测「1.5 秒后应解除麻痹」：
+    // 游戏按帧推进，帧被拉长时同样的墙钟时间推进的游戏时间更少）。改成等麻痹真的解除。
+    await page
+      .waitForFunction(
+        (targetId) => {
+          const snapshot = window.__ONEKNIFE_E2E__?.snapshot?.();
+          const target = snapshot?.entities?.find((entity) => entity.id === targetId);
+          return Boolean(target) && !target.paralyzed;
+        },
+        target.id,
+        { timeout: 15000 }
+      )
+      .catch(() => {});
+    await sleep(150);
     const awake = await read(page, target.id);
     assert.equal(awake.paralyzed, false, "1.5 秒后应解除麻痹");
     assert.equal(awake.timer, 0, "解除后计时归零");

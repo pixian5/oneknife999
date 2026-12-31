@@ -65,6 +65,9 @@ async function read(page, id) {
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  // 0.11.500：并行跑时被判成后台页 → RAF 被节流，游戏时间几乎不推进（实测 3.5 秒墙钟只走 0.15 秒
+  // 游戏时间，灼烧三跳只跳一跳）。进前台再测，计时口径才和单跑一致。
+  await page.bringToFront();
   try {
     await enterMage(page);
     const target = await prepare(page);
@@ -89,7 +92,19 @@ async function read(page, id) {
     // 0.11.234：法师改为「出手回法力 2」（此前是唯一没有出手回资源的职业，深层技能吞吐只有战士 1/5）。
     assert.ok(Math.abs(pressed.resource - 202) <= 1, `法师普攻应回 2 点法力且不耗蓝，实际 ${pressed.resource}`);
 
-    await sleep(700);
+    // 0.11.500：固定 sleep(700) 等「火球飞到命中」在满载时不够（实测读到没扣血）。
+    // 改成等目标真的掉血（飞行 + 命中都在这一条上），语义不变。
+    await page
+      .waitForFunction(
+        ({ targetId, hp }) => {
+          const snapshot = window.__ONEKNIFE_E2E__?.snapshot?.();
+          const target = snapshot?.entities?.find((entity) => entity.id === targetId);
+          return Boolean(target) && target.hp < hp;
+        },
+        { targetId: target.id, hp: pressed.hp },
+        { timeout: 15000 }
+      )
+      .catch(() => {});
     const hit = await read(page, target.id);
     const dealt = target.hp - hit.hp;
     assert.ok(dealt > 0, "火球飞行后必须命中并扣血");
@@ -98,7 +113,21 @@ async function read(page, id) {
     assert.ok(!hit.armorChipVisible, "没有破甲的目标不应残留破甲 chip");
     assert.match(hit.chipText, /^[123]s$/, `灼烧倒计时应为 1–3s，实际 ${hit.chipText}`);
 
-    await sleep(3500);
+    // 0.11.500：固定 sleep(3500) 在 2 核满载时只够走一跳（实测「灼烧三跳应共 36，实际 12」）——
+    // 游戏按帧推进，负载高时帧间隔被拉长。改成等灼烧真的走完（burn 归零），语义不变。
+    await page
+      .waitForFunction(
+        (targetId) => {
+          // 注意字段名是 burnTimer（快照里没有 burn，写成 burn 会让判据恒真、立刻放行）。
+          const entities = window.__ONEKNIFE_E2E__?.testApi?.state?.()?.entities || [];
+          const target = entities.find((entity) => entity.id === targetId);
+          return Boolean(target) && !(target.burnTimer > 0);
+        },
+        target.id,
+        { timeout: 20000 }
+      )
+      .catch(() => {});
+    await sleep(200);
     const ended = await read(page, target.id);
     const burnTotal = hit.hp - ended.hp;
     const expectedBurn = 3 * Math.max(1, Math.round(dealt * 0.08));

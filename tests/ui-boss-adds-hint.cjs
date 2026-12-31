@@ -23,6 +23,15 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       const boss = s.entities.find((entity) => entity.boss && entity.alive);
       const adds = boss ? s.entities.filter((entity) => entity.alive && !entity.boss && !entity.friendly && !entity.npc) : [];
       if (!boss || adds.length < 2) return { missing: true };
+      // 0.11.500：小怪会自己往玩家身上走，摆好坐标后 200ms 内可能又挤进 260px，
+      // 于是「300px 外的两只不应计入」偶发读到「首领附近还有」。先冻住行动（速度归零、不再索敌），
+      // 坐标才是稳定的量具；冻不住的话量的是「这两只此刻走到了哪」，不是阈值本身。
+      for (const add of adds) {
+        add.aggro = false;
+        add.speed = 0;
+        add.attackTimer = 999;
+        add.windup = 0;
+      }
       // 把所有小怪先挪远，只留一只在 230px（旧 180 阈值会漏、260 应命中），另一只在 300px 外。
       for (const add of adds) {
         add.x = boss.x + 600;
@@ -36,6 +45,7 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       const nearText = document.querySelector("#mapObjective").textContent.replace(/\s+/g, " ").trim();
       // 把 230px 的那只也推到 300px，目标卡应回到“前往首领区域”。
       adds[0].x = boss.x + 300;
+      adds[1].x = boss.x + 300;
       await new Promise((resolve) => setTimeout(resolve, 200));
       const farText = document.querySelector("#mapObjective").textContent.replace(/\s+/g, " ").trim();
       return { missing: false, nearText, farText };
