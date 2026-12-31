@@ -20,6 +20,14 @@ export function formatNumber(value) {
   return text;
 }
 
+// 0.11.504：货币 / 资源计数只走这一个口径。
+// 由来：HUD 的首领印记显示原始数字（`12345`），商店提示里的印记却走千分位（`12,345`），
+// 词缀重铸卷又是第三种（`×12345`）—— 同一个数字在三个面板三种写法，玩家看到的「我的印记到底多少」对不上。
+// 统一到 formatNumber，负数与脏值按 0 处理（货币不会是负的，避免 `-1` 这种脏显示）。
+export function fmtCount(value) {
+  return formatNumber(Math.max(0, Number(value) || 0));
+}
+
 // 按权重随机取一项；random 可注入，便于纯逻辑单测复现（默认 Math.random）。
 // 空池、负权重或权重总和非正时直接抛清晰错误，避免静默返回错误结果。
 export function weightedPick(entries, random = Math.random) {

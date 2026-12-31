@@ -18,7 +18,7 @@ import {
   clearedMapCount
 } from "./endgame.js";
 import { MAPS, MAP_ORDER, mapsLoaded } from "./maps-store.js";
-import { $, distance, formatNumber } from "./util.js";
+import { $, distance, fmtCount, formatNumber } from "./util.js";
 // 0.11.262：蓄力预警的可及距离走独立轻量模块（只镜像形态倍率），避免把主包 monster-abilities
 // 拖成与懒包共用的新 chunk；该表与 combat-data 的一致性由单测锁死。
 import { monsterReach } from "./shape-range-mult.js";
@@ -516,7 +516,7 @@ export function renderShopPanel() {
   // 0.11.297：买不起时告诉玩家「还差几只怪」，与本图单只金币同源（`mapGoldPerKill` 读 `map.monsterTypes`）。
   // 与复活提示共用 `goldShortfall`，价格按各自商品算；拿不到金币口径（图未加载）时整句不出现。
   const perKill = mapGoldPerKill(activeMap());
-  setText($("shopTip"), `金币 ${formatNumber(gold)} · 词缀重铸卷 ×${scrolls} · 首领印记 ${formatNumber(marks)}（按 F 关闭）`);
+  setText($("shopTip"), `金币 ${fmtCount(gold)} · 词缀重铸卷 ×${fmtCount(scrolls)} · 首领印记 ${fmtCount(marks)}（按 F 关闭）`);
   // 0.11.174：商店浮层里直接喝药（世界已暂停，喝药不会推进时间）。只在有药时可点，
   // 「生命值已满」由 usePotion 自己提示，这里不重复判血量，免得与 main 的 maxHp 口径打架。
   const potionBtn = $("shopPotionBtn");

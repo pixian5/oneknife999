@@ -6,7 +6,7 @@ import { effectiveItemPower, PK_RULES, QUEST_REWARD } from "./config.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, mapsLoaded } from "./maps-store.js";
 import { campaignGrowth } from "./maps-core.js";
 import { clearedMapCount, ABYSS_OPEN_MAX_FLOOR } from "./endgame.js";
-import { $, clamp, formatNumber, distance } from "./util.js";
+import { $, clamp, fmtCount, formatNumber, distance } from "./util.js";
 import { keyLabel } from "./keybinds.js";
 import { computeDamage } from "./combat.js";
 import {
@@ -321,10 +321,11 @@ export function renderPlayer() {
   }
   setText($("potionKey"), keyLabel("potion"));
   // 0.4.8 金币/首领印记前加货币美术图标
-  setHtml($("goldText"), `<img class="currency-ico" src="assets/currency-gold.webp" alt=""> ${formatNumber(state.player.gold)}`);
+  setHtml($("goldText"), `<img class="currency-ico" src="assets/currency-gold.webp" alt=""> ${fmtCount(state.player.gold)}`);
   // 0.8.16：去掉「/ 800」分母——全工程已无任何消费 800 印记的门槛，通关后段显示
   // 「2189 / 800」属误导；口径与金币一致，只显示持有量。
-  setHtml($("markText"), `<img class="currency-ico" src="assets/currency-mark.webp" alt=""> ${state.player.marks}`);
+  // 0.11.504：印记走与金币同一口径（原来这里是裸数字，过千后与商店提示的 `12,345` 对不上）
+  setHtml($("markText"), `<img class="currency-ico" src="assets/currency-mark.webp" alt=""> ${fmtCount(state.player.marks)}`);
   // 0.11.329：有携带上限时药水格显示「当前/上限」，并隐藏「药水」二字给窄屏腾横向空间
   // （320px 下按钮只有 54px，图标 22 + 间隔 4 之后就装不下「药水 3/3」）。
   // 上限来源见 potionRules：灰烬主线后段（capFrom 起）与烬火档深层（deepCapByClass）。
