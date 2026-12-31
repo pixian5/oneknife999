@@ -9,7 +9,9 @@
 并用 `tests/unit/shop-overlay-layer-order.test.mjs` 三条锁死。门禁补 `tests/ui-pause-focus.cjs` 第十段
 `shopPanelLayering`（面板「关闭」中心必须真能点到、关面板后商店仍在、只剩商店时商店按钮仍在最上层）。读数：
 单测 **885/885**（+3）、check 全绿（`sim:audit` 19/19）、`qa:order:strict` 桌面 13 场景 `occluded 0`、小屏
-320×480 6 场景严格模式 `occluded 0`。
+320×480 6 场景严格模式 `occluded 0`；全量 UI **148/148**（墙钟 828s）。已双通道发布 0.11.493
+（腾讯云 + Instabox，`smoke:online` 3/3、三端 drift 0、bootBr 76,142B / 77,000B 余 858B、开局三包 56,283B br）；
+线上 320×480 实测「开商店 → K 开技能面板」面板「关闭」按钮中心可点（`zShop 9 / zModal 10`）。
 [当前开发进度](docs/2026-12-31-1000-当前开发进度-豆包.md) · [下一步待实现](docs/2026-12-31-1000-下一步待实现-豆包.md) ·
 [商店卡压住模态浮层](docs/2026-12-31-1000-商店卡压住模态浮层-豆包.md) · [文档索引](文档索引.md)
 
