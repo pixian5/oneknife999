@@ -116,3 +116,6 @@ release/.all-state.json.tmp
 # release:all 回滚点清单（运行时生成，不入库）
 release/rollback/
 .tmp-logs/
+
+# 0.11.497：本机临时探针（量具调试用，不入库）
+.tmp-probe-*.cjs

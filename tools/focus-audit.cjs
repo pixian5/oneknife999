@@ -13,7 +13,9 @@
 //   - 焦点跑出场景容器（回到 body 或顶栏）时停止，本轮场景结束。
 //   - 每个元素只判一次；同一选择器+同一尺寸的多条合并，避免 20 个装备格刷屏。
 //
-// 用法：npm run qa:focus [-- --scene=hud,shop] [--json] [--all]
+// 用法：npm run qa:focus [-- --scene=hud,shop] [--json] [--all] [--dump=<path>]
+// 0.11.497：`--dump=<path>` 落盘逐站清单（含每场景「DOM 里可聚焦但 Tab 没走到」的漏站），
+// 让「120 站 vs 121 站」这种跨版本差一个人也能 diff，不用靠记忆数数。
 // 退出码：0 全过；1 有「无可见焦点指示」的元素；2 环境不满足（本地服务没起）。
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("../tests/browser-options.cjs");
@@ -29,6 +31,8 @@ const ORDER_ONLY = process.argv.includes("--order");
 const ORDER_STRICT = process.env.ORDER_STRICT === "1";
 // 逐站打印 Tab 序列，用来回答「这一下 Tab 到底跳到哪」。
 const ORDER_VERBOSE = process.env.ORDER_VERBOSE === "1";
+// 0.11.497：逐站清单落盘。给了这个参数才写文件，平时不多产生文件。
+const DUMP_PATH = (process.argv.find((arg) => arg.startsWith("--dump=")) || "").slice("--dump=".length);
 // 0.11.475：视口可覆盖（`ORDER_VIEWPORT=390x844`）。默认桌面 1280×800；
 // 手机档只用改视口，触摸上下文交给场景本身判断——这里量的是 Tab 顺序，与指针类型无关。
 // 0.11.478：视口窄不等于触屏。`qa:tap` 早就按「宽 ≤900 默认触控上下文」量了，
@@ -108,6 +112,75 @@ async function armLazyA11y(page) {
   await page.waitForTimeout(150);
 }
 
+// 0.11.497：列出「当前开着的浮层里，DOM 上可聚焦」的元素——用来和 Tab 实达站点对差。
+// 口径与 TAB_STEP 一致（同样的 path 拼法），这样两边可以直接按 path 比对。
+const MARK_FOCUSABLES = () => {
+  const openOverlay = (() => {
+    // 0.11.497：不能只看 `.hidden` 类——`#itemSheet` 是靠 inline `display` 开关的，
+    // 按类判会把「已经关掉但带 role=dialog」的详情条当成本场景的浮层（实测每个场景都返回 itemSheet、dom 全 0）。
+    // 用 checkVisibility() 统一判：display:none / visibility:hidden / content-visibility 跳过都算不可见。
+    const visible = (el) => (typeof el.checkVisibility === "function" ? el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: false }) : true);
+    const hidden = (el) => el.closest(".hidden") !== null || !visible(el);
+    const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter((el) => !hidden(el));
+    if (dialogs.length) return dialogs[dialogs.length - 1];
+    for (const sel of ["#shopCard", "#pauseOverlay"]) {
+      const el = document.querySelector(sel);
+      if (el && !el.classList.contains("hidden") && !hidden(el)) return el;
+    }
+    return document.body;
+  })();
+  const DATA_KEYS = ["blessingChoice", "upgradeSkill", "buy", "buyMarks", "equipSlot", "bagSort", "closeSkill", "summonRune"];
+  const pathOf = (el) => {
+    const parts = [];
+    for (let node = el; node && node !== document.body; node = node.parentElement) {
+      if (node.id) {
+        parts.unshift(`#${node.id}`);
+        break;
+      }
+      const cls = (node.className || "").toString().split(/\s+/).filter(Boolean)[0];
+      parts.unshift(cls ? `${node.tagName.toLowerCase()}.${cls}` : node.tagName.toLowerCase());
+    }
+    const dataTag = [];
+    for (const key of DATA_KEYS) {
+      const value = el.dataset?.[key];
+      if (value !== undefined) dataTag.push(`[${key}=${value}]`);
+    }
+    return `${parts.join(">")}${dataTag.join("")}`;
+  };
+  // 0.11.497：开屏就聚焦着的那个元素，Tab 一圈绕回来时会正好命中「元素身份重复」而收工，
+  // 于是它永远不出现在 Tab 序列里 —— 旧口径把它算成「漏站」（实测 11 条全是它：面板关闭键、
+  // 难度面板第一个按钮、三选一第一张卡）。它本身就是当前焦点，天然可达，单独标 opened 排除。
+  const activeEl = document.activeElement;
+  const candidates = openOverlay.querySelectorAll('button, [href], input, select, textarea, [tabindex]');
+  const out = [];
+  const pathCounts = new Map();
+  for (const el of candidates) {
+    if (el.disabled) continue;
+    if (el.getAttribute("tabindex") === "-1") continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) continue; // display:none / 尺寸为 0 = 不参与 Tab
+    const path = pathOf(el);
+    const seen = pathCounts.get(path) || 0;
+    pathCounts.set(path, seen + 1);
+    // 0.11.497：key 在这里一次性按 DOM 顺序定死（同 path 的兄弟按出现顺序编号），
+    // 并且打到元素上。Tab 序列也读这个 key —— 之前按「Tab 依次遇到的第几个」编号，
+    // 开屏焦点不在 DOM 第一个时（标题页聚焦在第二张职业卡）整圈编号整体错位，
+    // 对差就把「符道士」误报成漏站。
+    const key = seen === 0 ? path : `${path}~${seen + 1}`;
+    el.__focusAuditKey = key;
+    out.push({
+      path,
+      key,
+      opened: el === activeEl,
+      label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 16)
+    });
+  }
+  return { overlay: openOverlay.id || openOverlay.tagName.toLowerCase(), dom: out };
+};
+// 名字保留给老调用点（报告与 --dump 都是这个口径）。
+const DOM_FOCUSABLES = MARK_FOCUSABLES;
+
+
 // 0.11.473：按真实 Tab 键走一遍，记录每站的几何与所属容器。
 // 只报告，不判红：先量几天噪声，再决定「视觉乱跳」的阈值要不要进门禁。
 const TAB_STEP = () => {
@@ -138,8 +211,19 @@ const TAB_STEP = () => {
   }
   const ancestors = [];
   for (let node = el; node && node !== document.body; node = node.parentElement) if (node.id) ancestors.push(node.id);
+  // 0.11.497：环路判据改成「元素身份」，不再看 path。
+  // 旧口径拿 path 去重，而同一容器里的兄弟按钮 path 完全一样（缩放 100%/125%/150%、12 个键位、
+  // 10 个图鉴章节），走到第 2 个兄弟就被当成「回到走过的站」直接收工：
+  // 实测设置面板 DOM 里 17 个可聚焦元素，报告只有 1 站；图鉴 12 个只报 2 站。
+  // 站点数凭空少算，也正是「121 站 vs 120 站」查不出差在哪的原因。
+  // 这里给元素打一个临时标记（只在量具页面里存在），第二次聚焦到同一元素时 repeat=true。
+  const repeat = el.__focusAuditSeen === true;
+  el.__focusAuditSeen = true;
   return {
     path: `${parts.join(">")}${dataTag.join("")}`,
+    // 元素身上已经有 DOM 顺序定死的 key 就用它（见 MARK_FOCUSABLES）；顶栏这类不在浮层里的元素退回 path。
+    key: el.__focusAuditKey || `${parts.join(">")}${dataTag.join("")}`,
+    repeat,
     ancestors,
     label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 16),
     top: Math.round(rect.top),
@@ -151,7 +235,18 @@ const TAB_STEP = () => {
     // 焦点环画在卡片 sticky 标题背后——玩家看不见自己停在哪。
     covered: (() => {
       const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-      return hit && hit !== el && !el.contains(hit) ? `${hit.id || hit.className || hit.tagName}` : "";
+      // 0.11.497：命中自己的祖先不算「被盖住」。元素不能盖住自己的后代，出现这种情况
+      // 只是因为那个点是祖先的绘制区域（320×480 横向滚动的区域卡列表里，卡片本体就把中心点接走了），
+      // 旧判据把它算成遮挡 —— 小屏严格模式里的 2 站假红就是这么来的。
+      if (!hit || hit === el || el.contains(hit) || hit.contains(el)) return "";
+      // 0.11.497：把命中元素的祖先链一起带上，才能看出是谁盖的（只看 className 时实测只能看到「region-card」，
+      // 分不清是卡片本体、卡片内的角标，还是另一层浮层）。
+      const chain = [];
+      for (let node = hit; node && node !== document.body; node = node.parentElement) {
+        chain.unshift(node.id ? `#${node.id}` : `${node.tagName.toLowerCase()}${(node.className || "").toString().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => `.${c}`).join("")}`);
+        if (chain.length >= 4) break;
+      }
+      return chain.join(">");
     })()
   };
 };
@@ -167,6 +262,8 @@ async function closeScenePage(page) {
 
 async function recordTabOrder(page) {
   const steps = [];
+  // 先按 DOM 顺序给当前浮层的可聚焦元素定 key，Tab 序列才能和「漏站」对差一一对齐。
+  await page.evaluate(MARK_FOCUSABLES);
   for (let i = 0; i < MAX_TABS; i += 1) {
     await page.keyboard.press("Tab");
     const step = await page.evaluate(TAB_STEP);
@@ -177,11 +274,22 @@ async function recordTabOrder(page) {
       steps.push({ path: "@body", ancestors: [], label: "焦点掉到页面根", top: 0, left: 0, h: 0, box: "body" });
       break;
     }
-    // 焦点陷阱开着时 Tab 会在面板内打转：一旦回到走过的站点就停，别把 60 次全刷进报告。
-    if (steps.some((item) => item.path === step.path)) break;
+    // 焦点陷阱开着时 Tab 会在面板内打转：一旦回到「同一个元素」就停，别把 60 次全刷进报告。
+    // 0.11.497：判据从 path 改成 TAB_STEP 的 repeat（元素身份），兄弟按钮不再被误当环路。
+    if (step.repeat) break;
     steps.push(step);
   }
   return steps;
+}
+
+// 同容器网格换行判据（见 summarizeOrder 里的注释）。
+function sameParent(parentOf, prev, now) {
+  if (parentOf(prev.path) !== parentOf(now.path)) return false;
+  // 行内多列才算网格：列表（单列）换行时左右不变，仍按逆向判。
+  // 装备格实测：右手镯（y=632 第 1 行末列）→ 左戒指（y=356 第 2 行首列），纵向上跳 276px、横向回到更小的 left。
+  if (now.top >= prev.top) return false;
+  if (Math.abs(now.left - prev.left) <= 4) return false;
+  return prev.top - now.top >= Math.max(now.h, 24) - 4;
 }
 
 function summarizeOrder(scene, steps, openFocus) {
@@ -191,18 +299,21 @@ function summarizeOrder(scene, steps, openFocus) {
   const backCross = [];
   const hops = [];
   const wraps = [];
+  const gridWraps = [];
   // 0.11.490：回绕不算逆向。焦点陷阱把 Tab 圈住后，序列的最后一跳必然从末站回到首站——
   // 竖排布局里这一跳的 y 会跳回最上方（小屏三张祝福卡：y=319 → 136），旧判据照抄就假红。
   // 判据改成「这一站此前没走过」才比 y：走过就是回绕，只记读数不判红。
   // 初值要带上开屏焦点：循环闭合的那一站是「回到开屏焦点」，它此前没在 steps 里出现过，
   // 只看 steps 会把这一跳当成新站（小屏三张竖排卡正是这样被判成逆向）。
-  const seen = new Set([openFocus?.path, steps[0]?.path].filter(Boolean));
+  // 0.11.497：去重键用 key（path + 兄弟序号），不再用 path —— 否则同容器的第二个兄弟会被当成回绕。
+  const OPEN_KEY = openFocus ? `${openFocus.path}` : null;
+  const seen = new Set([OPEN_KEY, steps[0]?.key].filter(Boolean));
   for (let i = 1; i < steps.length; i += 1) {
     const prev = steps[i - 1];
     const now = steps[i];
     if (now.box !== prev.box) hops.push(`${prev.box} → ${now.box}`);
-    const wrapped = seen.has(now.path);
-    seen.add(now.path);
+    const wrapped = seen.has(now.key || now.path);
+    seen.add(now.key || now.path);
     if (wrapped) {
       wraps.push(`${prev.label || prev.path} → ${now.label || now.path}`);
       continue;
@@ -210,11 +321,18 @@ function summarizeOrder(scene, steps, openFocus) {
     // 逆向跳跃：下一站整体落在上一站上方 100px 以上，键盘序列和眼睛看到的顺序不一致。
     if (now.top + now.h <= prev.top - 100) {
       const pair = `${prev.label || prev.path} → ${now.label || now.path}`;
-      if (now.box === prev.box) backSame.push(pair);
+      // 0.11.497：同容器的「网格换行」不算乱序。2 列网格（装备格 6 行 × 2 列：右手镯 → 左戒指）
+      // 的下一格本来就在上一行的下一列，按 path 去重修好之后这类站点才第一次被看见（实测 1 处，跳 276px）。
+      // 判据：同一个父容器 + 横坐标右移 + 纵坐标上升，即「读到本行末 → 回到上一行开头」。
+      const parentOf = (path) => path.slice(0, path.lastIndexOf(">"));
+      const gridWrap = sameParent(parentOf, prev, now);
+      if (gridWrap) {
+        gridWraps.push(`${pair}（纵向上跳 ${prev.top - now.top}px）`);
+      } else if (now.box === prev.box) backSame.push(pair);
       else backCross.push(pair);
     }
   }
-  const unique = new Set(steps.map((step) => step.path)).size;
+  const unique = new Set(steps.map((step) => step.key || step.path)).size;
   const trivial = unique <= 2;
   // 0.11.490：逃逸检测。开屏焦点落在某个浮层里时，Tab 序列必须一直留在那一层——
   // 之前的量具只看「站点数 / 逆向 / 开屏焦点」，焦点陷阱整个没装（或中途失效）时序列会
@@ -239,6 +357,7 @@ function summarizeOrder(scene, steps, openFocus) {
     backCross,
     hops,
     wraps,
+    gridWraps,
     escapes,
     outsideScope,
     occluded,
@@ -498,7 +617,16 @@ async function main() {
       // 0.11.476：面板打开那一瞬间焦点落在哪（焦点陷阱装配时的第一站），单独记一列。
       const openFocus = await page.evaluate(TAB_STEP);
       const steps = await recordTabOrder(page);
-      orders.push(summarizeOrder(scene, steps, openFocus));
+      const summary = summarizeOrder(scene, steps, openFocus);
+      if (DUMP_PATH) {
+        // 先按一次 Shift+Tab 回到圈内再取 DOM 清单？不：清单只读 DOM，跟焦点无关。
+        // 注意 recordTabOrder 已经把焦点留在「回到首站」那一格，这里再读 DOM 不影响结果。
+        const dom = await page.evaluate(DOM_FOCUSABLES);
+        const visited = new Set(steps.map((item) => item.key || item.path).filter((item) => item && item !== "@body"));
+        const missed = dom.dom.filter((item) => !item.opened && !visited.has(item.key || item.path));
+        summary.dump = { overlay: dom.overlay, dom: dom.dom, missed };
+      }
+      orders.push(summary);
       await closeScenePage(page);
       continue;
     }
@@ -544,6 +672,11 @@ async function main() {
     const escapes = orders.reduce((sum, item) => sum + item.escapes.length, 0);
     const scopeMiss = orders.reduce((sum, item) => sum + item.outsideScope.length, 0);
     const occludedCount = orders.reduce((sum, item) => sum + item.occluded.length, 0);
+    // 0.11.497：漏站（DOM 可聚焦、Tab 走不到）也是硬缺陷——键盘用户永远碰不到那个按钮。
+    // 以前这条只能在 --dump 里人工看；量具修好后它才首次可信（stem 里跑一次 122 站 / 0 漏站），
+    // 现在直接进严格判据。
+    const missCount = orders.reduce((sum, item) => sum + (item.dump?.missed?.length || 0), 0);
+    const gridWrapCount = orders.reduce((sum, item) => sum + item.gridWraps.length, 0);
     const openFocusMiss = [];
     for (const item of orders) {
       const want = ORDER_EXPECT_OPEN_FOCUS[item.scene];
@@ -554,12 +687,12 @@ async function main() {
     }
     process.stdout.write(
       `\n[order] 视口 ${VIEWPORT.width}x${VIEWPORT.height} · 场景 ${SCENES.join("/")} · 同容器逆向 ${same} 处 / 跨容器逆向 ${cross} 处 / 逃逸 ${escapes} 站 / 越界 ${scopeMiss} 站 / 遮挡 ${occludedCount} 站${
-        ORDER_STRICT ? "（严格模式：同容器逆向、逃逸、越界与遮挡必须为 0）" : "（只报告，不判红）"
+        ORDER_STRICT ? "（严格模式：同容器逆向、逃逸、越界、遮挡与漏站必须为 0）" : "（只报告，不判红）"
       }\n`
     );
     for (const item of orders) {
       process.stdout.write(
-        `  ${item.scene.padEnd(12)} 开屏 ${(item.openFocus?.label || "（无）").slice(0, 10).padEnd(10)} 站点 ${String(item.stops).padStart(2)} · 去重 ${String(item.unique).padStart(2)} · 同容器 ${item.backSame.length} · 跨容器 ${item.backCross.length} · 层跳 ${item.hops.length}${item.looping ? " · 循环" : ""}${item.trivial ? " · 两站不判" : ""}\n`
+        `  ${item.scene.padEnd(12)} 开屏 ${(item.openFocus?.label || "（无）").slice(0, 10).padEnd(10)} 站点 ${String(item.stops).padStart(2)} · 去重 ${String(item.unique).padStart(2)} · 同容器 ${item.backSame.length} · 跨容器 ${item.backCross.length} · 层跳 ${item.hops.length}${item.dump?.missed?.length ? ` · 漏站 ${item.dump.missed.length}` : ""}${item.looping ? " · 循环" : ""}${item.trivial ? " · 两站不判" : ""}\n`
       );
       if (ORDER_VERBOSE) {
         for (const step of item.steps) process.stdout.write(`    TAB  ${step.box}/${step.path} 「${step.label}」 y=${step.top}\n`);
@@ -576,7 +709,31 @@ async function main() {
     for (const item of openFocusMiss) {
       process.stdout.write(`  OPENFOCUS ${item.scene} 焦点不在「${item.want}」里，实际 ${item.got}\n`);
     }
-    const ok = !ORDER_STRICT || (same === 0 && escapes === 0 && scopeMiss === 0 && occludedCount === 0 && openFocusMiss.length === 0);
+    const missedAll = orders.flatMap((item) => (item.dump?.missed || []).map((miss) => ({ scene: item.scene, ...miss })));
+    for (const miss of missedAll.slice(0, 12)) {
+      process.stdout.write(`  MISS ${miss.scene} DOM 可聚焦但 Tab 没走到：${miss.path} 「${miss.label}」\n`);
+    }
+    if (DUMP_PATH) {
+      const payload = {
+        viewport: `${VIEWPORT.width}x${VIEWPORT.height}`,
+        touch: TOUCH ?? VIEWPORT.width <= 900,
+        at: new Date().toISOString(),
+        stops: orders.reduce((sum, item) => sum + item.stops, 0),
+        missed: missedAll,
+        scenes: orders.map((item) => ({
+          scene: item.scene,
+          stops: item.stops,
+          unique: item.unique,
+          overlay: item.dump?.overlay || null,
+          domCount: item.dump?.dom?.length ?? null,
+          tabs: (item.steps || []).map((step) => ({ path: step.path, key: step.key, label: step.label, box: step.box, top: step.top, left: step.left, h: step.h })),
+          missed: item.dump?.missed || []
+        }))
+      };
+      require("node:fs").writeFileSync(DUMP_PATH, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+      process.stdout.write(`DUMP ${DUMP_PATH} · 站点 ${payload.stops} 个 · 漏站 ${missedAll.length} 个\n`);
+    }
+    const ok = !ORDER_STRICT || (same === 0 && escapes === 0 && scopeMiss === 0 && occludedCount === 0 && missCount === 0 && openFocusMiss.length === 0);
     process.stdout.write(
       `ORDER ${JSON.stringify({
         ok,
@@ -590,6 +747,8 @@ async function main() {
         escapes,
         scopeMiss,
         occluded: occludedCount,
+        missCount,
+        gridWrap: gridWrapCount,
         openFocusMiss,
         detail: orders.map(({ steps, ...rest }) => rest)
       })}\n`
