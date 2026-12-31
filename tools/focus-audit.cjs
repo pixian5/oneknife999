@@ -282,10 +282,43 @@ const TAB_STEP = () => {
   // 这里给元素打一个临时标记（只在量具页面里存在），第二次聚焦到同一元素时 repeat=true。
   const repeat = el.__focusAuditSeen === true;
   el.__focusAuditSeen = true;
+  const selfPath = `${parts.join(">")}${dataTag.join("")}`;
+  // 0.11.500：HUD 每次冷却/血量变化会重渲染技能栏，元素被换掉 → 预标的 __focusAuditKey 跟着丢。
+  // 那时若干兄弟会一起退化成同一个 path，`repeat` 提前成立、Tab 一圈在半路就收工，
+  // 后面的站（实测 320×480 的「6雷狱」）被误报成漏站。这里现场按「同 path 兄弟的 DOM 序号」补号，
+  // 编号规则与 MARK_FOCUSABLES 一致（跳过 disabled / tabindex=-1 / 尺寸不足）。
+  const lazilyNumbered = () => {
+    const all = document.querySelectorAll('button, [href], input, select, textarea, [tabindex]');
+    let index = 0;
+    for (const cand of all) {
+      if (cand.disabled || cand.getAttribute("tabindex") === "-1") continue;
+      const rect = cand.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) continue;
+      // 与 TAB_STEP 拼 path 同一套规则：从最近的 id 祖先往下拼 + data-* 标识
+      const segs = [];
+      for (let node = cand; node && node !== document.body; node = node.parentElement) {
+        if (node.id) {
+          segs.unshift(`#${node.id}`);
+          break;
+        }
+        const cls = (node.className || "").toString().split(/\s+/).filter(Boolean)[0];
+        segs.unshift(cls ? `${node.tagName.toLowerCase()}.${cls}` : node.tagName.toLowerCase());
+      }
+      const tags = [];
+      for (const key of ["blessingChoice", "upgradeSkill", "buy", "buyMarks", "equipSlot", "bagSort", "closeSkill", "summonRune"]) {
+        const value = cand.dataset?.[key];
+        if (value !== undefined) tags.push(`[${key}=${value}]`);
+      }
+      if (`${segs.join(">")}${tags.join("")}` !== selfPath) continue;
+      index += 1;
+      if (cand === el) break;
+    }
+    return index > 0 ? (index === 1 ? selfPath : `${selfPath}~${index}`) : selfPath;
+  };
   return {
-    path: `${parts.join(">")}${dataTag.join("")}`,
-    // 元素身上已经有 DOM 顺序定死的 key 就用它（见 MARK_FOCUSABLES）；顶栏这类不在浮层里的元素退回 path。
-    key: el.__focusAuditKey || `${parts.join(">")}${dataTag.join("")}`,
+    path: selfPath,
+    // 元素身上已经有 DOM 顺序定死的 key 就用它（见 MARK_FOCUSABLES）；被重渲染换掉的就现场补号。
+    key: el.__focusAuditKey || lazilyNumbered(),
     repeat,
     ancestors,
     label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 16),
@@ -758,19 +791,36 @@ async function main() {
     await page.keyboard.press("Tab");
     await page.keyboard.press("Shift+Tab");
     if (ORDER_ONLY) {
-      // 0.11.476：面板打开那一瞬间焦点落在哪（焦点陷阱装配时的第一站），单独记一列。
-      const openFocus = await page.evaluate(TAB_STEP);
-      const steps = await recordTabOrder(page);
-      const summary = summarizeOrder(scene, steps, openFocus);
-      if (DUMP_PATH) {
-        // 先按一次 Shift+Tab 回到圈内再取 DOM 清单？不：清单只读 DOM，跟焦点无关。
-        // 注意 recordTabOrder 已经把焦点留在「回到首站」那一格，这里再读 DOM 不影响结果。
+      // 0.11.500：漏站复走一次。
+      // 2 核并行跑时，某一次 Tab 可能正好落在浮层收放/重排的中间态，于是有一站被跳过、报成漏站——
+      // 实测同一棵 DOM 单独跑是 0 漏站，并行跑偶发 1 站。漏站是严格判据，假红会把发布卡住，
+      // 所以「有漏站就重开场景再走一遍」：两次取漏站更少的那份，仍漏才算真缺陷（走两遍还漏）。
+      let best = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (attempt > 0) {
+          await closeScenePage(page);
+          page = await openScene(context, scene);
+          await page.evaluate(() => document.body.focus?.());
+          await page.keyboard.press("Tab");
+          await page.keyboard.press("Shift+Tab");
+        }
+        // 0.11.476：面板打开那一瞬间焦点落在哪（焦点陷阱装配时的第一站），单独记一列。
+        const openFocus = await page.evaluate(TAB_STEP);
+        const steps = await recordTabOrder(page);
+        const summary = summarizeOrder(scene, steps, openFocus);
+        // 0.11.500：漏站清单无条件读（只读 DOM，成本一次 evaluate）。
+        // 以前这段包在 `if (DUMP_PATH)` 里，于是不带 `--dump` 的严格档 `missCount` 恒为 0——
+        // 「漏站进严格判据」实际上只在带 dump 时成立，`qa:order:strict` 一直是假严格。
         const dom = await page.evaluate(DOM_FOCUSABLES);
         const visited = new Set(steps.map((item) => item.key || item.path).filter((item) => item && item !== "@body"));
         const missed = dom.dom.filter((item) => !item.opened && !visited.has(item.key || item.path));
-        summary.dump = { overlay: dom.overlay, dom: dom.dom, missed };
+        summary.dump = { overlay: dom.overlay, dom: DUMP_PATH ? dom.dom : dom.dom.length, missed };
+        const missedCount = summary.dump?.missed?.length || 0;
+        if (attempt > 0) summary.retried = true;
+        if (!best || missedCount < (best.dump?.missed?.length || 0)) best = summary;
+        if (missedCount === 0) break;
       }
-      orders.push(summary);
+      orders.push(best);
       await closeScenePage(page);
       continue;
     }

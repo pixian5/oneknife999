@@ -75,3 +75,31 @@ test("严格判据包含漏站与遮挡，且命中祖先不算遮挡", () => {
   assert.match(src, /hit\.contains\(el\)/);
   assert.match(src, /gridWraps\.push/);
 });
+
+test("漏站无条件计算，不靠 --dump 才查（严格档不能是假严格）", () => {
+  // 0.11.500：missCount 从 dump.missed 累加，而 dump 以前只在带 --dump 时才算，
+  // 于是 qa:order:strict/land/tall/small 的 missCount 恒为 0，「漏站进严格判据」名存实亡。
+  assert.match(src, /const dom = await page\.evaluate\(DOM_FOCUSABLES\);\n\s+const visited = new Set/);
+  assert.match(src, /const missed = dom\.dom\.filter/);
+  assert.match(src, /dom: DUMP_PATH \? dom\.dom : dom\.dom\.length/);
+  // 无条件读的这段不能重新被 DUMP_PATH 包起来
+  assert.equal(/if \(DUMP_PATH\) \{\s*const dom = await page\.evaluate/.test(src), false);
+});
+
+test("漏站复走一次：两次取漏站更少的那份，并标记 retried", () => {
+  assert.match(src, /for \(let attempt = 0; attempt < 2; attempt \+= 1\) \{/);
+  assert.match(src, /if \(!best \|\| missedCount < \(best\.dump\?\.missed\?\.length \|\| 0\)\) best = summary;/);
+  assert.match(src, /if \(attempt > 0\) summary\.retried = true;/);
+  assert.match(src, /if \(missedCount === 0\) break;/);
+});
+
+test("重渲染换掉节点后现场补号，兄弟不能退化成同一个 path", () => {
+  // 0.11.500：HUD 冷却/血量变化会重建技能栏，预标的 __focusAuditKey 跟着丢，
+  // 六个技能键一起退化成 #skillBar>button.skill-button → repeat 提前成立、Tab 半路收工，
+  // 实测 320x480 的「6雷狱」因此被误报漏站。
+  assert.match(src, /const lazilyNumbered = \(\) => \{/);
+  assert.match(src, /key: el\.__focusAuditKey \|\| lazilyNumbered\(\)/);
+  // 补号必须与 MARK_FOCUSABLES 同一套过滤：disabled / tabindex=-1 / 尺寸不足都不算
+  assert.match(src, /if \(cand\.disabled \|\| cand\.getAttribute\("tabindex"\) === "-1"\) continue;/);
+  assert.match(src, /return index > 0 \? \(index === 1 \? selfPath : `\$\{selfPath\}~\$\{index\}`\) : selfPath;/);
+});
