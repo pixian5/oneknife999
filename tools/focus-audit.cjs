@@ -1093,8 +1093,18 @@ async function main() {
           .filter((file) => file.endsWith(".json"))
           .map((file) => ({ file, at: require("node:fs").statSync(require("node:path").join(archive, file)).mtimeMs }))
           .sort((a, b) => b.at - a.at);
-        for (const stale of kept.slice(10)) require("node:fs").unlinkSync(require("node:path").join(archive, stale.file));
-        process.stdout.write(`ARCHIVE ${require("node:path").join(archive, name)} · 归档 ${Math.min(kept.length, 10)} 份\n`);
+        // 0.11.503：淘汰时保护「已打 tag 的版本」的归档。
+        // 只按 mtime 留最近 10 份，密集发版会把上一个 tag 的基线挤掉，门禁就退化成「同一天两个小版本互比」，
+        // 挡得住日内回归，挡不住跨周回归。tag 版本必须一直留着，最近 N 份只是兜底。
+        const keepRecent = Number(process.env.FOCUS_ARCHIVE_KEEP || 10) || 10;
+        const { survivors, pinned: pinnedCount } = planArchivePrune(kept, keepRecent, isPinnedArchive);
+        for (const item of kept) {
+          if (survivors.has(item.file)) continue;
+          require("node:fs").unlinkSync(require("node:path").join(archive, item.file));
+        }
+        process.stdout.write(
+          `ARCHIVE ${require("node:path").join(archive, name)} · 归档 ${survivors.size} 份（tag 保护 ${pinnedCount} 份）\n`
+        );
       } catch (error) {
         process.stdout.write(`ARCHIVE 归档失败（不影响判定）：${error?.message || error}\n`);
       }
@@ -1137,6 +1147,54 @@ async function main() {
 }
 
 // 0.11.499：自证测试要 require 这个文件拿 COVER_SAMPLE，所以只在直接运行时才跑 main。
+// 0.11.503：淘汰计划（纯函数，单测直接钉）。输入按 mtime 倒序排好的 [{file, at}]，
+// 规则：先全留「钉住」的（已打 tag 的版本），剩余名额给最新的 N 份之外再按 mtime 从新到旧补满。
+// 返回 survivors（要留的文件名集合）与 pinned（钉住份数），删哪些由调用方按差集做。
+function planArchivePrune(entries, keepRecent, pinnedPredicate) {
+  const list = [...(entries || [])].sort((a, b) => (b.at || 0) - (a.at || 0));
+  const pinned = list.filter((item) => {
+    try {
+      return Boolean(pinnedPredicate(item.file));
+    } catch (error) {
+      return false;
+    }
+  });
+  const pinnedSet = new Set(pinned.map((item) => item.file));
+  const slots = Math.max(0, (Number(keepRecent) || 10) - pinnedSet.size);
+  const others = list.filter((item) => !pinnedSet.has(item.file));
+  const survivors = new Set([...pinnedSet, ...others.slice(0, slots).map((item) => item.file)]);
+  return { survivors, pinned: pinnedSet.size };
+}
+
+// 0.11.503：判断一份归档是否要「钉住」（不打 tag 就淘汰）。两条来源：
+//   ① 文件名里的版本号已经有对应 tag（`git tag --list v<版本>` 命中）——已发布基线，必须留；
+//   ② 环境变量 FOCUS_ARCHIVE_KEEP_TAGS 显式列出的版本（测试与手工补钉用）。
+// 拿不到 git 时（临时目录/无 git 环境）返回 false，退化成「只按 mtime 留 N 份」的老行为，不报错。
+function versionOfWorkflowTag(file) {
+  const hit = String(file || "").match(/^(.+?)-\d+x\d+\.json$/);
+  return hit ? hit[1] : "";
+}
+
+function isPinnedArchive(file) {
+  const version = versionOfWorkflowTag(file);
+  if (!version) return false;
+  const listed = String(process.env.FOCUS_ARCHIVE_KEEP_TAGS || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (listed.includes(version)) return true;
+  try {
+    const out = require("node:child_process").execFileSync("git", ["tag", "--list", `v${version}`], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 3000
+    });
+    return out.trim() !== "";
+  } catch (error) {
+    return false;
+  }
+}
+
 if (require.main === module) {
   main().catch((error) => {
     process.stderr.write(`${error?.stack || error}\n`);
@@ -1144,4 +1202,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COVER_SAMPLE };
+module.exports = { COVER_SAMPLE, isPinnedArchive, versionOfWorkflowTag, planArchivePrune };

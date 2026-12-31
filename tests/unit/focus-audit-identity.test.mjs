@@ -64,7 +64,8 @@ test("遮挡判据是五点采样，且裁剪祖先与祖先命中都豁免", ()
   assert.match(src, /window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\}/);
   // 自证测试要 require 这个文件，main 只能在直接运行时跑
   assert.match(src, /if \(require\.main === module\)/);
-  assert.match(src, /module\.exports = \{ COVER_SAMPLE \}/);
+  // 0.11.503 起导出多了归档淘汰计划（planArchivePrune / isPinnedArchive），契约只要求 COVER_SAMPLE 在
+  assert.match(src, /module\.exports = \{ COVER_SAMPLE,/);
   // 明细里带 path：同容器兄弟 label 一样，只印 label 看不出是哪站
   assert.match(src, /\$\{step\.covered\}\/\$\{step\.path\}/);
   assert.equal(pkg.scripts?.["test:ui:focus-cover-sample"], "node tests/ui-focus-cover-sample.cjs");
