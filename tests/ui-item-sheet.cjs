@@ -60,7 +60,7 @@ async function revealSlot(page, selector) {
   await page.waitForTimeout(120);
 }
 
-async function pressFor(page, selector, holdMs) {
+async function pressFor(page, selector, holdMs, expectSheet = false) {
   await revealSlot(page, selector);
   const box = await page.locator(selector).first().boundingBox();
   assert.ok(box, `${selector} 没有布局盒`);
@@ -68,7 +68,19 @@ async function pressFor(page, selector, holdMs) {
   await page.mouse.down();
   await page.waitForTimeout(holdMs);
   await page.mouse.up();
-  await page.waitForTimeout(100);
+  // 0.11.496：原先固定等 100ms 就读详情条状态，全量套件并行跑时（2 核 2 worker）长按计时器
+  // 常被推迟到 200ms 之后才落地，读到的还是 none → 假红「桌面长按装备格没有弹出详情条」。
+  // 改成「等详情条真的出来」：最多 15s，超时才交给断言报错，真缺陷照样红。
+  if (expectSheet) {
+    await page
+      .waitForFunction(() => {
+        const sheet = document.getElementById("itemSheet");
+        return sheet && getComputedStyle(sheet).display !== "none";
+      }, null, { timeout: 15000 })
+      .catch(() => {});
+  } else {
+    await page.waitForTimeout(100);
+  }
 }
 
 const sheetState = (page) =>
@@ -105,7 +117,7 @@ const inventoryState = (page) =>
   await narrow.page.waitForFunction(() => document.querySelector("[data-item-index]"), null, { timeout: 10000 });
   // 短按那轮已把同 id 的剑穿上，长按前后对比即可（SEED 只重造背包，不会脱下已穿的装备）。
   const beforeLong = await inventoryState(narrow.page);
-  await pressFor(narrow.page, ".inventory-slot:not(.empty)", 700);
+  await pressFor(narrow.page, ".inventory-slot:not(.empty)", 700, true);
   const afterLong = await inventoryState(narrow.page);
   const narrowSheet = await sheetState(narrow.page);
   assert.notEqual(narrowSheet.display, "none", "长按装备格没有弹出详情条");
@@ -165,7 +177,7 @@ const inventoryState = (page) =>
     window.__ONEKNIFE_E2E__.testApi.renderAll();
   });
   await narrow.page.waitForFunction(() => document.querySelector('[data-item-index="0"]'), null, { timeout: 10000 });
-  await pressFor(narrow.page, ".inventory-slot", 700);
+  await pressFor(narrow.page, ".inventory-slot", 700, true);
   const materialSheet = await sheetState(narrow.page);
   assert.notEqual(materialSheet.display, "none", "长按材料格没有弹出详情条");
   assert.match(materialSheet.meta, /材料 ×3/, `材料应显示数量，实际「${materialSheet.meta}」`);
@@ -177,7 +189,7 @@ const inventoryState = (page) =>
   // C. 桌面：长按同样可用（鼠标按住 480ms），且不误触穿戴。
   const wide = await open(browser, { width: 1440, height: 900 });
   const wideBefore = await inventoryState(wide.page);
-  await pressFor(wide.page, ".inventory-slot:not(.empty)", 700);
+  await pressFor(wide.page, ".inventory-slot:not(.empty)", 700, true);
   const wideSheet = await sheetState(wide.page);
   assert.notEqual(wideSheet.display, "none", "桌面长按装备格没有弹出详情条");
   assert.deepEqual(await inventoryState(wide.page), wideBefore, "桌面长按后又动了一次背包（长按只该弹条）");

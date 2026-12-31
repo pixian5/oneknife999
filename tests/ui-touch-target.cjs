@@ -9,34 +9,43 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const VIEWPORT = { width: 390, height: 844 };
 
 async function tapEntity(page, entity, bodyFraction) {
-  // 0.8.45 修正：必须用点击前一刻的实体制服坐标。首领在玩家靠近后会移动，
-  // 若用 150ms 前序列化出来的 x/y，点到的可能是旁边的小怪。
-  const point = await page.evaluate(
-    async ({ id, fraction }) => {
-      const s = window.__ONEKNIFE_E2E__.modules.runtime.state;
-      const live = s.entities.find((item) => item.id === id);
-      if (!live) return null;
-      // 用渲染侧同一套脚底锚点与 spriteHeight，点击点一定落在画出来的立绘内部。
-      const { spriteHeight } = window.__ONEKNIFE_E2E__.modules.render;
-      const footY = live.y + live.radius * (live.boss ? 0.9 : 0.55);
-      const bodyY = footY - spriteHeight(live) * fraction;
-      const canvas = document.querySelector("#gameCanvas").getBoundingClientRect();
-      const meta = window.__ONEKNIFE_E2E__.meta();
-      return {
-        x: canvas.x + (live.x - meta.camera.x) * meta.viewScale,
-        y: canvas.y + (bodyY - meta.camera.y) * meta.viewScale
-      };
-    },
-    { id: entity.id, fraction: bodyFraction }
-  );
-  assert.ok(point, `点击时目标 ${entity.id} 已不存在`);
-  assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y), `触屏坐标无效：${point.x},${point.y}`);
-  assert.ok(
-    point.x >= 0 && point.x <= VIEWPORT.width && point.y >= 0 && point.y <= VIEWPORT.height,
-    `触屏点越出视口：${point.x},${point.y}`
-  );
-  await page.touchscreen.tap(point.x, point.y);
-  await page.waitForTimeout(250);
+  // 0.11.496：「量一次坐标 → 点一次」会 flaky（并行跑时相机还在缓动，或小怪往玩家这边挪了一步，
+  // 点下去落到空地就变成移动指令、target=null）。改成最多 3 次「重新取实时坐标 → 点 → 看是否锁上」；
+  // 三次都没锁上仍然把最后一次的结果交回调用方判红，不会把真缺陷拍成绿色。
+  const measure = () =>
+    page.evaluate(
+      async ({ id, fraction }) => {
+        const s = window.__ONEKNIFE_E2E__.modules.runtime.state;
+        const live = s.entities.find((item) => item.id === id);
+        if (!live) return null;
+        // 用渲染侧同一套脚底锚点与 spriteHeight，点击点一定落在画出来的立绘内部。
+        const { spriteHeight } = window.__ONEKNIFE_E2E__.modules.render;
+        const footY = live.y + live.radius * (live.boss ? 0.9 : 0.55);
+        const bodyY = footY - spriteHeight(live) * fraction;
+        const canvas = document.querySelector("#gameCanvas").getBoundingClientRect();
+        const meta = window.__ONEKNIFE_E2E__.meta();
+        return {
+          x: canvas.x + (live.x - meta.camera.x) * meta.viewScale,
+          y: canvas.y + (bodyY - meta.camera.y) * meta.viewScale
+        };
+      },
+      { id: entity.id, fraction: bodyFraction }
+    );
+
+  let point = null;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    point = await measure();
+    assert.ok(point, `点击时目标 ${entity.id} 已不存在`);
+    assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y), `触屏坐标无效：${point.x},${point.y}`);
+    assert.ok(
+      point.x >= 0 && point.x <= VIEWPORT.width && point.y >= 0 && point.y <= VIEWPORT.height,
+      `触屏点越出视口：${point.x},${point.y}`
+    );
+    await page.touchscreen.tap(point.x, point.y);
+    await page.waitForTimeout(250);
+    const locked = await page.evaluate(() => window.__ONEKNIFE_E2E__.snapshot()?.player?.targetId);
+    if (locked === entity.id) return point;
+  }
   return point;
 }
 
