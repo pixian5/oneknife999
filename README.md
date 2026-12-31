@@ -3,7 +3,9 @@
 **四档耗时监控**。`focus-dump-release.sh` 每档严格档前后取时：每档打印 `严格档 <vp> 耗时 <ms>ms`、合计行 `严格档耗时合计 214022ms（…）`，
 收据新增 `durationsMs / totalMs`，每次 PASS 追加一行 `dist/focus-gate-history.jsonl`。
 首轮分档读数：1280x800 **57.3s** · 320x480 50.5s · 844x390 53.3s · 390x844 53.0s，严格档合计 **214.0s**（墙钟 215.4s，diff 段约 1.4s）。
-四档门禁全 PASS（收据 sha `3605f353adf9`、归档 36 份 / tag 保护 32 份），四档 diff 全 0；单测 **950/950**（+1 条契约）、check 19/19、开局三包 56,327B br。
+四档门禁全 PASS（收据 sha `3605f353adf9`、归档 36 份 / tag 保护 32 份），四档 diff 全 0；单测 **950/950**（+1 条契约）、check 19/19、开局三包 56,327B br、全量 UI **149/149**（墙钟 1439s）。
+
+已发布（2027-01-01 05:33 双通道）：腾讯云 `DEPLOY OK v0.11.512 … gate=reuse sha=3605f353adf9 views=4 baselines=0.11.511→0.11.512`（备份 `yidao-0.11.511-20270101-052849.tar.gz`）+ Instabox `DEPLOY PASS … bootBr=76137 bootReqs=6 … gate=reuse sha=3605f353adf9 views=4 baselines=0.11.511→0.11.512`，`smoke:online` 3/3、三端 drift 0。
 [当前开发进度](docs/2027-01-01-0500-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-01-0500-下一步待实现-豆包.md) ·
 [四档耗时监控](docs/2027-01-01-0500-四档耗时监控-豆包.md) · [文档索引](文档索引.md)
 
