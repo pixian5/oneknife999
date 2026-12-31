@@ -50,6 +50,26 @@ test("详情条两条叠层场景进了默认场景集，四档视口都有严�
   assert.equal(pkg.scripts?.["qa:order:tall"], "ORDER_STRICT=1 ORDER_VIEWPORT=390x844 node tools/focus-audit.cjs --order");
 });
 
+test("遮挡判据是五点采样，且裁剪祖先与祖先命中都豁免", () => {
+  // 0.11.499：只量中心点会漏「中心可点、边缘被别的层压住」——按钮下半截被 sticky 条压住时手表点不到。
+  assert.match(src, /const COVER_SAMPLE = \(el\) =>/);
+  assert.match(src, /\[0\.5, 0\.5, ""\]/);
+  assert.match(src, /\[0\.15, 0\.15, "左上"\],/);
+  assert.match(src, /\[0\.85, 0\.85, "右下"\]/);
+  // 落在裁剪祖先可视框外的采样点要跳过（390×844 区域节点被 overflow 裁掉右半截，不是被盖住）
+  assert.match(src, /clipsX/);
+  assert.match(src, /if \(clipped\) continue;/);
+  // 量具走注入的页内函数，不自带一份平行实现
+  assert.match(src, /window\.__focusCoverSample\(el\)/);
+  assert.match(src, /window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\}/);
+  // 自证测试要 require 这个文件，main 只能在直接运行时跑
+  assert.match(src, /if \(require\.main === module\)/);
+  assert.match(src, /module\.exports = \{ COVER_SAMPLE \}/);
+  // 明细里带 path：同容器兄弟 label 一样，只印 label 看不出是哪站
+  assert.match(src, /\$\{step\.covered\}\/\$\{step\.path\}/);
+  assert.equal(pkg.scripts?.["test:ui:focus-cover-sample"], "node tests/ui-focus-cover-sample.cjs");
+});
+
 test("严格判据包含漏站与遮挡，且命中祖先不算遮挡", () => {
   assert.match(src, /missCount === 0/);
   assert.match(src, /hit\.contains\(el\)/);

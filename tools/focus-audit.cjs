@@ -183,6 +183,69 @@ const DOM_FOCUSABLES = MARK_FOCUSABLES;
 
 // 0.11.473：按真实 Tab 键走一遍，记录每站的几何与所属容器。
 // 只报告，不判红：先量几天噪声，再决定「视觉乱跳」的阈值要不要进门禁。
+// 0.11.499：遮挡采样抽成独立的页内函数 —— 量具和自证测试（tests/ui-focus-cover-sample.cjs）
+// 用同一份实现，免得「测试证明的是另一份逻辑」。
+// 五点 = 中心 + 四角内收 15%：只量中心会漏「中心可点、边缘被别的层压住」（按钮下半截被 sticky
+// 标题条压住、卡片只盖住左半边），那种情况下玩家点在边缘点不动。
+const COVER_SAMPLE = (el) => {
+  const rect = el.getBoundingClientRect();
+  const chainOf = (hit) => {
+    // 0.11.497：把命中元素的祖先链一起带上，才能看出是谁盖的。
+    const chain = [];
+    for (let node = hit; node && node !== document.body; node = node.parentElement) {
+      chain.unshift(
+        node.id
+          ? `#${node.id}`
+          : `${node.tagName.toLowerCase()}${(node.className || "")
+              .toString()
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((c) => `.${c}`)
+              .join("")}`
+      );
+      if (chain.length >= 4) break;
+    }
+    return chain.join(">");
+  };
+  const pts = [
+    [0.5, 0.5, ""],
+    [0.15, 0.15, "左上"],
+    [0.85, 0.15, "右上"],
+    [0.15, 0.85, "左下"],
+    [0.85, 0.85, "右下"]
+  ];
+  const hits = [];
+  for (const [gx, gy, tag] of pts) {
+    const px = rect.x + rect.width * gx;
+    const py = rect.y + rect.height * gy;
+    // 视口外的点跳过：滚动列表里元素常只露一半，那不是遮挡（真被盖住的中心点仍会报）。
+    if (px < 0 || py < 0 || px >= window.innerWidth || py >= window.innerHeight) continue;
+    // 0.11.499：落在「裁剪祖先」可视框之外的采样点要跳过 —— 那是被 overflow 裁掉，不是被别的层盖住。
+    // 实测 390×844 里 Tab 走到区域节点 004 时浏览器把横向列表滚到 scrollLeft=147，节点右半截
+    // 落在 #regionList 可视框（宽 192）之外被裁，右侧两个采样点自然命中旁边的装备卡，
+    // 若按「被盖住」判红就是假红：玩家看得见的左半截完好，右半截本来就该不可见。
+    let clipped = false;
+    for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      const cs = getComputedStyle(node);
+      const clipsX = cs.overflowX !== "visible";
+      const clipsY = cs.overflowY !== "visible";
+      if (!clipsX && !clipsY) continue;
+      const box = node.getBoundingClientRect();
+      if ((clipsX && (px < box.left || px >= box.right)) || (clipsY && (py < box.top || py >= box.bottom))) {
+        clipped = true;
+        break;
+      }
+    }
+    if (clipped) continue;
+    const hit = document.elementFromPoint(px, py);
+    // 0.11.497：命中自己或祖先不算「被盖住」（元素盖不住自己的后代，那只是祖先的绘制区域）。
+    if (!hit || hit === el || el.contains(hit) || hit.contains(el)) continue;
+    hits.push(tag ? `${tag}@${chainOf(hit)}` : chainOf(hit));
+  }
+  return hits.join(" + ");
+};
+
 const TAB_STEP = () => {
   const el = document.activeElement;
   if (!el || el === document.body || el === document.documentElement) return null;
@@ -233,21 +296,9 @@ const TAB_STEP = () => {
     // 0.11.493：这一站是不是被别的层盖住了（中心点没命中自己/后代）。
     // 320×480 开店时商店卡（fixed，z-index 18）连顶栏一起盖住，Tab 却仍把顶栏算进圈里，
     // 焦点环画在卡片 sticky 标题背后——玩家看不见自己停在哪。
-    covered: (() => {
-      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-      // 0.11.497：命中自己的祖先不算「被盖住」。元素不能盖住自己的后代，出现这种情况
-      // 只是因为那个点是祖先的绘制区域（320×480 横向滚动的区域卡列表里，卡片本体就把中心点接走了），
-      // 旧判据把它算成遮挡 —— 小屏严格模式里的 2 站假红就是这么来的。
-      if (!hit || hit === el || el.contains(hit) || hit.contains(el)) return "";
-      // 0.11.497：把命中元素的祖先链一起带上，才能看出是谁盖的（只看 className 时实测只能看到「region-card」，
-      // 分不清是卡片本体、卡片内的角标，还是另一层浮层）。
-      const chain = [];
-      for (let node = hit; node && node !== document.body; node = node.parentElement) {
-        chain.unshift(node.id ? `#${node.id}` : `${node.tagName.toLowerCase()}${(node.className || "").toString().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => `.${c}`).join("")}`);
-        if (chain.length >= 4) break;
-      }
-      return chain.join(">");
-    })()
+    // 0.11.499：改用五点采样（见 COVER_SAMPLE）。页内函数在 enterGame 之后注入，
+    // 万一没注入（测试环境异常）就退回「不判遮挡」，不让量具自己崩。
+    covered: (typeof window.__focusCoverSample === "function" ? window.__focusCoverSample(el) : "")
   };
 };
 
@@ -345,7 +396,10 @@ function summarizeOrder(scene, steps, openFocus) {
   const trapped = scope && ORDER_TRAP_SCOPES.has(scope);
   const escapes = trapped ? steps.filter((step) => step.box !== scope).map((step) => `${step.box}/${step.label || step.path}`) : [];
   // 0.11.493：遮挡站。可达但看不见的站点和死站一样糟——键盘用户会停在看不见的位置。
-  const occluded = steps.filter((step) => step.covered).map((step) => `${step.covered}/${step.label || step.path}`);
+  // 0.11.499：明细里带上 path（同容器兄弟的 label 完全一样，只印 label 时看不出是哪一站被盖住）。
+  const occluded = steps
+    .filter((step) => step.covered)
+    .map((step) => `${step.covered}/${step.path}${step.label ? `「${step.label}」` : ""}`);
   return {
     scene,
     openFocus,
@@ -426,6 +480,8 @@ async function openScene(context, scene) {
     { key: SAVE_KEY, save }
   );
   await enterGame(page, BASE_URL);
+  // 0.11.499：把五点采样函数带进页面（不用 addInitScript —— 同 context 里先注册者生效的老坑）。
+  await page.evaluate(`window.__focusCoverSample = ${COVER_SAMPLE.toString()};`);
   await page.waitForTimeout(500);
   if (scene === "shop") {
     await page.keyboard.press("KeyF");
@@ -859,7 +915,12 @@ async function main() {
   process.exit(fails.length === 0 ? 0 : 1);
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error?.stack || error}\n`);
-  process.exit(2);
-});
+// 0.11.499：自证测试要 require 这个文件拿 COVER_SAMPLE，所以只在直接运行时才跑 main。
+if (require.main === module) {
+  main().catch((error) => {
+    process.stderr.write(`${error?.stack || error}\n`);
+    process.exit(2);
+  });
+}
+
+module.exports = { COVER_SAMPLE };
