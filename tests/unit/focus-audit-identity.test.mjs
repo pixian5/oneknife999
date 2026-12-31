@@ -6,8 +6,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
+const require = createRequire(import.meta.url);
 const pkg = JSON.parse(readFileSync(fileURLToPath(new URL("../../package.json", import.meta.url)), "utf8"));
 const src = readFileSync(fileURLToPath(new URL("../../tools/focus-audit.cjs", import.meta.url)), "utf8");
 
@@ -41,11 +43,25 @@ test("详情条两条叠层场景进了默认场景集，四档视口都有严�
   // 0.11.498：qa:tap 一直有 itemSheet 场景，键盘档没有；详情条又在陷阱白名单里 ⇒「管没管住」没人量过。
   assert.match(src, /scene === "item-sheet"/);
   assert.match(src, /scene === "pause-sheet"/);
-  assert.match(src, /\["title", "hud", "pause", "shop", "pause-skill", "shop-skill", "shop-settings", "shop-bestiary", "abyss-choice", "item-sheet"/);
+  // 0.11.515：默认场景集是导出常量 DEFAULT_SCENES，直接锁清单本身——0.11.498 就是这里漏了
+  // pause-sheet（只在 --scene=pause-sheet 手工能跑，门禁从没量过），当时只断言前缀的写法查不出来。
+  const { DEFAULT_SCENES } = require("../../tools/focus-audit.cjs");
+  assert.equal(DEFAULT_SCENES.length, 15);
+  assert.equal(new Set(DEFAULT_SCENES).size, 15, "默认场景集不能有重复项");
+  assert.ok(DEFAULT_SCENES.includes("item-sheet"), "默认场景集必须包含 item-sheet");
+  assert.ok(DEFAULT_SCENES.includes("pause-sheet"), "默认场景集必须包含 pause-sheet");
+  assert.equal(DEFAULT_SCENES[DEFAULT_SCENES.indexOf("item-sheet") + 1], "pause-sheet", "pause-sheet 紧随 item-sheet（两条详情条叠层挨着）");
+  // 没传 --scene 时用的就是 DEFAULT_SCENES，别又退回一份内联字面量
+  assert.match(src, /const SCENES = SCENE_ARG[\s\S]*?: DEFAULT_SCENES;/);
   // 两条场景都要单开 context：它们的夹具多塞了一件可装备件，同 context 会被先注册的存档覆盖。
   assert.match(src, /scene === "abyss-choice" \|\| scene === "item-sheet" \|\| scene === "pause-sheet"/);
   // 量不到 ≠ 判红：SKIP 前缀要走跳过分支，不能把整轮跑成异常退出。
   assert.match(src, /message\.startsWith\("SKIP:"\)/);
+  // 0.11.515：844×390 折叠侧栏下格子零尺寸、boundingBox 为 null —— 必须抛 SKIP 前缀而不是硬错误
+  assert.equal(/if \(!boxP\) throw new Error\("pause-sheet 场景取不到背包格坐标"\)/.test(src), false);
+  assert.match(src, /if \(!boxP\) throw new Error\("SKIP:pause-sheet/);
+  // item-sheet 同样：格子零尺寸时先抛 SKIP，别落到「前 8 个格没有可装备件」的误导报错
+  assert.match(src, /if \(!box\) throw new Error\("SKIP:item-sheet 本档背包格不可见/);
   assert.equal(pkg.scripts?.["qa:order:land"], "ORDER_STRICT=1 ORDER_VIEWPORT=844x390 node tools/focus-audit.cjs --order");
   assert.equal(pkg.scripts?.["qa:order:tall"], "ORDER_STRICT=1 ORDER_VIEWPORT=390x844 node tools/focus-audit.cjs --order");
 });

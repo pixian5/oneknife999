@@ -64,11 +64,28 @@ const MODAL_SCENES = {
   skills: { button: "#skillBtn", modal: "#skillModal" },
   difficulty: { button: "#difficultyBtn", modal: "#difficultyModal" }
 };
+// 0.11.515：pause-sheet 必须进默认场景集。0.11.498 写了这条场景（`--scene=pause-sheet` 手工能跑），
+// 但默认清单漏了它 —— `qa:order:strict` / `qa:release-gate` 四档从没量过「暂停+详情条」叠层，
+// 契约测试标题却写着「两条叠层场景进了默认场景集」，名不副实。现在默认 15 场景。
+const DEFAULT_SCENES = [
+  "title",
+  "hud",
+  "pause",
+  "shop",
+  "pause-skill",
+  "shop-skill",
+  "shop-settings",
+  "shop-bestiary",
+  "abyss-choice",
+  "item-sheet",
+  "pause-sheet",
+  ...Object.keys(MODAL_SCENES)
+];
 const SCENES = SCENE_ARG
   ? SCENE_ARG.split(",")
       .map((item) => item.trim())
       .filter(Boolean)
-  : ["title", "hud", "pause", "shop", "pause-skill", "shop-skill", "shop-settings", "shop-bestiary", "abyss-choice", "item-sheet", ...Object.keys(MODAL_SCENES)];
+  : DEFAULT_SCENES;
 
 // 0.11.489：深渊三选一的存档夹具（与 tests/ui-abyss-choice.cjs 同源）——清层后必定弹三选一，
 // 是「暂停 + 浮层」之外最后没量过的一种叠层（它同时也让世界暂停，作用域归属需要单独验）。
@@ -721,7 +738,9 @@ async function openScene(context, scene) {
       await slot.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }));
       await page.waitForTimeout(120);
       const box = await slot.boundingBox();
-      if (!box) return false;
+      // 0.11.515：格子零尺寸（844×390 折叠侧栏）→ 直接按「本档量不到」跳过，
+      // 别再落到「前 8 个背包格里没有可装备件」那种会误导成夹具问题的报错。
+      if (!box) throw new Error("SKIP:item-sheet 本档背包格不可见（面板折叠，取不到坐标）");
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.waitForTimeout(700);
@@ -748,6 +767,7 @@ async function openScene(context, scene) {
     // 0.11.498：「暂停 + 详情条」叠层。详情条 z-index 26 压在暂停遮罩 8 之上，而暂停时的
     // 作用域口径是「遮罩里的继续键 + 顶栏」（pauseScope）——两层同时开着时 Tab 该归谁，
     // 历史上（0.11.485 技能面板、0.11.491 商店）都是在这一类叠层上翻车的，这里补量。
+    // 0.11.515：纳入默认 15 场景（之前只在 --scene=pause-sheet 手工跑得到）。
     await page.click("#pauseBtn");
     await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
     await page.waitForTimeout(200);
@@ -756,7 +776,10 @@ async function openScene(context, scene) {
     await slotP.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }));
     await page.waitForTimeout(120);
     const boxP = await slotP.boundingBox();
-    if (!boxP) throw new Error("pause-sheet 场景取不到背包格坐标");
+    // 0.11.515：844×390 折叠侧栏下格子还在 DOM 里（count=1）但零尺寸、boundingBox 为 null。
+    // 以前这里抛的是硬错误（整轮退出码 2），把「这一档量不到」当成「量红了」，与 item-sheet 的
+    // SKIP 口径不一致；改成 SKIP 前缀，主循环记 skipped 后继续跑下一场景。
+    if (!boxP) throw new Error("SKIP:pause-sheet 本档背包格不可见（面板折叠，取不到坐标）");
     await page.mouse.move(boxP.x + boxP.width / 2, boxP.y + boxP.height / 2);
     await page.mouse.down();
     await page.waitForTimeout(700);
@@ -1285,4 +1308,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COVER_SAMPLE, isPinnedArchive, versionOfWorkflowTag, compareVersionNumbers, planArchivePrune, shouldReplaceArchive };
+module.exports = { COVER_SAMPLE, DEFAULT_SCENES, isPinnedArchive, versionOfWorkflowTag, compareVersionNumbers, planArchivePrune, shouldReplaceArchive };
