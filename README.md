@@ -7,7 +7,7 @@
 四档门禁 **224.3s** 全 PASS（收据 sha `5ed40ea12c7a`、`totalMs 224294`，每档 +2.8s），四档 diff 全 0；单测 **961/961**（收紧 1 条契约）、check 19/19、
 首屏预算 76,144B / 77,000B（余量 856B）、开局三包 56,334B br（main 36,768B）。
 
-已发布（__PUBLISH_TIME__）：__README_PUBLISH__
+已发布（2027-01-01 07:43 双通道）：腾讯云 `DEPLOY OK v0.11.515 … gate=reuse sha=5ed40ea12c7a views=4 baselines=0.11.514→0.11.515`（备份 `yidao-0.11.514-20270101-073733.tar.gz`）+ Instabox 先 `restore.sh` 8/8 后 `DEPLOY PASS … bootBr=76144 bootMargin=856B`（boot-history 第 3 条，较 0.11.514 -10B），`smoke:online` 3/3、全量 UI 149/149（墙钟 1425s）、三端 drift 0。
 
 [当前开发进度](docs/2027-01-01-0715-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-01-0715-下一步待实现-豆包.md) ·
 [暂停叠层进默认场景集](docs/2027-01-01-0715-暂停叠层进默认场景集-豆包.md) · [文档索引](文档索引.md)
