@@ -163,7 +163,13 @@ async function recordTabOrder(page) {
   for (let i = 0; i < MAX_TABS; i += 1) {
     await page.keyboard.press("Tab");
     const step = await page.evaluate(TAB_STEP);
-    if (!step) break;
+    // 0.11.490：焦点掉到 body（陷阱没装 / 漏了这一层）时 TAB_STEP 返回 null，原来直接 break——
+    // 报告只剩「2 站、两站不判」照样全绿，而屏幕上已经是完全没有焦点框的状态。
+    // 这里补一条哨兵站再收工，让逃逸检测能看见它。
+    if (!step) {
+      steps.push({ path: "@body", ancestors: [], label: "焦点掉到页面根", top: 0, left: 0, h: 0, box: "body" });
+      break;
+    }
     // 焦点陷阱开着时 Tab 会在面板内打转：一旦回到走过的站点就停，别把 60 次全刷进报告。
     if (steps.some((item) => item.path === step.path)) break;
     steps.push(step);
@@ -177,10 +183,23 @@ function summarizeOrder(scene, steps, openFocus) {
   const backSame = [];
   const backCross = [];
   const hops = [];
+  const wraps = [];
+  // 0.11.490：回绕不算逆向。焦点陷阱把 Tab 圈住后，序列的最后一跳必然从末站回到首站——
+  // 竖排布局里这一跳的 y 会跳回最上方（小屏三张祝福卡：y=319 → 136），旧判据照抄就假红。
+  // 判据改成「这一站此前没走过」才比 y：走过就是回绕，只记读数不判红。
+  // 初值要带上开屏焦点：循环闭合的那一站是「回到开屏焦点」，它此前没在 steps 里出现过，
+  // 只看 steps 会把这一跳当成新站（小屏三张竖排卡正是这样被判成逆向）。
+  const seen = new Set([openFocus?.path, steps[0]?.path].filter(Boolean));
   for (let i = 1; i < steps.length; i += 1) {
     const prev = steps[i - 1];
     const now = steps[i];
     if (now.box !== prev.box) hops.push(`${prev.box} → ${now.box}`);
+    const wrapped = seen.has(now.path);
+    seen.add(now.path);
+    if (wrapped) {
+      wraps.push(`${prev.label || prev.path} → ${now.label || now.path}`);
+      continue;
+    }
     // 逆向跳跃：下一站整体落在上一站上方 100px 以上，键盘序列和眼睛看到的顺序不一致。
     if (now.top + now.h <= prev.top - 100) {
       const pair = `${prev.label || prev.path} → ${now.label || now.path}`;
@@ -190,6 +209,14 @@ function summarizeOrder(scene, steps, openFocus) {
   }
   const unique = new Set(steps.map((step) => step.path)).size;
   const trivial = unique <= 2;
+  // 0.11.490：逃逸检测。开屏焦点落在某个浮层里时，Tab 序列必须一直留在那一层——
+  // 之前的量具只看「站点数 / 逆向 / 开屏焦点」，焦点陷阱整个没装（或中途失效）时序列会
+  // 直接走到顶栏和画布上，照样显示「N 站、0 逆向」全绿。实测在没装陷阱的页面上量过：
+  // 三张祝福卡之后 Tab 落到 body 再到顶栏，报告仍然漂亮。
+  // `pause` 豁免：暂停的作用域是「遮罩 + 顶栏」（见 modal-focus.js 的 pauseScope），跨到顶栏是设计。
+  const scope = openFocus?.box || null;
+  const trapped = scope && ORDER_TRAP_SCOPES.has(scope);
+  const escapes = trapped ? steps.filter((step) => step.box !== scope).map((step) => `${step.box}/${step.label || step.path}`) : [];
   return {
     scene,
     openFocus,
@@ -200,6 +227,8 @@ function summarizeOrder(scene, steps, openFocus) {
     backSame: trivial ? [] : backSame,
     backCross,
     hops,
+    wraps,
+    escapes,
     steps
   };
 }
@@ -397,6 +426,20 @@ async function shot(page, rect) {
 // 0.11.477：信息浮层的「开屏焦点必须在浮层里」。焦点陷阱装好时会把焦点送进浮层，
 // 但如果浮层自己没声明 tabindex，或装好时玩家已经在别处，焦点就会留在后面——键盘用户
 // 看到浮层却没落进去。这张表把「哪个场景应该落在哪个容器」写死，严格模式据此判红。
+// 0.11.490：逃逸检测只对「真模态」生效。焦点陷阱（modal-focus.js）管的容器只有下面这些：
+// 六个 aria-modal 浮层 + 暂停遮罩 + 物品详情条。商店卡 `#shopCard`、侧栏、顶栏、动作条都
+// 不是模态，Tab 在其中穿行本来就是正常路径——把它算成逃逸会让 `shop` 场景假红 8 站。
+const ORDER_TRAP_SCOPES = new Set([
+  "classModal",
+  "bestiaryModal",
+  "settingsModal",
+  "skillModal",
+  "difficultyModal",
+  "abyssBlessingModal",
+  "pauseOverlay",
+  "itemSheet"
+]);
+
 const ORDER_EXPECT_OPEN_FOCUS = {
   title: "#classModal",
   pause: "#pauseOverlay",
@@ -476,6 +519,7 @@ async function main() {
   if (ORDER_ONLY) {
     const same = orders.reduce((sum, item) => sum + item.backSame.length, 0);
     const cross = orders.reduce((sum, item) => sum + item.backCross.length, 0);
+    const escapes = orders.reduce((sum, item) => sum + item.escapes.length, 0);
     const openFocusMiss = [];
     for (const item of orders) {
       const want = ORDER_EXPECT_OPEN_FOCUS[item.scene];
@@ -485,8 +529,8 @@ async function main() {
       if (!chain.includes(want.slice(1))) openFocusMiss.push({ scene: item.scene, want, got: got || "（无）" });
     }
     process.stdout.write(
-      `\n[order] 视口 ${VIEWPORT.width}x${VIEWPORT.height} · 场景 ${SCENES.join("/")} · 同容器逆向 ${same} 处 / 跨容器逆向 ${cross} 处${
-        ORDER_STRICT ? "（严格模式：同容器逆向必须为 0）" : "（只报告，不判红）"
+      `\n[order] 视口 ${VIEWPORT.width}x${VIEWPORT.height} · 场景 ${SCENES.join("/")} · 同容器逆向 ${same} 处 / 跨容器逆向 ${cross} 处 / 逃逸 ${escapes} 站${
+        ORDER_STRICT ? "（严格模式：同容器逆向与逃逸必须为 0）" : "（只报告，不判红）"
       }\n`
     );
     for (const item of orders) {
@@ -497,11 +541,12 @@ async function main() {
         for (const step of item.steps) process.stdout.write(`    TAB  ${step.box}/${step.path} 「${step.label}」 y=${step.top}\n`);
       }
       for (const jump of [...item.backSame, ...item.backCross].slice(0, 5)) process.stdout.write(`    BACK ${jump}\n`);
+      for (const escape of item.escapes.slice(0, 5)) process.stdout.write(`    ESCAPE ${item.scene} 焦点跑到「${item.openFocus.box}」外：${escape}\n`);
     }
     for (const item of openFocusMiss) {
       process.stdout.write(`  OPENFOCUS ${item.scene} 焦点不在「${item.want}」里，实际 ${item.got}\n`);
     }
-    const ok = !ORDER_STRICT || (same === 0 && openFocusMiss.length === 0);
+    const ok = !ORDER_STRICT || (same === 0 && escapes === 0 && openFocusMiss.length === 0);
     process.stdout.write(
       `ORDER ${JSON.stringify({
         ok,
@@ -512,6 +557,7 @@ async function main() {
         touch: TOUCH ?? VIEWPORT.width <= 900,
         backSame: same,
         backCross: cross,
+        escapes,
         openFocusMiss,
         detail: orders.map(({ steps, ...rest }) => rest)
       })}\n`

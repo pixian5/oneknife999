@@ -26,9 +26,40 @@ test("默认只报告，严格模式才判红（0.11.474）", () => {
   assert.equal(pkg.scripts?.["qa:order:strict"], "ORDER_STRICT=1 node tools/focus-audit.cjs --order");
   assert.match(tool, /const ORDER_STRICT = process\.env\.ORDER_STRICT === "1"/);
   // 0.11.478：判红条件扩成「同容器逆向 0 且开屏焦点都在浮层里」，两者合成 ok 再退出。
-  assert.match(tool, /const ok = !ORDER_STRICT \|\| \(same === 0 && openFocusMiss\.length === 0\)/);
+  // 0.11.490：再加一条「逃逸 0」——焦点陷阱没装时序列会走出浮层，旧口径照样全绿。
+  assert.match(tool, /const ok = !ORDER_STRICT \|\| \(same === 0 && escapes === 0 && openFocusMiss\.length === 0\)/);
   assert.match(tool, /process\.exit\(ok \? 0 : 1\)/);
   // 两站面板没有顺序自由度，必须被排除，否则难度面板永远红。
   assert.match(tool, /const trivial = unique <= 2/);
   assert.match(tool, /if \(now\.box === prev\.box\) backSame\.push/);
+});
+
+test("逃逸量具：Tab 跑出模态即判红，但只对真模态生效（0.11.490）", () => {
+  // 逃逸只在开屏焦点落在「焦点陷阱真管的那几个容器」里时才成立。
+  // 商店卡 #shopCard、侧栏、顶栏、动作条都不是模态——把它们算进逃逸会让 shop 场景假红 8 站。
+  assert.match(tool, /const ORDER_TRAP_SCOPES = new Set\(\[/);
+  for (const id of ["classModal", "bestiaryModal", "settingsModal", "skillModal", "difficultyModal", "abyssBlessingModal", "pauseOverlay", "itemSheet"]) {
+    assert.ok(tool.includes(`"${id}"`), `${id} 必须在陷阱作用域白名单里`);
+  }
+  assert.match(tool, /const trapped = scope && ORDER_TRAP_SCOPES\.has\(scope\)/);
+  assert.match(tool, /const escapes = trapped \? steps\.filter\(\(step\) => step\.box !== scope\)/);
+  // 报告与 JSON 都要带上，否则红了也看不出是哪一站跑出去的。
+  assert.match(tool, /evasionsMaybe|逃逸 \$\{escapes\} 站/);
+  assert.match(tool, /ESCAPE \$\{item\.scene\}/);
+});
+
+test("回绕不算逆向：循环闭合那一跳必须豁免（0.11.490）", () => {
+  // 焦点陷阱把 Tab 圈住后，序列最后一跳必然从末站回到开屏焦点；竖排布局里 y 会跳回最上方。
+  // 旧判据直接比 y，于是 320×480 的三张祝福卡（y 319 → 136）被判成同容器逆向。
+  assert.match(tool, /const wrapped = seen\.has\(now\.path\);/);
+  assert.match(tool, /if \(wrapped\) \{[\s\S]*?continue;[\s\S]*?\}/);
+  // 初值必须含开屏焦点——循环闭合的那一站此前从没在 steps 里出现过。
+  assert.match(tool, /const seen = new Set\(\[openFocus\?\.path, steps\[0\]\?\.path\]\.filter\(Boolean\)\)/);
+});
+
+test("焦点掉到 body 不能再静默收工（0.11.490）", () => {
+  // 原来 TAB_STEP 对 body 返回 null 就直接 break：陷阱没装时报告只剩「2 站、两站不判」，全绿。
+  // 现在补一条 @body 哨兵站，逃逸检测才看得见「屏幕上已经没有焦点框」这种最糟的形态。
+  assert.match(tool, /if \(!step\) \{[\s\S]*?path: "@body"[\s\S]*?break;/);
+  assert.match(tool, /label: "焦点掉到页面根"/);
 });
