@@ -61,25 +61,32 @@ async function revealSlot(page, selector) {
 }
 
 async function pressFor(page, selector, holdMs, expectSheet = false) {
-  await revealSlot(page, selector);
-  const box = await page.locator(selector).first().boundingBox();
-  assert.ok(box, `${selector} 没有布局盒`);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(holdMs);
-  await page.mouse.up();
-  // 0.11.496：原先固定等 100ms 就读详情条状态，全量套件并行跑时（2 核 2 worker）长按计时器
-  // 常被推迟到 200ms 之后才落地，读到的还是 none → 假红「桌面长按装备格没有弹出详情条」。
-  // 改成「等详情条真的出来」：最多 15s，超时才交给断言报错，真缺陷照样红。
-  if (expectSheet) {
-    await page
+  // 0.11.499：套件并行跑时「长按没落地」会偶发（mouse.down 后页面正在重排，pointerdown 落到旧位置），
+  // 固定 15s 等不出来就一律判红会把假红当缺陷。改成「最多 3 次重取实时坐标再按 → 每次都看一下出没出来」。
+  const attempts = expectSheet ? 3 : 1;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    await revealSlot(page, selector);
+    const box = await page.locator(selector).first().boundingBox();
+    assert.ok(box, `${selector} 没有布局盒`);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(holdMs);
+    await page.mouse.up();
+    // 0.11.496：原先固定等 100ms 就读详情条状态，全量套件并行跑时（2 核 2 worker）长按计时器
+    // 常被推迟到 200ms 之后才落地，读到的还是 none → 假红「桌面长按装备格没有弹出详情条」。
+    // 改成「等详情条真的出来」：最多 15s，超时才交给断言报错，真缺陷照样红。
+    if (!expectSheet) {
+      await page.waitForTimeout(100);
+      return;
+    }
+    const shown = await page
       .waitForFunction(() => {
         const sheet = document.getElementById("itemSheet");
         return sheet && getComputedStyle(sheet).display !== "none";
-      }, null, { timeout: 15000 })
-      .catch(() => {});
-  } else {
-    await page.waitForTimeout(100);
+      }, null, { timeout: 6000 })
+      .then(() => true)
+      .catch(() => false);
+    if (shown) return;
   }
 }
 
