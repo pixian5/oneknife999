@@ -145,7 +145,14 @@ const TAB_STEP = () => {
     top: Math.round(rect.top),
     left: Math.round(rect.left),
     h: Math.round(rect.height),
-    box: box.id || box.tagName.toLowerCase()
+    box: box.id || box.tagName.toLowerCase(),
+    // 0.11.493：这一站是不是被别的层盖住了（中心点没命中自己/后代）。
+    // 320×480 开店时商店卡（fixed，z-index 18）连顶栏一起盖住，Tab 却仍把顶栏算进圈里，
+    // 焦点环画在卡片 sticky 标题背后——玩家看不见自己停在哪。
+    covered: (() => {
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return hit && hit !== el && !el.contains(hit) ? `${hit.id || hit.className || hit.tagName}` : "";
+    })()
   };
 };
 
@@ -219,6 +226,8 @@ function summarizeOrder(scene, steps, openFocus) {
   const scope = openFocus?.box || null;
   const trapped = scope && ORDER_TRAP_SCOPES.has(scope);
   const escapes = trapped ? steps.filter((step) => step.box !== scope).map((step) => `${step.box}/${step.label || step.path}`) : [];
+  // 0.11.493：遮挡站。可达但看不见的站点和死站一样糟——键盘用户会停在看不见的位置。
+  const occluded = steps.filter((step) => step.covered).map((step) => `${step.covered}/${step.label || step.path}`);
   return {
     scene,
     openFocus,
@@ -232,6 +241,7 @@ function summarizeOrder(scene, steps, openFocus) {
     wraps,
     escapes,
     outsideScope,
+    occluded,
     steps
   };
 }
@@ -533,6 +543,7 @@ async function main() {
     const cross = orders.reduce((sum, item) => sum + item.backCross.length, 0);
     const escapes = orders.reduce((sum, item) => sum + item.escapes.length, 0);
     const scopeMiss = orders.reduce((sum, item) => sum + item.outsideScope.length, 0);
+    const occludedCount = orders.reduce((sum, item) => sum + item.occluded.length, 0);
     const openFocusMiss = [];
     for (const item of orders) {
       const want = ORDER_EXPECT_OPEN_FOCUS[item.scene];
@@ -542,8 +553,8 @@ async function main() {
       if (!chain.includes(want.slice(1))) openFocusMiss.push({ scene: item.scene, want, got: got || "（无）" });
     }
     process.stdout.write(
-      `\n[order] 视口 ${VIEWPORT.width}x${VIEWPORT.height} · 场景 ${SCENES.join("/")} · 同容器逆向 ${same} 处 / 跨容器逆向 ${cross} 处 / 逃逸 ${escapes} 站 / 越界 ${scopeMiss} 站${
-        ORDER_STRICT ? "（严格模式：同容器逆向、逃逸与越界必须为 0）" : "（只报告，不判红）"
+      `\n[order] 视口 ${VIEWPORT.width}x${VIEWPORT.height} · 场景 ${SCENES.join("/")} · 同容器逆向 ${same} 处 / 跨容器逆向 ${cross} 处 / 逃逸 ${escapes} 站 / 越界 ${scopeMiss} 站 / 遮挡 ${occludedCount} 站${
+        ORDER_STRICT ? "（严格模式：同容器逆向、逃逸、越界与遮挡必须为 0）" : "（只报告，不判红）"
       }\n`
     );
     for (const item of orders) {
@@ -558,11 +569,14 @@ async function main() {
       for (const out of item.outsideScope.slice(0, 5)) {
         process.stdout.write(`    SCOPE ${item.scene} 焦点越出作用域（${ORDER_EXPECT_SCOPE[item.scene].join(" / ")}）：${out}\n`);
       }
+      for (const covered of item.occluded.slice(0, 5)) {
+        process.stdout.write(`    OCCL ${item.scene} 焦点站被别的层盖住（看不见）：${covered}\n`);
+      }
     }
     for (const item of openFocusMiss) {
       process.stdout.write(`  OPENFOCUS ${item.scene} 焦点不在「${item.want}」里，实际 ${item.got}\n`);
     }
-    const ok = !ORDER_STRICT || (same === 0 && escapes === 0 && scopeMiss === 0 && openFocusMiss.length === 0);
+    const ok = !ORDER_STRICT || (same === 0 && escapes === 0 && scopeMiss === 0 && occludedCount === 0 && openFocusMiss.length === 0);
     process.stdout.write(
       `ORDER ${JSON.stringify({
         ok,
@@ -575,6 +589,7 @@ async function main() {
         backCross: cross,
         escapes,
         scopeMiss,
+        occluded: occludedCount,
         openFocusMiss,
         detail: orders.map(({ steps, ...rest }) => rest)
       })}\n`

@@ -75,7 +75,10 @@ test("商店卡也是键盘作用域：Tab 只圈「商店卡 + 顶栏」（0.11
   assert.match(mod, /const SHOP_ID = "shopCard"/);
   assert.match(mod, /function shopScope\(\)/);
   // 作用域必须和暂停同构：商店卡内可操作 + 顶栏（设置/图鉴/音效/技能面板暂停中仍放行）。
-  assert.match(mod, /const list = focusablesIn\(shop\);/);
+  // 0.11.493：商店卡与暂停遮罩都开遮挡过滤——小屏商店卡是整张 fixed 卡片，会把顶栏按钮盖在
+  // 卡片背后，那些站虽然能拿到焦点却看不见也点不到，必须从 Tab 圈里剔掉。
+  assert.match(mod, /const list = focusablesIn\(shop, \{ occlusion: true \}\);/);
+  assert.match(mod, /const list = focusablesIn\(overlay, \{ occlusion: true \}\);/);
   assert.match(mod, /const top = document\.querySelector\("\.top-actions"\)/);
   // 优先级：模态浮层 > 暂停遮罩 > 商店卡（浮层永远盖在上面）。
   assert.match(mod, /const shop = modal \|\| paused \? null : shopScope\(\);/);

@@ -564,6 +564,63 @@ async function shopTabScope(browser) {
   return { stops: stops.length, shops: stops.filter((stop) => stop.inShop).length, top: stops.filter((stop) => stop.inTop).length };
 }
 
+// 0.11.493：商店卡盖住模态浮层。
+// 小屏（portrait）商店卡是 position:fixed 的全卡片，曾经给到 z-index 18；而技能/设置/图鉴/难度
+// 这些浮层走 .class-modal 的 z-index 10。于是「小屏开了商店再按 K 开技能面板」时，商店卡连同它
+// 顶部 sticky 的标题条把面板一起压在下面——焦点环画在商店卡背后，鼠标点不到面板按钮，
+// 键盘用户看得见「关闭」却不知道自己停在哪。层级口径定为：模态浮层 10 > 商店卡 9 > 暂停遮罩 8，
+// 同时商店卡仍要盖住顶栏与画布（tab 作用域里顶栏属于商店场景）。本段就是这条口径的门禁：
+//   1) 商店 + 技能面板：面板关闭按钮中心 elementFromPoint 必须落在面板内（没被商店卡盖住）；
+//   2) 商店 + 设置面板同理（另一个 modal）；
+//   3) 面板关掉、只剩商店时，商店卡的购买按钮中心必须落在商店卡内（没被反向压扁）。
+async function shopPanelLayering(browser) {
+  const { context, page } = await openPaused(browser, 320, 480);
+  await armTrap(page);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  await page.keyboard.press("KeyF");
+  await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
+  await page.waitForTimeout(200);
+
+  const probeCenter = (target) =>
+    page.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return {
+        ok: Boolean(hit && (hit === el || el.contains(hit))),
+        hit: hit ? `${hit.tagName.toLowerCase()}${hit.id ? `#${hit.id}` : ""}.${(hit.className || "").toString().split(" ")[0]}` : "(空)",
+        label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 8)
+      };
+    }, target);
+
+  // 只有技能面板能与商店叠加（K 键）；设置/图鉴走顶栏按钮，而小屏顶栏正被商店卡盖住，
+  // 且「打开设置会顺手关掉商店」——所以叠层只量技能面板这一种，其余面板的层级由 focus-audit 量。
+  await page.keyboard.press("KeyK");
+  await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
+  await page.waitForTimeout(200);
+  const skillButton = "#skillModal > .modal-close";
+  const panelHit = await probeCenter(skillButton);
+  // 面板关掉，回到「只有商店」的形态。这里故意点面板自己的关闭按钮：既能验证面板在最上层，
+  // 又能验证「关面板不解冻商店」（Esc 会连商店一起关掉，量不到只剩商店的形态）。
+  await page.click(skillButton, { timeout: 4000 });
+  await page.waitForTimeout(300);
+  const afterClose = await page.evaluate(() => ({
+    shop: !document.getElementById("shopCard")?.classList.contains("hidden"),
+    paused: document.body.classList.contains("paused")
+  }));
+  const shopOnly = await probeCenter("#shopGoods button.link-button");
+  const shopOpen = await page.evaluate(() => !document.getElementById("shopCard")?.classList.contains("hidden"));
+  await context.close();
+
+  assert.ok(shopOpen, "量层级的过程中商店自己关掉了，量具没接上");
+  assert.ok(panelHit?.ok, `小屏商店卡把技能面板的「${panelHit?.label}」压在下面（中心命中 ${panelHit?.hit}），键盘/触摸都点不到面板`);
+  assert.ok(afterClose.shop && afterClose.paused, "点面板关闭按钮把商店一起关了，叠层关闭路径串味");
+  assert.ok(shopOnly?.ok, `只剩商店时商店按钮中心被 ${shopOnly?.hit} 盖住，层级改过头了`);
+  return { panel: panelHit.label, shopHit: shopOnly.label };
+}
+
 async function main() {
   const browser = await chromium.launch(browserLaunchOptions());
   const walk = await keyboardContract(browser);
@@ -575,6 +632,7 @@ async function main() {
   const shopHandoff = await shopReasonHandoff(browser);
   const shopScope = await shopTabScope(browser);
   const shopReveal = await shopScrollReveal(browser);
+  const layering = await shopPanelLayering(browser);
   await browser.close();
   console.log(
     `PASS 暂停焦点：焦点进「继续游戏」；Tab 圈内 ${walk.slice(0, 6).join("→")}… 无死站；Enter/Esc 继续后还回 F 交互、商店没被带走`
@@ -592,6 +650,7 @@ async function main() {
     `PASS 商店 Tab 作用域：${shopScope.stops} 站 = 商店卡 ${shopScope.shops} + 顶栏 ${shopScope.top}，动作条 0 站、越界 0 站`
   );
   console.log(`PASS 商店滚动保可见：320×480 下商店卡 ${shopReveal.stops} 站全部落在滚动容器可视区内`);
+  console.log(`PASS 商店叠面板层级：320×480 商店卡不再压住浮层（「${layering.panel}」中心可点、关掉后商店仍在）；只剩商店时「${layering.shopHit}」照旧在最上层`);
   console.log(`PASS 暂停分层：后台暂停中重置同样收干净；暂停中开技能面板点暗区/关面板都不解冻（Esc 才恢复）`);
 }
 

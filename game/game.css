@@ -4148,7 +4148,7 @@ body.paused .action-bar {
     gap: 6px;
     width: min(340px, 76vw);
     height: auto;
-    z-index: 15;
+    z-index: 9;
     overflow-y: auto;
     overscroll-behavior: contain;
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
@@ -4787,7 +4787,7 @@ body.paused .action-bar {
       border-radius: 8px;
       background: linear-gradient(140deg, rgba(28, 45, 51, 0.98), rgba(20, 32, 38, 0.99));
       box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
-      z-index: 18;
+      z-index: 9;
       overflow-y: auto;
       overscroll-behavior: contain;
     }

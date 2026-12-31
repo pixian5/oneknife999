@@ -38,14 +38,26 @@ const SHOP_ID = "shopCard";
 const FOCUSABLE =
   'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-// 浮层内「真的能聚焦」的元素：可见、有尺寸、没被别的层盖住。
-function focusablesIn(root) {
+// 浮层内「真的能聚焦」的元素：可见、有尺寸、（作用域场景下）没被别的层盖住。
+// 0.11.493：`occlusion` 打开时补一道 hit-test——元素中心点必须命中它自己或它的后代。
+// 起因：320×480 开店后商店卡是 `position: fixed; z-index: 18` 的全屏浮层，卡片顶部 sticky 的
+// `.section-heading` 正好盖住顶栏，Tab 圈却仍把顶栏 5 个按钮算进来：焦点环画在卡片标题背后，
+// 键盘用户看不见自己停在哪，触摸也点不到那些位置。
+// 只在「作用域」里开启（暂停/商店），activate() 的模态首站不启用——浮层刚切 `.hidden` 那一帧
+// 还没绘制，hit-test 会误判成「被盖住」而丢掉首站焦点。
+function focusablesIn(root, { occlusion = false } = {}) {
   const out = [];
   for (const el of root.querySelectorAll(FOCUSABLE)) {
     const rect = el.getBoundingClientRect();
     if (rect.width < 4 || rect.height < 4) continue;
     const style = getComputedStyle(el);
     if (style.visibility === "hidden" || style.display === "none") continue;
+    // 滚出可视区的站点不算被遮挡：它只是需要补一次滚动（见 revealInScrollers）。
+    // 漏这一步会把「200 金币」这类卡片下沿的按钮直接从 Tab 圈里删掉——比看不见更糟。
+    if (occlusion && !clippedByScroller(el)) {
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      if (hit && hit !== el && !el.contains(hit)) continue;
+    }
     out.push(el);
   }
   return out;
@@ -57,6 +69,21 @@ function focusablesIn(root) {
 // 这里只在「真的露不出来」时补滚动：逐层看可滚动祖先（overflow-y auto/scroll），把 scrollTop 挪到
 // 刚好露出元素（+8px 余量）。**不动 window 页面滚动**——那是整页跳屏，比看不见更糟。
 const REVEAL_GAP = 8;
+
+// 元素是不是被某个可滚动祖先裁掉了（需要补滚动才露得出来）。
+function clippedByScroller(el) {
+  let node = el.parentElement;
+  const inner = el.getBoundingClientRect();
+  while (node && node !== document.body && node !== document.documentElement) {
+    const style = getComputedStyle(node);
+    if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) {
+      const outer = node.getBoundingClientRect();
+      return inner.top < outer.top || inner.bottom > outer.bottom;
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
 
 function revealInScrollers(el) {
   let node = el.parentElement;
@@ -115,9 +142,9 @@ function shopOpen() {
 function shopScope() {
   const shop = shopOpen();
   if (!shop) return null;
-  const list = focusablesIn(shop);
+  const list = focusablesIn(shop, { occlusion: true });
   const top = document.querySelector(".top-actions");
-  if (top) list.push(...focusablesIn(top));
+  if (top) list.push(...focusablesIn(top, { occlusion: true }));
   return list;
 }
 
@@ -127,9 +154,9 @@ function shopScope() {
 function pauseScope() {
   const overlay = pauseOpen();
   if (!overlay) return null;
-  const list = focusablesIn(overlay);
+  const list = focusablesIn(overlay, { occlusion: true });
   const top = document.querySelector(".top-actions");
-  if (top) list.push(...focusablesIn(top));
+  if (top) list.push(...focusablesIn(top, { occlusion: true }));
   if (!list.length && overlay.matches(FOCUSABLE)) list.push(overlay);
   return list;
 }
