@@ -51,6 +51,34 @@ function focusablesIn(root) {
   return out;
 }
 
+// 0.11.492：`focus({ preventScroll: true })` 只保证「不跳屏」，但滚动容器里的站点会停在可视区外——
+// 320×480 的商店卡内容 1755px、可视 273px（`overflow-y: auto`），Tab 到第 6 站「200 金币」时按钮
+// 下半截已经落到卡片外，焦点环只有一半；内容再多就直接看不见自己停在哪。
+// 这里只在「真的露不出来」时补滚动：逐层看可滚动祖先（overflow-y auto/scroll），把 scrollTop 挪到
+// 刚好露出元素（+8px 余量）。**不动 window 页面滚动**——那是整页跳屏，比看不见更糟。
+const REVEAL_GAP = 8;
+
+function revealInScrollers(el) {
+  let node = el.parentElement;
+  while (node && node !== document.body && node !== document.documentElement) {
+    const style = getComputedStyle(node);
+    if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) {
+      const outer = node.getBoundingClientRect();
+      const inner = el.getBoundingClientRect();
+      if (inner.top < outer.top) node.scrollTop -= outer.top - inner.top + REVEAL_GAP;
+      else if (inner.bottom > outer.bottom) node.scrollTop += inner.bottom - outer.bottom + REVEAL_GAP;
+    }
+    node = node.parentElement;
+  }
+}
+
+// 焦点 + 保可见：先 focus（不跳屏），再把滚动容器挪到露出它。
+function focusAndReveal(el) {
+  if (!el || typeof el.focus !== "function") return;
+  el.focus({ preventScroll: true });
+  revealInScrollers(el);
+}
+
 // 详情条此刻是不是开着的（inline display 控制的「模态条」）。
 function sheetOpen() {
   const el = document.getElementById(SHEET_ID);
@@ -116,7 +144,7 @@ function activate(modal) {
   const list = focusablesIn(modal);
   const first = list[0] || modal;
   if (!modal.hasAttribute("tabindex")) modal.setAttribute("tabindex", "-1");
-  first.focus({ preventScroll: true });
+  focusAndReveal(first);
 }
 
 function deactivate(modal) {
@@ -151,7 +179,7 @@ function onKeyDown(event) {
   } else {
     next = list[(index + dir + list.length) % list.length];
   }
-  next.focus({ preventScroll: true });
+  focusAndReveal(next);
 }
 
 export function installModalFocus() {

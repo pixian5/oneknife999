@@ -92,3 +92,27 @@ test("商店 Tab 作用域有真实浏览器门禁（0.11.491）", () => {
   assert.match(ui, /商店开着时 Tab 跑出了「商店卡 \+ 顶栏」作用域/);
   assert.match(ui, /const shopScope = await shopTabScope\(browser\);/);
 });
+
+test("滚动容器里的 Tab 站点必须保可见（0.11.492）", () => {
+  // `focus({ preventScroll: true })` 只保证不跳屏；320×480 商店卡 1755px 内容里第 6 站
+  // 「200 金币」会停在卡片下沿之外，焦点环只剩一半。这里锁住「补滚动」的实现与调用点。
+  assert.match(mod, /function revealInScrollers\(el\)/);
+  assert.match(mod, /function focusAndReveal\(el\)/);
+  assert.match(mod, /el\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(mod, /revealInScrollers\(el\);/);
+  // 只滚可滚动祖先，不动 window——整页跳屏比看不见更糟。
+  assert.match(mod, /\(auto|scroll\)\.test\(style\.overflowY\)/);
+  assert.match(mod, /node\.scrollTop -= /);
+  assert.match(mod, /node\.scrollTop \+= /);
+  assert.doesNotMatch(mod, /window\.scroll/, "补滚动不许动页面滚动");
+  // 开屏焦点与 Tab 换站都要走这条路径，否则只有一半场景保可见。
+  assert.match(mod, /focusAndReveal\(first\);/);
+  assert.match(mod, /focusAndReveal\(next\);/);
+});
+
+test("滚动保可见有真实浏览器门禁（0.11.492）", () => {
+  const ui = readFileSync(new URL("tests/ui-pause-focus.cjs", ROOT), "utf8");
+  assert.match(ui, /async function shopScrollReveal\(browser\)/);
+  assert.match(ui, /键盘用户看不见自己停在哪/);
+  assert.match(ui, /const shopReveal = await shopScrollReveal\(browser\);/);
+});

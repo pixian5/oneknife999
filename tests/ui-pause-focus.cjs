@@ -475,6 +475,57 @@ async function shopReasonHandoff(browser) {
 // 0.11.491：商店开着时（reason=shop，遮罩被抑制）Tab 必须留在「商店卡 + 顶栏」。
 // 之前 Tab 能一路走到动作条：普攻 / 六个技能 / 大招 / 传送在 reason=shop 时全被 input.js 拒绝，
 // 只弹一条「游戏已暂停」——和 0.11.477 修掉的暂停 8 个死站是同一类问题。
+// 0.11.492：焦点落到滚动容器里的站点时，必须让玩家看得见——
+// 320×480 的商店卡内容 1755px、可视 273px（overflow-y:auto），`focus({ preventScroll: true })`
+// 把第 6 站「200 金币」停在卡片下沿之外（button 下半截落到卡外），焦点环只剩一半。
+// 这里逐站量：站点（商店卡内）是否完整落在「最近可滚动祖先的可视区」里，并且整站仍在视口内。
+async function shopScrollReveal(browser) {
+  const { context, page } = await openPaused(browser, 320, 480);
+  await armTrap(page);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  await page.keyboard.press("KeyF");
+  await page.waitForTimeout(350);
+  const stops = [];
+  for (let i = 0; i < 10; i += 1) {
+    await page.keyboard.press("Tab");
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return null;
+      if (!el.closest("#shopCard")) return { inShop: false };
+      const inner = el.getBoundingClientRect();
+      let node = el.parentElement;
+      let clipped = false;
+      while (node && node !== document.body) {
+        const cs = getComputedStyle(node);
+        if (/(auto|scroll)/.test(cs.overflowY) && node.scrollHeight > node.clientHeight + 1) {
+          const outer = node.getBoundingClientRect();
+          if (inner.top < outer.top - 1 || inner.bottom > outer.bottom + 1) clipped = true;
+          break;
+        }
+        node = node.parentElement;
+      }
+      return {
+        inShop: true,
+        label: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 10),
+        clipped,
+        offscreen: inner.top < 0 || inner.bottom > window.innerHeight
+      };
+    });
+    if (!stop) break;
+    if (stop.inShop) stops.push(stop);
+  }
+  await context.close();
+  assert.ok(stops.length >= 5, `320×480 商店里只量到 ${stops.length} 个站点，量具没接上`);
+  const bad = stops.filter((stop) => stop.clipped || stop.offscreen);
+  assert.deepEqual(
+    bad.map((stop) => `${stop.label}${stop.clipped ? "(被滚动容器裁掉)" : ""}${stop.offscreen ? "(出视口)" : ""}`),
+    [],
+    "商店卡某站焦点落在滚动容器可视区外，键盘用户看不见自己停在哪"
+  );
+  return { stops: stops.length };
+}
+
 async function shopTabScope(browser) {
   const { context, page } = await openPaused(browser, 1280, 800);
   await armTrap(page);
@@ -523,6 +574,7 @@ async function main() {
   const handoff = await panelFocusHandoff(browser);
   const shopHandoff = await shopReasonHandoff(browser);
   const shopScope = await shopTabScope(browser);
+  const shopReveal = await shopScrollReveal(browser);
   await browser.close();
   console.log(
     `PASS 暂停焦点：焦点进「继续游戏」；Tab 圈内 ${walk.slice(0, 6).join("→")}… 无死站；Enter/Esc 继续后还回 F 交互、商店没被带走`
@@ -539,6 +591,7 @@ async function main() {
   console.log(
     `PASS 商店 Tab 作用域：${shopScope.stops} 站 = 商店卡 ${shopScope.shops} + 顶栏 ${shopScope.top}，动作条 0 站、越界 0 站`
   );
+  console.log(`PASS 商店滚动保可见：320×480 下商店卡 ${shopReveal.stops} 站全部落在滚动容器可视区内`);
   console.log(`PASS 暂停分层：后台暂停中重置同样收干净；暂停中开技能面板点暗区/关面板都不解冻（Esc 才恢复）`);
 }
 
