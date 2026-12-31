@@ -8,7 +8,8 @@
 // 本用例锁四件事：
 //   ① `overlay-metrics.js` 仍导出 `trackTopBarHeight` 且真的写 `--topbar-h`；
 //   ② `main.js` 启动时确实调用它（只写不调用等于没接上）；
-//   ③ 两个 fixed 形态的商店卡 `top` 都基于 `var(--topbar-h`，不许退回写死像素；
+//   ③ 两个 fixed 形态的商店卡 `top` 基于 `var(--topbar-h`、`bottom` 基于 `var(--actionbar-h`，
+//      不许退回写死像素（0.11.495：横屏 bottom:8px 压掉能力条 64px）；
 //   ④ 真实浏览器门禁存在（`shopTopbarReachable`，三个视口量顶栏按钮中心）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -28,7 +29,7 @@ test("顶栏高度写成 --topbar-h，并在启动时接上", () => {
   assert.match(main, /trackTopBarHeight\(\)/, "main.js 没有调用 trackTopBarHeight，变量永远不会被写入");
 });
 
-test("两种 fixed 商店卡的 top 都基于 --topbar-h（不许退回写死像素）", () => {
+test("两种 fixed 商店卡的 top 基于 --topbar-h、bottom 基于 --actionbar-h（不许退回写死像素）", () => {
   const css = read("game/game.css");
   // 收集所有 `.side-panel > section.shop-card:not(.hidden)` 块（横屏一个、竖屏 portrait 一个）。
   const blocks = [];
@@ -44,6 +45,14 @@ test("两种 fixed 商店卡的 top 都基于 --topbar-h（不许退回写死像
     const top = /(?:^|;)\s*top:\s*([^;]+);/.exec(body);
     assert.ok(top, "商店卡 fixed 块没有 top 声明");
     assert.match(top[1], /var\(--topbar-h/, `商店卡 top 写死了（${top[1].trim()}），小屏会重新盖住顶栏`);
+    // 0.11.495：横向形态原先 bottom: 8px，844×390 实测卡片底 382 / 能力条顶 318，压掉 7 个按钮 64px。
+    const bottom = /(?:^|;)\s*bottom:\s*([^;]+);/.exec(body);
+    assert.ok(bottom, "商店卡 fixed 块没有 bottom 声明");
+    assert.match(
+      bottom[1],
+      /var\(--actionbar-h/,
+      `商店卡 bottom 写死了（${bottom[1].trim()}），横屏会压住能力条`
+    );
   }
 });
 

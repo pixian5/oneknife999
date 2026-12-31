@@ -628,10 +628,13 @@ async function shopPanelLayering(browser) {
 // 商店卡从顶栏下沿展开。本段在三个视口各量一次：商店开着时顶栏 5 个按钮的中心必须命中按钮自己。
 async function shopTopbarReachable(browser) {
   const rows = [];
+  // 0.11.495：加 640×360 一档（更矮的横屏），并顺带断言卡片底边不越过能力条顶边——
+  // 横屏商店卡原先 `bottom: 8px`，844×390 实测卡片底 382 / 能力条顶 318，压掉 7 个按钮 64px。
   for (const [width, height] of [
     [320, 480],
     [390, 844],
-    [844, 390]
+    [844, 390],
+    [640, 360]
   ]) {
     const { context, page } = await openPaused(browser, width, height);
     await armTrap(page);
@@ -651,10 +654,14 @@ async function shopTopbarReachable(browser) {
           blocked.push(`${id}<-${hit ? `${hit.tagName.toLowerCase()}${hit.id ? `#${hit.id}` : ""}` : "(空)"}`);
         }
       }
+      const card = document.getElementById("shopCard").getBoundingClientRect();
+      const bar = document.querySelector(".action-bar").getBoundingClientRect();
       return {
         viewport,
         topbarH: Math.round(document.querySelector(".topbar").getBoundingClientRect().height),
-        cardTop: Math.round(document.getElementById("shopCard").getBoundingClientRect().top),
+        cardTop: Math.round(card.top),
+        cardBottom: Math.round(card.bottom),
+        barTop: Math.round(bar.top),
         blocked
       };
     }, `${width}x${height}`);
@@ -674,7 +681,14 @@ async function shopTopbarReachable(browser) {
       `${row.viewport} 商店卡 top=${row.cardTop} 没有从顶栏下沿（${row.topbarH}）开始`
     );
   }
-  return rows.map((row) => `${row.viewport}(顶栏${row.topbarH}/卡${row.cardTop})`).join(" · ");
+  // 卡片底边必须落在能力条顶边之上，否则技能/攻击/药水的状态被商店卡压掉一截。
+  const overlapping = rows.filter((row) => row.cardBottom > row.barTop);
+  assert.deepEqual(
+    overlapping.map((row) => `${row.viewport}：卡底 ${row.cardBottom} > 能力条顶 ${row.barTop}`),
+    [],
+    "商店卡压住了能力条（技能/攻击/药水按钮被盖）"
+  );
+  return rows.map((row) => `${row.viewport}(顶栏${row.topbarH}/卡${row.cardTop}-${row.cardBottom}/条${row.barTop})`).join(" · ");
 }
 
 async function main() {
@@ -708,7 +722,7 @@ async function main() {
   );
   console.log(`PASS 商店滚动保可见：320×480 下商店卡 ${shopReveal.stops} 站全部落在滚动容器可视区内`);
   console.log(`PASS 商店叠面板层级：320×480 商店卡不再压住浮层（「${layering.panel}」中心可点、关掉后商店仍在）；只剩商店时「${layering.shopHit}」照旧在最上层`);
-  console.log(`PASS 商店里顶栏可点：${topbarReach}，5 个顶栏按钮中心全部命中自身`);
+  console.log(`PASS 商店里顶栏可点、不压能力条：${topbarReach}，5 个顶栏按钮中心全部命中自身`);
   console.log(`PASS 暂停分层：后台暂停中重置同样收干净；暂停中开技能面板点暗区/关面板都不解冻（Esc 才恢复）`);
 }
 
