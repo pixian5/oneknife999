@@ -57,6 +57,10 @@ async function runOnce(browser, viewport, expectOverflowSafe) {
       const state = window.__ONEKNIFE_E2E__.modules.runtime.state;
       state.player.potion = 9;
       state.player.lastKiller = "玄烬帝尊回响";
+      // 0.11.200 起法师有「余烬护体」：第一次致命会被兜成 1 血，不进 die()，复活面板也就不出现。
+      // 本用例测的是「复活时被深层限带削瓶」这条链路，所以要先把余烬护体冷却顶满，让它这次不生效。
+      state.player.emberGuardCd = 999;
+      state.player.invulnerable = 0;
       state.player.hp = 0;
     });
     const read = () =>

@@ -656,9 +656,23 @@ async function shopTopbarReachable(browser) {
       }
       const card = document.getElementById("shopCard").getBoundingClientRect();
       const bar = document.querySelector(".action-bar").getBoundingClientRect();
+      // 0.11.496：地图栏（标题 + 停靠目标卡）也在卡片上方，商店一开不能把它整条吃掉。
+      const header = document.querySelector(".map-header").getBoundingClientRect();
+      const objective = document.getElementById("mapObjective");
+      const objCovered = [];
+      for (const node of [objective.querySelector("strong"), ...objective.querySelectorAll(".objective-checks span")]) {
+        if (!node) continue;
+        const box = node.getBoundingClientRect();
+        if (box.width < 1 || box.height < 1) continue;
+        const hit = document.elementFromPoint(box.left + Math.min(6, box.width / 2), box.top + box.height / 2);
+        if (hit && document.getElementById("shopCard").contains(hit)) objCovered.push(node.textContent.trim());
+      }
       return {
         viewport,
         topbarH: Math.round(document.querySelector(".topbar").getBoundingClientRect().height),
+        headerBottom: Math.round(header.bottom),
+        docked: objective.classList.contains("objective-docked"),
+        objCovered,
         cardTop: Math.round(card.top),
         cardBottom: Math.round(card.bottom),
         barTop: Math.round(bar.top),
@@ -681,6 +695,23 @@ async function shopTopbarReachable(browser) {
       `${row.viewport} 商店卡 top=${row.cardTop} 没有从顶栏下沿（${row.topbarH}）开始`
     );
   }
+  // 0.11.496：卡片必须从地图栏下沿开始。地图栏里停靠着「当前在打什么 + 8/8」——
+  // 844×390 实测卡片 44 起、停靠卡 42–56，标题与三项进度整条被盖（商店一开就看不到目标进度）。
+  for (const row of rows) {
+    assert.ok(
+      row.cardTop >= row.headerBottom,
+      `${row.viewport} 商店卡 top=${row.cardTop} 没有越过地图栏下沿（${row.headerBottom}）`
+    );
+  }
+  // 只对「停靠态」判：停靠的目标卡搬进了地图栏（画布外），它必须一直可见；
+  // 竖屏未停靠时目标卡还在画布里，而竖屏商店卡本来就是盖住画布的整块面板（390×844 实测 83–693），
+  // 那是产品形态、不是遮挡缺陷。
+  const objHidden = rows.filter((row) => row.docked && row.objCovered.length);
+  assert.deepEqual(
+    objHidden.map((row) => `${row.viewport}：${row.objCovered.join("、")}`),
+    [],
+    "商店开着时停靠在地图栏里的目标进度被商店卡盖住"
+  );
   // 卡片底边必须落在能力条顶边之上，否则技能/攻击/药水的状态被商店卡压掉一截。
   const overlapping = rows.filter((row) => row.cardBottom > row.barTop);
   assert.deepEqual(
@@ -722,7 +753,9 @@ async function main() {
   );
   console.log(`PASS 商店滚动保可见：320×480 下商店卡 ${shopReveal.stops} 站全部落在滚动容器可视区内`);
   console.log(`PASS 商店叠面板层级：320×480 商店卡不再压住浮层（「${layering.panel}」中心可点、关掉后商店仍在）；只剩商店时「${layering.shopHit}」照旧在最上层`);
-  console.log(`PASS 商店里顶栏可点、不压能力条：${topbarReach}，5 个顶栏按钮中心全部命中自身`);
+  console.log(
+    `PASS 商店里顶栏可点、不压能力条、不盖地图栏：${topbarReach}，5 个顶栏按钮中心全部命中自身，地图栏目标进度 0 遮挡`
+  );
   console.log(`PASS 暂停分层：后台暂停中重置同样收干净；暂停中开技能面板点暗区/关面板都不解冻（Esc 才恢复）`);
 }
 

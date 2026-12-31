@@ -72,3 +72,45 @@ export function trackTopBarHeight(root = document.documentElement) {
   }
   window.addEventListener("resize", () => syncTopBarHeight(root), { passive: true });
 }
+
+// 0.11.496：地图栏（顶栏下面那一条标题 + 停靠目标卡）也要让出来。
+//
+// 背景：`--topbar-h` 只让出了顶栏，地图栏仍在商店卡下面。0.11.202 起极矮画布的目标卡会「停靠」进
+// `.map-header` 右端（320×480、844×390 等），于是商店一开就把「当前在打什么 + 8/8」整条盖住：
+// 实测 844×390 停靠卡 597–832 / 42–56 完全落在商店卡 496–836 / 44–310 里，320×480 连地图标题一起被盖。
+// 做法：把「顶栏下沿 → 地图栏下沿」这段实际占位写成 `--mapheader-h`，商店卡的 `top` 再加这一项。
+// 用「地图栏下沿减顶栏下沿」而不是「地图栏自身高度」，是因为地图栏与顶栏之间还有一段 gap，
+// 只量高度会让卡片上沿落在 gap 里、跟标题擦边。
+
+const MAP_HEADER_SELECTOR = ".map-header";
+const DEFAULT_MAP_HEADER_BAND = 0; // 与 CSS 兜底值一致：没测到时卡片仍从顶栏下方开始
+
+let lastMapHeaderBand = -1;
+
+function syncMapHeaderBand(root = document.documentElement) {
+  const header = document.querySelector(MAP_HEADER_SELECTOR);
+  if (!header) return null;
+  const headerRect = header.getBoundingClientRect();
+  const bar = document.querySelector(TOP_BAR_SELECTOR);
+  const barBottom = bar ? bar.getBoundingClientRect().bottom : 0;
+  // 地图栏被隐藏（display:none）时高度为 0，这里归零，卡片回落到「顶栏 + 常量」的老位置。
+  const band = headerRect.height > 0 ? Math.max(0, Math.round(headerRect.bottom - barBottom)) : DEFAULT_MAP_HEADER_BAND;
+  if (band === lastMapHeaderBand) return band;
+  lastMapHeaderBand = band;
+  root.style.setProperty("--mapheader-h", `${band}px`);
+  return band;
+}
+
+// 启动时挂上：先同步一次，再跟随地图栏与顶栏尺寸（换设备方向、标题换行、停靠态切换都会触发）。
+export function trackMapHeaderBand(root = document.documentElement) {
+  const header = document.querySelector(MAP_HEADER_SELECTOR);
+  if (!header) return;
+  syncMapHeaderBand(root);
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(() => syncMapHeaderBand(root));
+    observer.observe(header);
+    const bar = document.querySelector(TOP_BAR_SELECTOR);
+    if (bar) observer.observe(bar);
+  }
+  window.addEventListener("resize", () => syncMapHeaderBand(root), { passive: true });
+}

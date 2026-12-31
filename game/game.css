@@ -4143,7 +4143,7 @@ body.paused .action-bar {
     /* 0.11.494：从顶栏下方展开，否则横屏商店卡会盖住右侧顶栏按钮（键盘能 Tab 到、手指点不到）。
        0.11.495：底部同样让出能力条——原先 bottom:8px，844×390 实测卡片底 382 越过能力条顶 318，
        把 7 个技能/攻击/药水按钮压掉 64px（竖屏早就是 calc(var(--actionbar-h) + 8px)，横屏漏了）。 */
-    top: calc(var(--topbar-h, 0px) + 8px);
+    top: calc(var(--topbar-h, 0px) + var(--mapheader-h, 0px) + 8px);
     right: 8px;
     bottom: calc(var(--actionbar-h, 88px) + 8px);
     display: flex;
@@ -4777,7 +4777,7 @@ body.paused .action-bar {
     .side-panel > section.shop-card:not(.hidden) {
       position: fixed;
       /* 0.11.494：小屏顶栏只有 33–43px 高，卡片原先 top:8px 会把它整条盖住；改成贴顶栏下沿。 */
-      top: calc(var(--topbar-h, 0px) + max(6px, env(safe-area-inset-top)));
+      top: calc(var(--topbar-h, 0px) + var(--mapheader-h, 0px) + max(6px, env(safe-area-inset-top)));
       right: 8px;
       bottom: calc(var(--actionbar-h, 88px) + 8px);
       left: 8px;

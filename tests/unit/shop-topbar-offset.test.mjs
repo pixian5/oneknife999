@@ -64,3 +64,27 @@ test("商店里顶栏可点有真实浏览器门禁", () => {
   // 三个视口：小屏两档 + 横屏一档。
   assert.match(ui, /320, 480\][\s\S]{0,80}\[390, 844\][\s\S]{0,80}\[844, 390\]/);
 });
+
+// 0.11.496：顶栏下沿还不够——地图栏（标题 + 停靠目标卡）那一行也在卡片上方。
+test("地图栏占位写成 --mapheader-h，商店卡 top 再让出这一项", () => {
+  const metrics = read("game/src/overlay-metrics.js");
+  assert.match(metrics, /export function trackMapHeaderBand/, "overlay-metrics.js 没有导出 trackMapHeaderBand");
+  assert.match(metrics, /setProperty\("--mapheader-h"/, "没有把地图栏占位写进 --mapheader-h");
+  // 用「地图栏下沿 − 顶栏下沿」而不是地图栏自身高度：中间还有 gap，只量高度会让卡片擦着标题。
+  assert.match(metrics, /headerRect\.bottom - barBottom/, "--mapheader-h 必须量到地图栏下沿，不能只量高度");
+  const main = read("game/src/main.js");
+  assert.match(main, /trackMapHeaderBand\(\)/, "main.js 没有调用 trackMapHeaderBand，变量永远不会被写入");
+
+  const css = read("game/game.css");
+  const blocks = [];
+  const re = /\.side-panel > section\.shop-card:not\(\.hidden\)\s*\{([^}]*)\}/g;
+  let match;
+  while ((match = re.exec(css))) blocks.push(match[1]);
+  const fixed = blocks.filter((body) => /position:\s*fixed/.test(body));
+  assert.ok(fixed.length >= 2, "商店卡 fixed 形态数量不对");
+  for (const raw of fixed) {
+    const body = raw.replace(/\/\*[\s\S]*?\*\//g, "");
+    const top = /(?:^|;)\s*top:\s*([^;]+);/.exec(body);
+    assert.match(top[1], /var\(--mapheader-h/, `商店卡 top 没让出地图栏（${top[1].trim()}），商店一开就盖住目标进度`);
+  }
+});
