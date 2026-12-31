@@ -74,14 +74,33 @@ async function read(page, id) {
     assert.ok(Math.abs(pressed.resource - 232) <= 1, `炎弹应消耗 8 法力，实际 ${pressed.resource}`);
     assert.ok(pressed.cooldown > 0 && pressed.cooldown <= 1.2, `炎弹应进入 1.2 秒冷却，实际 ${pressed.cooldown}`);
 
-    await sleep(700);
+    // 0.11.499：弹道飞行 + 命中判定改用条件等待（2 核并行跑时固定 sleep(700) 会偶发抢不到帧）。
+    await page.waitForFunction(
+      (id) => {
+        const st = window.__ONEKNIFE_E2E__.testApi.state();
+        const t = st.entities.find((e) => e.id === id);
+        return Boolean(t && (t.burnTimer || 0) > 0);
+      },
+      target.id,
+      { timeout: 15000, polling: 50 }
+    );
     const hit = await read(page, target.id);
     const dealt = target.hp - hit.hp;
     assert.ok(dealt > 0, "炎弹飞行后必须命中并扣血");
     assert.ok(hit.burn > 0 && hit.burn <= 3, `命中后应挂 3 秒灼烧，实际 ${hit.burn}`);
     assert.ok(hit.chipVisible, "目标状态条应显示灼烧 chip");
 
-    await sleep(3500);
+    // 0.11.499：灼烧三跳改成「等状态收敛」而不是固定 sleep(3500)。
+    // 并行负载下定时器会被推迟，固定等 3.5s 有时只吃到两跳（实测 28 ≠ 42），是假红不是数值错。
+    await page.waitForFunction(
+      (id) => {
+        const st = window.__ONEKNIFE_E2E__.testApi.state();
+        const t = st.entities.find((e) => e.id === id);
+        return Boolean(t && !((t.burnTimer || 0) > 0));
+      },
+      target.id,
+      { timeout: 20000, polling: 100 }
+    );
     const ended = await read(page, target.id);
     const burnTotal = hit.hp - ended.hp;
     const expectedBurn = 3 * Math.max(1, Math.round(dealt * 0.08));
