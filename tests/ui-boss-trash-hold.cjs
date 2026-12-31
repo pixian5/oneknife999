@@ -45,7 +45,13 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
           !entity.alive && !entity.boss && !entity.friendly && !entity.npc && Math.hypot(entity.x - boss.x, entity.y - boss.y) < 220
       );
       add.respawn = 0.12;
-      await new Promise((resolve) => setTimeout(resolve, 320));
+      // 0.11.500：原先固定等 320ms。2 核并行跑时游戏循环会被推迟，320ms 内有时只有一两帧，
+      // 复活计时没走到 → 假红「脱战后小怪未恢复复活」。改成按帧等到复活（5s 上限）。
+      const startedAt = Date.now();
+      while (Date.now() - startedAt < 5000) {
+        if (add.alive) break;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
       return { name: add.name, alive: add.alive, respawn: add.respawn };
     });
     assert.notEqual(after.missing, true, "脱战后找不到待复活的测试小怪");
