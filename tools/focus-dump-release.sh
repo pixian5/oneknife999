@@ -24,14 +24,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOG="$ROOT/.tmp-logs/focus-release-$PORT.log"
 mkdir -p "$ROOT/.tmp-logs"
 
-# 视口 → 场景集。空字符串表示走 focus-audit 的默认全量场景（14 个）。
-# 小屏沿用 `qa:order:small` 的 6 场景：320×480 下弹层本来就被裁得只剩一两站，全量跑既慢又没额外信息量。
-scenes_for(){
-  case "$1" in
-    320x480) printf '%s' "hud,pause,pause-skill,shop-skill,abyss-choice,shop" ;;
-    *)       printf '%s' "" ;;
-  esac
-}
+# 0.11.508：四档一律跑 focus-audit 的默认全量场景（14 个）。
+# 0.11.502 起小屏 320×480 沿用了 `qa:order:small` 的 6 场景，当时的理由是「弹层被裁得只剩一两站，全量跑既慢又没额外信息量」；
+# 0.11.508 实测推翻了这个假设：全量 14 场景 52s、121 站（6 场景 10s、54 站），
+# 而且 title/settings/bestiary/difficulty/item-sheet 等 8 个场景在 320×480 此前完全没进过门禁。
+# 四档合计约 225s（仍只在本地跑一次，两条部署通道靠收据复用）。
+# 基线：0.11.505 的 320×480 归档已用同版量具在 v0.11.505 worktree 重跑为 14 场景（121 站），diff 0/0/0/0。
 
 # 0.11.506：四档常态化。结果复用（0.11.505）之后每次发布门禁只跑一次，
 # 844x390（横屏动作条贴底）与 390x844（竖屏长面板）各约 50s，四档合计约 180s，可以接受。
@@ -73,15 +71,9 @@ AUDIT_FAIL=()
 for VP in "${VP_LIST[@]}"; do
   VP="$(printf '%s' "$VP" | tr -d ' ')"
   [ -z "$VP" ] && continue
-  SCENES="$(scenes_for "$VP")"
-  echo "[focus-release] 严格档 $VP${SCENES:+（场景 $SCENES）}"
-  if [ -n "$SCENES" ]; then
-    ORDER_STRICT=1 ORDER_VIEWPORT="$VP" ONEKNIFE_URL="http://127.0.0.1:$PORT/?e2e=1" \
-      node tools/focus-audit.cjs --order --scene="$SCENES" --dump="$ROOT/.tmp-logs/focus-release-$VP.json"
-  else
-    ORDER_STRICT=1 ORDER_VIEWPORT="$VP" ONEKNIFE_URL="http://127.0.0.1:$PORT/?e2e=1" \
-      node tools/focus-audit.cjs --order --dump="$ROOT/.tmp-logs/focus-release-$VP.json"
-  fi
+  echo "[focus-release] 严格档 $VP（默认全量场景）"
+  ORDER_STRICT=1 ORDER_VIEWPORT="$VP" ONEKNIFE_URL="http://127.0.0.1:$PORT/?e2e=1" \
+    node tools/focus-audit.cjs --order --dump="$ROOT/.tmp-logs/focus-release-$VP.json"
   RC=$?
   if [ "$RC" != "0" ]; then
     echo "[focus-release] $VP 严格档没通过（站点/漏站/遮挡等），退出码 $RC"

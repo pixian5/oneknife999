@@ -133,10 +133,11 @@ test("发布门禁默认比两档视口，小屏用独立场景集，逐档 diff
   const script = readFileSync(fileURLToPath(new URL("../../tools/focus-dump-release.sh", import.meta.url)), "utf8");
   // 默认两档，不是只跑桌面
   assert.match(script, /FOCUS_VIEWPORTS:-.*1280x800,320x480/, "门禁默认档必须包含小屏 320x480");
-  // 小屏场景集与 qa:order:small 保持一致（6 场景），不要另造一套
-  const smallScenes = pkg.scripts?.["qa:order:small"]?.match(/--scene=(\S+)/)?.[1];
-  assert.ok(smallScenes, "qa:order:small 必须有 --scene");
-  assert.match(script, new RegExp(`320x480\\) printf '%s' "${smallScenes.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`), "小屏档场景集应与 qa:order:small 一致");
+  // 0.11.508：四档一律跑默认全量 14 场景，不再给小屏缩减场景集。
+  // 实测 320×480 全量 14 场景 52s / 121 站（6 场景 10s / 54 站），且 8 个场景此前完全没进过小屏门禁。
+  assert.equal(/scenes_for/.test(script), false, "门禁不应再按视口缩减场景集（0.11.508 起全量）");
+  assert.equal(/--scene=/.test(script), false, "门禁四档都走默认全量场景，不传 --scene");
+  assert.match(script, /严格档 \$VP（默认全量场景）/, "日志应显式写明默认全量场景");
   // 逐档 diff，且把视口传给 diff 工具
   assert.match(script, /node tools\/focus-dump-diff\.mjs "--viewport=\$VP"/);
   // 任一档有消失站/新增漏站都要让整条门禁失败

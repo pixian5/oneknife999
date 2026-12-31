@@ -37,17 +37,28 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
         add.x = boss.x + 600;
         add.y = boss.y + 200;
       }
+      // 0.11.508：固定 setTimeout(200) 改成条件轮询（rAF 等到文案到位或超时）。
+      // 全量 UI 148/149 那次 boss-adds 在 2 worker 并行下 200ms 内没等到重绘，
+      // 读到的是上一帧的「清剿区域怪物 0/8」；隔离复跑 3/3 PASS。超时仍返回实际文案，留给断言报出来。
+      const readObjective = () => document.querySelector("#mapObjective").textContent.replace(/\s+/g, " ").trim();
+      const waitObjective = async (predicate, timeoutMs = 2500) => {
+        const started = performance.now();
+        let text = readObjective();
+        while (!predicate(text) && performance.now() - started < timeoutMs) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          text = readObjective();
+        }
+        return text;
+      };
       adds[0].x = boss.x + 230;
       adds[0].y = boss.y;
       adds[1].x = boss.x + 300;
       adds[1].y = boss.y;
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      const nearText = document.querySelector("#mapObjective").textContent.replace(/\s+/g, " ").trim();
+      const nearText = await waitObjective((text) => /首领附近还有 1 只小怪/.test(text));
       // 把 230px 的那只也推到 300px，目标卡应回到“前往首领区域”。
       adds[0].x = boss.x + 300;
       adds[1].x = boss.x + 300;
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      const farText = document.querySelector("#mapObjective").textContent.replace(/\s+/g, " ").trim();
+      const farText = await waitObjective((text) => !/首领附近还有/.test(text) && /前往首领区域完成关卡/.test(text));
       return { missing: false, nearText, farText };
     });
     assert.ok(!count.missing, "测试地图首领或小怪不足，无法验证提示");
