@@ -291,4 +291,12 @@ if [[ "$DRY_RUN" != "1" ]]; then
   fi
 fi
 
-echo "DEPLOY PASS version=$VERSION commit=$COMMIT bootBr=$ACTUAL_BYTES bootReqs=$COUNT host=$HOST $GATE_FIELDS"
+# 0.11.513：首屏预算余量进部署日志，并把线上实测 bootBr 记入 dist/boot-history.json 趋势档。
+# stdout 只回一行字段片段（bootMargin=…B bootLimit=…B）拼进 DEPLOY PASS 行；stderr 是给人看的「较上版 ±ΔB」。
+# 记录失败只降级成 bootMargin=unknown，不影响部署结论（趋势档坏了不能拦住发布）。
+BOOT_FIELDS="$(node tools/boot-history.mjs record --version "$VERSION" --commit "$COMMIT" --boot-br "$ACTUAL_BYTES" --boot-reqs "$COUNT" --budget tools/boot-budget.json --history dist/boot-history.json || true)"
+if [[ -z "$BOOT_FIELDS" ]]; then
+  echo "[boot-history] 记录失败（不影响部署结论）：dist/boot-history.json 未更新" >&2
+  BOOT_FIELDS="bootMargin=unknown"
+fi
+echo "DEPLOY PASS version=$VERSION commit=$COMMIT bootBr=$ACTUAL_BYTES bootReqs=$COUNT $BOOT_FIELDS host=$HOST $GATE_FIELDS"

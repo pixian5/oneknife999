@@ -185,7 +185,7 @@ test("两条部署通道的 DEPLOY 行都带 gate 收据摘要（0.11.511）", (
   );
   assert.match(
     instabox,
-    /DEPLOY PASS version=\$VERSION commit=\$COMMIT bootBr=\$ACTUAL_BYTES bootReqs=\$COUNT host=\$HOST \$GATE_FIELDS/,
-    "Instabox DEPLOY PASS 行没带 GATE_FIELDS"
+    /DEPLOY PASS version=\$VERSION commit=\$COMMIT bootBr=\$ACTUAL_BYTES bootReqs=\$COUNT \$BOOT_FIELDS host=\$HOST \$GATE_FIELDS/,
+    "Instabox DEPLOY PASS 行没带 BOOT_FIELDS/GATE_FIELDS"
   );
 });
