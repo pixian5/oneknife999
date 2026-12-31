@@ -1126,16 +1126,20 @@ async function main() {
         // 0.11.503：淘汰时保护「已打 tag 的版本」的归档。
         // 只按 mtime 留最近 10 份，密集发版会把上一个 tag 的基线挤掉，门禁就退化成「同一天两个小版本互比」，
         // 挡得住日内回归，挡不住跨周回归。tag 版本必须一直留着，最近 N 份只是兜底。
+        // 0.11.514：归档体量预算——钉住不能无限涨（0.11.513 已 40 份 / 36 份钉住，每版再 +4 份）。
+        // 只钉最新 FOCUS_ARCHIVE_PIN_VERSIONS 个 tag 版本（默认 6），更老的 tag 归档退钉，回到普通候选池按 mtime 竞争。
         const keepRecent = Number(process.env.FOCUS_ARCHIVE_KEEP || 10) || 10;
-        const { survivors, pinned: pinnedCount } = planArchivePrune(kept, keepRecent, isPinnedArchive);
+        const pinVersions = Number(process.env.FOCUS_ARCHIVE_PIN_VERSIONS || 6) || 6;
+        const { survivors, pinned: pinnedCount, demoted } = planArchivePrune(kept, keepRecent, isPinnedArchive, pinVersions);
         for (const item of kept) {
           if (survivors.has(item.file)) continue;
           require("node:fs").unlinkSync(require("node:path").join(archive, item.file));
         }
+        const pinNote = demoted > 0 ? `，超出钉住预算退钉 ${demoted} 份` : "";
         process.stdout.write(
           skipWrite
-            ? `ARCHIVE 保留旧档 ${archiveFile}（本次场景更少，未覆盖）· 归档 ${survivors.size} 份（tag 保护 ${pinnedCount} 份）\n`
-            : `ARCHIVE ${archiveFile} · 归档 ${survivors.size} 份（tag 保护 ${pinnedCount} 份）\n`
+            ? `ARCHIVE 保留旧档 ${archiveFile}（本次场景更少，未覆盖）· 归档 ${survivors.size} 份（tag 保护 ${pinnedCount} 份${pinNote}）\n`
+            : `ARCHIVE ${archiveFile} · 归档 ${survivors.size} 份（tag 保护 ${pinnedCount} 份${pinNote}）\n`
         );
       } catch (error) {
         process.stdout.write(`ARCHIVE 归档失败（不影响判定）：${error?.message || error}\n`);
@@ -1191,10 +1195,29 @@ function shouldReplaceArchive(oldScenes, newScenes) {
   return oldList.every((name) => newSet.has(name));
 }
 
+// 0.11.514：版本号比较（按数字段，不是字典序）——"0.11.10" 必须排在 "0.11.9" 前面；
+// 段数不同时缺的段当 0，非数字段退成字符串比较兜底。
+function compareVersionNumbers(a, b) {
+  const pa = String(a).split(".").map((n) => Number.parseInt(n, 10));
+  const pb = String(b).split(".").map((n) => Number.parseInt(n, 10));
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const x = Number.isFinite(pa[i]) ? pa[i] : 0;
+    const y = Number.isFinite(pb[i]) ? pb[i] : 0;
+    if (x !== y) return x - y;
+  }
+  return String(a).localeCompare(String(b));
+}
+
 // 0.11.503：淘汰计划（纯函数，单测直接钉）。输入按 mtime 倒序排好的 [{file, at}]，
 // 规则：先全留「钉住」的（已打 tag 的版本），剩余名额给最新的 N 份之外再按 mtime 从新到旧补满。
 // 返回 survivors（要留的文件名集合）与 pinned（钉住份数），删哪些由调用方按差集做。
-function planArchivePrune(entries, keepRecent, pinnedPredicate) {
+// 0.11.514：归档体量预算。此前钉住是「全留」→ 每发一版 +4 份只增不减；现在只钉「最新 maxPinnedVersions 个 tag 版本」
+// （按版本号数字比较），更老的钉住档案退钉（demoted）：不再保底，但仍留在普通候选池里按 mtime 竞争最近 keepRecent 份。
+// 文件总数上界 ≈ 4 × maxPinnedVersions + keepRecent（默认 6 → 24 + 10 = 34 份）。
+// 不传 / 0 / 非数 → 不设预算，保持 0.11.503 的「钉住全留」老行为（既有三参调用不受影响）。
+// 解析不出版本号的钉住文件（手工命名）不参与预算，永远钉住。
+function planArchivePrune(entries, keepRecent, pinnedPredicate, maxPinnedVersions) {
   const list = [...(entries || [])].sort((a, b) => (b.at || 0) - (a.at || 0));
   const pinned = list.filter((item) => {
     try {
@@ -1203,15 +1226,27 @@ function planArchivePrune(entries, keepRecent, pinnedPredicate) {
       return false;
     }
   });
-  const pinnedSet = new Set(pinned.map((item) => item.file));
+  const pinBudget = Math.floor(Number(maxPinnedVersions));
+  let keptPinned = pinned;
+  let demoted = 0;
+  if (Number.isFinite(pinBudget) && pinBudget > 0) {
+    const unnamed = pinned.filter((item) => versionOfWorkflowTag(item.file) === "");
+    const named = pinned.filter((item) => versionOfWorkflowTag(item.file) !== "");
+    const versions = [...new Set(named.map((item) => versionOfWorkflowTag(item.file)))].sort(compareVersionNumbers).reverse();
+    const keepVersions = new Set(versions.slice(0, pinBudget));
+    const keptNamed = named.filter((item) => keepVersions.has(versionOfWorkflowTag(item.file)));
+    keptPinned = [...unnamed, ...keptNamed];
+    demoted = named.length - keptNamed.length;
+  }
+  const pinnedSet = new Set(keptPinned.map((item) => item.file));
   // 0.11.507 实测踩坑：原先是「slots = keepRecent - 钉住份数」。已打 tag 的基线攒到 12 份（> keepRecent=10）后
   // slots 变成 0，每次门禁刚写进来的「当前版本」归档（还没打 tag、不算钉住）立刻被淘汰删掉，
   // 跨版本 diff 只能拿旧版本互比（0.11.506 / 0.11.507 两轮门禁实际比的是 0.11.505 vs 0.11.504）—— 静默假绿。
-  // 改为：钉住的基线全留，另外永远按 mtime 留最近 N 份（钉住不占这 N 个名额）。
+  // 改为：钉住的基线全留，另外永远按 mtime 留最近 N 份（钉住不占这 N 个名额；0.11.514 起钉住本身也有预算上限）。
   const slots = Math.max(1, Math.floor(Number(keepRecent)) || 10);
   const others = list.filter((item) => !pinnedSet.has(item.file));
   const survivors = new Set([...pinnedSet, ...others.slice(0, slots).map((item) => item.file)]);
-  return { survivors, pinned: pinnedSet.size };
+  return { survivors, pinned: pinnedSet.size, demoted };
 }
 
 // 0.11.503：判断一份归档是否要「钉住」（不打 tag 就淘汰）。两条来源：
@@ -1250,4 +1285,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COVER_SAMPLE, isPinnedArchive, versionOfWorkflowTag, planArchivePrune, shouldReplaceArchive };
+module.exports = { COVER_SAMPLE, isPinnedArchive, versionOfWorkflowTag, compareVersionNumbers, planArchivePrune, shouldReplaceArchive };
