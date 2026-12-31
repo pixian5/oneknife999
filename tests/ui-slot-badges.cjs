@@ -72,6 +72,11 @@ async function boot(browser, viewport) {
   await waitForDeferredCss(page);
   await page.waitForFunction(() => !document.body.classList.contains("class-revealing"), { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(400);
+  // 0.11.500：装备格是异步渲染的（并行负载下 400ms 常常不够，PROBE 读到 0 格就报「没渲染出来」假红）。
+  // 改成等「至少 6 格」再采集；等不到才让下面的断言报错（真缺陷照样红）。
+  await page
+    .waitForFunction(() => document.querySelectorAll("#equipmentGrid .equipment-slot").length >= 6, null, { timeout: 15000 })
+    .catch(() => {});
   return { context, page, pageErrors };
 }
 

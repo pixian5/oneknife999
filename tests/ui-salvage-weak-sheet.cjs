@@ -22,15 +22,26 @@ const seed = () => {
 };
 
 // 详情条只由「长按 480ms」触发（短按=穿戴），桌面与触屏都走 pointerdown 长按。
-const longPress = async (page, locator) => {
-  // 背包在 1280×900 下位于折叠线以下（实测格子 y≈1043），不先滚进来鼠标事件打不到。
-  await locator.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(120);
-  const box = await locator.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(620);
-  await page.mouse.up();
+// 0.11.500：并行跑时 mouse.down 可能落在重排前的旧位置，长按计时器没被触发 → 详情条永远不弹，
+// 15s 超时把假红当缺陷。改成「最多 3 次重取实时坐标再按，每次看详情条出没出来」（与 ui-item-sheet 同一做法）。
+const longPress = async (page, locator, until) => {
+  const attempts = until ? 3 : 1;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    // 背包在 1280×900 下位于折叠线以下（实测格子 y≈1043），不先滚进来鼠标事件打不到。
+    await locator.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(120);
+    const box = await locator.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(620);
+    await page.mouse.up();
+    if (!until) return;
+    const shown = await page
+      .waitForFunction(until, null, { timeout: 6000 })
+      .then(() => true)
+      .catch(() => false);
+    if (shown) return;
+  }
 };
 
 const sheetState = (page) =>
@@ -60,7 +71,7 @@ const sheetState = (page) =>
     await ensureDeferredCss(page);
     await page.evaluate(seed);
 
-    await longPress(page, page.locator("#inventoryGrid .inventory-slot").first());
+    await longPress(page, page.locator("#inventoryGrid .inventory-slot").first(), () => document.querySelector("#itemSheet")?.style.display === "flex");
     await page.waitForFunction(() => document.querySelector("#itemSheet")?.style.display === "flex", null, { timeout: 15000 });
     // 长按会压制 700ms 的网格点击，等过去再点工具行按钮。
     await page.waitForTimeout(800);
@@ -101,7 +112,7 @@ const sheetState = (page) =>
       ];
       window.__ONEKNIFE_E2E__.testApi.renderAll();
     });
-    await longPress(page, page.locator("#inventoryGrid .inventory-slot").first());
+    await longPress(page, page.locator("#inventoryGrid .inventory-slot").first(), () => document.querySelector("#itemSheet")?.style.display === "flex");
     await page.waitForFunction(() => document.querySelector("#itemSheet")?.style.display === "flex", null, { timeout: 15000 });
     await page.waitForTimeout(800);
     await page.locator("#inventoryGrid .salvage-weak").click();
