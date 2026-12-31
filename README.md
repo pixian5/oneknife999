@@ -3,6 +3,7 @@
 **收据写进部署日志**。`focus-gate-check.sh` 新增 `--summary`（只读收据打印 `sha=<12位> views=<档数> baselines=<旧→新>`，箭头去空格、四档一致折叠、不一致逐视口、收据缺失给占位，退出码恒 0）；
 腾讯云 `DEPLOY OK` 行与 Instabox `DEPLOY PASS` 行尾追加 `gate=reuse|run|skip` + 收据摘要（跳过门禁只有 `gate=skip`，不借旧收据冒充）。
 四档门禁 **209s** 全 PASS（收据 sha `d8b64d3402df`、归档 32 份 / tag 保护 28 份），四档 diff 全 0；单测 **949/949**（+4 条契约）、check 19/19、开局三包 56,371B br、全量 UI **149/149**（墙钟 1414s）。
+已发布（2027-01-01 04:52 双通道）：腾讯云 `DEPLOY OK v0.11.511 … gate=reuse sha=d8b64d3402df views=4 baselines=0.11.510→0.11.511`（备份 `yidao-0.11.510-20270101-044219.tar.gz`）+ Instabox `DEPLOY PASS … bootBr=76181 … gate=reuse sha=d8b64d3402df views=4 baselines=0.11.510→0.11.511`（首发撞沙箱重启 502，`restore.sh` 8/8 后重发成功），`smoke:online` 3/3、三端 drift 0。
 [当前开发进度](docs/2027-01-01-0415-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-01-0415-下一步待实现-豆包.md) ·
 [收据写进部署日志](docs/2027-01-01-0415-收据写进部署日志-豆包.md) · [文档索引](文档索引.md)
 
