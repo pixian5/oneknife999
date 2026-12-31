@@ -1087,7 +1087,24 @@ async function main() {
         require("node:fs").mkdirSync(archive, { recursive: true });
         const version = require("node:fs").readFileSync("VERSION", "utf8").trim() || "unknown";
         const name = `${version}-${VIEWPORT.width}x${VIEWPORT.height}.json`;
-        require("node:fs").writeFileSync(require("node:path").join(archive, name), dumpText, "utf8");
+        const archiveFile = require("node:path").join(archive, name);
+        const newScenes = orders.map((item) => item.scene);
+        let skipWrite = false;
+        if (require("node:fs").existsSync(archiveFile)) {
+          try {
+            const existing = JSON.parse(require("node:fs").readFileSync(archiveFile, "utf8"));
+            const oldScenes = (existing.scenes || []).map((item) => item.scene);
+            if (!shouldReplaceArchive(oldScenes, newScenes)) {
+              skipWrite = true;
+              process.stdout.write(
+                `ARCHIVE 跳过写入 ${archiveFile}：本次只有 ${newScenes.length} 个场景，已有更全的 ${oldScenes.length} 场景归档（0.11.507 保护）\n`
+              );
+            }
+          } catch (error) {
+            // 旧档读不出来（坏 JSON）就当没有，直接覆盖
+          }
+        }
+        if (!skipWrite) require("node:fs").writeFileSync(archiveFile, dumpText, "utf8");
         const kept = require("node:fs")
           .readdirSync(archive)
           .filter((file) => file.endsWith(".json"))
@@ -1103,7 +1120,9 @@ async function main() {
           require("node:fs").unlinkSync(require("node:path").join(archive, item.file));
         }
         process.stdout.write(
-          `ARCHIVE ${require("node:path").join(archive, name)} · 归档 ${survivors.size} 份（tag 保护 ${pinnedCount} 份）\n`
+          skipWrite
+            ? `ARCHIVE 保留旧档 ${archiveFile}（本次场景更少，未覆盖）· 归档 ${survivors.size} 份（tag 保护 ${pinnedCount} 份）\n`
+            : `ARCHIVE ${archiveFile} · 归档 ${survivors.size} 份（tag 保护 ${pinnedCount} 份）\n`
         );
       } catch (error) {
         process.stdout.write(`ARCHIVE 归档失败（不影响判定）：${error?.message || error}\n`);
@@ -1147,6 +1166,17 @@ async function main() {
 }
 
 // 0.11.499：自证测试要 require 这个文件拿 COVER_SAMPLE，所以只在直接运行时才跑 main。
+// 0.11.507：归档覆盖策略（纯函数）。同版本同视口的归档只能被「更全或相同」的场景集覆盖：
+// 临时探针（`--scene=hud,pause --dump=…`）只有 2 个场景，覆盖掉 14 场景的发布基线后，
+// 下一版拿完整场景去 diff 时缺的 12 个场景会被 quietly continue —— 汇总仍是 0 变化、退出码 0（假绿）。
+// 判据：旧场景集是新场景集的子集（含相等）才允许覆盖；否则保留更全的旧档。
+function shouldReplaceArchive(oldScenes, newScenes) {
+  const oldList = Array.isArray(oldScenes) ? oldScenes : [];
+  const newSet = new Set(Array.isArray(newScenes) ? newScenes : []);
+  if (oldList.length === 0) return true;
+  return oldList.every((name) => newSet.has(name));
+}
+
 // 0.11.503：淘汰计划（纯函数，单测直接钉）。输入按 mtime 倒序排好的 [{file, at}]，
 // 规则：先全留「钉住」的（已打 tag 的版本），剩余名额给最新的 N 份之外再按 mtime 从新到旧补满。
 // 返回 survivors（要留的文件名集合）与 pinned（钉住份数），删哪些由调用方按差集做。
@@ -1160,7 +1190,11 @@ function planArchivePrune(entries, keepRecent, pinnedPredicate) {
     }
   });
   const pinnedSet = new Set(pinned.map((item) => item.file));
-  const slots = Math.max(0, (Number(keepRecent) || 10) - pinnedSet.size);
+  // 0.11.507 实测踩坑：原先是「slots = keepRecent - 钉住份数」。已打 tag 的基线攒到 12 份（> keepRecent=10）后
+  // slots 变成 0，每次门禁刚写进来的「当前版本」归档（还没打 tag、不算钉住）立刻被淘汰删掉，
+  // 跨版本 diff 只能拿旧版本互比（0.11.506 / 0.11.507 两轮门禁实际比的是 0.11.505 vs 0.11.504）—— 静默假绿。
+  // 改为：钉住的基线全留，另外永远按 mtime 留最近 N 份（钉住不占这 N 个名额）。
+  const slots = Math.max(1, Math.floor(Number(keepRecent)) || 10);
   const others = list.filter((item) => !pinnedSet.has(item.file));
   const survivors = new Set([...pinnedSet, ...others.slice(0, slots).map((item) => item.file)]);
   return { survivors, pinned: pinnedSet.size };
@@ -1202,4 +1236,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { COVER_SAMPLE, isPinnedArchive, versionOfWorkflowTag, planArchivePrune };
+module.exports = { COVER_SAMPLE, isPinnedArchive, versionOfWorkflowTag, planArchivePrune, shouldReplaceArchive };

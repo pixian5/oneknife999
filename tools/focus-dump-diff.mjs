@@ -9,6 +9,11 @@
 //   node tools/focus-dump-diff.mjs            # 自动取 dist/focus-dump 里同一视口最新的两份
 //   node tools/focus-dump-diff.mjs --viewport=320x480   # 指定视口取最新两份（0.11.502：多档门禁按视口比）
 //   npm run qa:dump:diff
+//
+// 0.11.507：场景集必须两边一致，缺场景的比对不算通过。
+// 由来：临时探针（如 `--scene=hud,pause --dump=…`）会把同版本的归档覆盖成只含 2 个场景的小清单；
+// 下一版拿完整 14 场景去比时，缺的 12 个场景只会打印一句「A 里没有这个场景」就 continue，
+// 汇总仍是「DIFF 新增 0 / 消失 0」、退出码 0 —— 假绿。实测：2 场景 vs 6 场景照样 rc=0。
 import fs from "node:fs";
 import path from "node:path";
 
@@ -39,17 +44,30 @@ function pickLatestPair(wantedViewport = "") {
   if (!fs.existsSync(ARCHIVE)) {
     throw new Error(`没有 ${ARCHIVE}/ 归档。先跑一次：npm run qa:order:dump`);
   }
+  // 0.11.507：排序从「只看 mtime」改成「先版本号（数值比较）再 mtime」。
+  // 实测同一毫秒写出的两份归档 mtime 相同、排序不确定，会把旧版本当成 B（最新）；
+  // 版本号在文件名里本来就有且唯一，按它排才可复现。
   const files = fs
     .readdirSync(ARCHIVE)
     .filter((name) => name.endsWith(".json"))
     .map((name) => ({ name, at: fs.statSync(path.join(ARCHIVE, name)).mtimeMs }))
-    .sort((a, b) => b.at - a.at);
+    .sort((a, b) => cmpVersion(versionOfArchive(b.name), versionOfArchive(a.name)) || b.at - a.at);
   // 指定视口时不按「全目录不足两份」判死：某个视口可能刚加进多档门禁，本来就只有一份。
   if (files.length < 2 && !wantedViewport) throw new Error(`${ARCHIVE}/ 里不足两份清单（现有 ${files.length} 份）`);
   // 同一视口取最新的两份，避免拿桌面档跟小屏档比
   const viewOf = (name) => (name.match(/(\d+x\d+)\.json$/) || [])[1] || "?";
   const viewport = wantedViewport || viewOf(files[0].name);
   const same = files.filter((item) => viewOf(item.name) === viewport).slice(0, 2);
+  // 0.11.507：新鲜度守卫。归档淘汰曾经把「刚写进来的当前版本归档」删掉（钉住份数挤占最近名额），
+  // 门禁 diff 于是静默拿两个旧版本互比还报 PASS。自动挑选时要求最新一份归档的版本号 == VERSION。
+  const current = readCurrentVersion();
+  const newest = same[0];
+  if (current && !newest) {
+    return { viewport, missing: { current } };
+  }
+  if (current && newest && versionOfArchive(newest.name) !== current) {
+    return { viewport, stale: { newest: versionOfArchive(newest.name), file: newest.name, current } };
+  }
   if (same.length < 2) {
     if (wantedViewport) return { viewport, firstArchive: same.length };
     throw new Error(`${ARCHIVE}/ 里视口 ${viewport} 只有一份清单`);
@@ -57,16 +75,56 @@ function pickLatestPair(wantedViewport = "") {
   return { a: path.join(ARCHIVE, same[1].name), b: path.join(ARCHIVE, same[0].name) };
 }
 
+function versionOfArchive(name) {
+  return (name.match(/^(.+?)-\d+x\d+\.json$/) || [])[1] || "";
+}
+
+// 版本号按数值段比较（0.11.10 > 0.11.9，不能按字符串比）；解析不出数字的段按 0
+function cmpVersion(a, b) {
+  const pa = String(a || "").split(".").map((seg) => Number(seg) || 0);
+  const pb = String(b || "").split(".").map((seg) => Number(seg) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+function readCurrentVersion() {
+  try {
+    return fs.readFileSync("VERSION", "utf8").trim();
+  } catch (error) {
+    return ""; // 临时目录/单测里没有 VERSION：不启用新鲜度守卫
+  }
+}
+
 function main() {
   const argv = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
   const viewportArg = (process.argv.find((arg) => arg.startsWith("--viewport=")) || "").slice("--viewport=".length);
   const pair = argv.length >= 2 ? { a: argv[0], b: argv[1] } : pickLatestPair(viewportArg);
+  if (pair && pair.stale) {
+    process.stdout.write(
+      `!! 最新归档是 ${pair.stale.newest}（${pair.stale.file}），当前 VERSION 是 ${pair.stale.current} —— ` +
+        `本次门禁的归档没有落盘（被归档淘汰挤掉？），这次比对不算新鲜，判不通过\n`
+    );
+    process.exit(1);
+  }
+  if (pair && pair.missing) {
+    process.stdout.write(
+      `!! 当前版本 ${pair.missing.current} 在 ${ARCHIVE}/ 里还没有任何 ${pair.viewport} 归档 —— 无从比对，判不通过\n`
+    );
+    process.exit(1);
+  }
   if (pair && pair.firstArchive !== undefined) {
     process.stdout.write(`[diff] ${pair.viewport} 只有 ${pair.firstArchive} 份归档（首次归档），跳过跨版本比对\n`);
     process.exit(0);
   }
   const A = loadDump(pair.a);
   const B = loadDump(pair.b);
+  // 0.11.507：两边的场景集必须一致；缺的场景根本没比过，不能算通过
+  const sceneOnlyA = [...A.byScene.keys()].filter((name) => !B.byScene.has(name));
+  const sceneOnlyB = [...B.byScene.keys()].filter((name) => !A.byScene.has(name));
+  const incomparable = sceneOnlyA.length > 0 || sceneOnlyB.length > 0;
 
   const lines = [];
   let added = 0;
@@ -79,6 +137,14 @@ function main() {
   lines.push(`B ${B.file}（${B.payload.viewport || "?"} · ${B.payload.stops} 站）`);
   if ((A.payload.viewport || "") !== (B.payload.viewport || "")) {
     lines.push(`!! 视口不同（${A.payload.viewport} vs ${B.payload.viewport}），站点数差异多半只是布局变化`);
+  }
+  if (incomparable) {
+    lines.push(
+      `!! 场景集不一致（A ${A.byScene.size} 场景 / B ${B.byScene.size} 场景）` +
+        `${sceneOnlyA.length ? ` · A 独有 ${sceneOnlyA.length} 个：${sceneOnlyA.join(",")}` : ""}` +
+        `${sceneOnlyB.length ? ` · B 独有 ${sceneOnlyB.length} 个：${sceneOnlyB.join(",")}` : ""}` +
+        ` —— 缺的场景没有被比对，不算通过`
+    );
   }
   const scenes = new Set([...A.byScene.keys(), ...B.byScene.keys()]);
   for (const scene of scenes) {
@@ -117,11 +183,12 @@ function main() {
   }
 
   lines.push(
-    `\nDIFF 新增 ${added} / 消失 ${removed} / 位移 ${moved} / 漏站变化 ${missedDelta === 0 ? "0" : `${missedDelta > 0 ? "+" : ""}${missedDelta}`}`
+    `\nDIFF 新增 ${added} / 消失 ${removed} / 位移 ${moved} / 漏站变化 ${missedDelta === 0 ? "0" : `${missedDelta > 0 ? "+" : ""}${missedDelta}`}` +
+      (incomparable ? ` · 场景集不一致（未比对 ${sceneOnlyA.length + sceneOnlyB.length} 个场景，不算通过）` : "")
   );
   process.stdout.write(`${lines.join("\n")}\n`);
-  // 有消失站或新增漏站时返回 1，便于挂到脚本里当守卫
-  process.exit(removed > 0 || missedDelta > 0 ? 1 : 0);
+  // 有消失站 / 新增漏站 / 场景集不一致时返回 1，便于挂到脚本里当守卫
+  process.exit(removed > 0 || missedDelta > 0 || incomparable ? 1 : 0);
 }
 
 try {
