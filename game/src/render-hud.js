@@ -206,13 +206,15 @@ export function renderTarget() {
   const wardText = wardActive ? ` · 禁门力场 -${Math.round((1 - ward.damageMult) * 100)}%` : "";
   // 0.11.535：目标提示里含普攻 / 前往出口键位；键位必须进签名，否则改键后这里会早退，
   // 玩家继续看到「按 X 攻击 / 卡/按 T」的旧键提示直到目标或通关状态变化。
-  // 0.11.546：签名里的血量与展示同用 Math.round——此前用 Math.ceil，6.0 → 5.4 时两者 ceil 都是 6，
-  // 签名不变早退，目标栏仍显示「6/10」而实际应为「5/10」（分数血量）。
+  // 0.11.551：血量显示与签名统一用 Math.ceil（与头顶铭牌 / 悬停面板 / 玩家 HUD 同源）。
+  // 0.11.546 只把目标栏改成了 Math.round，导致同一只怪 hp=5.4 时头顶铭牌「6 / 10」、
+  // 目标栏「5/10」两块屏内数字打架；且存活单位若用 round 会在 0.4 血时显示 0/10。
+  // 签名与展示继续同函数同精度：ceil 跨整数即触发重绘，不会早退。
   if (
     state &&
     !panelChanged(
       $("targetText"),
-      `${state.player.targetId}|${target ? Math.max(0, Math.round(target.hp)) : 0}|${dist}|${autoApproach ? 1 : 0}|${abyssCleared ? nextFloor : 0}|${wardActive ? 1 : 0}|${keyLabel("attack")}|${keyLabel("travel")}`
+      `${state.player.targetId}|${target ? Math.max(0, Math.ceil(target.hp)) : 0}|${dist}|${autoApproach ? 1 : 0}|${abyssCleared ? nextFloor : 0}|${wardActive ? 1 : 0}|${keyLabel("attack")}|${keyLabel("travel")}`
     )
   )
     return;
@@ -229,7 +231,7 @@ export function renderTarget() {
     const inRange = dist <= range;
     setText(
       $("targetHint"),
-      `${Math.max(0, Math.round(target.hp))}/${target.maxHp} · 距 ${dist} · ${inRange ? "射程内" : `超射程 ${range}`}${autoApproach && !inRange ? " · 自动接近中" : ""}${wardText}`
+      `${Math.max(0, Math.ceil(target.hp))}/${target.maxHp} · 距 ${dist} · ${inRange ? "射程内" : `超射程 ${range}`}${autoApproach && !inRange ? " · 自动接近中" : ""}${wardText}`
     );
     setStyle($("targetHint"), "color", wardActive ? "#e7b36b" : inRange ? "var(--muted)" : "#e08a72");
   } else {

@@ -81,13 +81,25 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
       }
     }
     {
-      // 0.11.546：目标栏缓存签名曾用 Math.ceil(hp) 而展示用 Math.round(hp)：
-      // 6.0 → 5.4 一格内 ceil 都是 6，签名不变导致早退，提示仍停在「6/10」，应为「5/10」。
+      // 0.11.551：目标栏血量统一回与怪物铭牌 / 悬停面板 / 玩家 HUD 一致的 Math.ceil。
+      // 0.11.546 只把目标栏改成了 Math.round，导致同一只怪血量 5.4 时：
+      // 头顶铭牌（Math.ceil 缓存签名 + Math.ceil 文案）显示「6 / 10」，目标栏却显示「5/10」；
+      // 6.0 → 5.4 时铭牌签名 ceil 不变也不重建。统一 ceil 后存活单位不会显示 0，且两处数字一致。
       const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       try {
+        await page.addInitScript(() => {
+          window.__HP_TEXTS__ = [];
+          const proto = CanvasRenderingContext2D.prototype;
+          const origFillText = proto.fillText;
+          proto.fillText = function (text, ...rest) {
+            const value = String(text).trim();
+            if (/^\d+\s*\/\s*\d+$/.test(value)) window.__HP_TEXTS__.push(value);
+            return origFillText.apply(this, [text, ...rest]);
+          };
+        });
         await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
         await page.locator('[data-class="warrior"]').click();
         await waitForDeferredCss(page);
@@ -110,6 +122,8 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
         await page.waitForFunction(() => (document.querySelector("#targetHint")?.textContent || "").startsWith("6/10"), null, {
           timeout: 5000
         });
+        // 等头顶铭牌在 hp=6 时重建一次，拿到同一只怪（maxHp=10）的铭牌血量文本。
+        await page.waitForFunction(() => (window.__HP_TEXTS__ || []).includes("6 / 10"), null, { timeout: 5000 });
         await page.evaluate(() => {
           const api = window.__ONEKNIFE_E2E__;
           const s = api.modules.runtime.state;
@@ -118,10 +132,29 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
           api.testApi.renderAll();
         });
         await page.waitForTimeout(200);
-        const hint = await page.evaluate(() => document.querySelector("#targetHint")?.textContent || "");
-        assert.ok(hint.startsWith("5/10"), `目标血量 6 → 5.4 时提示应按 Math.round 刷新为 5/10，实际仍停在：${hint}`);
+        const observed = await page.evaluate(() => ({
+          hint: document.querySelector("#targetHint")?.textContent || "",
+          plates: window.__HP_TEXTS__ || []
+        }));
+        const hintMatch = observed.hint.match(/^(\d+)\/(\d+)/);
+        const plateMatch = [...observed.plates]
+          .reverse()
+          .map((text) => text.match(/^(\d+)\s*\/\s*(\d+)$/))
+          .find((match) => match && Number(match[2]) === 10);
+        assert.ok(hintMatch, `目标栏缺少血量数字：${observed.hint}`);
+        assert.ok(plateMatch, `未捕获到 maxHp=10 的怪物铭牌血量文本：${JSON.stringify(observed.plates)}`);
+        assert.equal(
+          Number(hintMatch[1]),
+          6,
+          `目标血量 6 → 5.4 时目标栏应与头顶铭牌（${plateMatch[0]}）统一按 Math.ceil 显示 6/10，实际：${observed.hint}`
+        );
+        assert.equal(
+          Number(hintMatch[1]),
+          Number(plateMatch[1]),
+          `目标栏与头顶铭牌血量取整不一致：目标栏 ${observed.hint} vs 铭牌 ${plateMatch[0]}`
+        );
         assert.deepEqual(errors, [], "分数血量用例：页面异常");
-        process.stdout.write(`TARGET HINT fractional: PASS · ${hint}\n`);
+        process.stdout.write(`TARGET HINT fractional: PASS · ${observed.hint} · 铭牌 ${plateMatch[0]}\n`);
       } finally {
         await context.close();
       }
