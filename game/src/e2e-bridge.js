@@ -41,6 +41,9 @@ export function installE2EBridge(deps) {
     enhanceItem,
     salvageItem,
     getViewZoom,
+    loadGame,
+    loadRender,
+    restartFrame,
     activeHero,
     MAP_CLEAR_RULES,
     playerMaxHp,
@@ -120,7 +123,9 @@ export function installE2EBridge(deps) {
       render: { renderAll, spriteHeight, getCamera, getViewScale, worldView },
       persist: { persistGame },
       // 0.11.318：die 也透出——「真死一次」的用例不该靠压血赌主循环那一帧（见 ui-abyss-hud-gate）。
-      main: { updateEntities, checkMapCompletion, defeat, die },
+      // 0.11.528：顺序档焦点门禁在 title 页内读档转基线页（复用同一张已启动页，不再重开整页）；
+      // 只透出生产 loadGame / loadRender，测试不另造状态机。
+      main: { updateEntities, checkMapCompletion, defeat, die, loadGame, loadRender, restartFrame },
       // 0.11.87：引导推进只有 export 函数，测试拿不到同一个模块实例
       // （0.10.26 记过：动态 import 会拿到第二份，影响大）。这里直接透出生产函数，
       // 让「1–3 步静默、99 步必弹」可以在真实流程里闭环验证，而不是只靠源码字符串断言。

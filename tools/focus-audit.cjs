@@ -19,7 +19,7 @@
 // 退出码：0 全过；1 有「无可见焦点指示」的元素；2 环境不满足（本地服务没起）。
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("../tests/browser-options.cjs");
-const { enterGame } = require("../tests/game-entry.cjs");
+const { enterGame, ensureDeferredCss } = require("../tests/game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -564,6 +564,97 @@ async function enterAbyssFixture(page) {
   });
 }
 
+// 0.11.528：顺序档 title 页量完后，不关页——在页内写入 mage 基线存档并调生产 loadGame() 转成基线页，
+// 后续 13 个复用场景（hud/各叠层/详情条/abyss-choice）全部吃这张页，省掉整页 newPage + goto + 冷启动。
+// 只走测试桥已经透出的生产 loadGame / loadRender；读取/状态机/落图/HUD 渲染与正常读档同一条路径。
+async function enterBaselineFixture(page) {
+  // title 量完后主循环冻结了 rAF（freezeGameLoop）；读档要跑首帧门闩/布局/deferred CSS 稳定帧，先还原。
+  await page.evaluate(() => {
+    if (window.__focusOriginalRaf) {
+      window.requestAnimationFrame = window.__focusOriginalRaf;
+      window.__focusOriginalRaf = null;
+    }
+  });
+  const save = makeSave();
+  await page.evaluate(
+    ({ key, save }) => {
+      localStorage.setItem(key, JSON.stringify(save));
+      sessionStorage.setItem("__focusSeeded", "1");
+    },
+    { key: SAVE_KEY, save }
+  );
+  // 注意：loadGame / loadRender 分两次 page.evaluate 调用并把结果包成普通对象返回。
+  // 合在一个 async evaluate 里串着 await 再调用 renderAll，Playwright 偶发报
+  // `Resulting promise was garbage collected.`（0.11.528 首版实测），拆开各自 await 稳定。
+  // 0.11.528：title 的 modal-focus 已把焦点放进 #classModal；loadGame 把它藏起来后 Chromium 的
+  // 顺序聚焦起点会卡在隐藏的模态按钮位置，随后 Tab 落空（实测 hud 首圈只量到 1 站 @body 并触发整页重开）。
+  // 先给 body 显式 tabindex=-1 并 focus，把顺序聚焦起点拨回文档开头（与新开基线页首次 Tab 落点一致）。
+  await page.evaluate(() => {
+    document.body.setAttribute("tabindex", "-1");
+    document.body.focus({ preventScroll: true });
+    // 借 tabindex 只为把顺序聚焦起点拨回文档开头；属性必须立刻摘掉，否则后续场景里
+    // 主循环的 body.focus() 会从「空操作」变成真把焦点抢回 body，焦点陷阱一圈全部错位一站（0.11.528 实测）。
+    document.body.removeAttribute("tabindex");
+  });
+  // title 页量完后主循环已停（freezeGameLoop 期间挂起的下一帧被替换成 ()=>0）；先重启生产 frame 循环，
+  // 再读档——否则 releaseClassPending 虽会直接 renderAll 一次，但后续 HUD 懒包/首帧永远不会再跑（0.11.528 实测 8s 超时）。
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    if (!api?.modules?.main?.restartFrame) throw new Error("title 页缺少 e2e 主循环重启桥，无法转基线页");
+    api.modules.main.restartFrame();
+    return { ok: true };
+  });
+  const loaded = await page.evaluate(async () => {
+    const api = window.__ONEKNIFE_E2E__;
+    if (!api?.modules?.main?.loadGame) throw new Error("title 页缺少 e2e 读档桥，无法转基线页");
+    const ok = await api.modules.main.loadGame();
+    return { ok: Boolean(ok) };
+  });
+  if (!loaded?.ok) throw new Error("title 页 loadGame() 未恢复基线存档");
+  await page.evaluate(async () => {
+    const api = window.__ONEKNIFE_E2E__;
+    if (!api?.modules?.main?.loadRender) throw new Error("title 页缺少 e2e 绘制层桥，无法转基线页");
+    const module = await api.modules.main.loadRender();
+    return { ok: Boolean(module) };
+  });
+  // 与 enterGame 的 eagerUi 分支同口径：撤首屏门闩、消费装饰图占位，再等布局与 HUD 稳定。
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    document.body.classList.remove("class-pending", "class-revealing");
+    for (const attr of ["data-status-src", "data-ui-src"]) {
+      for (const img of document.querySelectorAll(`img[${attr}]`)) {
+        if (img.hasAttribute("src")) continue;
+        img.src = img.getAttribute(attr);
+        img.removeAttribute(attr);
+      }
+    }
+    api.testApi.renderAll();
+    return { ok: true };
+  });
+  await page.evaluate(`window.__focusCoverSample = ${COVER_SAMPLE.toString()};`);
+  await ensureDeferredCss(page);
+  await page
+    .waitForFunction(
+      () => {
+        const body = document.body;
+        const canvas = document.querySelector("#gameCanvas");
+        const actionBar = document.querySelector(".action-bar");
+        return (
+          !body.classList.contains("class-pending") &&
+          !body.classList.contains("class-revealing") &&
+          canvas &&
+          canvas.width > 100 &&
+          canvas.height > 100 &&
+          actionBar &&
+          actionBar.getBoundingClientRect().bottom <= window.innerHeight + 1
+        );
+      },
+      { timeout: 30000, polling: 50 }
+    );
+  await page.waitForFunction(() => document.documentElement.dataset.objectiveDock === "1", { timeout: 5000 }).catch(() => {});
+  await waitForHudSettled(page);
+}
+
 async function resetSharedScene(page, { keepBlade = false } = {}) {
   // 场景测量期间 window.requestAnimationFrame 被冻结（见 freezeGameLoop）；回到场景动作前必须还原，
   // 否则开店等依赖 rAF 的收尾（例如 shop-ui 两帧后 scrollIntoView）不会发生。
@@ -828,6 +919,25 @@ async function settleFocusTrap(page, selector, { display = null, fallbackMs = 80
   );
 }
 
+// 0.11.528：顺序档开店后等 shop-ui 自己排的「两帧后 scrollIntoView」落完，再交给主循环 freezeGameLoop。
+// 不解冻后的竞态：toggleShop 打开卡片后会 requestAnimationFrame(() => requestAnimationFrame(scrollIntoView))；
+// 旧代码只等卡片 visible 就去冻结 rAF，若两帧跑在冻窗前（并行/时序抖动）卡片被滚进视口（#shopPotionBtn 99px），
+// 若没跑到则停在外面、Tab 聚焦时被浏览器只滚到底（646px）——同版本两次跑就会冒「位移 1 站」假红（0.11.527 旧版同源码也复现）。
+// 这里在卡片可见（dynamic import 后的 toggleShop 已同步排好外层 rAF）后，再排两帧 rAF 等滚动回调执行完；
+// 截图型 qa:focus 保持原路径（wait visible + 固定 60/80ms 绘制稳定）。
+async function openShopCard(page) {
+  await page.keyboard.press("KeyF");
+  await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
+  if (ORDER_ONLY) {
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        })
+    );
+  }
+}
+
 async function openScene(context, scene, reusePage = null) {
   let page;
   if (reusePage) {
@@ -903,8 +1013,7 @@ async function openScene(context, scene, reusePage = null) {
   // 0.11.525：顺序档详情条场景在共享基线页上临时塞入可装备长锋（截图型由 save 夹具自带）。
   if (ORDER_ONLY && isSheetScene(scene)) await ensureFocusBlade(page);
   if (scene === "shop") {
-    await page.keyboard.press("KeyF");
-    await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await openShopCard(page);
     if (!ORDER_ONLY) await page.waitForTimeout(80);
   } else if (scene === "pause") {
     await page.click("#pauseBtn");
@@ -927,8 +1036,7 @@ async function openScene(context, scene, reusePage = null) {
   } else if (scene === "shop-settings") {
     // 0.11.488：商店卡开着再开设置页——两层都不是 role=dialog 的主路径（商店是画布内卡片），
     // 焦点作用域应归最后打开的设置浮层。
-    await page.keyboard.press("KeyF");
-    await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await openShopCard(page);
     if (!ORDER_ONLY) await page.waitForTimeout(60);
     await page.click("#settingsBtn");
     await page.waitForFunction(() => !document.getElementById("settingsModal")?.classList.contains("hidden"), null, { timeout: 8000 });
@@ -936,8 +1044,7 @@ async function openScene(context, scene, reusePage = null) {
   } else if (scene === "shop-bestiary") {
     // 0.11.488：商店卡开着点顶栏「图鉴」——商店是画布内卡片（不挡顶栏），图鉴浮层盖上来后
     // 焦点作用域必须归图鉴。反过来的「图鉴 + 设置」在鼠标路径下不成立：图鉴是全屏浮层，顶栏点不到。
-    await page.keyboard.press("KeyF");
-    await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await openShopCard(page);
     if (!ORDER_ONLY) await page.waitForTimeout(60);
     await page.click("#bestiaryBtn");
     await page.waitForFunction(() => !document.getElementById("bestiaryModal")?.classList.contains("hidden"), null, { timeout: 8000 });
@@ -945,8 +1052,7 @@ async function openScene(context, scene, reusePage = null) {
   } else if (scene === "shop-skill") {
     // 0.11.486：商店卡开着再按 K 叠技能面板。这里是「reason 停在下面一层」的历史问题区
     // （暂停由 shop 认领，面板又要盖在商店上），焦点作用域归最上层面板才正确。
-    await page.keyboard.press("KeyF");
-    await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await openShopCard(page);
     if (!ORDER_ONLY) await page.waitForTimeout(60);
     await page.keyboard.press("KeyK");
     await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
@@ -1257,6 +1363,20 @@ async function main() {
         if (missedCount === 0) break;
       }
       orders.push(best);
+      // 0.11.528：title 页就是唯一新建的页；若后面还有复用场景，页内读档转基线页，省掉第二次整页冷启动。
+      // 转换失败则关掉回退，让下一场景按原逻辑新开基线页（量具自身绝不因优化卡死门禁）。
+      const laterReusable =
+        ORDER_ONLY && scene === "title" && !sharedPage && EXEC_SCENES.slice(EXEC_SCENES.indexOf(scene) + 1).some((item) => canReuseBaselinePage(item));
+      if (laterReusable) {
+        try {
+          await enterBaselineFixture(page);
+          sharedPage = page;
+        } catch (error) {
+          console.warn(`[focus] title 页内读档转基线失败，回退新开基线页：${error?.message || error}`);
+          await closeScenePage(page);
+        }
+        continue;
+      }
       // 复用页留给下一个同夹具场景；独立 context/特殊夹具场景照旧立即关页。
       if (!reusable) await closeScenePage(page);
       continue;

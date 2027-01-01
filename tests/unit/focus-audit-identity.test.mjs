@@ -374,3 +374,51 @@ test("顺序档跳过画布像素轮询与叠层固定等待，改等焦点真�
   assert.equal((src.match(/await page\.waitForTimeout\(700\);/g) || []).length, 2);
   assert.equal((src.match(/^      await page\.waitForTimeout\(80\);$/gm) || []).length, 2);
 });
+
+test("title 页内读档转基线页：重启主循环、拨回聚焦起点、失败回退新开页（0.11.528）", () => {
+  // 0.11.528：顺序档只剩 title 新开页；量完不关页，直接页内写 mage 基线存档并走生产 loadGame/loadRender 转基线页，
+  // 后续 13 个复用场景吃同一张页，省掉整页 newPage + goto + 冷启动。
+  assert.match(src, /async function enterBaselineFixture\(page\)/);
+  // 先还原被 freezeGameLoop 换掉的 rAF，再通过 e2e 桥重启生产 frame 循环（否则 HUD 懒包/首帧永远不再跑，实测 8s 超时）。
+  assert.match(src, /window\.requestAnimationFrame = window\.__focusOriginalRaf;\s*\n\s*window\.__focusOriginalRaf = null;/);
+  assert.match(src, /api\.modules\.main\.restartFrame\(\);/);
+  // title 的 modal-focus 会先聚焦 #classModal；隐藏后顺序聚焦起点卡在模态按钮位置，hud 首圈 Tab 落空。
+  // 用临时 tabindex=-1 把起点拨回文档开头，且必须立即摘掉（否则后续场景 body.focus() 抢焦点、整圈错位一站）。
+  assert.match(src, /document\.body\.setAttribute\("tabindex", "-1"\);/);
+  assert.match(src, /document\.body\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(src, /document\.body\.removeAttribute\("tabindex"\);/);
+  // 页内写基线存档 + 分步调用生产读档/绘制桥；合在一个 evaluate 里串 await 会偶发 Promise GC。
+  assert.match(src, /localStorage\.setItem\(key, JSON\.stringify\(save\)\);/);
+  assert.match(src, /api\.modules\.main\.loadGame\(\)/);
+  assert.match(src, /api\.modules\.main\.loadRender\(\)/);
+  assert.equal(/await api\.modules\.main\.loadGame\(\)[\s\S]{0,120}await api\.modules\.main\.loadRender\(\)/.test(src), false);
+  // 读档后按与 enterGame eagerUi 同口径撤门闩、消费装饰图占位、补五点采样、等 deferred CSS / 布局 / HUD 稳定。
+  assert.match(src, /document\.body\.classList\.remove\("class-pending", "class-revealing"\);/);
+  assert.match(src, /window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};/);
+  assert.match(src, /await ensureDeferredCss\(page\);[\s\S]{0,900}await waitForHudSettled\(page\);/);
+  // 仅顺序档 title 且「后面还有可复用场景」才转；失败只 warn 并关页，让下一场景按原逻辑新开基线页。
+  assert.match(src, /const laterReusable =\s*\n\s*ORDER_ONLY && scene === "title" && !sharedPage && EXEC_SCENES\.slice\(EXEC_SCENES\.indexOf\(scene\) \+ 1\)\.some\(\(item\) => canReuseBaselinePage\(item\)\);/);
+  assert.match(src, /await enterBaselineFixture\(page\);\s*\n\s*sharedPage = page;/);
+  assert.match(src, /title 页内读档转基线失败，回退新开基线页/);
+  assert.match(src, /await closeScenePage\(page\);/);
+  // 只透出测试桥：生产 main 把 loadGame/loadRender/restartFrame 交给 e2e bridge，玩法逻辑不动。
+  const bridge = readFileSync(fileURLToPath(new URL("../../game/src/e2e-bridge.js", import.meta.url)), "utf8");
+  const mainSrc = readFileSync(fileURLToPath(new URL("../../game/src/main.js", import.meta.url)), "utf8");
+  assert.match(bridge, /main: \{ updateEntities, checkMapCompletion, defeat, die, loadGame, loadRender, restartFrame \}/);
+  assert.match(mainSrc, /restartFrame: \(\) => requestAnimationFrame\(frame\)/);
+  assert.match(mainSrc, /installE2EBridge\(\{[\s\S]{0,2200}loadGame,[\s\S]{0,200}loadRender,/);
+});
+
+test("顺序档开店等 shop-ui 两帧 scrollIntoView 落完再冻结 rAF，消除『位移 1 站』假红（0.11.528）", () => {
+  // 0.11.527 旧版同源码在交替 A/B 中也复现：卡片 visible 后立刻 freezeGameLoop，与 shop-ui 的两帧 scrollIntoView 竞态，
+  // #shopSidebar 滚动位置时有时无，#shopPotionBtn 99px vs 646px，diff 位移 1~6 站导致 ORDER 失败。
+  assert.match(src, /async function openShopCard\(page\) \{/);
+  assert.match(src, /await page\.keyboard\.press\("KeyF"\);/);
+  assert.match(src, /await page\.waitForFunction\(\(\) => !document\.getElementById\("shopCard"\)\?\.classList\.contains\("hidden"\), null, \{ timeout: 8000 \}\);/);
+  // 顺序档在 visible 后必须排两帧 rAF 等滚动回调落完（第一帧套第二帧，与 shop-ui 的嵌套 rAF 同序）。
+  assert.match(src, /if \(ORDER_ONLY\) \{\s*\n\s*await page\.evaluate\(\s*\n\s*\(\) =>\s*\n\s*new Promise\(\(resolve\) => \{\s*\n\s*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => resolve\(\)\)\);/);
+  // 四个开店场景（shop / shop-skill / shop-settings / shop-bestiary）统一走 openShopCard，不允许漏改回直接 KeyF。
+  assert.equal((src.match(/await openShopCard\(page\);/g) || []).length, 4);
+  assert.equal((src.match(/await page\.keyboard\.press\("KeyF"\);/g) || []).length, 1);
+  assert.equal(src.includes("pressShopKey"), false);
+});
