@@ -3,7 +3,7 @@
 **图鉴 / 设置快捷键**。从待拍板清单落下第一项低风险可逆输入层增强：怪物图鉴与设置面板新增可改键快捷键，默认 **B / O**（旧 12 键存档自动补默认，B 已被占用则新动作走 `FALLBACK_KEYS` 让位不重复）；顶栏按钮与快捷键共用 `toggleBestiaryPanel()` / `toggleSettingsPanel()`；`panelOnly` 加入两动作；深层三选一盖着时按 B / O 被拒并提示先选祝福（避免设置入口覆盖暂停 reason 后关设置解冻世界）；按钮 `title` 随改键同步。不改玩法/数值/存档结构，门禁量具零改动。
 单测 **994 → 995/995**、`check` 19/19、首屏 **75,681B / 77,000B（余量 1,319B；开局三包 56,556B br）**、`test:ui:focus-cover-sample` PASS、四档门禁 **wallMs 10,977ms / totalMs 41,264ms**（四档 diff 均**新增 4 / 消失 0 / 位移 0 / 漏站变化 0**，站点 127/124/102/126 → **131/128/106/130**，新增全为 `settings` 与 `shop-settings` 的「B」「O」两行改键按钮）、全量 UI **150/150 全绿（2 workers，墙钟 763s，单条合计 1425s；新增 `test:ui:panel-shortcuts`）**。
 
-**发布**：待本轮双通道发布后回填。
+**发布**：已双通道发布（2027-01-01 19:22，commit `f3eeb90b`，tag `v0.11.532`，smoke 3/3、drift 0；腾讯云 0.11.531→0.11.532 `gate=reuse sha=d4873b5d54e9`，备份 `/var/backups/yidao-0.11.531-20270101-191554.tar.gz`；Instabox 首次 502 → restore 8/8 后重发成功 `files=103 ok=103 fail=0 bootBr=75681 bootMargin=1319B gate=reuse sha=d4873b5d54e9`）。
 
 [当前开发进度](docs/2027-01-01-1913-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-01-1913-下一步待实现-豆包.md) ·
 [图鉴设置快捷键](docs/2027-01-01-1913-图鉴设置快捷键-豆包.md) · [文档索引](文档索引.md)
