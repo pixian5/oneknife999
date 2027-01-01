@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.545 — 待发布
+
+- 修复深层补给点首次进层提示仍写死药水价「（72 金币/瓶，城镇 90）」：`main.js` 的 `readDeepSupplySeen()` 分支此前用字面数字，与 `config.js` 的 `DEEP_POTION_PRICE` / `POTION_PRICE` 脱钩（0.11.542 才把药水价统一到常量，调价后会重演提示与实际收费不一致）；现导入 `POTION_PRICE`，提示改为 `${fmtCount(DEEP_POTION_PRICE)} 金币/瓶，城镇 ${fmtCount(POTION_PRICE)}`，当前显示文案不变（仍为 72 / 90），并加中文注释。`tests/unit/currency-shop-display.test.mjs` 新增源码守卫用例：断言 `main.js` 导入 `POTION_PRICE`、提示使用 `fmtCount(DEEP_POTION_PRICE)` / `fmtCount(POTION_PRICE)` 且不再出现写死的 `开杂货商补药（72 金币/瓶，城镇 90）`（单测 999→1000；旧 0.11.544 源码复现 `.tmp-logs/repro-deep-supply-hardcoded-price-0.11.544.log`，修复后 `.tmp-logs/unit-currency-display-0.11.545.log` 10/10）；单测 1000/1000（bump 后回填 HANDOFF 前 998/1000，仅 2 条 handoff-version-sync 预期红）、`check` 19/19、首屏 76,008B 余量 992B（-149B，本轮构建产物分块变化 main 36,959B / vendor 17,733B / 开局三包 56,735B br；懒包 `render-hud-panels` 10,966B 不计首屏）、`check:boot-budget` PASS、`focus-cover-sample` PASS、四档门禁首跑 diff 全 0（站点 133/130/108/132，收据 wall 12,955ms / total 48,899ms / sha 7518830ccb8d，历史 55 行）、全量 UI 152/152（2 workers，墙钟 765s，单条合计 1,420s）
+
 ## 0.11.544 — 待发布
 
 - 修复重铸按钮在「既缺词缀重铸卷又金币不足」时把玩家引去打怪：`render-hud-panels.js` 的 `renderShopPanel()` 里 `reforgeShort` 旧条件只看 `!quote.canReforge && quote.cost > gold`，而 `shop.js` 的 `reforgeQuote()` 先判卷轴再判金币——既缺卷轴又缺钱时 `reason` 已是「缺少词缀重铸卷 ×1（杂货商有售）」，旧条件仍追加 `goldShortfall`，title 变成「缺少词缀重铸卷 ×1（杂货商有售） · 还差 9+ 只」（旧 0.11.543 构建实测，见 `.tmp-logs/repro-reforge-both-short-0.11.543.log`），与注释「缺卷轴时先解决卷轴，报只数会把玩家引去打怪」矛盾；现 `reforgeShort` 增加 `scrolls >= quote.scrollNeeded` 前置判断，只要缺卷轴（不论金币多少）都只报缺卷轴。扩写 `tests/ui-shop-shortfall.cjs` D 段新增「金币 30 + 卷轴 0」断言：button 仍 disabled、title 含「缺少词缀重铸卷」且不含「还差」/「先打怪」（套件仍 152、单测仍 999）；单测 999/999、`check` 19/19、首屏 76,157B 余量 843B（+3B；开局三包 56,892B br，main 37,078B；懒包 `render-hud-panels` 10,936B 不计首屏，较上版 -17B）、四档门禁首跑 diff 全 0（站点 133/130/108/132，收据 wall 11,426ms / total 42,954ms / sha 4d2ee0a79fa2，历史 54 行）、全量 UI 152/152（2 workers，墙钟 801s，单条合计 1,487s）

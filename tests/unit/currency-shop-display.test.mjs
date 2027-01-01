@@ -17,6 +17,7 @@ const SHOP_UI = read("game/src/shop-ui.js");
 const SHOP = read("game/src/shop.js");
 const CONFIG = read("game/src/config.js");
 const PANELS = read("game/src/render-hud-panels.js");
+const MAIN = read("game/src/main.js");
 
 test("shop-ui：购买/买满/重铸/拆解/兑换的日志与 toast 全部走 fmtCount", () => {
   assert.match(SHOP_UI, /import \{ fmtCount \} from "\.\/util\.js"/);
@@ -207,4 +208,19 @@ test("shop-ui 拆解：返还 2,500 金币在日志与 toast 都带千分位", (
   assert.equal(state.player.gold, 2600);
   assert.ok(out.logs.some((line) => line.includes("返还 1 黑铁矿石与 2,500 金币")), out.logs.join("\n"));
   assert.ok(out.toasts.some((text) => text.includes("获得基础材料与 2,500 金币")), out.toasts.join("\n"));
+});
+
+test("main：深层补给点首次提示药水价走 DEEP_POTION_PRICE / POTION_PRICE，不再写死 72/90", () => {
+  assert.match(MAIN, /\bPOTION_PRICE,/, "main.js 应从 config.js 导入 POTION_PRICE");
+  assert.ok(
+    MAIN.includes(
+      "深层补给点：站进去按 ${keyLabel(\"pickup\")} 开杂货商补药（${fmtCount(DEEP_POTION_PRICE)} 金币/瓶，城镇 ${fmtCount(POTION_PRICE)}）"
+    ),
+    "main.js 深层首次进层提示应使用 fmtCount(DEEP_POTION_PRICE) / fmtCount(POTION_PRICE)"
+  );
+  assert.equal(
+    /开杂货商补药（72 金币\/瓶，城镇 90）/.test(MAIN),
+    false,
+    "main.js 深层首次进层提示仍写死 72/90 药水价"
+  );
 });
