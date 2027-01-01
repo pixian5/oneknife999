@@ -29,7 +29,7 @@ export const SHOP_GOODS = [
     price: POTION_PRICE,
     glyph: "药",
     color: "#f16d66",
-    desc: "使用后恢复 32% 最大生命；城镇与危险区均可补给"
+    desc: "使用后恢复最大生命；城镇与危险区均可补给"
   },
   {
     id: "material",

@@ -254,11 +254,80 @@ async function runLandscape(browser) {
   await context.close();
 }
 
+
+
+// D：商店开着时从顶栏切难度——loadMap 会关闭商店，必须同步把 reason="shop" 的暂停交还给当前浮层/解冻。
+// 旧实现只把 state.shopOpen 置 false：关掉难度面板后世界仍停在 paused=true、reason="shop"，
+// 商店卡已经消失且暂停遮罩被 shop 豁免，玩家会看到“没有任何面板却完全走不动”的假死现场。
+async function runDifficultySwitch(browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await enterGame(page, BASE_URL);
+  await waitForDeferredCss(page);
+  await enterTown(page);
+  const ids = (await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog()))
+    .map((map) => map.id)
+    .filter((id) => !id.startsWith("abyss"));
+  await page.evaluate((mainIds) => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    st.mapProgress ||= {};
+    for (const id of mainIds) {
+      st.mapProgress[id] = { kills: 999, need: 999, bossDefeated: true, completed: true, rewardClaimed: true };
+    }
+    st.abyssBest = 10;
+    st.abyssFloor = 0;
+    st.difficulty = "normal";
+    api.testApi.renderAll();
+  }, ids);
+
+  await page.keyboard.press("f");
+  await waitShop(page, true);
+  await page.waitForTimeout(250);
+  const opened = await probe(page);
+  assert.equal(opened.paused, true, "D：开店后世界没暂停");
+
+  await page.locator("#difficultyBtn").click();
+  await page.waitForFunction(() => !document.getElementById("difficultyModal").classList.contains("hidden"), null, {
+    timeout: 10000
+  });
+  await page.waitForFunction(() => document.querySelectorAll("#difficultyList .skill-row").length === 3, null, {
+    timeout: 15000
+  });
+  const ember = page.locator('#difficultyList [data-pick-difficulty="ember"]');
+  assert.equal((await ember.textContent()).trim(), "切换", "D：烬火档应为可切换（百图已通关）");
+  await ember.click();
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__.testApi.state().difficulty === "ember", null, {
+    timeout: 10000
+  });
+  const switched = await probe(page);
+  assert.equal(switched.shopOpen, false, "D：切难度重建地图后商店应关闭");
+  assert.equal(switched.cardVisible, false, "D：切难度后商店卡应隐藏");
+
+  await page.locator("#difficultyModal [data-close-difficulty]").click();
+  await page.waitForFunction(() => document.getElementById("difficultyModal").classList.contains("hidden"), null, {
+    timeout: 10000
+  });
+  await page.waitForTimeout(300);
+  const closed = await probe(page);
+  assert.equal(closed.paused, false, "D：关掉难度面板后世界仍暂停（商店已关，reason=shop 没回收）");
+  assert.equal(closed.bodyPaused, false, "D：关掉难度面板后 body.paused 仍挂着，动作栏还在禁用态");
+  assert.equal(closed.overlayHidden, true, "D：半暂停态不该靠暂停遮罩掩盖（reason=shop 本就不显示遮罩）");
+  const moved = await holdRight(page);
+  assert.equal(moved.moved, true, "D：关掉难度面板后按 D 走不动，玩家被卡死");
+
+  assert.equal(errors.length, 0, `D：页面报错 ${errors.join(" | ")}`);
+  console.log("[shop-pause] D 商店内切难度 OK：商店关闭并回收 shop 暂停，关闭难度面板后世界恢复跑动");
+  await context.close();
+}
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
   await runDesktop(browser);
   await runPortrait(browser);
   await runLandscape(browser);
+  await runDifficultySwitch(browser);
   await browser.close();
   console.log(JSON.stringify({ ok: true }, null, 2));
 })().catch((error) => {

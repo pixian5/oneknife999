@@ -9,7 +9,7 @@ import test from "node:test";
 import { enhanceInheritQuote } from "../../game/src/enhance-inherit.js";
 import { enhanceQuote } from "../../game/src/config.js";
 import { reforgeQuote } from "../../game/src/shop.js";
-import { buyGoods, reforgeEquipped, salvageItem } from "../../game/src/shop-ui.js";
+import { buyGoods, closeShop, reforgeEquipped, salvageItem } from "../../game/src/shop-ui.js";
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(`../../${rel}`, import.meta.url)), "utf8");
 
@@ -223,4 +223,50 @@ test("main：深层补给点首次提示药水价走 DEEP_POTION_PRICE / POTION_
     false,
     "main.js 深层首次进层提示仍写死 72/90 药水价"
   );
+});
+
+
+test("shop-ui 非城镇防御分支：单买/买满被拒关店后必须回收 shop 暂停", () => {
+  for (const goodId of ["potion", "potion-bulk"]) {
+    const state = {
+      shopOpen: true,
+      currentMapId: "village-1",
+      potionCap: -1,
+      inventory: [],
+      player: { gold: 500, potion: 0, reforgeScroll: 0, marks: 0, equipment: {}, level: 1 }
+    };
+    const out = { logs: [], toasts: [] };
+    const pauseCalls = [];
+    const pauseState = { paused: true, reason: "shop" };
+    const ctx = {
+      ...makeCtx(state, out),
+      nearTown: () => false,
+      pauseState,
+      setPaused: (paused) => {
+        pauseCalls.push(paused);
+      }
+    };
+    buyGoods(ctx, goodId);
+    assert.equal(state.shopOpen, false, `${goodId}：离开城镇后商店应关闭`);
+    assert.equal(state.player.gold, 500, `${goodId}：被拒时不能扣钱`);
+    assert.deepEqual(pauseCalls, [false], `${goodId}：商店关闭后没回收 reason=shop 的暂停，世界会冻死`);
+  }
+});
+
+test("shop-ui closeShop：商店已关但暂停仍停在 shop 时也要回收暂停", () => {
+  const state = {
+    shopOpen: false,
+    currentMapId: "village-1",
+    inventory: [],
+    player: { gold: 0, potion: 0, reforgeScroll: 0, marks: 0, equipment: {}, level: 1 }
+  };
+  const out = { logs: [], toasts: [] };
+  const pauseCalls = [];
+  const ctx = {
+    ...makeCtx(state, out),
+    pauseState: { paused: true, reason: "shop" },
+    setPaused: (paused) => pauseCalls.push(paused)
+  };
+  closeShop(ctx);
+  assert.deepEqual(pauseCalls, [false], "closeShop 看到 shopOpen=false 就早退，没解掉残留的 shop 暂停");
 });

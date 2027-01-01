@@ -15,7 +15,9 @@ import {
   nextSetTier,
   resolveDifficulty,
   setCounts,
-  clearedMapCount
+  clearedMapCount,
+  potionRules,
+  potionHealPercent
 } from "./endgame.js";
 import { MAPS, MAP_ORDER, mapsLoaded } from "./maps-store.js";
 import { $, distance, fmtCount, formatNumber } from "./util.js";
@@ -643,10 +645,22 @@ export function renderShopPanel() {
   const marks = state.player.marks || 0;
   // 0.11.297：买不起时告诉玩家「还差几只怪」，与本图单只金币同源（`mapGoldPerKill` 读 `map.monsterTypes`）。
   // 与复活提示共用 `goldShortfall`，价格按各自商品算；拿不到金币口径（图未加载）时整句不出现。
-  const perKill = mapGoldPerKill(activeMap());
+  const mapNow = activeMap();
+  const perKill = mapGoldPerKill(mapNow);
   const pickupKey = keyLabel("pickup");
   // 0.11.542：深层药水 72 金口径要同时驱动商品行与「喝药」缺药提示，避免两处各算各的。
   const deepShop = String(state.currentMapId || "").startsWith("abyss-");
+  // 0.11.552：药水说明的回复百分比按当前档位/职业/层数/关号与 usePotion 同一套 potionRules 计算。
+  const potionHealPct = potionHealPercent(
+    potionRules(
+      state.difficulty,
+      clearedMapCount(state.mapProgress),
+      state.abyssBest || 0,
+      mapNow?.stageNumber || 0,
+      state.classId,
+      mapNow?.abyssFloor || 0
+    ).healMult
+  );
   setText($("shopTip"), `金币 ${fmtCount(gold)} · 词缀重铸卷 ×${fmtCount(scrolls)} · 首领印记 ${fmtCount(marks)}（按 ${pickupKey} 关闭）`);
   // 0.11.534：关闭按钮与提示同键位，改键后不再写死 F。
   const shopCloseBtn = $("shopClose");
@@ -717,7 +731,7 @@ export function renderShopPanel() {
     !panelChanged(
       $("shopGoods"),
       // 0.11.547：商店重铸行的「本件贡献」也受深层坚韧 / 铁壁倍率影响，倍率必须进签名。
-      `v7|${gold}|${scrolls}|${marks}|${ownedMarksSlots.join(",")}|${lockSignature}|${equipmentSignature}|${state.abyssRun?.stats?.maxHpMult || 1}:${state.abyssRun?.stats?.defenseMult || 1}|${state.currentMapId}|${perKill}|${potions}|${potionCap}`
+      `v8|${gold}|${scrolls}|${marks}|${ownedMarksSlots.join(",")}|${lockSignature}|${equipmentSignature}|${state.abyssRun?.stats?.maxHpMult || 1}:${state.abyssRun?.stats?.defenseMult || 1}|${state.currentMapId}|${perKill}|${potionHealPct}|${potions}|${potionCap}`
     )
   )
     return;
@@ -734,6 +748,10 @@ export function renderShopPanel() {
         const affordable = gold >= price && !full;
         // 0.4.8 商品用美术图标（material 商品对应黑铁矿石图）
         const icon = good.id === "material" ? "ore" : good.id;
+        const goodDesc =
+          good.effect === "potion"
+            ? `使用后恢复 ${potionHealPct}% 最大生命；城镇与危险区均可补给`
+            : good.desc;
         // 0.11.422：上限存在时一直显示「已带 N/M 瓶」，让玩家买第一瓶就知道还剩几格；
         // 只在带满那一帧才说，等于让玩家先白点一次才知道上限存在。
         const capNote = potionCap >= 0 ? (full ? ` · 本图已带满 ${potionCap} 瓶` : ` · 本图已带 ${potions}/${potionCap} 瓶`) : "";
@@ -748,7 +766,7 @@ export function renderShopPanel() {
           good.effect === "potion"
             ? `<button class="link-button" data-buy-full="potion" ${bulk.ok ? "" : "disabled"}${bulk.ok ? "" : ` title="${full ? `本图最多携带 ${potionCap} 瓶` : "金币不足"}"`}>${bulk.ok ? `买满 ${bulk.count} 瓶` : "买不动"}</button>`
             : "";
-        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}${deepNote}${capNote}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" aria-label="${good.name} · ${full ? "已带满" : `${fmtCount(price)} 金币`}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${full ? "已带满" : `${fmtCount(price)} 金币`}</button>${bulkButton}</div>`;
+        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${goodDesc}${deepNote}${capNote}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" aria-label="${good.name} · ${full ? "已带满" : `${fmtCount(price)} 金币`}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${full ? "已带满" : `${fmtCount(price)} 金币`}</button>${bulkButton}</div>`;
       }),
       marksRows
     ].join("")

@@ -186,6 +186,15 @@ export function deepGoldMult(floor, tierId) {
 // 所以 34% 是最小必要值，不再往上加；要再降死亡只能动药水上限/掉落，不能靠继续加回复。
 const DEEP_HEAL_MULT = 1.0625;
 
+// 0.11.552：药水基础回复比例与展示百分比共用一份常量/换算；
+// 商店说明与进图提示都调用 potionHealPercent，避免深层 34% / 灰烬 7%·22% 仍显示 32% 或「减半」。
+export const POTION_HEAL_BASE = 0.32;
+
+export function potionHealPercent(healMult = 1) {
+  const mult = Number(healMult);
+  return Math.round(POTION_HEAL_BASE * (Number.isFinite(mult) ? mult : 1) * 100);
+}
+
 export function potionRules(tierId, clearedMaps = 0, abyssBest = 0, stageNo = 0, classId = "", abyssFloor = 0) {
   const tier = resolveDifficulty(tierId, clearedMaps, abyssBest);
   // 0.11.218：一张 byClass 表同时给出 [上限, 回复倍率]，少一次查表也少一份首屏字节。

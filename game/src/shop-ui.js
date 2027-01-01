@@ -75,10 +75,13 @@ export function toggleShop(ctx) {
 
 export function closeShop(ctx) {
   bind(ctx);
-  if (!state?.shopOpen) return;
-  state.shopOpen = false;
-  logDebug("shop", "close");
-  renderAll();
+  if (!state) return;
+  if (state.shopOpen) {
+    state.shopOpen = false;
+    logDebug("shop", "close");
+    renderAll();
+  }
+  // 0.11.552：即使 shopOpen 已被其它路径置 false，只要暂停还挂在 shop 上也要回收，避免半暂停卡死。
   syncShopPause();
 }
 
@@ -127,6 +130,7 @@ function buyPotionBulk(ctx) {
     state.shopOpen = false;
     logDebug("shop", "buyBlocked", { reason: "notInTown", goodId: "potion-bulk" });
     showToast("离开城镇后杂货商不再营业");
+    syncShopPause();
     renderAll();
     return;
   }
@@ -160,6 +164,7 @@ export function buyGoods(ctx, goodId) {
     state.shopOpen = false;
     logDebug("shop", "buyBlocked", { reason: "notInTown", goodId });
     showToast("离开城镇后杂货商不再营业");
+    syncShopPause();
     renderAll();
     return;
   }

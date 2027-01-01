@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const main = readFileSync(new URL("../../game/src/main.js", import.meta.url), "utf8");
-const { DIFFICULTY_TIERS, potionRules } = await import("../../game/src/endgame.js");
+const { DIFFICULTY_TIERS, potionRules, potionHealPercent, POTION_HEAL_BASE } = await import("../../game/src/endgame.js");
 
 const tier = (id) => DIFFICULTY_TIERS.find((row) => row.id === id);
 
@@ -50,10 +50,23 @@ test("灰烬未解锁（深层 < 10）时回退常规，规则不生效", () => 
 
 test("线上喝药与入场都接到 potionRules", () => {
   assert.match(main, /const healMult = potionRules\(/, "喝药回复必须读 potionRules");
-  assert.match(main, /maxHp \* 0\.32 \* healMult/, "回复公式必须乘 healMult");
+  assert.match(main, /maxHp \* POTION_HEAL_BASE \* healMult/, "回复公式必须乘 healMult");
   assert.match(main, /if \(potionRule\.cap >= 0 && \(state\.player\.potion \|\| 0\) > potionRule\.cap\)/, "入场必须按 cap 截断");
 });
 
 test("规则不能写回难度档 desc（640×360 面板已顶满，再加一句就会框内滚动）", () => {
   assert.doesNotMatch(tier("ashen").desc, /药水/, "灰烬 desc 里不该再出现药水规则，改用进图 toast + 日志告知");
+});
+
+
+test("potionHealPercent：药水说明/进图提示的回复百分比与实际 healMult 同源", () => {
+  assert.equal(POTION_HEAL_BASE, 0.32);
+  assert.equal(potionHealPercent(1), 32);
+  assert.equal(potionHealPercent(1.0625), 34, "深层实际 34%");
+  assert.equal(potionHealPercent(0.7), 22, "灰烬法师 22%");
+  assert.equal(potionHealPercent(0.23), 7, "灰烬战士/道士 7%");
+  assert.equal(potionHealPercent(undefined), 32, "缺省倍率按基础 32%");
+  assert.match(main, /potionHealPercent\(potionRule\.healMult\)/, "灰烬进图提示必须使用同源百分比");
+  assert.doesNotMatch(main, /每瓶回复减半/, "灰烬后段已不是减半（法师 70% / 其他 23%），不能再写减半");
+  assert.match(readFileSync(new URL("../../game/src/render-hud-panels.js", import.meta.url), "utf8"), /potionHealPercent\(/, "商店药水说明必须使用同源百分比");
 });

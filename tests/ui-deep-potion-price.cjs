@@ -100,6 +100,7 @@ function potionRowText(page) {
     assert.match(deepRow, new RegExp(`${DEEP_PRICE} 金币`), `深层商品行必须显示 ${DEEP_PRICE} 金币，实测：${deepRow}`);
     assert.doesNotMatch(deepRow, new RegExp(`${TOWN_PRICE} 金币`), `深层商品行不能再写 ${TOWN_PRICE} 金币，实测：${deepRow}`);
     assert.match(deepRow, /深层军需 72（城镇 90）/, `深层商品行必须标出原价对照，实测：${deepRow}`);
+    assert.match(deepRow, /使用后恢复 34% 最大生命/, `深层药水实际回 34%，商品说明不能继续写 32%：${deepRow}`);
     const deepBulkLabel = await page.evaluate(() => {
       const button = document.querySelector('#shopGoods [data-buy-full="potion"]');
       return button ? button.textContent.trim() : "";
@@ -275,8 +276,22 @@ function potionRowText(page) {
     });
     assert.match(townShortTitle, /^没有药了：还差 .+ 只（先打怪）$/, `城镇 80 金仍差 10 金，喝药提示应保留缺口：${townShortTitle}`);
 
+    // 0.11.552：灰烬后段（道士 healMult=0.23）药水实际回 32%×0.23≈7%，商店说明不能写死 32%/减半。
+    const stage51 = (await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog())).find((map) => map.stageNumber === 51);
+    assert.ok(stage51, "catalog 里应有第 51 关");
+    await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__;
+      const st = api.testApi.state();
+      st.difficulty = "ashen";
+      st.abyssBest = 40;
+      api.testApi.renderAll();
+    });
+    await openShopIn(page, stage51.id);
+    const ashenRow = await potionRowText(page);
+    assert.match(ashenRow, /使用后恢复 7% 最大生命/, `灰烬后段道士实际回 7%，商品说明必须同源：${ashenRow}`);
+
     assert.deepEqual(pageErrors, [], `不得有 pageerror：${pageErrors.join(" | ")}`);
-    console.log("[deep-potion-price] OK：深层 72（买满 720）/ 城镇 90，界面与结算一致");
+    console.log("[deep-potion-price] OK：深层 72（买满 720）/ 城镇 90 / 深层回药 34% / 灰烬道士 7%，界面与结算一致");
     await context.close();
   } finally {
     await browser.close();

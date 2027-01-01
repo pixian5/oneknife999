@@ -166,6 +166,8 @@ import {
   difficultyUnlocked,
   difficultyLockHint,
   potionRules,
+  POTION_HEAL_BASE,
+  potionHealPercent,
   bossPhaseAttackMult,
   rewardFor,
   DIFFICULTY_TIERS,
@@ -315,7 +317,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.551";
+const CURRENT_APP_VERSION = "0.11.552";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -742,7 +744,10 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   // 生息法阵属于当前场景的瞬态区域：换图 / 复活时清空，避免在营地继续回血。
   state.healZones = [];
   // 杂货商面板只在城镇内有效，换图 / 复活时收起，避免跨场景残留。
+  // 0.11.552：切难度等路径会在商店暂停期间重载地图；只把 shopOpen 置 false 会让世界停在
+  // 「商店已关、暂停遮罩又被 shop 豁免」的假死态。关店后立即交给 setPaused 按当前浮层重新认领。
   state.shopOpen = false;
+  if (pauseState.reason === "shop") setPaused(false);
   state.hoveredEntityId = null;
   // 换图 / 死亡复活时清空瞬时打击反馈，避免连击数与震屏跨场景残留。
   fx.combo = 0;
@@ -785,7 +790,7 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
   // 0.11.236：削瓶必须排在入口补给之后——先补再削，玩家看到的是「本层最多带 N 瓶」的最终数，
   // 否则「限 3 瓶」的提示后面还会 +1 层补给，实际带 4 瓶，与日志自相矛盾。
   if (potionRule.cap >= 0 && (state.player.potion || 0) > potionRule.cap) {
-    // 上限有两个来源：灰烬档主线后段（每瓶回复减半）与烬火档深层（回复 100%，只收远程的携带量）。
+    // 上限有两个来源：灰烬档主线后段（每瓶回复按职业乘 healMult）与烬火档深层（回复 100%，只收远程的携带量）。
     // 文案必须分开，否则深层会收到一条「灰烬档」的提示。
     const deepCap = (map.abyssFloor || 0) > 0;
     const cut = `${state.player.potion} → ${potionRule.cap}`;
@@ -804,7 +809,8 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
       lastPotionCut = state.player.potion;
     } else if (!silent)
       // 0.11.434：主线灰烬后段此前只报上限，不说被削了几瓶——与深层同一处伤口，统一带「带 9 → 4」。
-      showToast(`灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（带 ${state.player.potion} → ${potionRule.cap}，第 51 关起每瓶回复减半）`);
+      // 0.11.552：回复提示不再写死「减半」，由 potionHealPercent 按当前职业 healMult 计算（法师 22% / 其他 7%）。
+      showToast(`灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（带 ${state.player.potion} → ${potionRule.cap}，第 51 关起每瓶回复 ${potionHealPercent(potionRule.healMult)}%）`);
     state.player.potion = potionRule.cap;
   }
   // 0.11.453：深层死亡复活补给 2 瓶。
@@ -3962,7 +3968,7 @@ export function usePotion() {
     activeMap()?.abyssFloor || 0
   ).healMult;
   const restore = Math.round(
-    maxHp * 0.32 * healMult * threatPotionMultiplier(state.threat, nearTown() || nearWaterWell() || nearRestPoint())
+    maxHp * POTION_HEAL_BASE * healMult * threatPotionMultiplier(state.threat, nearTown() || nearWaterWell() || nearRestPoint())
   );
   const before = state.player.hp;
   state.player.hp = clamp(state.player.hp + restore, 0, maxHp);
