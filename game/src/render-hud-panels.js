@@ -640,6 +640,8 @@ export function renderShopPanel() {
   // 与复活提示共用 `goldShortfall`，价格按各自商品算；拿不到金币口径（图未加载）时整句不出现。
   const perKill = mapGoldPerKill(activeMap());
   const pickupKey = keyLabel("pickup");
+  // 0.11.542：深层药水 72 金口径要同时驱动商品行与「喝药」缺药提示，避免两处各算各的。
+  const deepShop = String(state.currentMapId || "").startsWith("abyss-");
   setText($("shopTip"), `金币 ${fmtCount(gold)} · 词缀重铸卷 ×${fmtCount(scrolls)} · 首领印记 ${fmtCount(marks)}（按 ${pickupKey} 关闭）`);
   // 0.11.534：关闭按钮与提示同键位，改键后不再写死 F。
   const shopCloseBtn = $("shopClose");
@@ -652,7 +654,11 @@ export function renderShopPanel() {
     setText(potionBtn, `喝药 ×${potions}`);
     potionBtn.disabled = potions <= 0;
     // 没药时优先说「还差几只」——「先在下方购买」对买不起的玩家是句空话（按钮就在那儿，但他点不动）。
-    const potionShort = potions > 0 ? "" : goldShortfall({ gold }, perKill, 90);
+    const potionPrice = shopPrice(
+      SHOP_GOODS.find((good) => good.effect === "potion"),
+      { deep: deepShop }
+    );
+    const potionShort = potions > 0 ? "" : goldShortfall({ gold }, perKill, potionPrice);
     potionBtn.title =
       potions > 0
         ? `立即喝一瓶生命药水（${keyLabel("potion")}）`
@@ -710,7 +716,6 @@ export function renderShopPanel() {
   )
     return;
   // 0.11.435：深层补给点药水 8 折，商品行必须显示实付价，不能还写 90 让玩家以为被多收。
-  const deepShop = String(state.currentMapId || "").startsWith("abyss-");
   setHtml(
     $("shopGoods"),
     [

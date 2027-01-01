@@ -1,4 +1,4 @@
-import { AFFIX_POOL, EQUIPMENT_SLOTS } from "./config.js";
+import { AFFIX_POOL, EQUIPMENT_SLOTS, POTION_PRICE, DEEP_POTION_PRICE } from "./config.js";
 import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 import { fmtCount } from "./util.js";
 
@@ -13,7 +13,7 @@ import { fmtCount } from "./util.js";
 // 深层 300 秒要喝 60+ 瓶、买 50 瓶（4,500 金），而整十层毛收入只有 4,300 上下，
 // 药水钱把整层收益吃干；这不是掉落公式错，是补给成本结构问题。
 // 只降深层药水，城镇与主线关卡价格逐字不变（90 金），也不改任何战斗数值。
-export const DEEP_POTION_PRICE = 72;
+export { DEEP_POTION_PRICE };
 
 // 取某件商品在「当前地图是否深层补给点」下的实价：目前只有药水有深层价。
 export function shopPrice(good, { deep = false } = {}) {
@@ -26,7 +26,7 @@ export const SHOP_GOODS = [
     id: "potion",
     name: "生命药水",
     effect: "potion",
-    price: 90,
+    price: POTION_PRICE,
     glyph: "药",
     color: "#f16d66",
     desc: "使用后恢复 32% 最大生命；城镇与危险区均可补给"

@@ -585,6 +585,36 @@ test("potionShortfall：买不起时按本图单只金币报「还差几只」�
   assert.equal(reviveTip(rows, { gold: 0 }, [], 6, map([40, 50])), "备解毒药");
 });
 
+// 0.11.542：深层药水 72 金口径必须贯通到复活提示——出口「买得起吗」与「还差几只」都用深层价。
+// 旧实现两处都写死城镇 90：身上 80 金在深层明明能买，却判成「打怪攒药钱」，只数也多算。
+test("reviveSegments / reviveTip：深层地图按 72 金判买得起与还差只数，城镇仍按 90 金", async () => {
+  const { reviveTip, potionShortfall, reviveExitText, REVIVE_POTION_PRICE } = await import("../../game/src/death-cause.js");
+  const { DEEP_POTION_PRICE, POTION_PRICE, potionPriceFor } = await import("../../game/src/config.js");
+  assert.equal(POTION_PRICE, 90);
+  assert.equal(DEEP_POTION_PRICE, 72);
+  assert.equal(REVIVE_POTION_PRICE, POTION_PRICE, "城镇复活提示药水价仍取城镇价");
+  assert.equal(potionPriceFor("abyss-F40"), DEEP_POTION_PRICE);
+  assert.equal(potionPriceFor("stage_40"), POTION_PRICE);
+  assert.equal(potionPriceFor(undefined), POTION_PRICE);
+
+  const deepRows = Array.from({ length: 8 }, (_, i) => ({ killer: i % 2 ? "中毒" : "沙蝎王", mapId: "abyss-F40" }));
+  const townRows = deepRows.map((row) => ({ ...row, mapId: "stage_1" }));
+  const deepMap = { id: "abyss-F40", monsterTypes: [{ gold: 36 }, { gold: 36 }] };
+  const townMap = { id: "stage_1", monsterTypes: [{ gold: 36 }, { gold: 36 }] };
+  // 80 金：城镇 90 买不起，深层 72 买得起——出口片段必须跟着地图走。
+  assert.match(reviveTip(townRows, { gold: 80 }, [], 38, townMap), /打怪攒药钱/);
+  assert.match(reviveTip(deepRows, { gold: 80 }, [], 38, deepMap), /按 F 买药$/);
+  assert.equal(reviveExitText({ gold: 80 }, DEEP_POTION_PRICE), "按 F 买药");
+  assert.equal(reviveExitText({ gold: 80 }, POTION_PRICE), "打怪攒药钱");
+  // 36 金：深层差 36 → 单只 36 金只差 1 只；城镇差 54 → 2 只（旧实现两层都按 90 算成 2 只）。
+  assert.equal(reviveTip(deepRows, { gold: 36 }, [], 38, deepMap), "备解毒药 · 本图连死 8 次 · 打怪攒药钱 · 还差 1 只");
+  assert.equal(reviveTip(townRows, { gold: 36 }, [], 38, townMap), "备解毒药 · 本图连死 8 次 · 打怪攒药钱 · 还差 2 只");
+  assert.equal(potionShortfall({ gold: 36 }, 36, DEEP_POTION_PRICE), "还差 1 只");
+  // 刚好 72 金：深层已够买（不再报只数），城镇仍不够。
+  assert.equal(reviveTip(deepRows, { gold: DEEP_POTION_PRICE }, [], 38, deepMap), "备解毒药 · 本图连死 8 次 · 按 F 买药");
+  assert.match(reviveTip(townRows, { gold: DEEP_POTION_PRICE }, [], 38, townMap), /打怪攒药钱 · 还差 1 只/);
+});
+
 test("deathProfile：本趟死法分布按归一类别计数，≥2 次才报、最多 3 类", async () => {
   const { deathProfile } = await import("../../game/src/death-cause.js");
   const d = (killer, underfoot = null) => ({ killer, underfoot });

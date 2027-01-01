@@ -7,7 +7,7 @@
 // 约束：懒包之间可以互相 import（build-bundles 只禁止懒包 import 主包模块），
 // 所以 chapter-banner 与 render-hud-panels 共用本模块不会把任何字节带回首屏。
 
-import { EQUIPMENT_SLOTS, enhanceQuote } from "./config.js";
+import { EQUIPMENT_SLOTS, enhanceQuote, POTION_PRICE, potionPriceFor } from "./config.js";
 import { keyLabel } from "./keybinds.js";
 
 /**
@@ -199,16 +199,19 @@ const KEEP_GEARS = 3; // 变强（强化装备）
 // 0.11.291：出口必须**此刻真能买**。0.11.289 把出口写成「按 F 买药」，但杂货商的药水 90 金，
 // 深坑玩家恰恰常把金币打空（0.11.287 的用例就是 gold=0）——按 F 打开商店却买不起，等于又给了一句空话。
 // 这里只判定「买得起吗」，不 import shop.js：那是另一个懒包（还会拖进 marks-set），
-// 为 6 个字把字节带进死亡反馈路径不划算；价格同源由单测跟 SHOP_GOODS 对表守住。
-export const REVIVE_POTION_PRICE = 90;
+// 为 6 个字把字节带进死亡反馈路径不划算；药水价统一从 config.js 取（深层 72 / 城镇 90）。
+// 0.11.542：保留 REVIVE_POTION_PRICE 作城镇价给旧调用与单测，实际调用按当前地图取价。
+export const REVIVE_POTION_PRICE = POTION_PRICE;
 
 /**
- * 复活瞬间是否买得起一瓶药水（杂货商药水价 {@link REVIVE_POTION_PRICE}）。
+ * 复活瞬间是否买得起一瓶药水（默认城镇药水价 {@link REVIVE_POTION_PRICE}，深层传 72）。
  * @param {{gold?: number}} [player]
+ * @param {number} [price]
  * @returns {boolean}
  */
-export function canAffordPotion(player) {
-  return Math.floor(Number(player?.gold) || 0) >= REVIVE_POTION_PRICE;
+export function canAffordPotion(player, price = REVIVE_POTION_PRICE) {
+  const cost = Math.max(0, Math.floor(Number(price) || 0)) || REVIVE_POTION_PRICE;
+  return Math.floor(Number(player?.gold) || 0) >= cost;
 }
 
 /**
@@ -227,8 +230,8 @@ export function mapGoldPerKill(map) {
   return Math.max(1, Math.round(total / list.length));
 }
 
-export function reviveExitText(player) {
-  return canAffordPotion(player) ? `按 ${keyLabel("pickup")} 买药` : "打怪攒药钱";
+export function reviveExitText(player, price = REVIVE_POTION_PRICE) {
+  return canAffordPotion(player, price) ? `按 ${keyLabel("pickup")} 买药` : "打怪攒药钱";
 }
 
 /**
@@ -239,8 +242,8 @@ export function reviveExitText(player) {
  * @param {number} goldPerKill 本图单只怪的平均金币（{@link mapGoldPerKill}）
  * @returns {string} 空串表示不报（有钱买 / 拿不到金币口径）
  */
-export function potionShortfall(player, goldPerKill) {
-  return goldShortfall(player, goldPerKill);
+export function potionShortfall(player, goldPerKill, price = REVIVE_POTION_PRICE) {
+  return goldShortfall(player, goldPerKill, price);
 }
 
 /**
@@ -332,6 +335,7 @@ const KEEP_SHORTFALL = 4;
  * @param {Array<{killer?: string, mapId?: string, bossHpPct?: number}>} rows 死亡上下文（含刚 push 的那条）
  * @param {{equipment?: Record<string, object>, gold?: number}} [player]
  * @param {Array<object>} [inventory]
+ * @param {object|string} [map] 当前地图（取深层药水 72 / 城镇 90 与单只金币均值）
  * @returns {Array<{text: string, keep: number}>}
  */
 export function reviveSegments(rows, player, inventory, map) {
@@ -367,10 +371,13 @@ export function reviveSegments(rows, player, inventory, map) {
     // 药水是唯一不会被复活重置的资源（loadMap 只重置血量 / 符力 / 毒层），买药确实有增量。
     // 顺带把 3 个字还给预算（5+3=7 字）。
     // 0.11.291：买不起就别指商店（见 reviveExitText）。金币打空时指向「出去杀怪换钱」这一个真动作。
-    out.push({ text: reviveExitText(player), keep: KEEP_PARKED });
+    // 0.11.542：深层补给点药水 72 金，出口与缺口都按当前地图实价算（此前写死城镇 90）。
+    const mapId = typeof map === "string" ? map : map?.id || map?.mapId;
+    const potionPrice = potionPriceFor(mapId);
+    out.push({ text: reviveExitText(player, potionPrice), keep: KEEP_PARKED });
     // 0.11.295：买不起时补一句「还差几只」——否则玩家只知道自己穷，不知道还要刷多久。
     // keep 4（高于次数 2）：缺钱时「还差几只」比「又死了几次」更可行动，宽度让位时先丢次数。
-    const shortfall = potionShortfall(player, mapGoldPerKill(map));
+    const shortfall = potionShortfall(player, mapGoldPerKill(map), potionPrice);
     if (shortfall) out.push({ text: shortfall, keep: KEEP_SHORTFALL });
     // 深坑且确实有钱有料能强化，再补一个「变强」的动作；买不起 / 满级 / 缺料就不说。
     // 0.11.290：带上**哪个部位**——装备面板是点槽强化的，只说「强化装备」玩家还要逐个试一遍。

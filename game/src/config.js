@@ -7,6 +7,13 @@ import { fmtCount } from "./util.js";
 if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:first-js");
 
 export const STORAGE_KEY = "oneknife999-prototype-save-v4";
+// 0.11.542：药水价统一口径（城镇/主线 90，深层补给点 72，见 shop.js 0.11.435）。
+// 主包、懒包（复活提示 / 商店面板）都从这里取同一份价格，避免深层 8 折后提示仍写城镇价。
+export const POTION_PRICE = 90;
+export const DEEP_POTION_PRICE = 72;
+export function potionPriceFor(mapId) {
+  return String(mapId || "").startsWith("abyss-") ? DEEP_POTION_PRICE : POTION_PRICE;
+}
 export const LEGACY_STORAGE_KEY = "oneknife999-prototype-save-v3";
 export const LEGACY_STORAGE_KEY_V2 = "oneknife999-prototype-save-v2";
 // 允许在无 DOM 环境（如 Node 单测、未来服务端共享）导入本模块

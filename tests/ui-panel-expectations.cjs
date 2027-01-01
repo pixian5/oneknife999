@@ -1172,6 +1172,9 @@ async function checkSupplyRemind(page) {
     [...first].some((line) => /药水只剩 1 瓶/.test(line)),
     `药水只剩 1 瓶且不在补给点时应提示补货，实际 toast：${[...first].join(" ｜ ") || "（无）"}`
   );
+  const remindLine = [...first].find((line) => /药水只剩 1 瓶/.test(line)) || "";
+  assert.match(remindLine, /72 金币\/瓶/, `深层补给提醒必须写深层实价 72 金币/瓶：${remindLine}`);
+  assert.doesNotMatch(remindLine, /90 金币\/瓶/, `深层补给提醒不能再写城镇 90 金币/瓶：${remindLine}`);
 
   // 节流：toast 元素会把上一句文本留在 DOM 里（只是视觉淡出），读 innerText 分不出「新的一句」，
   // 所以这里挂一次 MutationObserver 数变更：同一层再等 2 秒，文本不许再被写一次。

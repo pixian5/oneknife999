@@ -106,6 +106,46 @@ function potionRowText(page) {
     });
     assert.equal(deepBulkLabel, "买满 10 瓶", `深层买满按钮文案，实测：${deepBulkLabel}`);
 
+    // 0.11.542：深层「喝药」按钮没药时的缺口提示也必须按 72 算，不能沿用城镇 90：
+    // 80 金在深层买得起（72），旧实现按 90 误报「还差 N 只」；50 金按 72 只差 22，只数要按 72 口径。
+    const deepShort = await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__;
+      const st = api.testApi.state();
+      const map = api.modules.runtime.activeMap();
+      const list = Array.isArray(map?.monsterTypes) ? map.monsterTypes : [];
+      const per = list.length
+        ? Math.max(1, Math.round(list.reduce((sum, m) => sum + Math.max(0, Number(m?.gold) || 0), 0) / list.length))
+        : 0;
+      const read = () => {
+        const btn = document.querySelector("#shopPotionBtn");
+        return { disabled: Boolean(btn?.disabled), title: btn?.getAttribute("title") || "" };
+      };
+      st.player.gold = 80;
+      st.player.potion = 0;
+      api.testApi.renderAll();
+      const affordable = read();
+      st.player.gold = 50;
+      api.testApi.renderAll();
+      const poor = read();
+      st.player.gold = 5000;
+      st.player.potion = 0;
+      api.testApi.renderAll();
+      return { per, affordable, poor };
+    });
+    assert.ok(deepShort.per > 0, `深层本图应能取到单只金币均值：${deepShort.per}`);
+    assert.equal(
+      deepShort.affordable.title,
+      "没有生命药水了，先在下方购买",
+      `深层 80 金买得起 72 药，不该再报缺口：${deepShort.affordable.title}`
+    );
+    assert.ok(deepShort.poor.disabled, "没药时喝药按钮仍 disabled");
+    const deepNeed = Math.ceil((DEEP_PRICE - 50) / deepShort.per);
+    assert.equal(
+      deepShort.poor.title,
+      `没有药了：还差 ${deepNeed > 9 ? "9+" : deepNeed} 只（先打怪）`,
+      `深层 50 金缺口应按 72 算：单只 ${deepShort.per} 金，实测：${deepShort.poor.title}`
+    );
+
     // B. 真点单瓶：扣 72，不是 90
     const before = await page.evaluate(() => {
       const state = window.__ONEKNIFE_E2E__.testApi.state();
@@ -148,6 +188,21 @@ function potionRowText(page) {
     await page.waitForTimeout(300);
     const townAfter = await page.evaluate(() => window.__ONEKNIFE_E2E__.testApi.state().player.gold);
     assert.equal(townBefore - townAfter, TOWN_PRICE, `城镇单瓶实扣必须是 ${TOWN_PRICE}，实测扣了 ${townBefore - townAfter}`);
+
+    // 0.11.542：城镇 80 金仍不够 90，喝药提示必须保留缺口（不能误套深层 72 判成买得起）。
+    const townShortTitle = await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__;
+      const st = api.testApi.state();
+      st.player.gold = 80;
+      st.player.potion = 0;
+      api.testApi.renderAll();
+      const title = document.querySelector("#shopPotionBtn")?.getAttribute("title") || "";
+      st.player.gold = 5000;
+      st.player.potion = 0;
+      api.testApi.renderAll();
+      return title;
+    });
+    assert.match(townShortTitle, /^没有药了：还差 .+ 只（先打怪）$/, `城镇 80 金仍差 10 金，喝药提示应保留缺口：${townShortTitle}`);
 
     assert.deepEqual(pageErrors, [], `不得有 pageerror：${pageErrors.join(" | ")}`);
     console.log("[deep-potion-price] OK：深层 72（买满 720）/ 城镇 90，界面与结算一致");

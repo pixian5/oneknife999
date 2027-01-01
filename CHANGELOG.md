@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.542 — 待发布
+
+- 修复深层药水 72 金折扣后三处提示仍沿用城镇 90 金：`game/src/config.js` 新增 `POTION_PRICE` / `DEEP_POTION_PRICE` / `potionPriceFor(mapId)` 统一药水价口径，`shop.js` 复用并保留 `DEEP_POTION_PRICE` 导出；`death-cause.js` 的 `canAffordPotion` / `reviveExitText` / `potionShortfall` 支持按图取价，`reviveSegments` 按 `map.id`（深层 72 / 城镇 90）决定「按 F 买药」与「还差几只」（旧实现在深层 80 金仍判买不起，36 金多报 1 只）；`main.js` 深层低药提醒 toast 改报 72；`render-hud-panels.js` 商店「喝药」按钮缺药 title 用 `shopPrice(..., { deep })`（深层 80 金不再误报缺口）；扩写 `tests/unit/death-cause-and-milestone.test.mjs` 深层 72/城镇 90 对表、`tests/ui-deep-potion-price.cjs` 深层/城镇喝药 title 断言、`tests/ui-panel-expectations.cjs` 补给提醒 72 断言（套件仍 152、单测 997→998）；旧 0.11.541 构建复现失败 `.tmp-logs/repro-deep-price-ui-0.11.541.log` / `repro-deep-price-remind-0.11.541.log` / `repro-deep-price-revive-0.11.541.log`，修复后 `.tmp-logs/ui-deep-potion-price-0.11.542.log` / `ui-remind-0.11.542.log` / `unit-death-deep-price.log`；单测 998/998、`check` 19/19、首屏 75,976B 余量 1,024B（-53B；开局三包 56,738B br，main 36,985B；懒包 `render-hud-panels` 10,927B 不计首屏）、四档门禁首跑 diff 全 0（站点 133/130/108/132，收据 wall 12,687ms / total 48,006ms / sha 4a8ddb4378b0，历史 52 行）、全量 UI 152/152（2 workers，墙钟 787s，单条合计 1,457s）
+
 ## 0.11.541 — 待发布
 
 - 修复事件日志写满 8 条后重复文案不刷新：`render-hud-panels.js` 的 `renderLog()` 缓存签名此前只有「条数|最后一条文案」，日志封顶 8 条后条数不再增长，新日志与上一条文案相同时（哪怕 type 样式不同）`panelChanged` 早退——最新条目（含 warn 等样式）不出现、被挤掉的最旧条目仍滞留面板；改为把最多 8 条日志的 type 与 message 全部纳入签名（控制字符分隔）。扩写 `tests/ui-equip-gain.cjs` 新增 D 段（预置 8 条日志 → 连续两次追加同文案 warn 日志 → 断言条数保持 8、最新在前、warn 样式数 1→2、`日志一`/`日志二` 依次被挤出、三条 `日志八`）；旧 0.11.540 构建复现失败 `.tmp-logs/repro-log-signature-0.11.540.log`（`重复文案换了 type 后样式应更新：event-entry`），修复后 PASS `.tmp-logs/ui-equip-gain-0.11.541.log`（套件仍 152、单测仍 997）；单测 997/997、`check` 19/19、首屏 76,029B 余量 971B（+35B；开局三包 56,799B br，main 37,032B；懒包 `render-hud-panels` 10,873B 不计首屏）、四档门禁首跑 diff 全 0（站点 133/130/108/132，收据 wall 10,953ms / total 41,279ms / sha 3ece83fe8bbb，历史 51 行）、全量 UI 152/152（2 workers，墙钟 785s，单条合计 1,452s）

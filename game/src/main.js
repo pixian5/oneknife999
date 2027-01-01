@@ -12,6 +12,7 @@ import {
   STORAGE_KEY,
   EQUIPMENT_SLOT_KEYS,
   effectiveItemPower,
+  DEEP_POTION_PRICE,
   dropPowerCompare,
   SKILL_UPGRADE,
   PK_RULES,
@@ -313,7 +314,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.541";
+const CURRENT_APP_VERSION = "0.11.542";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -4054,7 +4055,7 @@ function maybeRemindSupply() {
     showToast(`药水只剩 ${potions} 瓶，已到本图上限 ${cap} 瓶：靠祝福与走位撑到下一层再补`);
     return;
   }
-  showToast(`药水只剩 ${potions} 瓶：站进补给点按 ${keyLabel("pickup")} 补货（90 金币/瓶）`);
+  showToast(`药水只剩 ${potions} 瓶：站进补给点按 ${keyLabel("pickup")} 补货（${fmtCount(DEEP_POTION_PRICE)} 金币/瓶）`);
 }
 
 export function enterAbyss() {
