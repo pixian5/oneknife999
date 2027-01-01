@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-01 09:31（0.11.517 已发布）
+> 更新时间：2027-01-01 09:40（0.11.518 开发中）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.517**                                                                         |
-| 发布状态     | **已发布（2027-01-01 09:31 双通道，smoke 3/3、三端 drift 0）**                        |
-| 上轮发布     | 0.11.516（2027-01-01 08:36 双通道，门禁时序收口 + 四档两路并行；smoke 3/3、drift 0）      |
-| 本轮发布     | 0.11.517（已完成：腾讯云 IP 通道 gate=reuse + Instabox 先 restore.sh 8/8 后一次成功；两通道 PASS 行 `bootMargin=911B bootLimit=77000B`） |
-| 本轮主题     | 首屏余量腾挪（terser ecma 2020 + hoist_funs，die() 复用 liveBoss 去重查询）+ 压缩旋钮契约 | |
-| 代码提交     | `ffd47619`（terser ecma 2020 + hoist_funs + die 去重 liveBoss + terser 契约 +2；首屏 76089B 余量 911B） |
-| Tag          | `v0.11.517`（本地 + GitCode + GitHub 镜像同名）                                      |
+| 当前版本     | **0.11.518**                                                                         |
+| 发布状态     | **开发中（门禁/全量 UI 跑通后双通道发布）**                                           |
+| 上轮发布     | 0.11.517（2027-01-01 09:31 双通道，首屏余量腾挪；smoke 3/3、drift 0）                    |
+| 本轮发布     | 0.11.518（开发中：通关奖励展示口径统一）                                             |
+| 本轮主题     | 通关奖励展示统一 fmtCount（render-hud 三处 + clear-announce 懒包）+ QUEST_REWARD 冻结/上界/单源契约 | |
+| 代码提交     | 待提交（展示口径 + 常量冻结 + 契约 +4）                                              |
+| Tag          | `v0.11.518`（待打；本地 + GitCode + GitHub 镜像同名）                                |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.517（线上，两通道）**                                                         |
+| 线上内容版本 | **0.11.517（线上，两通道；0.11.518 待发布）**                                        |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` drift 0（gitcode / github / local 同 sha）          |
-| 首屏预算     | **76,089B / 77,000B**（6 请求 br 合计，0.11.517 本地 build 实测，余量 911B）         |
-| 开局三包     | **56,386B br**（3 请求合计，main 36,778B）                                           |
+| 首屏预算     | **76,097B / 77,000B**（6 请求 br 合计，0.11.518 本地 build 实测，余量 903B）         |
+| 开局三包     | **56,403B br**（3 请求合计，main 36,801B）                                           |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 

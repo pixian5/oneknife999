@@ -225,7 +225,7 @@ export function isForwardExit(exit, mapId = state.currentMapId) {
 
 // 任务链状态机（原型 v2）：两级状态——关级三态 + 章级进度，全部由 mapProgress 派生，不新增存档字段。
 // 关级三态：available（未到达，非当前关且未完成）/ active（当前关进行中）/ completed（已通关，
-// 奖励在 checkMapCompletion 通关时自动发放：60 金币 + 8 首领印记，故 completed 已含 claimed）。
+// 奖励在 checkMapCompletion 通关时按 QUEST_REWARD 自动发放（金币 + 首领印记），故 completed 已含 claimed）。
 export function questStatus(mapId = state.currentMapId) {
   const progress = state.mapProgress?.[mapId];
   if (!progress || !progress.completed) {

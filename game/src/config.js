@@ -138,7 +138,8 @@ export const ENHANCE_RULES = {
 
 // 关卡通关奖励（docs/03 确定性目标：首领印记与基础材料）。
 // checkMapCompletion 发放，任务链任务卡同步展示，避免奖励文案与发放漂移。
-export const QUEST_REWARD = { gold: 60, marks: 8 };
+// 0.11.518：冻结 + 契约（tests/unit/quest-reward-display.test.mjs）锁上界，展示层统一走 fmtCount。
+export const QUEST_REWARD = Object.freeze({ gold: 60, marks: 8 });
 
 // 拆解返还的基础强化材料模板（docs/03：拆解返还 50% 基础强化材料）。
 // 与生成地图的「黑铁矿石」同名同品质，掉落与拆解共用堆叠。

@@ -3,10 +3,12 @@
 // 这四条文案每张图**只在通关那一次**跑（主线共 100 次），却常驻在首屏 main.js 里。
 // 这里只做纯文案拼装：状态变更（发奖励、弹章末横幅、灰烬抽取）仍留在 main.js，
 // 所以即使懒包加载失败（离线首访），玩家也只是看不到这几行日志，不会丢奖励。
+import { fmtCount } from "./util.js";
+
 export function announceMapClear({ mapName, reveal, exitText, nextName, gold, marks, log, showToast }) {
   log(`<b>剧情揭示</b>：${reveal}`, "loot");
   if (nextName) {
-    log(`<b>${mapName}通关</b>：${gold} 金币、${marks} 印记已发。走${exitText}进<b>${nextName}</b>。`, "loot");
+    log(`<b>${mapName}通关</b>：${fmtCount(gold)} 金币、${fmtCount(marks)} 印记已发。走${exitText}进<b>${nextName}</b>。`, "loot");
     showToast(`${mapName}已通关：前往${exitText}进入${nextName}`);
     return;
   }

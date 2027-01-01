@@ -7,6 +7,10 @@ import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, mapsLoaded } from "./maps-store.js";
 import { campaignGrowth } from "./maps-core.js";
 import { clearedMapCount, ABYSS_OPEN_MAX_FLOOR } from "./endgame.js";
 import { $, clamp, fmtCount, formatNumber, distance } from "./util.js";
+
+// 0.11.518：通关奖励展示统一走货币单源 fmtCount，模块加载时算一次，三处文案共用。
+const QUEST_REWARD_GOLD_TEXT = fmtCount(QUEST_REWARD.gold);
+const QUEST_REWARD_MARKS_TEXT = fmtCount(QUEST_REWARD.marks);
 import { keyLabel } from "./keybinds.js";
 import { computeDamage } from "./combat.js";
 import {
@@ -534,7 +538,7 @@ function renderMapObjective() {
         : "深层奖励：回响掉落 · 层数越高品质越高"
       : progress.rewardClaimed
         ? "通关奖励已领取"
-        : `通关奖励：${QUEST_REWARD.gold} 金币 · ${QUEST_REWARD.marks} 印记`
+        : `通关奖励：${QUEST_REWARD_GOLD_TEXT} 金币 · ${QUEST_REWARD_MARKS_TEXT} 印记`
   );
 }
 
@@ -888,8 +892,8 @@ function renderQuestChain() {
   setText($("questChainTip"), `${stats.done}/${stats.total} 完成`);
   const expText = `经验 ${state.player.exp}/${state.player.nextExp}（击杀可升级，本关上限 Lv.${Math.min(41, campaignGrowth(clearedMapCount(state.mapProgress)).level + 1)}）`;
   const rewardText = progress.rewardClaimed
-    ? `通关奖励已领：${QUEST_REWARD.gold} 金币 + ${QUEST_REWARD.marks} 首领印记`
-    : `通关奖励：${QUEST_REWARD.gold} 金币 + ${QUEST_REWARD.marks} 首领印记`;
+    ? `通关奖励已领：${QUEST_REWARD_GOLD_TEXT} 金币 + ${QUEST_REWARD_MARKS_TEXT} 首领印记`
+    : `通关奖励：${QUEST_REWARD_GOLD_TEXT} 金币 + ${QUEST_REWARD_MARKS_TEXT} 首领印记`;
   const nextChapter = stats.complete ? (map.chapter < 10 ? `第 ${map.chapter + 1} 章已解锁` : "十章已全部完成") : "";
   const nodes = stats.ids
     .map((id, index) => {
