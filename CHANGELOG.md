@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.530 — 待发布
+
+- 门禁条件长按与页内助手一次装配：`ensureOrderHelpers` 按页一次注入 `COVER_SAMPLE/TAB_STEP/MARK_FOCUSABLES/DOM_DISABLED_KEYS/HUD_SIGNATURE`；两处固定 700ms 长按改真实 `mouse.down` → 等 `#itemSheet display:flex` → `mouse.up`（保留生产 480ms 长按阈值）；HUD 占位图消费合并等待并缓存签名函数；顺序档 `force:true` 真鼠标点击并去重复可见等待（截图型原路径不变）；单档 A/B 4,789/4,893→4,246/4,122ms（−13.6%），四档 dump 全等；正式门禁两次 12,215 / 12,013ms（total 45,901 / 45,029ms，0.11.529 12,520/46,707ms）、diff 0/0/0/0，单测 993，首屏 75,639B 余量 1,361B
+
 ## 0.11.529 — 待发布
 
 - 门禁停动效与调用瘦身：`ORDER_ONLY` 量具页注入 `ORDER_MOTION_CSS` 停掉生产 CSS 动画/过渡/平滑滚动（核心收益，单档 CPU −21%、四档 A/B wall −15%~−17.5%）；`TAB_STEP` 按页注入一次、`COVER_SAMPLE` 裁剪祖先 hoist 并复用 rect、读档前同步准备合并、deferred CSS 与 HUD 稳定窗重叠、转换后立即冻结主循环；生产 `main.js`/e2e-bridge 未改（pauseFrame 试验无收益且会卡 HUD 懒包，已回退）；四档门禁 wall 13,924→12,520ms（−10.1%）、diff 0/0/0/0，单测 992，首屏 75,598B 余量 1,402B

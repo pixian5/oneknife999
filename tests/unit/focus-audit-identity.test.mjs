@@ -98,7 +98,7 @@ test("严格判据包含漏站与遮挡，且命中祖先不算遮挡", () => {
 test("漏站无条件计算，不靠 --dump 才查（严格档不能是假严格）", () => {
   // 0.11.500：missCount 从 dump.missed 累加，而 dump 以前只在带 --dump 时才算，
   // 于是 qa:order:strict/land/tall/small 的 missCount 恒为 0，「漏站进严格判据」名存实亡。
-  assert.match(src, /const dom = await page\.evaluate\(DOM_FOCUSABLES\);\n\s+const visited = new Set/);
+  assert.match(src, /const dom = await page\.evaluate\("window\.__focusMarkFocusables\(\)"\);\n\s+const visited = new Set/);
   assert.match(src, /const missed = dom\.dom\.filter/);
   assert.match(src, /dom: DUMP_PATH \? dom\.dom : dom\.dom\.length/);
   // 无条件读的这段不能重新被 DUMP_PATH 包起来
@@ -207,10 +207,10 @@ test("HUD 长齐等待下沉到全部非 title 场景，title 不再空等懒包
   const titleIdx = src.indexOf('if (scene === "title")');
   const normalIdx = src.indexOf("await enterGame(page, BASE_URL");
   assert.ok(titleIdx > 0 && normalIdx > titleIdx, "解析不到 title 分支 / 非 title 入口");
-  // 非 title 路径：进游戏（跳过固定 200ms 尾缓冲）→ 注入五点采样 → 条件等待 HUD 长齐
+  // 非 title 路径：进游戏（跳过固定 200ms 尾缓冲）→ 一次装配页内顺序档助手 → 条件等待 HUD 长齐
   const normal = src.slice(normalIdx);
   assert.match(normal, /await enterGame\(page, BASE_URL, \{ tailWait: 0, eagerUi: ORDER_ONLY \}\);/);
-  assert.match(normal, /window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};[\s\S]{0,1800}?await waitForHudSettled\(page\);/);
+  assert.match(normal, /if \(ORDER_ONLY\) await ensureOrderHelpers\(page\);[\s\S]{0,400}?await waitForHudSettled\(page\);/);
   // 旧的固定 500ms 等待不能留在 shop 分支前面
   assert.equal(/await page\.waitForTimeout\(500\);\s*\n\s*if \(scene === "shop"\)/.test(src), false);
   // title 分支不再等 HUD 懒包
@@ -376,7 +376,13 @@ test("顺序档跳过画布像素轮询与叠层固定等待，改等焦点真�
   assert.match(src, /if \(!ORDER_ONLY\) await page\.waitForTimeout\(80\);/);
   assert.equal((src.match(/if \(!ORDER_ONLY\) await page\.waitForTimeout\(60\);/g) || []).length, 3);
   // 真实长按与截图型每站 80ms 稳定等待不能砍。
-  assert.equal((src.match(/await page\.waitForTimeout\(700\);/g) || []).length, 2);
+  // 0.11.530：长按仍真实按住鼠标等生产阈值（input.js LONG_PRESS_MS=480ms），只把固定 700ms 改成
+  // 等 #itemSheet 真正 display:flex 就松手（两处），去掉阈值之后的空耗时间。
+  assert.equal((src.match(/await page\.waitForTimeout\(700\);/g) || []).length, 0);
+  assert.equal(
+    (src.match(/await page\.mouse\.down\(\);[\s\S]{0,260}?document\.getElementById\("itemSheet"\)\?\.style\.display === "flex"[\s\S]{0,120}?await page\.mouse\.up\(\);/g) || []).length,
+    2
+  );
   assert.equal((src.match(/^      await page\.waitForTimeout\(80\);$/gm) || []).length, 2);
 });
 
@@ -400,7 +406,10 @@ test("title 页内读档转基线页：重启主循环、拨回聚焦起点、�
   // 读档后按与 enterGame eagerUi 同口径撤门闩、消费装饰图占位、挂 deferred CSS link（先发请求不等结果）、
   // 补五点采样；先等 HUD 懒包/稳定窗，再等 deferred CSS 生效与两帧几何稳定（0.11.529 重排，让 CSS 下载与 HUD 等待重叠）。
   assert.match(src, /document\.body\.classList\.remove\("class-pending", "class-revealing"\);/);
-  assert.match(src, /window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};/);
+  // 0.11.530：五点采样与其余页内助手统一在 title 分支/新开页的 ensureOrderHelpers 里装配，
+  // 读档转基线不再单塞一次 COVER_SAMPLE。
+  assert.match(src, /async function ensureOrderHelpers\(page\) \{[\s\S]{0,800}?window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};/);
+  assert.equal(/await page\.evaluate\(`window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};`\);/.test(src), false);
   assert.match(src, /link\.dataset\.deferredCss = "1";\s*\n\s*link\.href = "game-deferred\.css\?v=e2e";\s*\n\s*document\.head\.appendChild\(link\);/);
   assert.match(src, /await waitForHudSettled\(page\);\s*\n\s*await waitForDeferredCss\(page\);/);;
   // 仅顺序档 title 且「后面还有可复用场景」才转；失败只 warn 并关页，让下一场景按原逻辑新开基线页。
@@ -440,13 +449,43 @@ test("顺序档门禁再提速：停动效、TAB_STEP 预注入、读档前同�
   // 普通截图型 qa:focus 不注入：仍按真实动画/过渡帧截图判焦点环可见性。
   assert.equal((src.match(/await disableOrderMotion\(page\);/g) || []).length, 2);
 
-  // TAB_STEP 函数体每页注入一次，逐站只传短表达式调用；原实现每站重新序列化/编译整段函数。
-  assert.match(src, /if \(!page\.__focusTabStepInstalled\) \{\s*\n\s*await page\.evaluate\(`window\.__focusTabStep = \$\{TAB_STEP\.toString\(\)\};`\);\s*\n\s*page\.__focusTabStepInstalled = true;/);
+  // 0.11.530：TAB_STEP 及 MARK_FOCUSABLES / DOM_DISABLED_KEYS / COVER_SAMPLE / HUD_SIGNATURE
+  // 整页一次装配（ensureOrderHelpers），之后逐站与逐场景只传短表达式调用页内函数；原实现每站/每场景
+  // 都把整段函数源码重新序列化、在页内重新编译。
+  assert.match(src, /async function ensureOrderHelpers\(page\) \{[\s\S]{0,900}?window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};[\s\S]{0,900}?window\.__focusTabStep = \$\{TAB_STEP\.toString\(\)\};[\s\S]{0,900}?window\.__focusMarkFocusables = \$\{MARK_FOCUSABLES\.toString\(\)\};[\s\S]{0,900}?window\.__focusDomDisabledKeys = \$\{DOM_DISABLED_KEYS\.toString\(\)\};[\s\S]{0,900}?window\.__focusHudSignature = \$\{HUD_SIGNATURE\.toString\(\)\};/);
+  assert.match(src, /if \(!ORDER_ONLY \|\| page\.__focusOrderHelpersInstalled\) return;/);
   assert.match(src, /const step = await page\.evaluate\("window\.__focusTabStep\(\)"\);/);
   assert.equal(/const step = await page\.evaluate\(TAB_STEP\);/.test(src), false);
+  assert.match(src, /await page\.evaluate\("window\.__focusMarkFocusables\(\)"\);/);
+  assert.match(src, /const openFocus = await page\.evaluate\("window\.__focusTabStep\(\)"\);/);
+  assert.match(src, /const disabledBefore = new Set\(await page\.evaluate\("window\.__focusDomDisabledKeys\(\)"\)\);/);
 
   // 读档前的还原 rAF / 写存档 / 重启主循环 / 焦点归零合并为一次 page.evaluate（原为四次往返）。
   assert.match(src, /const api = window\.__ONEKNIFE_E2E__;[\s\S]{0,900}api\.modules\.main\.restartFrame\(\);[\s\S]{0,900}localStorage\.setItem\(key, JSON\.stringify\(save\)\);[\s\S]{0,900}document\.body\.removeAttribute\("tabindex"\);/);
   // 转换后立即再冻结主循环，后续复用场景 reset/打开/长按不再逐帧画世界。
   assert.match(src, /await enterBaselineFixture\(page\);\s*\n\s*sharedPage = page;\s*\n\s*\/\/ 转换时重启的主循环[\s\S]{0,120}await freezeGameLoop\(page\);/);
+});
+
+test("顺序档门禁再提速：页内助手一次装配、条件长按、去重复可见等待（0.11.530）", () => {
+  // 0.11.530：0.11.529 剖面里 coverSample 单占一次 evaluate（44ms）且每场景/每站反复注入
+  // MARK_FOCUSABLES / DOM_DISABLED_KEYS / HUD_SIGNATURE；现合并为页级一次 ensureOrderHelpers，
+  // title 分支、新开基线页、recordTabOrder 入口三处按页幂等装配。
+  assert.match(src, /async function ensureOrderHelpers\(page\) \{/);
+  assert.match(src, /if \(ORDER_ONLY\) await ensureOrderHelpers\(page\);\s*\n\s*return page;/);
+  assert.match(src, /if \(ORDER_ONLY\) await ensureOrderHelpers\(page\);\s*\n\s*\/\/ 0\.11\.516：这里原来是一句固定/);
+  assert.match(src, /async function recordTabOrder\(page\) \{\s*\n\s*const steps = \[\];[\s\S]{0,400}?await ensureOrderHelpers\(page\);/);
+  // 读档转基线不再单独塞 COVER_SAMPLE（原先卡在读档关键路径上）。
+  assert.equal(/await page\.evaluate\(`window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};`\);/.test(src), false);
+
+  // HUD 稳定窗：占位图消费 + 确认清空合并为同一次 waitForFunction；签名函数用页内预注入版，不再每 tick new Function 重编译。
+  assert.match(src, /for \(const attr of \["data-status-src", "data-ui-src"\]\) \{[\s\S]{0,500}?return !document\.querySelector\("img\[data-ui-src\], img\[data-status-src\]"\);/);
+  assert.equal(/await page\.evaluate\(\(\) => \{\s*\n\s*for \(const attr of \["data-status-src", "data-ui-src"\]\)/.test(src), false);
+  assert.match(src, /const signature = window\.__focusHudSignature \? window\.__focusHudSignature\(\) : new Function\(`return \(\$\{signatureSource\}\)\(\)`\)\(\);/);
+
+  // 开浮层点击：顺序档用 force:true 跳过 Playwright 可操作性稳定帧（仍发真实鼠标事件），截图型保持默认。
+  assert.match(src, /async function clickLayerButton\(page, selector\) \{\s*\n\s*if \(ORDER_ONLY\) await page\.click\(selector, \{ force: true \}\);\s*\n\s*else await page\.click\(selector\);/);
+  assert.equal((src.match(/await clickLayerButton\(page, /g) || []).length, 6);
+  // settleFocusTrap 已同时等「浮层可见 + 焦点入层」，顺序档不再先单等一次可见（截图型保留）。
+  assert.equal((src.match(/if \(!ORDER_ONLY\) await page\.waitForFunction/g) || []).length >= 8, true);
+  assert.match(src, /if \(!ORDER_ONLY\) await page\.waitForFunction\(\(\) => !document\.getElementById\("pauseOverlay"\)\?\.classList\.contains\("hidden"\), null, \{ timeout: 8000 \}\);\s*\n\s*await settleFocusTrap\(page, "#pauseOverlay", \{ fallbackMs: 80 \}\);/);
 });

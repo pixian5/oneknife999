@@ -483,6 +483,20 @@ const TAB_STEP = () => {
   };
 };
 
+// 0.11.530：顺序档页内辅助函数一次性装配——原先每场景/每站都把 MARK_FOCUSABLES / DOM_DISABLED_KEYS /
+// DOM_FOCUSABLES / TAB_STEP 整段源码重新序列化进页面并重新编译（15 场景累计 ~100 次 evaluate）；
+// COVER_SAMPLE 也单占一次 evaluate（0.11.529 剖面 44ms，卡在读档转基线关键路径上）。
+// 现在一页只装配一次（title 新页 / 新开基线页各一次），之后全部用短表达式调用页内函数。
+async function ensureOrderHelpers(page) {
+  if (!ORDER_ONLY || page.__focusOrderHelpersInstalled) return;
+  await page.evaluate(`window.__focusCoverSample = ${COVER_SAMPLE.toString()};
+window.__focusTabStep = ${TAB_STEP.toString()};
+window.__focusMarkFocusables = ${MARK_FOCUSABLES.toString()};
+window.__focusDomDisabledKeys = ${DOM_DISABLED_KEYS.toString()};
+window.__focusHudSignature = ${HUD_SIGNATURE.toString()};`);
+  page.__focusOrderHelpersInstalled = true;
+}
+
 // 自带 context 的场景（目前只有 abyss-choice）要连 context 一起关，否则会漏一个浏览器上下文。
 async function closeScenePage(page) {
   if (page.__ownContext) {
@@ -657,7 +671,6 @@ async function enterBaselineFixture(page) {
     api.testApi.renderAll();
     return { ok: true };
   });
-  await page.evaluate(`window.__focusCoverSample = ${COVER_SAMPLE.toString()};`);
   await waitForHudSettled(page);
   await waitForDeferredCss(page);
   await page
@@ -773,31 +786,30 @@ async function waitForHudSettled(page) {
   // 0.11.523：顺序档在稳定窗后即冻结 rAF 并在空档期只读 DOM，稳定窗收到 100ms（四档多轮 diff 0）；
   // 普通截图型 qa:focus 仍用 250ms，防止图片加载/布局变化被误判成焦点指示变化。
   await page.waitForFunction(() => document.documentElement.dataset.hudPanels === "1", null, { timeout: 8000 }).catch(() => {});
-  // 0.11.523：HUD 懒包到位后可能又补进新的 data-ui-src / data-status-src 图标，这里按 hydrateImages 的同一手法
-  // 立刻消费掉占位属性，不再等首帧后 700ms 定时器；只改 img 的 src 属性，不动任何可聚焦元素。
-  await page.evaluate(() => {
-    for (const attr of ["data-status-src", "data-ui-src"]) {
-      for (const img of document.querySelectorAll(`img[${attr}]`)) {
-        if (img.hasAttribute("src")) continue;
-        img.src = img.getAttribute(attr);
-        img.removeAttribute(attr);
-      }
-    }
-  });
-  // 0.11.522：首帧后 700ms 的装饰图补水（hydrateDecor，给顶栏/动作条按钮补 <img src>）也会改 DOM；
-  // 四路并行下若 Tab 正撞上补水完成，曾出现末站之后多一拍 @body 的偶发差。等补水属性全部消费掉再开始量。
+  // 0.11.530：HUD 懒包到位后可能又补进新的 data-ui-src / data-status-src 图标；按 hydrateImages 同一手法
+  // 在同一个 waitForFunction 里消费占位属性并确认全部消费完（原为一次 evaluate + 一次 waitForFunction 两次往返）。
+  // 只改 img 的 src 属性，不动任何可聚焦元素。
   await page
     .waitForFunction(
-      () => !document.querySelector("img[data-ui-src], img[data-status-src]"),
+      () => {
+        for (const attr of ["data-status-src", "data-ui-src"]) {
+          for (const img of document.querySelectorAll(`img[${attr}]`)) {
+            if (img.hasAttribute("src")) continue;
+            img.src = img.getAttribute(attr);
+            img.removeAttribute(attr);
+          }
+        }
+        return !document.querySelector("img[data-ui-src], img[data-status-src]");
+      },
       null,
-      { timeout: 3000 }
+      { timeout: 3000, polling: ORDER_ONLY ? 16 : "raf" }
     )
     .catch(() => {});
   await page
     .waitForFunction(
       ({ signatureSource, minStableMs }) => {
         // 传进来的是函数源码：页内重新编译一份，避免依赖外部作用域。
-        const signature = new Function(`return (${signatureSource})()`)();
+        const signature = window.__focusHudSignature ? window.__focusHudSignature() : new Function(`return (${signatureSource})()`)();
         const state = window.__focusHudSettle || (window.__focusHudSettle = { sig: null, at: 0 });
         // 0.11.516：只要还有冷却禁用的技能键就继续等——禁用键不进 Tab，此刻采样必然少站。
         if (document.querySelectorAll("#skillBar>button.skill-button:disabled").length > 0) {
@@ -820,15 +832,11 @@ async function waitForHudSettled(page) {
 
 async function recordTabOrder(page) {
   const steps = [];
+  // 0.11.530：页内辅助函数一次装配（TAB_STEP / MARK_FOCUSABLES / COVER_SAMPLE / HUD_SIGNATURE），
+  // 逐站与逐场景只回传短表达式调用，不再重新序列化/编译整段函数。
+  await ensureOrderHelpers(page);
   // 先按 DOM 顺序给当前浮层的可聚焦元素定 key，Tab 序列才能和「漏站」对差一一对齐。
-  await page.evaluate(MARK_FOCUSABLES);
-  // 0.11.529：TAB_STEP 函数体按页注入一次，之后每站只回传一行短表达式调用。
-  // 原实现每站 `page.evaluate(TAB_STEP)` 都把整段函数源码重新序列化、在页内重新编译一遍，
-  // 四档并行 470+ 站累积成可观的 Node/浏览器 CPU；判定逻辑本身一字不变。
-  if (!page.__focusTabStepInstalled) {
-    await page.evaluate(`window.__focusTabStep = ${TAB_STEP.toString()};`);
-    page.__focusTabStepInstalled = true;
-  }
+  await page.evaluate("window.__focusMarkFocusables()");
   for (let i = 0; i < MAX_TABS; i += 1) {
     await page.keyboard.press("Tab");
     const step = await page.evaluate("window.__focusTabStep()");
@@ -971,6 +979,14 @@ async function openShopCard(page) {
   }
 }
 
+// 0.11.530：顺序档开浮层用的都是屏幕上本来就能点的顶栏/暂停按钮（可见性由真页面保证），
+// force:true 跳过 Playwright 的可操作性稳定帧等待；仍发真实鼠标事件（聚焦/click 路径不变），
+// 截图型 qa:focus 保留默认可操作性检查。
+async function clickLayerButton(page, selector) {
+  if (ORDER_ONLY) await page.click(selector, { force: true });
+  else await page.click(selector);
+}
+
 async function openScene(context, scene, reusePage = null) {
   let page;
   if (reusePage) {
@@ -1016,6 +1032,7 @@ async function openScene(context, scene, reusePage = null) {
       // 0.11.525：静态职业卡在 index.html 就可见，旧版只等「modal 可见」再固定睡 500ms 掩盖 main.js 异步 import 竞态；
       // 改为等 __oneknifeGameBooted（main.js 顶层 await 收尾、arm 监听已挂）后再装配焦点陷阱。
       await armLazyA11y(page);
+      if (ORDER_ONLY) await ensureOrderHelpers(page);
       return page;
     }
     const save = scene === "abyss-choice" ? makeAbyssSave() : makeSave();
@@ -1034,8 +1051,8 @@ async function openScene(context, scene, reusePage = null) {
       { key: SAVE_KEY, save }
     );
     await enterGame(page, BASE_URL, { tailWait: 0, eagerUi: ORDER_ONLY });
-    // 0.11.499：把五点采样函数带进页面（不用 addInitScript —— 同 context 里先注册者生效的老坑）。
-    await page.evaluate(`window.__focusCoverSample = ${COVER_SAMPLE.toString()};`);
+    // 0.11.530：顺序档页内辅助函数统一在一次 evaluate 里装配（截图型不走这段；截图型也不用五点采样/顺序档函数）。
+    if (ORDER_ONLY) await ensureOrderHelpers(page);
     // 0.11.516：这里原来是一句固定 `waitForTimeout(500)`。0.11.500 加的 waitForHudSettled
     // （「四个会异步长的容器数量连续 400ms 不变」）被错插进了上面 `scene === "title"` 分支里，
     // 只在 title 那一档生效——其余 14 个场景从来没用过它。实测 2 路并行跑 hud 场景会量出 41 站
@@ -1049,8 +1066,9 @@ async function openScene(context, scene, reusePage = null) {
     await openShopCard(page);
     if (!ORDER_ONLY) await page.waitForTimeout(80);
   } else if (scene === "pause") {
-    await page.click("#pauseBtn");
-    await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await clickLayerButton(page, "#pauseBtn");
+    // 0.11.530：顺序档 settleFocusTrap 本身就等浮层可见 + 焦点入层，不再先单等一次可见。
+    if (!ORDER_ONLY) await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
     await settleFocusTrap(page, "#pauseOverlay", { fallbackMs: 80 });
   } else if (scene === "abyss-choice") {
     // 0.11.489：三选一浮层自己就是暂停源，等它弹出后再量。
@@ -1071,16 +1089,16 @@ async function openScene(context, scene, reusePage = null) {
     // 焦点作用域应归最后打开的设置浮层。
     await openShopCard(page);
     if (!ORDER_ONLY) await page.waitForTimeout(60);
-    await page.click("#settingsBtn");
-    await page.waitForFunction(() => !document.getElementById("settingsModal")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await clickLayerButton(page, "#settingsBtn");
+    if (!ORDER_ONLY) await page.waitForFunction(() => !document.getElementById("settingsModal")?.classList.contains("hidden"), null, { timeout: 8000 });
     await settleFocusTrap(page, "#settingsModal", { fallbackMs: 80 });
   } else if (scene === "shop-bestiary") {
     // 0.11.488：商店卡开着点顶栏「图鉴」——商店是画布内卡片（不挡顶栏），图鉴浮层盖上来后
     // 焦点作用域必须归图鉴。反过来的「图鉴 + 设置」在鼠标路径下不成立：图鉴是全屏浮层，顶栏点不到。
     await openShopCard(page);
     if (!ORDER_ONLY) await page.waitForTimeout(60);
-    await page.click("#bestiaryBtn");
-    await page.waitForFunction(() => !document.getElementById("bestiaryModal")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await clickLayerButton(page, "#bestiaryBtn");
+    if (!ORDER_ONLY) await page.waitForFunction(() => !document.getElementById("bestiaryModal")?.classList.contains("hidden"), null, { timeout: 8000 });
     await settleFocusTrap(page, "#bestiaryModal", { fallbackMs: 80 });
   } else if (scene === "shop-skill") {
     // 0.11.486：商店卡开着再按 K 叠技能面板。这里是「reason 停在下面一层」的历史问题区
@@ -1088,15 +1106,17 @@ async function openScene(context, scene, reusePage = null) {
     await openShopCard(page);
     if (!ORDER_ONLY) await page.waitForTimeout(60);
     await page.keyboard.press("KeyK");
-    await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
+    if (!ORDER_ONLY) await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
     await settleFocusTrap(page, "#skillModal", { fallbackMs: 80 });
   } else if (scene === "pause-skill") {
     // 0.11.485：暂停中打开技能面板。暂停时顶栏被遮罩盖住点不到，只能走快捷键（默认 K）。
     // 这一层是「暂停 + 面板」叠着的形态，历史缺陷（面板开着但 Tab 逃到遮罩/暂停没解冻）都出在这里。
-    await page.click("#pauseBtn");
-    await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await clickLayerButton(page, "#pauseBtn");
+    if (!ORDER_ONLY) {
+      await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
+    }
     await page.keyboard.press("KeyK");
-    await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
+    if (!ORDER_ONLY) await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
     await settleFocusTrap(page, "#skillModal", { fallbackMs: 80 });
   } else if (scene === "item-sheet") {
     // 0.11.498：物品详情条（#itemSheet）打开时的键盘环。触摸档（qa:tap）一直有这条场景，
@@ -1115,9 +1135,13 @@ async function openScene(context, scene, reusePage = null) {
       if (!box) throw new Error("SKIP:item-sheet 本档背包格不可见（面板折叠，取不到坐标）");
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
-      await page.waitForTimeout(700);
+      // 0.11.530：生产长按阈值 480ms（input.js LONG_PRESS_MS），按下后条一出现就松手，
+      // 仍完整走真实长按路径，只去掉固定 700ms 里空耗的 220ms。
+      await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 3000 }).catch(() => {});
       await page.mouse.up();
-      await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 8000 }).catch(() => {});
+      if (!ORDER_ONLY) {
+        await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 8000 }).catch(() => {});
+      }
       await settleFocusTrap(page, "#itemSheet", { display: "flex", fallbackMs: 60 });
       return true;
     };
@@ -1140,8 +1164,8 @@ async function openScene(context, scene, reusePage = null) {
     // 作用域口径是「遮罩里的继续键 + 顶栏」（pauseScope）——两层同时开着时 Tab 该归谁，
     // 历史上（0.11.485 技能面板、0.11.491 商店）都是在这一类叠层上翻车的，这里补量。
     // 0.11.515：纳入默认 15 场景（之前只在 --scene=pause-sheet 手工跑得到）。
-    await page.click("#pauseBtn");
-    await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
+    await clickLayerButton(page, "#pauseBtn");
+    if (!ORDER_ONLY) await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
     await settleFocusTrap(page, "#pauseOverlay", { fallbackMs: 60 });
     const slotP = page.locator(".inventory-slot:not(.empty)").first();
     if (!(await slotP.count())) throw new Error("SKIP:pause-sheet 本档没有可见的非空背包格（面板折叠）");
@@ -1154,14 +1178,14 @@ async function openScene(context, scene, reusePage = null) {
     if (!boxP) throw new Error("SKIP:pause-sheet 本档背包格不可见（面板折叠，取不到坐标）");
     await page.mouse.move(boxP.x + boxP.width / 2, boxP.y + boxP.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(700);
+    await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 3000 }).catch(() => {});
     await page.mouse.up();
-    await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 8000 });
+    if (!ORDER_ONLY) await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 8000 });
     await settleFocusTrap(page, "#itemSheet", { display: "flex", fallbackMs: 60 });
   } else if (MODAL_SCENES[scene]) {
     const { button, modal } = MODAL_SCENES[scene];
-    await page.click(button);
-    await page.waitForFunction((id) => !document.getElementById(id)?.classList.contains("hidden"), modal.slice(1), { timeout: 8000 });
+    await clickLayerButton(page, button);
+    if (!ORDER_ONLY) await page.waitForFunction((id) => !document.getElementById(id)?.classList.contains("hidden"), modal.slice(1), { timeout: 8000 });
     await settleFocusTrap(page, modal, { fallbackMs: 80 });
   }
   // 0.11.524：复用页的焦点陷阱在首次建页时已装好（armLazyA11y 装完一直保持），不必每场景再等 40ms。
@@ -1369,10 +1393,10 @@ async function main() {
           await page.keyboard.press("Shift+Tab");
         }
         // 0.11.476：面板打开那一瞬间焦点落在哪（焦点陷阱装配时的第一站），单独记一列。
-        const openFocus = await page.evaluate(TAB_STEP);
-        const disabledBefore = new Set(await page.evaluate(DOM_DISABLED_KEYS));
+        const openFocus = await page.evaluate("window.__focusTabStep()");
+        const disabledBefore = new Set(await page.evaluate("window.__focusDomDisabledKeys()"));
         const steps = await recordTabOrder(page);
-        const disabledAfter = new Set(await page.evaluate(DOM_DISABLED_KEYS));
+        const disabledAfter = new Set(await page.evaluate("window.__focusDomDisabledKeys()"));
         const summary = summarizeOrder(scene, steps, openFocus);
         // ORDER_TRACE=1：把这一圈的站点序列打出来（定位「某站为什么走不到」时不用另写探针）。
         if (process.env.ORDER_TRACE) {
@@ -1384,7 +1408,7 @@ async function main() {
         // 0.11.500：漏站清单无条件读（只读 DOM，成本一次 evaluate）。
         // 以前这段包在 `if (DUMP_PATH)` 里，于是不带 `--dump` 的严格档 `missCount` 恒为 0——
         // 「漏站进严格判据」实际上只在带 dump 时成立，`qa:order:strict` 一直是假严格。
-        const dom = await page.evaluate(DOM_FOCUSABLES);
+        const dom = await page.evaluate("window.__focusMarkFocusables()");
         const visited = new Set(steps.map((item) => item.key || item.path).filter((item) => item && item !== "@body"));
         const unreachable = new Set([...disabledBefore, ...disabledAfter]);
         const missed = dom.dom.filter(
