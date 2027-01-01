@@ -5,6 +5,7 @@
 // 懒包之间可以互相 import，但不许 import 主包模块——`runtime.js` 是例外里的例外，
 // 它本身已在首屏 chunk 里（abyss-region.js 同做法），这里只读 state，不再拉新请求。
 import { state } from "./runtime.js";
+import { ABYSS_OPEN_MAX_FLOOR, abyssResumeFloor } from "./endgame.js";
 import { getBlessing } from "./abyss-blessings.js";
 import { deathProfile, topDeathCause } from "./death-cause.js";
 
@@ -23,6 +24,20 @@ export function blessingLine(blessings) {
     .join(" · ");
   const rest = rows.length - Math.min(8, rows.length);
   return rest > 0 ? `${head} · 另 ${rest} 张` : head;
+}
+
+// 0.11.549：回顾卡的「去哪继续」必须与实际落点同源（abyssResumeFloor）。
+// 旧实现固定写「会接着打 F{best} 起的未完层」：最深那层已通关时，点「继续深层」实际落到 best+1；
+// 到 F330 内容尽头后既没有下一层、主线也会给一个指向 F331 的死入口，不能再承诺继续。
+export function recapTip(best = 0, progress = null) {
+  const deepest = Math.max(0, Math.floor(Number(best) || 0));
+  const resume = abyssResumeFloor(deepest, progress);
+  if (resume > ABYSS_OPEN_MAX_FLOOR)
+    return `祝福已清空；已到 F${ABYSS_OPEN_MAX_FLOOR} 内容尽头，暂无更深的层可继续。`;
+  if (!deepest) return "祝福已清空；想继续就从主线区域导航点「继续深层」，会从 F1 开始。";
+  if (resume > deepest)
+    return `祝福已清空；想继续就从主线区域导航点「继续深层」，会从 F${resume} 接着打下一层。`;
+  return `祝福已清空；想继续就从主线区域导航点「继续深层」，会接着打 F${resume} 起的未完层。`;
 }
 
 // 本趟投入：清层数 / 用时 / 深层死亡数 / 主要死法。口径与深渊尽头卡 runSummary 一致，
@@ -120,9 +135,7 @@ export function showAbyssRunRecap({ run = null, floor = 0, best = 0 } = {}) {
   const rows = (state?.diagnostics?.deaths || []).slice(-8);
   const profile = deathProfile(rows, { limit: 2, min: 2 });
   const cause = profile.length >= 2 ? profile.map((row) => `${row.label}×${row.count}`).join(" · ") : (topDeathCause(rows) || {}).label;
-  el.querySelector("#abyssRunRecapTip").textContent =
-    (cause ? `近期死法：${cause}。` : "") +
-    `祝福已清空；想继续就从主线区域导航点「继续深层」，会接着打 F${Math.max(1, deepest)} 起的未完层。`;
+  el.querySelector("#abyssRunRecapTip").textContent = (cause ? `近期死法：${cause}。` : "") + recapTip(deepest, state?.mapProgress);
   if (timer) clearTimeout(timer);
   timer = setTimeout(hide, 12000);
 }

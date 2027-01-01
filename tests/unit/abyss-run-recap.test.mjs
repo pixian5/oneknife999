@@ -1,7 +1,7 @@
 // 0.11.325：离开深层的「本趟回顾」文案（纯函数侧）：祝福明细与投入小结算。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blessingLine, runStatsLine } from "../../game/src/abyss-run-recap.js";
+import { blessingLine, recapTip, runStatsLine } from "../../game/src/abyss-run-recap.js";
 
 test("blessingLine：名字×层数依次列出，未知 id / 0 层不占位", () => {
   assert.equal(
@@ -38,4 +38,25 @@ test("runStatsLine：清层数与层均、深层死亡都按本趟行程口径",
   assert.match(line, /本趟清层 4 层/);
   assert.match(line, /层均 150 秒/);
   assert.match(line, /深层死亡 3 次/);
+});
+
+test("recapTip：继续深层落点与 abyssResumeFloor 同源，尽头后不再承诺继续", () => {
+  const unfinished = recapTip(27, {});
+  assert.match(unfinished, /继续深层/);
+  assert.match(unfinished, /F27 起的未完层/, `最深未通关落回 F27：${unfinished}`);
+
+  const cleared = recapTip(27, { "abyss-F27": { completed: true } });
+  assert.match(cleared, /继续深层/);
+  assert.match(cleared, /F28/, `F27 已通关应写下一层 F28：${cleared}`);
+  assert.ok(!/F27/.test(cleared), `F27 已通关不能再提 F27 未完：${cleared}`);
+
+  const capped = recapTip(330, { "abyss-F330": { completed: true } });
+  assert.match(capped, /F330 内容尽头/, `到上限应写明内容尽头：${capped}`);
+  assert.ok(!/继续深层/.test(capped), `到尽头后不能再承诺继续深层：${capped}`);
+
+  // F330 尚未通关时仍应指向 F330 重打，而不是被尽头分支吞掉。
+  const atCapUnfinished = recapTip(330, { "abyss-F330": { completed: false } });
+  assert.match(atCapUnfinished, /F330 起的未完层/, `F330 未完应继续打 F330：${atCapUnfinished}`);
+
+  assert.match(recapTip(0, {}), /F1/, "没有纪录兜底从 F1 开始");
 });

@@ -125,9 +125,89 @@ function abyssSave(blessings = []) {
     assert.match(recap.bless, /坚韧×2 · 锋锐×1 · 疾风×1/, `E4 回顾卡要列出本趟祝福明细：${recap.bless}`);
     assert.match(recap.bless, /已清空/, `E5 必须写明祝福已清空：${recap.bless}`);
     assert.match(recap.tip, /继续深层/, `E6 要指出去哪继续：${recap.tip}`);
+    assert.match(recap.tip, /F27 起的未完层/, `E7 最深 F27 未通关时继续落点应是 F27：${recap.tip}`);
+
+    // F 段（0.11.549）：最深那层已经通关时，回顾卡必须写下一层 F28；
+    // 旧文案固定写「F27 起的未完层」，玩家点主线「继续深层」却落到 F28，回顾与实际落点对不上。
+    const doneSeed = abyssSave([{ id: "tough", stacks: 1 }]);
+    doneSeed.mapProgress["abyss-F27"] = { kills: 5, bossDefeated: true, completed: true };
+    const doneContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+    await doneContext.addInitScript(
+      ({ key, seed }) => {
+        if (sessionStorage.getItem("__abyssLeaveDoneSeeded")) return;
+        localStorage.setItem(key, JSON.stringify(seed));
+        sessionStorage.setItem("__abyssLeaveDoneSeeded", "1");
+      },
+      { key: SAVE_KEY, seed: doneSeed }
+    );
+    const donePage = await doneContext.newPage();
+    const doneErrors = [];
+    donePage.on("pageerror", (error) => doneErrors.push(error.message));
+    await donePage.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await donePage.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === "abyss-F12", null, {
+      timeout: 20000
+    });
+    await donePage.waitForFunction(() => !!document.querySelector("#regionList [data-abyss-leave]"), null, { timeout: 8000 });
+    await donePage.locator("#regionList [data-abyss-leave]").click();
+    await donePage.waitForFunction(() => document.querySelector("#regionList [data-abyss-leave]")?.classList.contains("confirming"), null, {
+      timeout: 3000
+    });
+    await donePage.locator("#regionList [data-abyss-leave]").click();
+    await donePage.waitForFunction(() => window.__ONEKNIFE_E2E__.testApi.state().abyssFloor === 0, null, { timeout: 8000 });
+    await donePage.waitForFunction(() => !!document.querySelector("#abyssRunRecapTip"), null, { timeout: 5000 });
+    const doneTip = await donePage.evaluate(() => document.querySelector("#abyssRunRecapTip")?.textContent || "");
+    assert.match(doneTip, /F28/, `F1 F27 已通关时回顾卡应写下一层 F28：${doneTip}`);
+    assert.ok(!/F27 起/.test(doneTip), `F2 F27 已通关时不能再写从 F27 起：${doneTip}`);
+    assert.deepEqual(doneErrors, [], `F3 页面不应报错：${doneErrors.join("; ")}`);
+    await doneContext.close();
+
+    // G 段（0.11.549）：F330 已通关到内容尽头时，回顾卡不能承诺继续，主线也不能给指向 F331 的死入口。
+    const capSeed = abyssSave([]);
+    capSeed.currentMapId = "abyss-F330";
+    capSeed.abyssFloor = 330;
+    capSeed.abyssBest = 330;
+    // 固定住两个会异步弹出遮罩的真实触发条件：F330 通关的深渊尽头庆典、330%5 的祝福三选一。
+    // 不固定的话：首跑庆典遮罩挡住第二次点击（30s 超时），重试时序不同才偶然通过（FLAKY）。
+    capSeed.abyssRun.offerFloor = 330;
+    capSeed.mapProgress["abyss-F330"] = { kills: 5, bossDefeated: true, completed: true };
+    const capContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+    await capContext.addInitScript(
+      ({ key, seed }) => {
+        if (sessionStorage.getItem("__abyssLeaveCapSeeded")) return;
+        localStorage.setItem(key, JSON.stringify(seed));
+        localStorage.setItem("oneknife999-abyss-apex-seen", "1");
+        sessionStorage.setItem("__abyssLeaveCapSeeded", "1");
+      },
+      { key: SAVE_KEY, seed: capSeed }
+    );
+    const capPage = await capContext.newPage();
+    const capErrors = [];
+    capPage.on("pageerror", (error) => capErrors.push(error.message));
+    await capPage.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await capPage.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === "abyss-F330", null, {
+      timeout: 20000
+    });
+    await capPage.waitForFunction(() => !!document.querySelector("#regionList [data-abyss-leave]"), null, { timeout: 8000 });
+    await capPage.locator("#regionList [data-abyss-leave]").click();
+    await capPage.waitForFunction(() => document.querySelector("#regionList [data-abyss-leave]")?.classList.contains("confirming"), null, {
+      timeout: 3000
+    });
+    await capPage.locator("#regionList [data-abyss-leave]").click();
+    await capPage.waitForFunction(() => window.__ONEKNIFE_E2E__.testApi.state().abyssFloor === 0, null, { timeout: 8000 });
+    await capPage.waitForFunction(() => !!document.querySelector("#abyssRunRecapTip"), null, { timeout: 5000 });
+    await capPage.waitForTimeout(600);
+    const cap = await capPage.evaluate(() => ({
+      tip: document.querySelector("#abyssRunRecapTip")?.textContent || "",
+      entry: !!document.querySelector("#regionList [data-abyss-enter]")
+    }));
+    assert.match(cap.tip, /内容尽头/, `G1 已到 F330 尽头时回顾卡应说明内容尽头：${cap.tip}`);
+    assert.ok(!/继续深层/.test(cap.tip), `G2 已到尽头时不能承诺继续深层：${cap.tip}`);
+    assert.equal(cap.entry, false, "G3 F330 已通关后主线不能给指向 F331 的「继续深层」死入口");
+    assert.deepEqual(capErrors, [], `G4 页面不应报错：${capErrors.join("; ")}`);
+    await capContext.close();
 
     assert.deepEqual(errors, [], `页面不应报错：${errors.join("; ")}`);
-    console.log("PASS ui-abyss-leave A1-A3 B1-B3 C1-C7 D1-D2 E1-E6");
+    console.log("PASS ui-abyss-leave A1-A3 B1-B3 C1-C7 D1-D2 E1-E7 F1-F3 G1-G4");
   } finally {
     await browser.close();
   }

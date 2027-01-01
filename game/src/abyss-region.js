@@ -57,6 +57,9 @@ export function prependAbyssEntry(listEl, best, progress) {
   if (!listEl || listEl.querySelector("[data-abyss-enter]")) return;
   // 落点与 enterAbyss 同源：最深那层没打完就重打那层，不跳层（同一个 abyssResumeFloor）。
   const floor = abyssResumeFloor(best, progress);
+  // 0.11.549：F330 已通关后 abyssResumeFloor 会算出 F331，但 F331 已被 ABYSS_OPEN_MAX_FLOOR 封存；
+  // 继续渲染就会得到「下一层 F331」的死入口（点下去只弹不可进入）。尽头后不再补这一格。
+  if (floor > ABYSS_OPEN_MAX_FLOOR) return;
   // 最深那层没打完时落点就是那层本身，别写「下一层」误导人（0.11.320）。
   const label =
     floor > (Number(best) || 0) ? `下一层 F${String(floor).padStart(2, "0")}` : `未完 F${String(floor).padStart(2, "0")} · 接着打`;
