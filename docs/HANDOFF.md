@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-01 20:00（0.11.533 已发布）
+> 更新时间：2027-01-01 20:37（0.11.534 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.533**                                                                         |
-| 发布状态     | **已发布（2027-01-01 20:00 双通道，smoke 3/3、三端 drift 0）** |
-| 上轮发布     | 0.11.532（2027-01-01 19:22 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.533（已完成：腾讯云 `DEPLOY OK v0.11.533 ... gate=reuse sha=e108ae0dec60 views=4 baselines=0.11.532→0.11.533`（备份 `yidao-0.11.532-20270101-195739.tar.gz`）+ Instabox 一次成功 `DEPLOY PASS ... files=103 ok=103 fail=0 bootBr=75804 bootMargin=1196B gate=reuse sha=e108ae0dec60`） |
-| 本轮主题     | 暂停快捷键与悬停提示修正（默认 P 可改键；旧 14 键存档自动补默认、冲突走候补键；暂停态放行 P 恢复；深层三选一 / 只读面板守卫不越层；商店 / 详情条交给 `togglePause()` 先收层；`#pauseBtn.title` 随改键同步且不再误写 Esc；不改 Esc 契约、不改玩法/数值/存档结构） |
-| 代码提交     | `19b8bf3b`（0.11.533 暂停快捷键；单测 996/996，首屏 75804B 余量 1196B；全量 UI 151/151，2 workers 墙钟 784s） |
-| Tag          | `v0.11.533`（本地 + GitCode + GitHub 镜像同名） |
+| 当前版本     | **0.11.534**                                                                         |
+| 发布状态     | **已发布（2027-01-01 20:33 双通道，smoke 3/3、三端 drift 0）** |
+| 上轮发布     | 0.11.533（2027-01-01 20:00 双通道，smoke 3/3、三端 drift 0） |
+| 本轮发布     | 0.11.534（已完成：腾讯云 `DEPLOY OK v0.11.534 ... gate=reuse sha=5d5f199040ee views=4 baselines=0.11.533→0.11.534`（备份 `yidao-0.11.533-20270101-203142.tar.gz`）+ Instabox 首轮 502 → restore 8/8 后重发成功 `DEPLOY PASS ... files=103 ok=103 fail=0 bootBr=76038 bootMargin=962B gate=reuse sha=5d5f199040ee`） |
+| 本轮主题     | 改键后可见按键提示全量同步（目标卡 / 世界事件 / 商店提示 / 引导 / 日志 / Toast / 复活退出 / 深层出口与通关庆典统一走 `keyLabel()`；模块常量改函数、引导占位符运行时替换、缓存地图出口改 getter；不改键位表、不改玩法/数值/存档结构） |
+| 代码提交     | `0c4fc91a`（0.11.534 改键提示全量同步；单测 997/997，首屏 76038B 余量 962B；全量 UI 152/152，2 workers 墙钟 789s） |
+| Tag          | `v0.11.534`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.533（线上，两通道）** |
+| 线上内容版本 | **0.11.534（线上，两通道）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | `node tools/check-three-end.mjs` drift 0（gitcode / github / local 同 `19b8bf3b`；tag 同名） |
-| 首屏预算     | **75,804B / 77,000B**（6 请求 br 合计，0.11.533 本地 build 实测，余量 1,196B） |
-| 开局三包     | **56,659B br**（3 请求合计，main 36,952B） |
+| 三端一致性   | `node tools/check-three-end.mjs` drift 0（gitcode / github / local 同 `0c4fc91a`；tag 同名） |
+| 首屏预算     | **76,038B / 77,000B**（6 请求 br 合计，0.11.534 本地 build 实测，余量 962B） |
+| 开局三包     | **56,795B br**（3 请求合计，main 37,028B） |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
