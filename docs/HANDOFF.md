@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-01 18:21（0.11.531 待发布）
+> 更新时间：2027-01-01 18:40（0.11.531 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -19,16 +19,16 @@
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
 | 当前版本     | **0.11.531**                                                                         |
-| 发布状态     | **待发布（全量 UI 运行中，完成后双通道发布并回填）** |
+| 发布状态     | **已发布（2027-01-01 18:37 双通道，smoke 3/3、三端 drift 0）** |
 | 上轮发布     | 0.11.530（2027-01-01 17:58 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.531（待发布：全量 UI 通过后按腾讯云 + Instabox 双通道发布并回填） |
+| 本轮发布     | 0.11.531（已完成：腾讯云 `DEPLOY OK ... gate=reuse sha=7272a659fe55 views=4 baselines=0.11.530→0.11.531`（备份 `yidao-0.11.530-20270101-183701.tar.gz`）+ Instabox 一次成功 `DEPLOY PASS ... files=103 ok=103 fail=0 bootBr=75596 bootMargin=1404B gate=reuse sha=7272a659fe55`） |
 | 本轮主题     | 门禁 CDP 直驱与懒包预载（顺序档 Tab 改 CDP `Input.dispatchKeyEvent` 直驱，`keyUp` 与 `Runtime.evaluate` 并行；场景首尾快照合并；`resetSharedScene`/`ensureFocusBlade` 合并 evaluate；title 页提前 `modulepreload` HUD 面板懒包；顺序档 4/8ms 短轮询；新增 `prepareLongPressSlot` 修 320×480 `content-visibility:auto` 长按落空；不改生产玩法/数值/加载架构） |
-| 代码提交     | 待提交（门禁 CDP 直驱与懒包预载；单测 994，首屏 75596B 余量 1404B；全量 UI 运行中） |
-| Tag          | `v0.11.531`（待发布后打 tag 并推送双远端） |
+| 代码提交     | `5b6ba13e`（门禁 CDP 直驱与懒包预载；单测 994，首屏 75596B 余量 1404B；全量 UI 149/149，2 workers 墙钟 767s） |
+| Tag          | `v0.11.531`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.530（线上，两通道；0.11.531 待发布）** |
+| 线上内容版本 | **0.11.531（线上，两通道）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | 待发布回填（0.11.530 为 drift 0） |
+| 三端一致性   | `node tools/check-three-end.mjs` drift 0（gitcode / github / local 同 sha；tag 同名） |
 | 首屏预算     | **75,596B / 77,000B**（6 请求 br 合计，0.11.531 本地 build 实测，余量 1,404B） |
 | 开局三包     | **56,446B br**（3 请求合计，main 36,879B） |
 
