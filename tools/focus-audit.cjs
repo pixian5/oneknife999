@@ -137,7 +137,8 @@ function makeSave() {
 async function armLazyA11y(page) {
   await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
   await page.waitForFunction(() => window.__modalFocusInstalled === true, null, { timeout: 8000 }).catch(() => {});
-  await page.waitForTimeout(150);
+  // 0.11.522：installModalFocus 同步完成激活，__modalFocusInstalled 为真后只需留一小段缓冲。
+  await page.waitForTimeout(40);
 }
 
 // 0.11.497：列出「当前开着的浮层里，DOM 上可聚焦」的元素——用来和 Tab 实达站点对差。
@@ -486,6 +487,19 @@ const HUD_SIGNATURE = () =>
   ].join("/");
 
 async function waitForHudSettled(page) {
+  // 0.11.522：HUD 面板懒包加载完成后打 dataset.hudPanels=1，先等就绪再留 250ms 稳定窗；
+  // 面板在进门等 class-revealing 的 800ms 里早已加载完，旧版固定 400ms 稳定窗每次白等 ~150ms。
+  // 不压到 120ms：四路并行下 320×480 曾出现 Tab 末尾掉 body 的竞态（单跑不复现）。
+  await page.waitForFunction(() => document.documentElement.dataset.hudPanels === "1", null, { timeout: 8000 }).catch(() => {});
+  // 0.11.522：首帧后 700ms 的装饰图补水（hydrateDecor，给顶栏/动作条按钮补 <img src>）也会改 DOM；
+  // 四路并行下若 Tab 正撞上补水完成，曾出现末站之后多一拍 @body 的偶发差。等补水属性全部消费掉再开始量。
+  await page
+    .waitForFunction(
+      () => !document.querySelector("img[data-ui-src], img[data-status-src]"),
+      null,
+      { timeout: 3000 }
+    )
+    .catch(() => {});
   await page
     .waitForFunction(
       (signatureSource) => {
@@ -503,7 +517,7 @@ async function waitForHudSettled(page) {
           state.at = Date.now();
           return false;
         }
-        return Date.now() - state.at >= 400;
+        return Date.now() - state.at >= 250;
       },
       HUD_SIGNATURE.toString(),
       { timeout: 10000 }
@@ -637,6 +651,9 @@ async function openScene(context, scene) {
       : null;
   const saveContext = ownContext || context;
   const page = await saveContext.newPage();
+  // 0.11.522：四路并行/连续开页时新页偶尔不是活动页，Tab 走到末站会漏到浏览器 UI 变成 @body 哨兵。
+  // 每个场景开页后先置前，保证键盘焦点留在文档内，回绕稳定落在首站。
+  await page.bringToFront();
   if (ownContext) page.__ownContext = ownContext;
   if (scene === "title") {
     await page.goto(BASE_URL, { waitUntil: "load" });
@@ -648,8 +665,7 @@ async function openScene(context, scene) {
       { timeout: 30000 }
     );
     await page.waitForTimeout(500);
-  // 等 HUD 长齐再开始测（见 waitForHudSettled 注释）。
-  await waitForHudSettled(page);
+    // 0.11.522：title 只有静态职业卡浮层，HUD 尚未进游戏，不需要等 HUD 面板懒包稳定窗。
     await armLazyA11y(page);
     return page;
   }
@@ -681,7 +697,7 @@ async function openScene(context, scene) {
     },
     { key: SAVE_KEY, save }
   );
-  await enterGame(page, BASE_URL);
+  await enterGame(page, BASE_URL, { tailWait: 0 });
   // 0.11.499：把五点采样函数带进页面（不用 addInitScript —— 同 context 里先注册者生效的老坑）。
   await page.evaluate(`window.__focusCoverSample = ${COVER_SAMPLE.toString()};`);
   // 0.11.516：这里原来是一句固定 `waitForTimeout(500)`。0.11.500 加的 waitForHudSettled
@@ -693,50 +709,50 @@ async function openScene(context, scene) {
   if (scene === "shop") {
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(80);
   } else if (scene === "pause") {
     await page.click("#pauseBtn");
     await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(80);
   } else if (scene === "abyss-choice") {
     // 0.11.489：三选一浮层自己就是暂停源，等它弹出后再量。
     // 同一条用例里排在后面的页面会被无头浏览器判成后台页、RAF 被节流，三选一就不弹；
     // 先置前并手动补一帧（与 tests/ui-abyss-choice.cjs 的 boot 同口径）。
     await page.bringToFront();
     await page.evaluate(() => window.__ONEKNIFE_E2E__?.testApi?.renderAll());
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(120);
     await page.waitForFunction(() => {
       const modal = document.getElementById("abyssBlessingModal");
       return modal && !modal.classList.contains("hidden");
     }, null, { timeout: 15000 });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(80);
   } else if (scene === "shop-settings") {
     // 0.11.488：商店卡开着再开设置页——两层都不是 role=dialog 的主路径（商店是画布内卡片），
     // 焦点作用域应归最后打开的设置浮层。
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(60);
     await page.click("#settingsBtn");
     await page.waitForFunction(() => !document.getElementById("settingsModal")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(80);
   } else if (scene === "shop-bestiary") {
     // 0.11.488：商店卡开着点顶栏「图鉴」——商店是画布内卡片（不挡顶栏），图鉴浮层盖上来后
     // 焦点作用域必须归图鉴。反过来的「图鉴 + 设置」在鼠标路径下不成立：图鉴是全屏浮层，顶栏点不到。
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(60);
     await page.click("#bestiaryBtn");
     await page.waitForFunction(() => !document.getElementById("bestiaryModal")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(80);
   } else if (scene === "shop-skill") {
     // 0.11.486：商店卡开着再按 K 叠技能面板。这里是「reason 停在下面一层」的历史问题区
     // （暂停由 shop 认领，面板又要盖在商店上），焦点作用域归最上层面板才正确。
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(60);
     await page.keyboard.press("KeyK");
     await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(80);
   } else if (scene === "pause-skill") {
     // 0.11.485：暂停中打开技能面板。暂停时顶栏被遮罩盖住点不到，只能走快捷键（默认 K）。
     // 这一层是「暂停 + 面板」叠着的形态，历史缺陷（面板开着但 Tab 逃到遮罩/暂停没解冻）都出在这里。
@@ -744,7 +760,7 @@ async function openScene(context, scene) {
     await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
     await page.keyboard.press("KeyK");
     await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(80);
   } else if (scene === "item-sheet") {
     // 0.11.498：物品详情条（#itemSheet）打开时的键盘环。触摸档（qa:tap）一直有这条场景，
     // 键盘档从来没有——而详情条在 ORDER_TRAP_SCOPES 白名单里，意味着「陷阱应该管住它」是既定口径，
@@ -755,7 +771,7 @@ async function openScene(context, scene) {
     const openSheet = async (index) => {
       const slot = page.locator(".inventory-slot:not(.empty)").nth(index);
       await slot.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }));
-      await page.waitForTimeout(120);
+      await page.waitForTimeout(50);
       const box = await slot.boundingBox();
       // 0.11.515：格子零尺寸（844×390 折叠侧栏）→ 直接按「本档量不到」跳过，
       // 别再落到「前 8 个背包格里没有可装备件」那种会误导成夹具问题的报错。
@@ -765,7 +781,7 @@ async function openScene(context, scene) {
       await page.waitForTimeout(700);
       await page.mouse.up();
       await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 8000 }).catch(() => {});
-      await page.waitForTimeout(150);
+      await page.waitForTimeout(60);
       return true;
     };
     const slotTotal = await page.locator(".inventory-slot:not(.empty)").count();
@@ -779,7 +795,7 @@ async function openScene(context, scene) {
       });
       if (found) break;
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(60);
     }
     if (!found) throw new Error("SKIP:item-sheet 前 8 个背包格里没有可装备件");
   } else if (scene === "pause-sheet") {
@@ -789,11 +805,11 @@ async function openScene(context, scene) {
     // 0.11.515：纳入默认 15 场景（之前只在 --scene=pause-sheet 手工跑得到）。
     await page.click("#pauseBtn");
     await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(60);
     const slotP = page.locator(".inventory-slot:not(.empty)").first();
     if (!(await slotP.count())) throw new Error("SKIP:pause-sheet 本档没有可见的非空背包格（面板折叠）");
     await slotP.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }));
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(50);
     const boxP = await slotP.boundingBox();
     // 0.11.515：844×390 折叠侧栏下格子还在 DOM 里（count=1）但零尺寸、boundingBox 为 null。
     // 以前这里抛的是硬错误（整轮退出码 2），把「这一档量不到」当成「量红了」，与 item-sheet 的
@@ -804,12 +820,12 @@ async function openScene(context, scene) {
     await page.waitForTimeout(700);
     await page.mouse.up();
     await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 8000 });
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(60);
   } else if (MODAL_SCENES[scene]) {
     const { button, modal } = MODAL_SCENES[scene];
     await page.click(button);
     await page.waitForFunction((id) => !document.getElementById(id)?.classList.contains("hidden"), modal.slice(1), { timeout: 8000 });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(80);
   }
   await armLazyA11y(page);
   return page;

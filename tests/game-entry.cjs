@@ -44,7 +44,7 @@ function preflightServer(baseUrl) {
 
 // 0.8.76：macOS Chrome 偶发首屏不落 DOM / 职业卡不可交互。
 // 统一入口只重试「加载页面 + 选职业」，不吞任何业务断言。
-async function enterGame(page, baseUrl) {
+async function enterGame(page, baseUrl, { tailWait = 200 } = {}) {
   await preflightServer(baseUrl);
   let lastError = null;
   const pageErrors = [];
@@ -120,7 +120,8 @@ async function enterGame(page, baseUrl) {
       );
       // 0.11.202：目标卡停靠是懒包（首屏预算），进战斗后才异步到位；取样前等它就绪。
       await page.waitForFunction(() => document.documentElement.dataset.objectiveDock === "1", { timeout: 5000 }).catch(() => {});
-      await page.waitForTimeout(200);
+      // 0.11.522：门禁场景进门后还要等 HUD 懒包就绪，允许调用方跳过这 200ms 固定缓冲。
+      if (tailWait > 0) await page.waitForTimeout(tailWait);
       return;
     } catch (error) {
       // 0.11.122：本地服务没起时，goto 只会得到 ERR_CONNECTION_REFUSED，重试 3 次毫无意义，

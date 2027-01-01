@@ -61,6 +61,8 @@ function panelLoaded(module) {
   document.body.classList.remove("panel-failed");
   for (const [name, args] of pendingPanels) module[name](...args);
   pendingPanels.clear();
+  // 0.11.522：给门禁/UI 用例一个可等待的懒包就绪信号，替代固定等 HUD 签名 400ms 不变。
+  document.documentElement.dataset.hudPanels = "1";
   return module;
 }
 

@@ -198,19 +198,38 @@ test("四档耗时监控：每档耗时进日志 / 收据 durationsMs / 历史 j
   assert.match(script, /· 耗时 \$\{TOTAL_MS\}ms/);
 });
 
-test("HUD 长齐等待下沉到全部场景，不再只在 title 分支吃灰（0.11.516）", () => {
+test("HUD 长齐等待下沉到全部非 title 场景，title 不再空等懒包（0.11.516/0.11.522）", () => {
   // 0.11.515 排查耗时：0.11.500 加的 waitForHudSettled 被错插进 `scene === "title"` 早退分支，
   // 其余 14 个场景一直靠固定 waitForTimeout(500) 赌时序——2 路并行跑 hud 就多出 1 站。
+  // 0.11.522：title 只有静态职业卡浮层，不进游戏，没必要等 HUD 懒包稳定窗；把它从 title 删掉。
   const titleIdx = src.indexOf('if (scene === "title")');
-  const normalIdx = src.indexOf("await enterGame(page, BASE_URL);");
+  const normalIdx = src.indexOf("await enterGame(page, BASE_URL");
   assert.ok(titleIdx > 0 && normalIdx > titleIdx, "解析不到 title 分支 / 非 title 入口");
-  // 非 title 路径：进游戏 → 注入五点采样 → 条件等待 HUD 长齐
+  // 非 title 路径：进游戏（跳过固定 200ms 尾缓冲）→ 注入五点采样 → 条件等待 HUD 长齐
   const normal = src.slice(normalIdx);
+  assert.match(normal, /await enterGame\(page, BASE_URL, \{ tailWait: 0 \}\);/);
   assert.match(normal, /window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};[\s\S]{0,1800}?await waitForHudSettled\(page\);/);
   // 旧的固定 500ms 等待不能留在 shop 分支前面
   assert.equal(/await page\.waitForTimeout\(500\);\s*\n\s*if \(scene === "shop"\)/.test(src), false);
-  // title 分支那次条件等待也还在
-  assert.match(src.slice(titleIdx, normalIdx), /await waitForHudSettled\(page\);/);
+  // title 分支不再等 HUD 懒包
+  assert.equal(/await waitForHudSettled\(page\)/.test(src.slice(titleIdx, normalIdx)), false);
+});
+
+test("门禁提速的可等待信号：hudPanels 标记、装饰图补水、开页置前、250ms 稳定窗（0.11.522）", () => {
+  const hud = readFileSync(fileURLToPath(new URL("../../game/src/render-hud.js", import.meta.url)), "utf8");
+  const entry = readFileSync(fileURLToPath(new URL("../../tests/game-entry.cjs", import.meta.url)), "utf8");
+  // 懒包应用完 pending 后打标记，门禁先等它就绪再算稳定窗
+  assert.match(hud, /pendingPanels\.clear\(\);[\s\S]{0,160}document\.documentElement\.dataset\.hudPanels = "1";/);
+  assert.match(src, /document\.documentElement\.dataset\.hudPanels === "1"/);
+  // 首帧后 700ms 的装饰图补水也要等属性消费完，避免四路并行下 Tab 撞上补水出现末尾 @body 差
+  assert.match(src, /!document\.querySelector\("img\[data-ui-src\], img\[data-status-src\]"\)/);
+  // 新页先置前，键盘焦点稳定留在文档内
+  assert.match(src, /const page = await saveContext\.newPage\(\);[\s\S]{0,220}await page\.bringToFront\(\);/);
+  // 稳定窗从 400ms 收到 250ms（HUD 签名 5 段拼接保持不变）
+  assert.match(src, /return Date\.now\(\) - state\.at >= 250;/);
+  // enterGame 默认仍保留 200ms 尾缓冲，仅门禁显式传 tailWait: 0
+  assert.match(entry, /async function enterGame\(page, baseUrl, \{ tailWait = 200 \} = \{\}\)/);
+  assert.match(entry, /if \(tailWait > 0\) await page\.waitForTimeout\(tailWait\);/);
 });
 
 test("夹具技能冷却清零 + 禁用键守卫，hud 站点数不随墙钟漂移（0.11.516）", () => {
