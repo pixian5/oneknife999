@@ -471,17 +471,61 @@ async function closeScenePage(page) {
   await page.close();
 }
 
-// 0.11.524：顺序档同一份 makeSave 夹具的 11 个场景共用一张基线页。
+// 0.11.524：顺序档同一份 makeSave 夹具的场景共用一张基线页（0.11.525 起连详情条两场景共 13 个）。
 // 这些场景（hud/pause/shop/各叠层/四个顶栏模态）进入游戏后的存档与初始 DOM 完全相同，
 // 只是后续打开不同浮层；以前每个场景都要整页 newPage + enterGame + waitForHudSettled，
 // 单档 15 场景里重复启动 ~7s（四路并行时整页加载/解析还要抢 2 核 CPU）。
-// 复用边界：title（无存档职业卡）、abyss-choice / item-sheet / pause-sheet（独立夹具 context）仍各开新页。
-// 退出一个场景时按真实玩家路径按 Esc（隐藏全部面板 + 关店 + 解暂停），等回到无浮层基线再开下一个。
+// 复用边界：title（无存档职业卡）、abyss-choice（道士深渊夹具）仍各开新页。
+// 0.11.525：item-sheet / pause-sheet 与基线同为 mage 存档，只多一件可装备长锋；
+// 顺序档改为复用基线页并在页内用测试桥临时塞入长锋（退出时移除并 renderAll），不再各开 ownContext 新页。
 function canReuseBaselinePage(scene) {
-  return scene !== "title" && scene !== "abyss-choice" && scene !== "item-sheet" && scene !== "pause-sheet";
+  return scene !== "title" && scene !== "abyss-choice";
 }
 
-async function resetSharedScene(page) {
+function isSheetScene(scene) {
+  return scene === "item-sheet" || scene === "pause-sheet";
+}
+
+// 只用于顺序档页内夹具；与原先 addInitScript 塞进 save 的同一件长锋保持完全一致。
+const FOCUS_BLADE = {
+  id: "audit-focus-blade",
+  name: "审计长锋",
+  slot: "weapon",
+  quality: "orange",
+  glyph: "刃",
+  power: 100,
+  value: 100,
+  color: "#e7b36b",
+  desc: "量具夹具 · 仅用于摆出可穿戴的详情条",
+  count: 1
+};
+
+async function ensureFocusBlade(page) {
+  // 状态里已有（比如 `--order --scene=item-sheet` 首次建页后复用，或刚从 item-sheet 到 pause-sheet）就不重渲染。
+  const already = await page.evaluate((id) => {
+    const state = window.__ONEKNIFE_E2E__?.testApi?.state?.();
+    return Boolean(state?.inventory?.some((item) => item.id === id));
+  }, FOCUS_BLADE.id);
+  if (already) return;
+  await page.evaluate((blade) => {
+    const api = window.__ONEKNIFE_E2E__?.testApi;
+    const state = api?.state?.();
+    if (!api || !state) throw new Error("顺序档复用页缺少 e2e 测试桥，无法塞入详情条夹具");
+    state.inventory = [blade, ...(state.inventory || []).filter((item) => item.id !== blade.id)];
+    // 顺序档此时 HUD 懒包已就绪（waitForHudSettled 过），renderAll 会同步重渲染背包 DOM。
+    api.renderAll();
+  }, FOCUS_BLADE);
+  await page.waitForFunction(
+    (name) => {
+      const slot = document.querySelector('.inventory-slot[data-item-index="0"]');
+      return Boolean(slot && (slot.title || "").includes(name));
+    },
+    FOCUS_BLADE.name,
+    { timeout: 8000 }
+  );
+}
+
+async function resetSharedScene(page, { keepBlade = false } = {}) {
   // 场景测量期间 window.requestAnimationFrame 被冻结（见 freezeGameLoop）；回到场景动作前必须还原，
   // 否则开店等依赖 rAF 的收尾（例如 shop-ui 两帧后 scrollIntoView）不会发生。
   await page.evaluate(() => {
@@ -538,6 +582,16 @@ async function resetSharedScene(page) {
       delete el.__focusAuditSeen;
     }
   });
+  // 0.11.525：离开详情条场景组后把临时长锋摘掉并重渲染背包，后续模态场景的页内夹具回到干净基线。
+  if (!keepBlade) {
+    await page.evaluate((id) => {
+      const api = window.__ONEKNIFE_E2E__?.testApi;
+      const state = api?.state?.();
+      if (!state?.inventory?.some((item) => item.id === id)) return;
+      state.inventory = state.inventory.filter((item) => item.id !== id);
+      api.renderAll();
+    }, FOCUS_BLADE.id);
+  }
 }
 
 
@@ -720,8 +774,10 @@ async function openScene(context, scene, reusePage = null) {
   let page;
   if (reusePage) {
     // 0.11.524：复用同一张基线页——只做浮层回收与场景专属动作，不再重复整页启动。
+    // 0.11.525：中间可能穿插 abyss-choice 新 context 页，复用前先置前保证键盘焦点落在文档内。
     page = reusePage;
-    await resetSharedScene(page);
+    await page.bringToFront();
+    await resetSharedScene(page, { keepBlade: isSheetScene(scene) });
   } else {
     // 0.11.489：addInitScript 挂在 context 上，同一 context 里先前场景注册的存档脚本会一起跑，
     // 实测最终生效的是先注册那份（mage 城镇档），深渊档写不进去 → abyss-choice 永远等不到三选一。
@@ -729,8 +785,9 @@ async function openScene(context, scene, reusePage = null) {
     // 0.11.498：item-sheet / pause-sheet 也要单开 context——它们的存档夹具多塞了一件可装备长锋，
     // 而同一 context 里 addInitScript 是「先注册的那份生效」（0.11.489 的三选一坑），
     // 联跑时会被前面场景的 mage 存档覆盖掉，于是「前 8 格没有可装备件」直接报错。
+    // 0.11.525：仅截图型 qa:focus（非 ORDER_ONLY）保留它们的 ownContext；顺序档改走共享基线页 + 页内塞夹具。
     const ownContext =
-      scene === "abyss-choice" || scene === "item-sheet" || scene === "pause-sheet"
+      scene === "abyss-choice" || (!ORDER_ONLY && isSheetScene(scene))
         ? await context.browser().newContext({
             viewport: VIEWPORT,
             serviceWorkers: "block",
@@ -749,34 +806,21 @@ async function openScene(context, scene, reusePage = null) {
       await page.waitForFunction(
         () => {
           const modal = document.querySelector("#classModal");
-          return modal && !modal.classList.contains("hidden");
+          return window.__oneknifeGameBooted === true && modal && !modal.classList.contains("hidden");
         },
         { timeout: 30000 }
       );
-      await page.waitForTimeout(500);
-      // 0.11.522：title 只有静态职业卡浮层，HUD 尚未进游戏，不需要等 HUD 面板懒包稳定窗。
+      // 0.11.525：静态职业卡在 index.html 就可见，旧版只等「modal 可见」再固定睡 500ms 掩盖 main.js 异步 import 竞态；
+      // 改为等 __oneknifeGameBooted（main.js 顶层 await 收尾、arm 监听已挂）后再装配焦点陷阱。
       await armLazyA11y(page);
       return page;
     }
     const save = scene === "abyss-choice" ? makeAbyssSave() : makeSave();
-    if (scene === "item-sheet" || scene === "pause-sheet") {
+    if (!ORDER_ONLY && isSheetScene(scene)) {
       // 夹具（mage-100-complete）的背包里 13 件全是材料，「穿戴」键不出现 → 详情条只剩关闭键 1 站，
       // 量不到 穿戴/拆解/关闭 三点环。这里塞一件可装备的长锋进去，只为把三键形态摆出来。
-      save.inventory = [
-        {
-          id: "audit-focus-blade",
-          name: "审计长锋",
-          slot: "weapon",
-          quality: "orange",
-          glyph: "刃",
-          power: 100,
-          value: 100,
-          color: "#e7b36b",
-          desc: "量具夹具 · 仅用于摆出可穿戴的详情条",
-          count: 1
-        },
-        ...(save.inventory || [])
-      ];
+      // 顺序档不在存档里塞，改在页内注入（见下方 ensureFocusBlade），截图型保持原样。
+      save.inventory = [FOCUS_BLADE, ...(save.inventory || [])];
     }
     await saveContext.addInitScript(
       ({ key, save }) => {
@@ -796,6 +840,8 @@ async function openScene(context, scene, reusePage = null) {
     // 现在所有场景都走条件等待：签名稳定 400ms 才开走 Tab。
     await waitForHudSettled(page);
   }
+  // 0.11.525：顺序档详情条场景在共享基线页上临时塞入可装备长锋（截图型由 save 夹具自带）。
+  if (ORDER_ONLY && isSheetScene(scene)) await ensureFocusBlade(page);
   if (scene === "shop") {
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });

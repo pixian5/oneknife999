@@ -53,8 +53,8 @@ test("详情条两条叠层场景进了默认场景集，四档视口都有严�
   assert.equal(DEFAULT_SCENES[DEFAULT_SCENES.indexOf("item-sheet") + 1], "pause-sheet", "pause-sheet 紧随 item-sheet（两条详情条叠层挨着）");
   // 没传 --scene 时用的就是 DEFAULT_SCENES，别又退回一份内联字面量
   assert.match(src, /const SCENES = SCENE_ARG[\s\S]*?: DEFAULT_SCENES;/);
-  // 两条场景都要单开 context：它们的夹具多塞了一件可装备件，同 context 会被先注册的存档覆盖。
-  assert.match(src, /scene === "abyss-choice" \|\| scene === "item-sheet" \|\| scene === "pause-sheet"/);
+  // 0.11.525：顺序档两条详情条场景改走共享基线页 + 页内临时塞长锋；仅截图型 qa:focus 与 abyss-choice 单开 context。
+  assert.match(src, /scene === "abyss-choice" \|\| \(!ORDER_ONLY && isSheetScene\(scene\)\)/);
   // 量不到 ≠ 判红：SKIP 前缀要走跳过分支，不能把整轮跑成异常退出。
   assert.match(src, /message\.startsWith\("SKIP:"\)/);
   // 0.11.515：844×390 折叠侧栏下格子零尺寸、boundingBox 为 null —— 必须抛 SKIP 前缀而不是硬错误
@@ -276,19 +276,28 @@ test("门禁终态快路径：eagerUi 仅顺序档启用、等启动收尾再撤
   assert.match(src, /page = await openScene\(context, scene\);\s*\n\s*if \(reusable\) sharedPage = page;\s*\n\s*await freezeGameLoop\(page\);/);
 });
 
-test("顺序档同夹具场景复用基线页：只做浮层回收与动作、逐场景清残状态（0.11.524）", () => {
-  // 11 个同 makeSave 夹具场景（hud/pause/shop/叠层/顶栏模态）共用一张基线页；
-  // title / abyss-choice / item-sheet / pause-sheet 夹具或 context 不同，仍各开新页。
+test("顺序档同夹具场景复用基线页：只做浮层回收与动作、逐场景清残状态（0.11.524/0.11.525）", () => {
+  // 11 个同 makeSave 夹具场景共用一张基线页；title / abyss-choice 夹具不同仍各开新页。
   assert.match(
     src,
-    /function canReuseBaselinePage\(scene\) \{\s*\n\s*return scene !== "title" && scene !== "abyss-choice" && scene !== "item-sheet" && scene !== "pause-sheet";/
+    /function canReuseBaselinePage\(scene\) \{\s*\n\s*return scene !== "title" && scene !== "abyss-choice";/
   );
+  // 0.11.525：详情条组（item-sheet / pause-sheet）在顺序档也复用基线页，页内借 e2e 测试桥临时塞入同一件长锋。
+  assert.match(src, /function isSheetScene\(scene\) \{\s*\n\s*return scene === "item-sheet" \|\| scene === "pause-sheet";/);
+  assert.match(src, /async function ensureFocusBlade\(page\)/);
+  assert.match(src, /await ensureFocusBlade\(page\)/);
+  assert.match(src, /state\.inventory = \[blade, \.\.\.\(state\.inventory \|\| \[\]\)\.filter\(\(item\) => item\.id !== blade\.id\)\];/);
+  assert.match(src, /if \(ORDER_ONLY && isSheetScene\(scene\)\) await ensureFocusBlade\(page\);/);
+  // 截图型 qa:focus 仍逐场景新页 + 存档夹具塞长锋，不碰页内注入。
+  assert.match(src, /if \(!ORDER_ONLY && isSheetScene\(scene\)\) \{[\s\S]{0,220}save\.inventory = \[FOCUS_BLADE, \.\.\.\(save\.inventory \|\| \[\]\)\];/);
   // 仅顺序档启用；截图型 qa:focus 仍逐场景新页，避免共享任何状态。
   assert.match(src, /const reusable = ORDER_ONLY && canReuseBaselinePage\(scene\);/);
   assert.match(src, /page = await openScene\(context, scene, reusable \? sharedPage : null\);/);
-  // 复用页入口：先还原被 freezeGameLoop 冻结的 rAF（开店两帧 scrollIntoView 依赖），
-  // 按真实 Escape 路径关层并等 shop/pause/四面板/itemSheet 全隐藏且 paused=false。
-  assert.match(src, /if \(reusePage\) \{[\s\S]{0,240}await resetSharedScene\(page\);[\s\S]{0,80}\} else \{/);
+  // 复用页入口：先置前（中间可能穿插 abyss-choice 新页抢焦点），还原冻结 rAF，按真实 Escape 路径关层。
+  assert.match(src, /if \(reusePage\) \{[\s\S]{0,240}await page\.bringToFront\(\);[\s\S]{0,120}await resetSharedScene\(page, \{ keepBlade: isSheetScene\(scene\) \}\);/);
+  // 离开详情条组后把临时长锋摘掉并重渲染，后续模态场景回到干净基线；详情条组内保留。
+  assert.match(src, /async function resetSharedScene\(page, \{ keepBlade = false \} = \{\}\)/);
+  assert.match(src, /if \(!keepBlade\) \{[\s\S]{0,260}state\.inventory = state\.inventory\.filter\(\(item\) => item\.id !== id\);[\s\S]{0,80}api\.renderAll\(\);/);
   assert.match(src, /if \(window\.__focusOriginalRaf\) window\.requestAnimationFrame = window\.__focusOriginalRaf;/);
   assert.match(src, /if \(hasOpenLayer\) await page\.keyboard\.press\("Escape"\);/);
   assert.match(src, /!paused[\s\S]{0,160}timeout: 8000/);
@@ -302,4 +311,13 @@ test("顺序档同夹具场景复用基线页：只做浮层回收与动作、�
   assert.match(src, /if \(reusable\) sharedPage = page;/);
   assert.match(src, /if \(!reusable\) await closeScenePage\(page\);/);
   assert.match(src, /if \(sharedPage\) await closeScenePage\(sharedPage\);/);
+});
+
+test("title 场景等 main.js 启动完成再装配焦点陷阱，不再固定睡 500ms（0.11.525）", () => {
+  const titleIdx = src.indexOf('if (scene === "title")');
+  const titleBlock = src.slice(titleIdx, src.indexOf("const save =", titleIdx));
+  // 静态职业卡在 index.html 立即可见；必须等 __oneknifeGameBooted（main.js 异步 import 收尾、arm 监听已挂）。
+  assert.match(titleBlock, /window\.__oneknifeGameBooted === true && modal && !modal\.classList\.contains\("hidden"\)/);
+  assert.equal(/await page\.waitForTimeout\(500\)/.test(titleBlock), false, "title 不能再靠固定 500ms 掩盖启动竞态");
+  assert.match(titleBlock, /await armLazyA11y\(page\);/);
 });
