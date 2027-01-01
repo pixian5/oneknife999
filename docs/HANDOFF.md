@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-01 20:37（0.11.534 已发布）
+> 更新时间：2027-01-01 21:09（0.11.535 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.534**                                                                         |
-| 发布状态     | **已发布（2027-01-01 20:33 双通道，smoke 3/3、三端 drift 0）** |
-| 上轮发布     | 0.11.533（2027-01-01 20:00 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.534（已完成：腾讯云 `DEPLOY OK v0.11.534 ... gate=reuse sha=5d5f199040ee views=4 baselines=0.11.533→0.11.534`（备份 `yidao-0.11.533-20270101-203142.tar.gz`）+ Instabox 首轮 502 → restore 8/8 后重发成功 `DEPLOY PASS ... files=103 ok=103 fail=0 bootBr=76038 bootMargin=962B gate=reuse sha=5d5f199040ee`） |
-| 本轮主题     | 改键后可见按键提示全量同步（目标卡 / 世界事件 / 商店提示 / 引导 / 日志 / Toast / 复活退出 / 深层出口与通关庆典统一走 `keyLabel()`；模块常量改函数、引导占位符运行时替换、缓存地图出口改 getter；不改键位表、不改玩法/数值/存档结构） |
-| 代码提交     | `0c4fc91a`（0.11.534 改键提示全量同步；单测 997/997，首屏 76038B 余量 962B；全量 UI 152/152，2 workers 墙钟 789s） |
-| Tag          | `v0.11.534`（本地 + GitCode + GitHub 镜像同名） |
+| 当前版本     | **0.11.535**                                                                         |
+| 发布状态     | **已发布（2027-01-01 21:07 双通道，smoke 3/3、三端 drift 0）** |
+| 上轮发布     | 0.11.534（2027-01-01 20:33 双通道，smoke 3/3、三端 drift 0） |
+| 本轮发布     | 0.11.535（已完成：腾讯云 `DEPLOY OK v0.11.535 ... gate=reuse sha=86840ce21134 views=4 baselines=0.11.534→0.11.535`（备份 `yidao-0.11.534-20270101-210613.tar.gz`）+ Instabox 一次成功 `DEPLOY PASS ... files=103 ok=103 fail=0 bootBr=75987 bootMargin=1013B gate=reuse sha=86840ce21134`） |
+| 本轮主题     | 改键后缓存 HUD 区块刷新修复（6 处 `panelChanged` 签名补入键位作为渲染输入：目标提示 attack/travel、药水键 potion、深层目标卡 travel、地图动态 travel/pickup、深层区域导航 travel、深层任务链 travel；扩写 `ui-keybind-hints` 覆盖主图与深层未完成/清层态；不改键位表、不改玩法/数值/存档结构） |
+| 代码提交     | `2952478d`（0.11.535 缓存 HUD 键位刷新；单测 997/997，首屏 75987B 余量 1013B；全量 UI 152/152，2 workers 墙钟 795s） |
+| Tag          | `v0.11.535`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.534（线上，两通道）** |
+| 线上内容版本 | **0.11.535（线上，两通道）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | `node tools/check-three-end.mjs` drift 0（gitcode / github / local 同 `0c4fc91a`；tag 同名） |
-| 首屏预算     | **76,038B / 77,000B**（6 请求 br 合计，0.11.534 本地 build 实测，余量 962B） |
-| 开局三包     | **56,795B br**（3 请求合计，main 37,028B） |
+| 三端一致性   | `node tools/check-three-end.mjs` drift 0（gitcode / github / local 同 `2952478d`；tag 同名，tags 574） |
+| 首屏预算     | **75,987B / 77,000B**（6 请求 br 合计，0.11.535 本地 build 实测，余量 1,013B） |
+| 开局三包     | **56,736B br**（3 请求合计，main 36,969B） |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
