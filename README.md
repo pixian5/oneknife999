@@ -3,7 +3,7 @@
 **深层药水 72 金折扣的提示口径统一**。0.11.435 深层药水降到 72（城镇 90）后，商品行与结算已按 72，但三处提示仍写死 90：`renderShopPanel()` 的「喝药」缺药 title（深层 80 金明明买得起 72 却误报「还差 1 只」）、`main.js` 深层低药提醒 toast（写「90 金币/瓶」）、`death-cause.js` 复活出口与「还差几只」（深层 80 金误判「打怪攒药钱」、36 金多报 1 只）。现 `config.js` 新增 `POTION_PRICE` / `DEEP_POTION_PRICE` / `potionPriceFor(mapId)` 单源，`shop.js` 复用并 re-export，`reviveSegments` 按 `map.id` 取价，toast 与商店喝药 title 同源取价；扩写 `ui-deep-potion-price`、`ui-panel-expectations` 与 `death-cause-and-milestone` 单测（套件仍 152、单测 997→998）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **998/998**、`check` 19/19、首屏 **75,976B / 77,000B（余量 1,024B，-53B；开局三包 56,738B br，main 36,985B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **wallMs 12,687ms / totalMs 48,006ms**（四档 diff 均**新增 0 / 消失 0 / 位移 0 / 漏站变化 0**，站点保持 **133/130/108/132**）、全量 UI **152/152 全绿（2 workers，墙钟 787s，单条合计 1,457s）**。
 
-**发布**：待发布（文档提交后走腾讯云 + Instabox 双通道并回填）。
+**发布**：已发布（2027-01-02 00:47 双通道）——腾讯云 `DEPLOY OK v0.11.542 | http://43.142.248.245/ | gate=reuse sha=4a8ddb4378b0 views=4 baselines=0.11.541→0.11.542`（首屏 gzip 15,478B，8 关键资源全 200，备份 `/var/backups/yidao-0.11.541-20270102-004645.tar.gz`）；Instabox `DEPLOY PASS version=0.11.542 commit=217519cc files=103 ok=103 fail=0 bootBr=75976 bootReqs=6 bootMargin=1024B gate=reuse sha=4a8ddb4378b0`（`dist/boot-history.json` 30 版）。`npm run smoke:online` 3/3（线上 VERSION 0.11.542），发布时点 `check-three-end` drift 0（三端 `217519cc`，tags 581，workflow=0）。
 
 [当前开发进度](docs/2027-01-02-0045-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0045-下一步待实现-豆包.md) ·
 [深层药水价提示口径统一](docs/2027-01-02-0045-深层药水价提示口径统一-豆包.md) · [文档索引](文档索引.md)
