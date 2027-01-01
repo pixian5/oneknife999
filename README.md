@@ -3,7 +3,7 @@
 **目标栏与怪物铭牌血量取整统一**。0.11.546 为修缓存签名早退把 `renderTarget()` 改成了 `Math.round(target.hp)`，但 `render.js` 的头顶铭牌（`nameplateSignature` / `paintNameplate`）、怪物悬停面板、玩家 HUD 全部用 `Math.ceil`；同一只怪 `maxHp=10`、`hp=5.4` 时头顶铭牌显示 `6 / 10`，目标栏却显示 `5/10`，且 6.0→5.4 时铭牌缓存签名 `ceil` 不变也不会重建。现目标栏签名与展示都统一回 `Math.max(0, Math.ceil(target.hp))`（存活单位不显示 0，`ceil` 跨整数即重绘）。`tests/ui-target-hint.cjs` 分数血量段改为拦截 Canvas `fillText` 抓铭牌文本，断言 hp=5.4 时目标栏 `6/10` 且与铭牌一致（套件仍 152、单测仍 1003）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **1003/1003**、`check` 19/19、首屏 **76,108B / 77,000B（余量 892B，+10B；开局三包 56,806B br，main 36,968B）**、`test:ui:focus-cover-sample` PASS、定向 `--only=hint` 4/4 PASS、四档门禁 **首跑 diff 全 0（wallMs 17,055ms / totalMs 64,520ms，站点保持 133/130/108/132）**、全量 UI **152/152 全绿（2 workers，墙钟 845s，单条合计 1,568s，零 flaky）**。
 
-**发布**：待发布（代码提交 `6d7df175`、tag `v0.11.551` 已推双远端；腾讯云 + Instabox 双通道待执行回填）。
+**发布**：已发布（2027-01-02 双通道，05:39）——腾讯云 `DEPLOY OK v0.11.551 | http://43.142.248.245/ | gate=reuse sha=f5e66d73ea33 views=4 baselines=0.11.550→0.11.551`（首屏 gzip 15,478B，8 关键资源全 200，备份 `/var/backups/yidao-0.11.550-20270102-053400.tar.gz`）；Instabox 首轮 502 → `restore.sh` checks=8 passed=8 → 重发成功 `DEPLOY PASS version=0.11.551 commit=ca51b00c files=103 ok=103 fail=0 bootBr=76108 bootReqs=6 bootMargin=892B`（`dist/boot-history.json` 39 版）。`smoke:online` 3/3，发布时点 `check-three-end` drift 0（三端 `ca51b00`，tags 590，workflow=0）。
 
 [当前开发进度](docs/2027-01-02-0531-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0531-下一步待实现-豆包.md) ·
 [目标栏与怪物铭牌血量取整统一](docs/2027-01-02-0531-目标栏与怪物铭牌血量取整统一-豆包.md) · [文档索引](文档索引.md)
