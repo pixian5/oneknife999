@@ -6,11 +6,24 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
-const { gotoWithSave } = require("./seed-save.cjs");
+const { gotoWithSave, reseedAndReload } = require("./seed-save.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
 const SAVE_PATH = path.join(__dirname, "..", "saves", "taoist-100-complete.json");
+
+function stageSave(mapId) {
+  const save = JSON.parse(fs.readFileSync(SAVE_PATH, "utf8"));
+  save.currentMapId = mapId;
+  save.abyssFloor = 0;
+  save.abyssBest = 0;
+  save.player.x = 240;
+  save.player.y = 705;
+  save.mapProgress = save.mapProgress || {};
+  // 把该图重置为未通关，确保首领是满血阶段 1 的在场状态
+  delete save.mapProgress[mapId];
+  return save;
+}
 
 function abyssSave() {
   const save = JSON.parse(fs.readFileSync(SAVE_PATH, "utf8"));
@@ -41,7 +54,44 @@ function abyssSave() {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   try {
-    await gotoWithSave(page, BASE_URL, SAVE_KEY, abyssSave());
+    // 0.11.538 回归：首领情报卡缓存签名原先只有 存活/血量%/阶段，缺 boss.name 与阶段总数。
+    // 切到另一张同样满血阶段 1 的首领图时 panelChanged 早退，立绘换了、名字和阶段却停在旧图。
+    await gotoWithSave(page, BASE_URL, SAVE_KEY, stageSave("stage_011"));
+    await page.waitForFunction(
+      () =>
+        window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "stage_011" &&
+        window.__ONEKNIFE_E2E__?.maps?.ready === true &&
+        document.documentElement.dataset.hudPanels === "1"
+    );
+    await page.waitForTimeout(180);
+    const stageSwitch = await page.evaluate(async () => {
+      const api = window.__ONEKNIFE_E2E__;
+      const read = () => {
+        const runtime = api.modules.runtime;
+        const boss = runtime.state.entities.find((entity) => entity.boss);
+        return {
+          mapId: runtime.state.currentMapId,
+          bossName: boss?.name || "",
+          phases: runtime.activeMap().boss?.phases || 0,
+          text: document.querySelector("#bossAlertText")?.textContent || "",
+          hidden: document.querySelector("#bossAlert")?.classList.contains("hidden")
+        };
+      };
+      api.testApi.renderAll();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const first = read();
+      api.testApi.loadMap("stage_012", 240, 705, true);
+      api.testApi.renderAll();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const second = read();
+      return { first, second };
+    });
+    assert.match(stageSwitch.first.text, new RegExp(`${stageSwitch.first.bossName} · 100% 生命 · 阶段 1/${stageSwitch.first.phases}`), `stage_011 首领情报未显示本图首领：${stageSwitch.first.text}`);
+    assert.equal(stageSwitch.second.mapId, "stage_012");
+    assert.notEqual(stageSwitch.second.bossName, stageSwitch.first.bossName);
+    assert.match(stageSwitch.second.text, new RegExp(`${stageSwitch.second.bossName} · 100% 生命 · 阶段 1/${stageSwitch.second.phases}`), `切图后首领情报仍停在旧首领：${stageSwitch.second.text}`);
+
+    await reseedAndReload(page, SAVE_KEY, abyssSave());
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
     await page.waitForTimeout(180);
 
@@ -84,7 +134,7 @@ function abyssSave() {
     assert.equal(after.hidden, true, "深层清层后首领情报卡仍然显示");
     assert.ok(!after.text.includes("秒后刷新"), `清层后仍显示重生倒计时：${after.text}`);
     assert.deepEqual(errors, [], "首领情报卡清层测试期间页面异常");
-    process.stdout.write(`UI boss alert clear: PASS（连打破复原 ${result.attempts} 次）\n`);
+    process.stdout.write(`UI boss alert clear: PASS（切图首领名同步；连打破复原 ${result.attempts} 次）\n`);
   } finally {
     await context.close();
     await browser.close();

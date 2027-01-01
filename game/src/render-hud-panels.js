@@ -1238,17 +1238,20 @@ export function renderBoss() {
       };
     }
   }
+  // 0.11.538：切图后另一只满血阶段 1 的首领与旧首领血量%/阶段完全同签名，旧缓存会早退，
+  // 立绘换了、名字与「阶段 1/N」却停在上一张图；把本图 id、首领名与本图阶段总数补进签名。
+  const phases = map.boss?.phases || 1;
   if (
     !panelChanged(
       $("bossAlertText"),
-      `${boss.alive ? 1 : 0}|${Math.ceil(boss.alive ? (boss.hp / boss.maxHp) * 100 : boss.respawn)}|${boss.phase}`
+      `${map.id}|${boss.name}|${boss.alive ? 1 : 0}|${Math.ceil(boss.alive ? (boss.hp / boss.maxHp) * 100 : boss.respawn)}|${boss.phase}|${phases}`
     )
   )
     return;
   setText(
     $("bossAlertText"),
     boss.alive
-      ? `${boss.name} · ${Math.ceil((boss.hp / boss.maxHp) * 100)}% 生命 · 阶段 ${boss.phase}/${activeMap().boss.phases}`
+      ? `${boss.name} · ${Math.ceil((boss.hp / boss.maxHp) * 100)}% 生命 · 阶段 ${boss.phase}/${phases}`
       : `已击破 · ${Math.ceil(boss.respawn)} 秒后刷新`
   );
 }

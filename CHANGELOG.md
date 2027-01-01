@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.538 — 待发布
+
+- 修复切图后首领情报文本停在旧首领的缓存早退：`render-hud-panels.js` 的 `renderBoss()` 缓存签名长期只有 存活/血量%/阶段，切到另一张同样满血阶段 1 的首领图时 `panelChanged` 早退（立绘已换、`#bossAlertText` 的名字与「阶段 1/N」停在上一张图）；签名补入 `map.id`、`boss.name`、`map.boss?.phases || 1`，阶段总数提为局部 `phases` 并复用到输出；扩写 `tests/ui-boss-alert-clear.cjs` 新增切图回归（`stage_011` → `stage_012`，等 `maps.ready` 与 `dataset.hudPanels === "1"`，断言「苍月前哨领主」→「苍月荒径领主」，再 `reseedAndReload` 回 `abyss-F2` 保留原深层清层收起断言；套件仍 152、单测仍 997）；旧 0.11.537 构建复现失败（`.tmp-logs/repro-boss-alert-map-switch-0.11.537.log`）；单测 997/997、`check` 19/19、首屏 75,989B 余量 1,011B（开局三包 56,770B br）、四档门禁复跑 diff 全 0（站点 133/130/108/132，收据 wall 11,884ms / total 45,265ms / sha 338af553210f）、全量 UI 152/152（2 workers，墙钟 778s，单条合计 1,442s）
+
 ## 0.11.537 — 待发布
 
 - 修复区域导航点击反馈（含暂停守卫）被旧 Toast 队列拖住：`render.js` 的 `oneknife:toast` 唯一监听点由 `showToast(text)` 改为 `showToast(text, true)` 插队（`render-hud.js` 的 `hudToast()` 仅用于区域导航 4 种点击直接反馈：不相邻 / 尚未通关 / 暂停守卫 / 走到发光出口；`#pauseOverlay` 只盖画布，侧栏 `#regionList` 暂停时仍可点击）；`render-hud.js` 仅补注释不改逻辑、不新增静态依赖；扩写 `tests/ui-toast-priority.cjs` 新增第三段真实鼠标点击区域卡断言（Esc 关设置 → 等 `maps.ready` → 攒 3 轮暂停/恢复队列 → 当前图 `mapProgress()` 设 `kills=need`、`bossDefeated=true` → 暂停 → `page.click` 相邻非当前图 → 600ms 内 `#toast` 以「游戏已暂停」开头且 `show`；套件仍 152、单测仍 997）；单测 997、`check` 19/19、首屏 75,992B 余量 1,008B（开局三包 56,773B br）、四档门禁 diff 全 0（站点 133/130/108/132，收据 wall 12,152ms / total 46,462ms / sha bd7758b8c6bf）、全量 UI 152/152（2 workers，墙钟 781s）
