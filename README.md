@@ -1,3 +1,13 @@
+### 0.11.554 当前开发进度（2027-01-02 07:15）
+
+**深层离开祝福张数按叠层统计 + 三选一期间禁止叠开技能面板**。`abyss-region.js` 的 `abyssLeaveLossText()` 原先取 `blessings.length`（祝福种类数），`tough×2 + edge×1 + haste×1` 实际 4 层却报「本趟 3 张祝福清空」，与三选一页脚、深层尽头按 `stacks` 求和的口径打架；现按叠层总数求和（缺 `stacks` 旧档按 1 张兜底），0 张文案不变。`input.js` 的三选一快捷键守卫原先只挡 `B / O / P`，漏了 `K`（`skillUpgrade`）：按 `K` 会把技能面板开在三选一面板后面，选完卡后 `finally` 的 `setPaused(false)` 被 `coveredPauseReason()` 认领为 `panel`，世界保持暂停、技能面板突然露出来；现守卫补上 `skillUpgrade`，按 `K` 立即 toast「先选一张深层祝福」。`tests/ui-abyss-leave.cjs` A3 改为断言 4 张，`tests/ui-abyss-choice.cjs` 场景 3 补按 `K` / `Esc` / 选卡后的技能面板与暂停断言；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、首屏 **76,091B / 77,000B（余量 909B，-3B；开局三包 56,786B br，main 36,961B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-abyss-leave` 与 `ui-abyss-choice` PASS、四档门禁 **首跑 diff 全 0（wallMs 11,980ms / totalMs 44,823ms，站点保持 133/130/108/132）**、全量 UI **152/152 全绿（2 workers，墙钟 832s，单条合计 1,550s，零 flaky）**。
+
+**发布**：【发布待回填】
+
+[当前开发进度](docs/2027-01-02-0715-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0715-下一步待实现-豆包.md) ·
+[深层离开祝福张数叠层统计与三选一禁叠技能面板](docs/2027-01-02-0715-深层离开祝福张数叠层统计与三选一禁叠技能面板-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.553 当前开发进度（2027-01-02 06:32）
 
 **只读面板压在商店 / 详情条上时快捷键穿透修复**。`input.js` 的 `syncReadPanelPause()` 原先在已暂停时一律不改 `pauseState.reason`：商店（`reason="shop"`）上按 `K` 开技能面板后顶层已是 `panel`，`reason` 仍停在 `shop`，暂停门 `shopEscape` / `shopPotionEscape` 据此放行——按 `Q` 会穿过技能面板直接喝药、按 `F` 会把面板底下的商店关掉。现面板打开且 `reason` 为 `shop` / `sheet` 时 `setPaused(true, "panel")` 切到顶层（手动 / 后台 / 设置暂停不改，免得关面板把玩家自己的暂停解掉）；关面板后 `coveredPauseReason()` 落回 `shop` / `sheet` 保持暂停，关店才解冻。`tests/ui-shop-pause.cjs` 新增 E 段覆盖 Q/F 不穿透、关面板后保持商店暂停、关店恢复跑动；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
