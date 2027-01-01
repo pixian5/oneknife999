@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-01 15:05（0.11.527 待发布回填）
+> 更新时间：2027-01-01 15:29（0.11.527 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -19,14 +19,14 @@
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
 | 当前版本     | **0.11.527**                                                                         |
-| 发布状态     | **待发布（开发/门禁/全量 UI 149/149 全绿，待双通道发布后回填）** |
+| 发布状态     | **已发布（2027-01-01 15:28 双通道，smoke 3/3、三端 drift 0）** |
 | 上轮发布     | 0.11.526（2027-01-01 14:59 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.527（待双通道发布） |
+| 本轮发布     | 0.11.527（已完成：腾讯云 gate=reuse + Instabox restore 8/8 后重发一次成功；两通道 PASS 行 `bootMargin=1461B bootLimit=77000B`，103/103 文件 OK） |
 | 本轮主题     | 门禁 `abyss-choice` 复用基线页（顺序档挪最后执行，页内 `ensureAbyssMap(5)` + `loadMap("abyss-F5")` + `checkMapCompletion()` + `renderAll()` 触发真实三选一面板；输出前按 SCENES 重排） |
-| 代码提交     | 待提交（门禁 abyss-choice 复用与契约；单测 989，首屏 75539B 余量 1461B） |
-| Tag          | `v0.11.527`（待发布后创建并推送）                                                    |
+| 代码提交     | `fe8e1b42`（门禁 abyss-choice 复用与契约；单测 989，首屏 75539B 余量 1461B） |
+| Tag          | `v0.11.527`（本地 + GitCode + GitHub 镜像同名）                                      |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.526（上一版）；本轮 0.11.527 待发布** |
+| 线上内容版本 | **0.11.527（线上，两通道）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
 | 三端一致性   | `node tools/check-three-end.mjs` drift 0（gitcode / github / local 同 sha）          |
 | 首屏预算     | **75,539B / 77,000B**（6 请求 br 合计，0.11.527 本地 build 实测，余量 1461B） |
