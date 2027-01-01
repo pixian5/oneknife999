@@ -3,7 +3,7 @@
 **深层难度档金币系数进入「还差 N 只」口径**。`death-cause.js` 的 `mapGoldPerKill()` 此前只取 `monsterTypes[].gold` 原始均值，未乘深层击杀结算的难度档金币系数（烬火 ×1.15 / 灰烬 ×1.4，`deepGoldMult(floor, difficulty.id)`），导致深层商店货架 / 重铸 / 喝药缺口与复活提示多报只数。现按 `map.abyssFloor` 与 `resolveDifficulty(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest)` 同源折算，有倍率时逐只 `Math.round` 后平均；不在深层 / 未解锁 / 未知档保持旧口径，猎金祝福 `goldMult` 仍不提前计入。`tests/unit/death-cause-and-milestone.test.mjs` 新增 1 条用例（单测 1001→1002；旧 0.11.547 构建复现红灯），`tests/ui-deep-potion-price.cjs` 新增灰烬深层重铸缺口段（套件仍 152；旧构建实测仍报「还差 6 只」）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **1002/1002**、`check` 19/19、首屏 **76,109B / 77,000B（余量 891B，+6B；开局三包 56,813B br，main 36,975B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **首跑 diff 全 0（wallMs 12,418ms / totalMs 46,914ms，站点保持 133/130/108/132）**、全量 UI **152/152 全绿（2 workers，墙钟 774s，单条合计 1,435s）**。
 
-**发布**：待发布（文档提交后走腾讯云 + Instabox 双通道并回填）。
+**发布**：已发布（2027-01-02 双通道）——腾讯云 `DEPLOY OK v0.11.548 | http://43.142.248.245/ | gate=reuse sha=92145d25419e views=4 baselines=0.11.547→0.11.548`（首屏 gzip 15,479B，8 关键资源全 200，备份 `/var/backups/yidao-0.11.547-20270102-034302.tar.gz`）；Instabox 首轮 502 → `restore.sh` 8/8 → 重发 `DEPLOY PASS version=0.11.548 commit=8a693d83 files=103 ok=103 fail=0 bootBr=76109 bootReqs=6 bootMargin=891B`（`dist/boot-history.json` 36 版）。`smoke:online` 3/3，发布时点 `check-three-end` drift 0（三端 `8a693d8`，tags 587，workflow=0）。
 
 [当前开发进度](docs/2027-01-02-0340-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0340-下一步待实现-豆包.md) ·
 [深层难度档金币系数同源](docs/2027-01-02-0340-深层难度档金币系数同源-豆包.md) · [文档索引](文档索引.md)
