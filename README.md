@@ -4,7 +4,7 @@
 并同步 `tests/unit/focus-audit-identity.test.mjs` 契约。四档墙钟 **164.3s → 64.6s（−60.7%）**、diff 0/0/0/0、内存可用最低 2077MB；
 单测 **970/970**、check 19/19、首屏预算 **76,086B / 77,000B（余量 914B）**、全量 UI **149/149 通过**（墙钟 812s，2 workers 并行，单条耗时 1489s）。
 
-发布结果待填。
+已发布（2027-01-01 10:33 双通道）：腾讯云 `DEPLOY OK v0.11.519 … gate=reuse sha=4b7010bf7d7a views=4 baselines=0.11.518→0.11.519`（备份 `yidao-0.11.518-20270101-102745.tar.gz`）+ Instabox 先撞 502 → `restore.sh` 8/8 后 `DEPLOY PASS … bootBr=76086 bootMargin=914B`；`smoke:online` 3/3、三端 drift 0。
 
 [当前开发进度](docs/2027-01-01-1013-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-01-1013-下一步待实现-豆包.md) ·
 [门禁默认四路并行](docs/2027-01-01-1013-门禁默认四路并行-豆包.md) · [文档索引](文档索引.md)
