@@ -1,6 +1,6 @@
 // 0.10.49：HUD 面板懒加载 chunk（装备 / 背包 / 商店 / 图鉴 / 技能 / 指南 / 键位 / 旅行确认）。
 // 由 render-hud.js 在首帧后空闲时预取；本模块只做 DOM 渲染，不改玩法与数值。
-import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, SKILL_UPGRADE, effectiveItemPower } from "./config.js";
+import { EQUIPMENT_SLOT_KEYS, EQUIPMENT_SLOTS, SKILL_UPGRADE, effectiveItemPower, QUEST_REWARD } from "./config.js";
 import { BOSS_MARKS_GAIN, MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
 import { enhanceInheritQuote } from "./enhance-inherit.js";
 import { causeTip, deathProfile, goldShortfall, mapGoldPerKill, topDeathCause, topStuckStages } from "./death-cause.js";
@@ -19,6 +19,7 @@ import {
 } from "./endgame.js";
 import { MAPS, MAP_ORDER, mapsLoaded } from "./maps-store.js";
 import { $, distance, fmtCount, formatNumber } from "./util.js";
+import { campaignGrowth } from "./maps-core.js";
 // 0.11.262：蓄力预警的可及距离走独立轻量模块（只镜像形态倍率），避免把主包 monster-abilities
 // 拖成与懒包共用的新 chunk；该表与 combat-data 的一致性由单测锁死。
 import { monsterReach } from "./shape-range-mult.js";
@@ -29,8 +30,11 @@ import { resolveBossUiPortrait } from "./assets.js";
 import { equipmentSlotCount } from "./drops.js";
 import { abyssDropPowerMult } from "./endgame.js";
 import { KEYBIND_ACTIONS, keyLabel } from "./keybinds.js";
-import { state, activeMap, activeHero, equipmentItemStats, keybindCapture, mapProgress, previewEquipStats } from "./runtime.js";
-import { panelChanged, setClass, setHtml, setText } from "./render-hud.js";
+import { state, activeMap, activeHero, equipmentItemStats, keybindCapture, mapProgress, previewEquipStats, questStatus, chapterStats } from "./runtime.js";
+import { objectiveView, panelChanged, setClass, setHtml, setText } from "./render-hud.js";
+
+const QUEST_REWARD_GOLD_TEXT = fmtCount(QUEST_REWARD.gold);
+const QUEST_REWARD_MARKS_TEXT = fmtCount(QUEST_REWARD.marks);
 
 // 0.11.70：触摸端「背包 x/12」此前点了只弹一句装备说明；玩家点它多半是想去看背包。
 // 这里在懒包里额外挂一个监听，把侧栏横滑到背包卡（桌面上背包卡本就在侧栏里，不改变现有行为）。
@@ -382,6 +386,101 @@ export function renderLog() {
       .join("")
   );
 }
+
+// 任务链（原型 v2，0.2.9）：两级状态机展示——当前任务卡（步骤/奖励/经验进度）
+// + 当前章 10 个剧情节点三态（✓ 完成 / ◉ 当前 / ○ 未到）+ 章末承接提示。
+// 状态由 questStatus / chapterStats 从 mapProgress 派生，奖励在通关时自动发放。
+export function renderQuestChain() {
+  const map = activeMap();
+  const progress = mapProgress();
+  const abyssFloor = Math.max(0, Number(state.abyssFloor) || Number(map.abyssFloor) || 0);
+  // 0.8.58：deep 地图不属于十章任务链，chapterStats 会算出 0/0。
+  // 改为展示本层击杀、回响状态和下一层入口，保证深层有明确的“当前进度”。
+  if (abyssFloor) {
+    const best = Math.max(abyssFloor, state.abyssBest || 0);
+    const signature = ["abyss-chain", abyssFloor, best, progress.kills, progress.need, progress.bossDefeated, progress.completed].join("|");
+    if (!panelChanged($("questChainList"), signature)) return;
+    setText($("questChainTitle"), `无尽深层 · 第 ${abyssFloor} 层`);
+    setText($("questChainTip"), `最深 ${best} 层`);
+    setHtml(
+      $("questChainList"),
+      `<div class="quest-current">
+        <div class="qc-reward">普通怪 ${progress.kills}/${progress.need} · 回响${progress.bossDefeated ? "已击破" : "未击破"} · ${
+          abyssFloor >= ABYSS_OPEN_MAX_FLOOR
+            ? "已到 F330 内容尽头"
+            : progress.completed
+              ? `卡/按T 深入第 ${abyssFloor + 1} 层`
+              : "完成本层目标后开启下一层"
+        }</div>
+      </div>
+      <div class="quest-chain-list">
+        <span class="quest-chain-node ${progress.kills >= progress.need ? "done" : "current"}">${progress.kills >= progress.need ? "✓" : "◉"} 清剿普通怪</span>
+        <span class="quest-chain-node ${progress.bossDefeated ? "done" : progress.kills >= progress.need ? "current" : ""}">${progress.bossDefeated ? "✓" : "○"} 击破回响</span>
+        <span class="quest-chain-node ${progress.completed ? "current" : ""}">${progress.completed ? "◉" : "○"} ${
+          abyssFloor >= ABYSS_OPEN_MAX_FLOOR ? "已到内容尽头" : `深入第 ${abyssFloor + 1} 层`
+        }</span>
+      </div>`
+    );
+    return;
+  }
+  const stats = chapterStats();
+  // 0.11.190：章内 10 关数据还没到位时只给「载入中」，不要先渲染残缺的任务链表。
+  if (!stats.ready) {
+    const loadingSignature = `v2-loading|${map.chapter}|${state.currentMapId}`;
+    if (!panelChanged($("questChainList"), loadingSignature)) return;
+    setText($("questChainTitle"), "任务链");
+    setText($("questChainTip"), "载入中");
+    setHtml(
+      $("questChainList"),
+      `<div class="quest-current"><div class="qc-reward">关卡数据加载中，稍等片刻会自动补齐本章 10 个节点。</div></div>`
+    );
+    return;
+  }
+  const view = objectiveView();
+  const signature = [
+    "v2",
+    stats.ready,
+    stats.total,
+    map.chapter,
+    stats.done,
+    progress.kills,
+    progress.need,
+    progress.bossDefeated,
+    progress.completed,
+    progress.rewardClaimed,
+    state.player.exp,
+    state.currentMapId
+  ].join("|");
+  if (!panelChanged($("questChainList"), signature)) return;
+  const chapterName = map.story.chapterTitle;
+  setText($("questChainTitle"), `${chapterName} · 任务链`);
+  setText($("questChainTip"), `${stats.done}/${stats.total} 完成`);
+  const expText = `经验 ${state.player.exp}/${state.player.nextExp}（击杀可升级，本关上限 Lv.${Math.min(41, campaignGrowth(clearedMapCount(state.mapProgress)).level + 1)}）`;
+  const rewardText = progress.rewardClaimed
+    ? `通关奖励已领：${QUEST_REWARD_GOLD_TEXT} 金币 + ${QUEST_REWARD_MARKS_TEXT} 首领印记`
+    : `通关奖励：${QUEST_REWARD_GOLD_TEXT} 金币 + ${QUEST_REWARD_MARKS_TEXT} 首领印记`;
+  const nextChapter = stats.complete ? (map.chapter < 10 ? `第 ${map.chapter + 1} 章已解锁` : "十章已全部完成") : "";
+  const nodes = stats.ids
+    .map((id, index) => {
+      const entry = MAPS[id];
+      const qs = questStatus(id);
+      const mark = qs.completed ? "✓" : qs.status === "active" ? "◉" : "○";
+      const cls = qs.completed ? "done" : qs.status === "active" ? "current" : "";
+      return `<span class="quest-chain-node ${cls}" title="${entry.story.beatTitle}：${entry.story.summary}">${mark} ${entry.story.beatTitle}</span>`;
+    })
+    .join("");
+  setHtml(
+    $("questChainList"),
+    // 0.8.14：「当前任务 · 关卡名」「击败 N 只 · 首领未破」与右侧「当前关卡」卡完全重复，
+    // 这里只留任务链独有的奖励与经验行，把 80px 高度还给装备与背包。
+    `<div class="quest-current">
+       <div class="qc-reward">${view.complete ? "本关已完成 · " : ""}${rewardText} · ${expText}</div>
+     </div>
+     <div class="quest-chain-list">${nodes}</div>
+     ${nextChapter ? `<div class="qc-chapter-done">${nextChapter}</div>` : ""}`
+  );
+}
+
 
 export function renderInventory() {
   const inventory = state.inventory || [];

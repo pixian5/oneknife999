@@ -46,6 +46,8 @@ function abyssSave(completed = false) {
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
     // HUD 是首帧后的懒包；等区域导航真正写成深层文案再断言，避免读到 index.html 的默认占位。
     await page.waitForFunction(() => document.querySelector(".region-tip")?.textContent.includes("第 2 层"), null, { timeout: 8000 });
+    // 0.11.521：任务链渲染下沉到懒包 render-hud-panels.js，同样等标题真正写成深层文案再断言。
+    await page.waitForFunction(() => document.querySelector("#questChainTitle")?.textContent.includes("无尽深层"), null, { timeout: 8000 });
 
     const hud = await page.evaluate(() => ({
       region: document.querySelector(".region-tip")?.textContent,

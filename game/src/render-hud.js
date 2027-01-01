@@ -21,9 +21,7 @@ import {
   playerMaxHp,
   playerDefense,
   setBonuses,
-  isForwardExit,
-  questStatus,
-  chapterStats
+  isForwardExit
 } from "./runtime.js";
 
 // 0.11.270：深层尽头文案只留一份——目标卡与右侧任务面板共用，避免同一段长句在包里出现两次。
@@ -822,100 +820,6 @@ export function renderBoss() {
   requestPanel("renderBoss");
 }
 
-// 任务链（原型 v2，0.2.9）：两级状态机展示——当前任务卡（步骤/奖励/经验进度）
-// + 当前章 10 个剧情节点三态（✓ 完成 / ◉ 当前 / ○ 未到）+ 章末承接提示。
-// 状态由 questStatus / chapterStats 从 mapProgress 派生，奖励在通关时自动发放。
-function renderQuestChain() {
-  const map = activeMap();
-  const progress = mapProgress();
-  const abyssFloor = Math.max(0, Number(state.abyssFloor) || Number(map.abyssFloor) || 0);
-  // 0.8.58：deep 地图不属于十章任务链，chapterStats 会算出 0/0。
-  // 改为展示本层击杀、回响状态和下一层入口，保证深层有明确的“当前进度”。
-  if (abyssFloor) {
-    const best = Math.max(abyssFloor, state.abyssBest || 0);
-    const signature = ["abyss-chain", abyssFloor, best, progress.kills, progress.need, progress.bossDefeated, progress.completed].join("|");
-    if (!panelChanged($("questChainList"), signature)) return;
-    setText($("questChainTitle"), `无尽深层 · 第 ${abyssFloor} 层`);
-    setText($("questChainTip"), `最深 ${best} 层`);
-    setHtml(
-      $("questChainList"),
-      `<div class="quest-current">
-        <div class="qc-reward">普通怪 ${progress.kills}/${progress.need} · 回响${progress.bossDefeated ? "已击破" : "未击破"} · ${
-          abyssFloor >= ABYSS_OPEN_MAX_FLOOR
-            ? "已到 F330 内容尽头"
-            : progress.completed
-              ? `卡/按T 深入第 ${abyssFloor + 1} 层`
-              : "完成本层目标后开启下一层"
-        }</div>
-      </div>
-      <div class="quest-chain-list">
-        <span class="quest-chain-node ${progress.kills >= progress.need ? "done" : "current"}">${progress.kills >= progress.need ? "✓" : "◉"} 清剿普通怪</span>
-        <span class="quest-chain-node ${progress.bossDefeated ? "done" : progress.kills >= progress.need ? "current" : ""}">${progress.bossDefeated ? "✓" : "○"} 击破回响</span>
-        <span class="quest-chain-node ${progress.completed ? "current" : ""}">${progress.completed ? "◉" : "○"} ${
-          abyssFloor >= ABYSS_OPEN_MAX_FLOOR ? "已到内容尽头" : `深入第 ${abyssFloor + 1} 层`
-        }</span>
-      </div>`
-    );
-    return;
-  }
-  const stats = chapterStats();
-  // 0.11.190：章内 10 关数据还没到位时只给「载入中」，不要先渲染残缺的任务链表。
-  if (!stats.ready) {
-    const loadingSignature = `v2-loading|${map.chapter}|${state.currentMapId}`;
-    if (!panelChanged($("questChainList"), loadingSignature)) return;
-    setText($("questChainTitle"), "任务链");
-    setText($("questChainTip"), "载入中");
-    setHtml(
-      $("questChainList"),
-      `<div class="quest-current"><div class="qc-reward">关卡数据加载中，稍等片刻会自动补齐本章 10 个节点。</div></div>`
-    );
-    return;
-  }
-  const view = objectiveView();
-  const signature = [
-    "v2",
-    stats.ready,
-    stats.total,
-    map.chapter,
-    stats.done,
-    progress.kills,
-    progress.need,
-    progress.bossDefeated,
-    progress.completed,
-    progress.rewardClaimed,
-    state.player.exp,
-    state.currentMapId
-  ].join("|");
-  if (!panelChanged($("questChainList"), signature)) return;
-  const chapterName = map.story.chapterTitle;
-  setText($("questChainTitle"), `${chapterName} · 任务链`);
-  setText($("questChainTip"), `${stats.done}/${stats.total} 完成`);
-  const expText = `经验 ${state.player.exp}/${state.player.nextExp}（击杀可升级，本关上限 Lv.${Math.min(41, campaignGrowth(clearedMapCount(state.mapProgress)).level + 1)}）`;
-  const rewardText = progress.rewardClaimed
-    ? `通关奖励已领：${QUEST_REWARD_GOLD_TEXT} 金币 + ${QUEST_REWARD_MARKS_TEXT} 首领印记`
-    : `通关奖励：${QUEST_REWARD_GOLD_TEXT} 金币 + ${QUEST_REWARD_MARKS_TEXT} 首领印记`;
-  const nextChapter = stats.complete ? (map.chapter < 10 ? `第 ${map.chapter + 1} 章已解锁` : "十章已全部完成") : "";
-  const nodes = stats.ids
-    .map((id, index) => {
-      const entry = MAPS[id];
-      const qs = questStatus(id);
-      const mark = qs.completed ? "✓" : qs.status === "active" ? "◉" : "○";
-      const cls = qs.completed ? "done" : qs.status === "active" ? "current" : "";
-      return `<span class="quest-chain-node ${cls}" title="${entry.story.beatTitle}：${entry.story.summary}">${mark} ${entry.story.beatTitle}</span>`;
-    })
-    .join("");
-  setHtml(
-    $("questChainList"),
-    // 0.8.14：「当前任务 · 关卡名」「击败 N 只 · 首领未破」与右侧「当前关卡」卡完全重复，
-    // 这里只留任务链独有的奖励与经验行，把 80px 高度还给装备与背包。
-    `<div class="quest-current">
-       <div class="qc-reward">${view.complete ? "本关已完成 · " : ""}${rewardText} · ${expText}</div>
-     </div>
-     <div class="quest-chain-list">${nodes}</div>
-     ${nextChapter ? `<div class="qc-chapter-done">${nextChapter}</div>` : ""}`
-  );
-}
-
 // 0.11.331：事件日志只在「日志」面板里可见，首帧不需要；实现搬到懒包 render-hud-panels，
 // 首屏少背一块（br −114B，见 docs/2026-12-25-2312-首屏余量修复-豆包.md）。
 export function renderLog() {
@@ -953,7 +857,7 @@ export function renderHud(options = {}) {
   if (hudPart === 0 || hudPart === 1) {
     renderMapHeader();
     renderMapObjective();
-    renderQuestChain();
+    requestPanel("renderQuestChain");
     renderRegion();
     renderPlayer();
     renderTarget();

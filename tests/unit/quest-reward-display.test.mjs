@@ -21,14 +21,19 @@ test("QUEST_REWARD 冻结且有上界：正整数字段，金币 ≤ 100000、�
   }, TypeError);
 });
 
-test("render-hud 三处通关奖励文案全部走 fmtCount，不再裸拼 QUEST_REWARD", () => {
-  const src = read("game/src/render-hud.js");
-  assert.match(src, /import \{[^}]*fmtCount[^}]*\} from "\.\/util\.js"/);
-  assert.match(src, /fmtCount\(QUEST_REWARD\.gold\)/);
-  assert.match(src, /fmtCount\(QUEST_REWARD\.marks\)/);
-  // 任何模板字符串里都不允许再直接插 QUEST_REWARD.gold / marks
-  assert.equal(/\$\{QUEST_REWARD\.(gold|marks)\}/.test(src), false, "通关奖励文案又拼裸数字了");
-  const rewardLines = src.split("\n").filter((line) => line.includes("通关奖励") && line.includes("金币") && !line.trim().startsWith("//"));
+test("render-hud 与任务链懒包三处通关奖励文案全部走 fmtCount，不再裸拼 QUEST_REWARD", () => {
+  // 0.11.521：任务链渲染下沉到懒包 render-hud-panels.js，其中一处奖励文案随之迁移。
+  const hud = read("game/src/render-hud.js");
+  const panels = read("game/src/render-hud-panels.js");
+  for (const src of [hud, panels]) {
+    assert.match(src, /import \{[^}]*fmtCount[^}]*\} from "\.\/util\.js"/);
+    assert.match(src, /fmtCount\(QUEST_REWARD\.(gold|marks)\)/);
+    // 任何模板字符串里都不允许再直接插 QUEST_REWARD.gold / marks
+    assert.equal(/\$\{QUEST_REWARD\.(gold|marks)\}/.test(src), false, "通关奖励文案又拼裸数字了");
+  }
+  const rewardLines = [hud, panels]
+    .flatMap((src) => src.split("\n"))
+    .filter((line) => line.includes("通关奖励") && line.includes("金币") && !line.trim().startsWith("//"));
   assert.equal(rewardLines.length >= 3, true, "应保留三处通关奖励文案");
   for (const line of rewardLines) {
     assert.match(line, /QUEST_REWARD_(GOLD|MARKS)_TEXT/, `文案没走预格式化变量：${line.trim()}`);

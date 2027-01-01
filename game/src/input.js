@@ -22,7 +22,7 @@ import {
   getViewZoom,
   setViewZoom
 } from "./render-lazy.js";
-import { $, distance } from "./util.js";
+import { $, distance, fmtCount } from "./util.js";
 import { isMuted, toggleMute, unlockAudio } from "./audio.js";
 import { loadKeybinds, actionForKey, setKeybind, resetKeybinds } from "./keybinds.js";
 import { logThrottled } from "./logger.js";
@@ -866,7 +866,7 @@ export function setupInput() {
         showToast(quote.reason);
         return "";
       }
-      return `再次点击「${EQUIPMENT_SLOTS[slot]?.label || slot}」强化 +${(item.enhance || 0) + 1}：消耗 ${quote.cost} 金币，成功率 ${Math.round(quote.rate * 100)}%`;
+      return `再次点击「${EQUIPMENT_SLOTS[slot]?.label || slot}」强化 +${(item.enhance || 0) + 1}：消耗 ${fmtCount(quote.cost)} 金币，成功率 ${Math.round(quote.rate * 100)}%`;
     },
     onConfirm: (button) => enhanceItem(button.dataset.equipSlot)
   });

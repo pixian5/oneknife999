@@ -22,7 +22,7 @@ import {
 } from "./config.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES, loadMaps, mapsLoaded, ensureAbyssMap, mapsStats } from "./maps-store.js";
 import { campaignGrowth, ABYSS_MAP_PREFIX, abyssFloorFromId, aggroRangeFor } from "./maps-core.js";
-import { $, clamp, distance, rand } from "./util.js";
+import { $, clamp, distance, rand, fmtCount } from "./util.js";
 import { deepRevivePoint } from "./revive-point.js";
 import {
   state,
@@ -313,7 +313,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.520";
+const CURRENT_APP_VERSION = "0.11.521";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1782,7 +1782,7 @@ export function defeat(target) {
   if (combo.milestone) {
     const bonusGold = Math.round(combo.bonusGold * goldMult);
     state.player.gold += bonusGold;
-    log(`<b>${combo.count} 连击</b>：额外 ${bonusGold} 金币（每 ${COMBO_RULES.bonusEvery} 连击一次）。`, "loot");
+    log(`<b>${combo.count} 连击</b>：额外 ${fmtCount(bonusGold)} 金币（每 ${COMBO_RULES.bonusEvery} 连击一次）。`, "loot");
   }
   if (target.boss) {
     // 首领倒下给一次更强的震屏，强调里程碑。
@@ -1819,7 +1819,7 @@ export function defeat(target) {
       if (arenaAdds.length) log(`首领余波清空附近 ${arenaAdds.length} 只小怪。`, "loot");
     }
   } else {
-    log(`${target.name} 被击败，获得 ${expGain} 经验与 ${goldGain} 金币。`);
+    log(`${target.name} 被击败，获得 ${fmtCount(expGain)} 经验与 ${fmtCount(goldGain)} 金币。`);
     advanceGuide(3);
     // 罪恶值只在危险区杀怪时下降（docs/05），安全区挂机不下降。
     if ((activeMap().danger === "danger" || activeMap().danger === "desolate") && state.player.sin > 0)
@@ -1932,7 +1932,7 @@ export function checkMapCompletion() {
   if (clearExtra.gold > 0 || clearExtra.drops > 0) {
     state.player.gold += clearExtra.gold;
     for (let roll = 0; roll < clearExtra.drops; roll += 1) spawnDrop({ name: "灰烬抽取" }, roll, true);
-    log(`<b>灰烬抽取</b>：金币 +${clearExtra.gold}，装备 ${clearExtra.drops} 件。`, "loot");
+    log(`<b>灰烬抽取</b>：金币 +${fmtCount(clearExtra.gold)}，装备 ${clearExtra.drops} 件。`, "loot");
   }
   syncCampaignGrowth();
   // 0.11.268：章末节奏——每 10 关记一次本章用时（真实难度反馈，比事后看死亡数直观）。
@@ -2127,7 +2127,7 @@ export function collectDrops() {
       state.player.gold += gold;
       state.player.potion += potions;
       state.player.marks += 2;
-      log(`<b>${cache.name}</b>已搜索：生命药水 +${potions}、金币 +${gold}、首领印记 +2。`, "loot");
+      log(`<b>${cache.name}</b>已搜索：生命药水 +${potions}、金币 +${fmtCount(gold)}、首领印记 +2。`, "loot");
       showToast(`${cache.name}已开启，奖励已自动保存`);
       persistGame();
       renderAll();
@@ -2196,7 +2196,7 @@ export function collectDrops() {
     Object.assign(state.player, pickup.patch);
     if (pickup.log.type === "health_potion") log(`${head}生命药水数量 +1。`, "loot");
     else if (pickup.log.type === "resource_potion") log(`${head}恢复 ${pickup.log.amount} ${activeHero().resourceName}。`, "loot");
-    else if (pickup.log.type === "gold") log(`${head}获得 ${pickup.log.amount} 金币。`, "loot");
+    else if (pickup.log.type === "gold") log(`${head}获得 ${fmtCount(pickup.log.amount)} 金币。`, "loot");
     else log(`${head}首领印记 +3。`, "loot");
   });
   // 0.11.301：同上——只报症状（满了、留在地上）不给动作，玩家会以为拾取坏了。
@@ -2244,8 +2244,8 @@ export function equipItem(item) {
     }
     log(
       paid
-        ? `<b>强化继承</b>：+${lv} → ${item.name}（工费 ${fee}）`
-        : `<b>强化未继承</b>：金币不足，+${lv} 需 ${fee}（缺 ${fee - (state.player.gold || 0)}）`,
+        ? `<b>强化继承</b>：+${lv} → ${item.name}（工费 ${fmtCount(fee)}）`
+        : `<b>强化未继承</b>：金币不足，+${lv} 需 ${fmtCount(fee)}（缺 ${fmtCount(fee - (state.player.gold || 0))}）`,
       paid ? "loot" : "warn"
     );
   }
