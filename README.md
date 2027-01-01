@@ -3,7 +3,7 @@
 **重铸缺卷又缺钱时提示口径修正**。`renderShopPanel()` 的 `reforgeShort` 旧条件只看 `!quote.canReforge && quote.cost > gold`，而 `reforgeQuote()` 先判卷轴后判金币：当玩家既缺词缀重铸卷又金币不足时，title 会拼成「缺少词缀重铸卷 ×1（杂货商有售） · 还差 9+ 只」，把玩家引去打怪凑不会掉落的卷轴（旧 0.11.543 实测）。现 `reforgeShort` 增加 `scrolls >= quote.scrollNeeded` 前置判断，缺卷轴时无论金币多少都只报缺卷轴；扩写 `ui-shop-shortfall` D 段覆盖「金币 30 + 卷轴 0」组合态（套件仍 152、单测仍 999）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **999/999**、`check` 19/19、首屏 **76,157B / 77,000B（余量 843B，+3B；开局三包 56,892B br，main 37,078B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **wallMs 11,426ms / totalMs 42,954ms**（四档 diff 均**新增 0 / 消失 0 / 位移 0 / 漏站变化 0**，站点保持 **133/130/108/132**）、全量 UI **152/152 全绿（2 workers，墙钟 801s，单条合计 1,487s）**。
 
-**发布**：待发布（文档提交后走腾讯云 + Instabox 双通道并回填）。
+**发布**：已发布（2027-01-02 双通道）——腾讯云 `DEPLOY OK v0.11.544 | http://43.142.248.245/ | gate=reuse sha=4d2ee0a79fa2 views=4 baselines=0.11.543→0.11.544`（首屏 gzip 15,477B，8 关键资源全 200，备份 `/var/backups/yidao-0.11.543-20270102-015346.tar.gz`）；Instabox `DEPLOY PASS version=0.11.544 commit=b3de959a files=103 ok=103 fail=0 bootBr=76157 bootReqs=6 bootMargin=843B`（`dist/boot-history.json` 32 版）。`smoke:online` 3/3，发布时点 `check-three-end` drift 0（三端 `b3de959`，tags 583，workflow=0）。
 
 [当前开发进度](docs/2027-01-02-0152-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0152-下一步待实现-豆包.md) ·
 [重铸缺卷缺钱提示口径](docs/2027-01-02-0152-重铸缺卷缺钱提示口径-豆包.md) · [文档索引](文档索引.md)

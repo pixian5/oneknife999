@@ -19,16 +19,16 @@
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
 | 当前版本     | **0.11.544**                                                                         |
-| 发布状态     | **待发布（文档提交后走双通道）** |
+| 发布状态     | **已发布（2027-01-02 双通道，smoke 3/3，三端 drift 0）** |
 | 上轮发布     | 0.11.543（2027-01-02 01:27 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.544（待发布：文档提交后执行腾讯云 + Instabox 双通道并回填） |
+| 本轮发布     | 0.11.544（腾讯云 DEPLOY OK 备份 `/var/backups/yidao-0.11.543-20270102-015346.tar.gz`；Instabox DEPLOY PASS commit `b3de959a` 103/103，boot-history 32 版；smoke 3/3） |
 | 本轮主题     | 重铸缺卷又缺钱提示口径修正：`render-hud-panels.js` 的 `renderShopPanel()` 中 `reforgeShort` 增加 `scrolls >= quote.scrollNeeded` 前置判断（缺卷轴时无论金币多少都不再拼「还差 N 只（先打怪）」）；扩写 `ui-shop-shortfall` D 段「金币 30 + 卷轴 0」组合态（套件仍 152、单测仍 999）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
 | 代码提交     | `c6dcfcce`（0.11.544 重铸缺卷又缺钱提示口径修正；单测 999/999，首屏 76157B 余量 843B；全量 UI 152/152，2 workers 墙钟 801s） |
 | Tag          | `v0.11.544`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.543（线上；0.11.544 待发布）** |
+| 线上内容版本 | **0.11.544（腾讯云 + Instabox 均已发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | `node tools/check-three-end.mjs` 待发布后核验（代码 `c6dcfcce` / tag `v0.11.544` 已推 gitcode / github） |
+| 三端一致性   | 发布时点 `b3de959` drift 0（tags 583，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
 | 首屏预算     | **76,157B / 77,000B**（6 请求 br 合计，0.11.544 本地 build 实测，余量 843B） |
 | 开局三包     | **56,892B br**（3 请求合计，main 37,078B） |
 
