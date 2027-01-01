@@ -1,3 +1,13 @@
+### 0.11.553 当前开发进度（2027-01-02 06:32）
+
+**只读面板压在商店 / 详情条上时快捷键穿透修复**。`input.js` 的 `syncReadPanelPause()` 原先在已暂停时一律不改 `pauseState.reason`：商店（`reason="shop"`）上按 `K` 开技能面板后顶层已是 `panel`，`reason` 仍停在 `shop`，暂停门 `shopEscape` / `shopPotionEscape` 据此放行——按 `Q` 会穿过技能面板直接喝药、按 `F` 会把面板底下的商店关掉。现面板打开且 `reason` 为 `shop` / `sheet` 时 `setPaused(true, "panel")` 切到顶层（手动 / 后台 / 设置暂停不改，免得关面板把玩家自己的暂停解掉）；关面板后 `coveredPauseReason()` 落回 `shop` / `sheet` 保持暂停，关店才解冻。`tests/ui-shop-pause.cjs` 新增 E 段覆盖 Q/F 不穿透、关面板后保持商店暂停、关店恢复跑动；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、首屏 **76,094B / 77,000B（余量 906B，+18B；开局三包 56,824B br，main 36,999B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `test:ui:shop-pause`（A/B/C/D/E）与 `ui-pause-esc` PASS、四档门禁 **首跑 diff 全 0（wallMs 16,997ms / totalMs 63,416ms，站点保持 133/130/108/132）**、全量 UI **152/152 全绿（2 workers，墙钟 848s，单条合计 1,576s，零 flaky）**。
+
+**发布**：待双通道发布（代码提交 `c24dee20`，tag `v0.11.553`）。
+
+[当前开发进度](docs/2027-01-02-0632-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0632-下一步待实现-豆包.md) ·
+[面板压商店时快捷键穿透修复](docs/2027-01-02-0632-面板压商店时快捷键穿透修复-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.552 当前开发进度（2027-01-02 06:08）
 
 **商店切难度暂停失步与药水回复文案同源**。① 商店开着时从顶栏切难度，`loadMap()` 只置 `state.shopOpen=false` 不回收 `pauseState.reason="shop"` 暂停；关掉难度面板后 `syncReadPanelPause()` 不认 `shop`，画面无遮罩却完全走不动。现 `loadMap()` 关店后即 `setPaused(false)` 按当前浮层重新认领，`shop-ui.js` 的 `buyGoods` / `buyPotionBulk` `!nearTown()` 分支补 `syncShopPause()`、`closeShop()` 不再因 `shopOpen=false` 早退。② 商店药水说明写死 32%、灰烬入场提示写死「减半」，实际深层 34%、灰烬后段战士/道士 7%、法师 22%；现 `endgame.js` 导出 `POTION_HEAL_BASE` 与 `potionHealPercent`，`usePotion()` / 商店商品行 / 灰烬 toast 同源，`shopGoods` 签名升 v8 纳入百分比。`tests/ui-shop-pause.cjs` 新增 D 段（开店→切烬火→关难度面板→恢复跑动），`tests/ui-deep-potion-price.cjs` 断言深层 34% / 灰烬道士 7%；单测 1003→1006（新增 3 条），套件仍 152；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
