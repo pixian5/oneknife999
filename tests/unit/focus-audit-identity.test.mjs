@@ -222,9 +222,10 @@ test("夹具技能冷却清零 + 禁用键守卫，hud 站点数不随墙钟漂�
   assert.match(src, /if \(document\.querySelectorAll\("#skillBar>button\.skill-button:disabled"\)\.length > 0\) \{/);
 });
 
-test("四档严格档默认两路并行、收据记 wallMs，归档淘汰撞 ENOENT 不算错（0.11.516）", () => {
+test("四档严格档默认四路并行、收据记 wallMs，归档淘汰撞 ENOENT 不算错（0.11.516/0.11.519）", () => {
   const script = readFileSync(fileURLToPath(new URL("../../tools/focus-dump-release.sh", import.meta.url)), "utf8");
-  assert.match(script, /JOBS="\$\{FOCUS_GATE_JOBS:-2\}"/);
+  // 0.11.519：默认并行从 2 路提到 4 路（四档一次全发；FOCUS_GATE_JOBS=2/1 可降档）
+  assert.match(script, /JOBS="\$\{FOCUS_GATE_JOBS:-4\}"/);
   assert.match(script, /run_strict_job "\$VP" &/);
   assert.match(script, /wait "\$\{STRICT_PIDS\[\$i\]\}"/);
   assert.match(script, /wallMs/);

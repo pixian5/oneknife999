@@ -20,8 +20,15 @@
 # 由来：0.11.515 四档 224s、每档 ~55s，剖面里大头是逐场景进场启动与固定等待，2 核上 CPU 大半在等。
 # 两路并行后收据/历史新增 `wallMs`（整段严格档墙钟），`totalMs` 仍是各档耗时之和（口径不变，跨版本可比）。
 #
+# 0.11.519：默认并行从 2 路提到 4 路（四档一次全发，仍可 FOCUS_GATE_JOBS=2/1 降档）。
+# 由来：0.11.516–0.11.518 两路墙钟 153.8→156.0→164.3s，单档 75–84s；四路实测两次墙钟 59.95s/63.15s，
+# 单档 57–63s（与单档独跑 ~55–80s 基本持平），diff 四档仍 0/0/0/0 —— 大头是定时等待，四条流水叠起来几乎不抢 CPU。
+# 内存观测（0.11.519 轮采样）：4GB 机器四路全开期间 free 可用内存最低 2077MB（跑前 3351MB，整体多占约 1.3GB），
+# 未见 OOM；如遇低内存环境可退 FOCUS_GATE_JOBS=2。
+#
 # 用法：
-#   bash tools/focus-dump-release.sh                       # 默认四档：1280x800,320x480,844x390,390x844
+#   bash tools/focus-dump-release.sh                       # 默认四档：1280x800,320x480,844x390,390x844（四路并行）
+#   FOCUS_GATE_JOBS=2 bash tools/focus-dump-release.sh     # 限两路并行（低内存机器备选）
 #   FOCUS_VIEWPORTS=1280x800,320x480 bash tools/focus-dump-release.sh   # 只跑两档（快速自查）
 #   FOCUS_VIEWPORTS=320x480 bash tools/focus-dump-release.sh
 #   ORDER_VIEWPORT=390x844 bash tools/focus-dump-release.sh  # 兼容旧用法（单档）
@@ -85,11 +92,12 @@ IFS=',' read -r -a VP_LIST <<< "$VIEWPORTS"
 AUDIT_FAIL=()
 DUR_PAIRS=()
 TOTAL_MS=0
-# 0.11.516：四档严格档改成可并行（默认 2 路，FOCUS_GATE_JOBS=1 退回旧的逐档串行）。
+# 0.11.516：四档严格档改成可并行（0.11.519 起默认 4 路；FOCUS_GATE_JOBS=1 退回旧的逐档串行）。
 # 由来：剖面显示每档 ~55s 里大头是每个场景 ~2.2s 的进场启动 + 固定等待，2 核上单进程时 CPU 大半在等；
 # 每档用不同视口、各自写自己的 dump/归档文件，互不共享状态，可以同时跑。
+# 0.11.519 四路全开实测墙钟 ~60s（两路 ~156–164s），故默认值从 2 提到 4；JOBS>视口数时循环自然只发已有视口。
 # 输出顺序仍按视口原顺序收拢（作业日志写文件、批次结束后按序打印），日志格式与串行时逐字一致。
-JOBS="${FOCUS_GATE_JOBS:-2}"
+JOBS="${FOCUS_GATE_JOBS:-4}"
 case "$JOBS" in ''|*[!0-9]*|0) JOBS=1 ;; esac
 WALL_T0="$(date +%s%N)"
 
