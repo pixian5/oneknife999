@@ -2,6 +2,7 @@
 // 负责三选一流程：渲染卡片、键盘 1/2/3、写回 blessings、重算数值并立即存档。
 // 整个流程都在懒包内，主包只保留“何时尝试弹出”的几行调用。
 import { drawBlessingChoices, getBlessing, addBlessing, summarizeBlessings } from "./abyss-blessings.js";
+import { playerMaxHp } from "./runtime.js";
 
 const CATEGORY_LABELS = { offense: "攻击", defense: "生存", utility: "收益" };
 const $ = (id) => document.getElementById(id);
@@ -71,14 +72,15 @@ export async function offer(state, floorOverride = 0) {
     run.blessings = addBlessing(run.blessings, choice);
     run.offerFloor = floor;
     // 卡池模块与汇总函数同一个懒 chunk；这里直接重算，主包不再保留 refresh 回调。
-    const beforeMaxMult = run.stats?.maxHpMult || 1;
-    const beforeMaxHp = state.player.maxHp || 1;
+    // 0.11.550：最大生命涨幅必须直接用 playerMaxHp() 真值（基础生命 + 装备/套装 × 新倍率，与运行时同源）。
+    // 旧写法 round(已取整旧上限 × 新倍率 / 旧倍率) 会二次取整：法师 Lv.41 无装备坚韧 1→2 层
+    // round(927×1.24/1.12)=1026，真值 round(828×1.24)=1027，满血选卡后血条永久少 1 点且立即存档也写 1026。
+    const beforeMaxHp = playerMaxHp();
+    const beforeHp = state.player.hp;
     run.stats = summarizeBlessings(run.blessings);
-    // 与 0.10.81 refreshAbyssRunStats 的“最大生命涨幅补当前血”保持一致：
-    // 选坚韧时当前血同步增加，不会出现上限涨了但血条比例掉一截。
-    const afterMaxHp = Math.round((beforeMaxHp * run.stats.maxHpMult) / beforeMaxMult);
+    const afterMaxHp = playerMaxHp();
     state.player.maxHp = afterMaxHp;
-    state.player.hp = Math.min(afterMaxHp, state.player.hp + Math.max(0, afterMaxHp - beforeMaxHp));
+    if (beforeHp > 0) state.player.hp = Math.min(afterMaxHp, beforeHp + Math.max(0, afterMaxHp - beforeMaxHp));
     // 走真实“保存”按钮，复用生产存档链与失败提示；面板打开期间没有其它输入可打断。
     $("saveBtn")?.click();
     // 0.11.323：选完卡立刻刷新「离开深层」格里的丢失张数。区域导航的绘制签名不含祝福数，

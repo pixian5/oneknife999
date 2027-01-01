@@ -323,6 +323,46 @@ async function readSave(page) {
       await context.close();
       console.log("ABYSS CHOICE meta summary | 截断 另 6 种 PASS");
     }
+    // 场景 7（0.11.550）：第二张坚韧（1.12→1.24）最大生命要按 playerMaxHp() 真值算，不能再对旧上限二次取整。
+    // 法师 Lv.41、无装备、无套装：基础生命 90 + 41×18 = 828；坚韧×1 → 927，坚韧×2 真值 round(828×1.24)=1027；
+    // 旧写法 round(927×1.24/1.12)=1026，满血选卡后当前血停在 1026（永久少 1 点），存档也写 1026。
+    {
+      const save = abyssSave({ floor: 5, seed: 6, blessings: [{ id: "tough", stacks: 1 }], completed: true });
+      save.classId = "mage";
+      save.player.level = 41;
+      save.equipment = {};
+      save.player.equipment = {};
+      save.player.maxHp = 927;
+      save.player.hp = 927;
+      const { context, page, errors } = await boot(browser, save);
+      const choices = await waitChoice(page);
+      assert.equal(choices[0], "tough", `seed 6 首卡应为坚韧：${choices.join(",")}`);
+      const before = await page.evaluate(() => {
+        const p = window.__ONEKNIFE_E2E__.testApi.state().player;
+        return { hp: p.hp, maxHp: p.maxHp, level: p.level };
+      });
+      assert.equal(before.level, 41, `法师应保持 Lv.41：${JSON.stringify(before)}`);
+      assert.equal(before.maxHp, 927, `坚韧×1 时法师 Lv.41 无装备最大生命应 927：${JSON.stringify(before)}`);
+      await page.keyboard.press("1");
+      await page.locator("#abyssBlessingModal").waitFor({ state: "hidden", timeout: 3000 });
+      await page.waitForFunction(
+        () => window.__ONEKNIFE_E2E__.testApi.state().abyssRun?.blessings?.some((b) => b.id === "tough" && b.stacks === 2),
+        null,
+        { timeout: 3000 }
+      );
+      const after = await page.evaluate(() => {
+        const s = window.__ONEKNIFE_E2E__.testApi.state();
+        const saved = JSON.parse(localStorage.getItem("oneknife999-prototype-save-v4") || "null");
+        return { hp: s.player.hp, maxHp: s.player.maxHp, saveHp: saved?.player?.hp, saveMaxHp: saved?.player?.maxHp };
+      });
+      assert.equal(after.maxHp, 1027, `坚韧×2 真值最大生命应为 1027：${JSON.stringify(after)}`);
+      assert.equal(after.hp, 1027, `满血选卡后应按真值补满到 1027，不能停在二次取整的 1026：${JSON.stringify(after)}`);
+      assert.equal(after.saveMaxHp, 1027, `立即存档的最大生命也应为 1027：${JSON.stringify(after)}`);
+      assert.equal(after.saveHp, 1027, `立即存档的当前生命也应为 1027：${JSON.stringify(after)}`);
+      assert.deepEqual(errors, [], `坚韧二层场景页面异常：${errors.join(" | ")}`);
+      await context.close();
+      console.log("ABYSS CHOICE tough2 maxHp | mage Lv.41 927→1027 | PASS");
+    }
   } finally {
     await browser.close();
   }
