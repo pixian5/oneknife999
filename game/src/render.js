@@ -498,9 +498,11 @@ function pumpToast() {
 // 队列 5 条 × 约 2 秒，最长要等 10 秒，复活之后玩家早就看不出自己是怎么死的了。
 // 0.11.400：HUD 侧（render-hud chunk）要弹 toast 但不能 import 本模块（会把大包拖进它的静态依赖），
 // 约定用 `oneknife:toast` 事件解耦；这里是唯一的监听点，收到就转给队列。
+// 0.11.537：HUD 侧 hudToast 目前只用于「区域导航点击」的直接反馈（不相邻 / 尚未通关 / 暂停守卫 / 走到发光出口），
+// 玩家点完必须立刻看到，因此统一插队显示（front=true），不能排在「继续游戏」等旧 Toast 后面。
 window.addEventListener("oneknife:toast", (event) => {
   const text = String(event?.detail ?? "");
-  if (text) showToast(text);
+  if (text) showToast(text, true);
 });
 
 export function showToast(message, front = false) {

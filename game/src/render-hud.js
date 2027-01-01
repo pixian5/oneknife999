@@ -637,6 +637,7 @@ function renderMapHeader() {
 // 不能 `import { showToast } from "./render-lazy.js"`：那会让 main 多出一个静态依赖 chunk
 // （构建断言 `main.js 静态依赖应为 vendor + start-map` 立刻红，首屏请求数 3 → 4）。
 // 这里改用事件解耦：本模块只发 `oneknife:toast`，由持有 toast 队列的 render 侧监听转发。
+// 0.11.537：区域导航点击（含暂停守卫）属于点击后的直接反馈，主包监听器会以插队方式显示，不排在旧队列后面。
 function hudToast(message) {
   const text = String(message ?? "");
   if (!text) return;

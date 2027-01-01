@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.537 — 待发布
+
+- 修复区域导航点击反馈（含暂停守卫）被旧 Toast 队列拖住：`render.js` 的 `oneknife:toast` 唯一监听点由 `showToast(text)` 改为 `showToast(text, true)` 插队（`render-hud.js` 的 `hudToast()` 仅用于区域导航 4 种点击直接反馈：不相邻 / 尚未通关 / 暂停守卫 / 走到发光出口；`#pauseOverlay` 只盖画布，侧栏 `#regionList` 暂停时仍可点击）；`render-hud.js` 仅补注释不改逻辑、不新增静态依赖；扩写 `tests/ui-toast-priority.cjs` 新增第三段真实鼠标点击区域卡断言（Esc 关设置 → 等 `maps.ready` → 攒 3 轮暂停/恢复队列 → 当前图 `mapProgress()` 设 `kills=need`、`bossDefeated=true` → 暂停 → `page.click` 相邻非当前图 → 600ms 内 `#toast` 以「游戏已暂停」开头且 `show`；套件仍 152、单测仍 997）；单测 997、`check` 19/19、首屏 75,992B 余量 1,008B（开局三包 56,773B br）、四档门禁 diff 全 0（站点 133/130/108/132，收据 wall 12,152ms / total 46,462ms / sha bd7758b8c6bf）、全量 UI 152/152（2 workers，墙钟 781s）
+
 ## 0.11.536 — 待发布
 
 - 修复无目标提示误导按 Space 与暂停守卫 Toast 被队列拖住：`main.js` `normalAttack()` 全图无存活敌人分支删掉不存在的「按 Space 搜索」（空格是 `RESERVED_KEYS` 保留键，只 preventDefault 不触发动作），改为随改键同步的「遇到怪物后按 ${keyLabel("attack")} 攻击」；`input.js` 三处暂停守卫提示（通用暂停守卫 / 深层三选一 `blessing` 守卫 / 暂停动作被覆盖层挡住）改为 `showToast(..., true)` 插队即时显示，不再排在「已复活 / 继续游戏」后面等约 10 秒；扩写 `ui-keybind-hints` 新增无目标 Toast 断言（按 V 后不含 Space、含「按 V 攻击」），扩写 `ui-toast-priority` 新增守卫 600ms 内即时显示断言（套件仍 152、单测仍 997）；单测 997、`check` 19/19、首屏 76,025B 余量 975B（开局三包 56,774B br）、四档门禁 diff 全 0（站点 133/130/108/132，收据 wall 11,080ms / total 41,607ms / sha aee011665ae1）、全量 UI 152/152（2 workers，墙钟 776s）

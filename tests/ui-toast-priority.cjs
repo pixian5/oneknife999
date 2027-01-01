@@ -72,8 +72,52 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.ok(!/继续游戏/.test(guard.text), `守卫提示必须立即顶掉旧提示，实际「${guard.text}」`);
     assert.equal(guard.shown, true, "守卫提示必须处于显示态");
 
+    // 0.11.537：鼠标点侧栏「区域导航」在暂停时也有守卫提示（render-hud 的 hudToast → oneknife:toast 事件通道），
+    // 它同样必须插队即时显示，不能排在旧「继续游戏」队列后面。
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(
+      () => document.getElementById("settingsModal")?.classList.contains("hidden") && !window.__ONEKNIFE_E2E__.meta().paused,
+      null,
+      { timeout: 3000 }
+    );
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__.maps.ready, null, { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelectorAll("#regionList [data-map-id]").length > 1, null, { timeout: 10000 });
+    const regionTarget = await page.evaluate(() => {
+      const pauseBtn = document.getElementById("pauseBtn");
+      const overlay = document.getElementById("pauseOverlay");
+      for (let i = 0; i < 3; i += 1) {
+        pauseBtn?.click();
+        overlay?.click();
+      }
+      // 把当前图标成已通关，使相邻前进图能通过「尚未通关」检查，走到暂停守卫分支。
+      const api = window.__ONEKNIFE_E2E__;
+      const progress = api.modules.runtime.mapProgress();
+      progress.kills = progress.need;
+      progress.bossDefeated = true;
+      api.testApi.renderAll();
+      const nodes = [...document.querySelectorAll("#regionList [data-map-id]")];
+      const current = nodes.find((node) => node.classList.contains("current"));
+      const other = nodes.find((node) => node !== current && node.dataset.mapId);
+      pauseBtn?.click();
+      return other?.dataset.mapId || "";
+    });
+    assert.ok(regionTarget, "区域导航里必须有相邻的非当前地图按钮");
+    assert.equal(await page.evaluate(() => document.body.classList.contains("paused")), true, "点击区域导航前必须已暂停");
+    await page.click(`#regionList [data-map-id="${regionTarget}"]`, { timeout: 3000 });
+    await page
+      .waitForFunction(() => (document.getElementById("toast")?.textContent || "").includes("游戏已暂停"), null, { timeout: 600 })
+      .catch(async () => {
+        throw new Error(`鼠标区域导航的暂停守卫提示被旧 toast 拖住：${await page.locator("#toast").textContent()}`);
+      });
+    const regionGuard = await page.evaluate(() => ({
+      text: document.getElementById("toast")?.textContent?.trim() || "",
+      shown: document.getElementById("toast")?.classList.contains("show")
+    }));
+    assert.match(regionGuard.text, /^游戏已暂停/, `鼠标守卫提示必须是暂停守卫本身，实际「${regionGuard.text}」`);
+    assert.equal(regionGuard.shown, true, "鼠标守卫提示必须处于显示态");
+
     assert.deepEqual(errors, [], `页面不应报错：${errors.join(" | ")}`);
-    console.log(`PASS ui-toast-priority | 首条=${first.text.slice(0, 24)}…（队列已清）；守卫提示立即显示=键位设置开着`);
+    console.log(`PASS ui-toast-priority | 首条=${first.text.slice(0, 24)}…（队列已清）；守卫提示立即显示=键位设置开着 + 鼠标区域导航`);
   } finally {
     await browser.close();
   }
