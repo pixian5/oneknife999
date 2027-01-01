@@ -3,7 +3,7 @@
 **只读面板压在商店 / 详情条上时快捷键穿透修复**。`input.js` 的 `syncReadPanelPause()` 原先在已暂停时一律不改 `pauseState.reason`：商店（`reason="shop"`）上按 `K` 开技能面板后顶层已是 `panel`，`reason` 仍停在 `shop`，暂停门 `shopEscape` / `shopPotionEscape` 据此放行——按 `Q` 会穿过技能面板直接喝药、按 `F` 会把面板底下的商店关掉。现面板打开且 `reason` 为 `shop` / `sheet` 时 `setPaused(true, "panel")` 切到顶层（手动 / 后台 / 设置暂停不改，免得关面板把玩家自己的暂停解掉）；关面板后 `coveredPauseReason()` 落回 `shop` / `sheet` 保持暂停，关店才解冻。`tests/ui-shop-pause.cjs` 新增 E 段覆盖 Q/F 不穿透、关面板后保持商店暂停、关店恢复跑动；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **1006/1006**、`check` 19/19、首屏 **76,094B / 77,000B（余量 906B，+18B；开局三包 56,824B br，main 36,999B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `test:ui:shop-pause`（A/B/C/D/E）与 `ui-pause-esc` PASS、四档门禁 **首跑 diff 全 0（wallMs 16,997ms / totalMs 63,416ms，站点保持 133/130/108/132）**、全量 UI **152/152 全绿（2 workers，墙钟 848s，单条合计 1,576s，零 flaky）**。
 
-**发布**：待双通道发布（代码提交 `c24dee20`，tag `v0.11.553`）。
+**发布**：2027-01-02 双通道已发布（06:56，smoke 3/3，三端 drift 0，tags 592）：腾讯云 `DEPLOY OK v0.11.553`（备份 `/var/backups/yidao-0.11.552-20270102-064955.tar.gz`，部署门禁复跑 4 档 diff 全 0，收据 sha `a1242c00fe0c`、66 行）；Instabox 首轮 502 → restore 8/8 → 重发 `DEPLOY PASS commit=81a29fb5 files=103 ok=103 fail=0 bootBr=76094 bootMargin=906B`，boot-history 41 版。代码提交 `c24dee20`（修复与产物）+ `81a29fb5`（补齐源码版本号），tag `v0.11.553`。
 
 [当前开发进度](docs/2027-01-02-0632-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0632-下一步待实现-豆包.md) ·
 [面板压商店时快捷键穿透修复](docs/2027-01-02-0632-面板压商店时快捷键穿透修复-豆包.md) · [文档索引](文档索引.md)

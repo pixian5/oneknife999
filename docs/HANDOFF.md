@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 06:32（0.11.553 已提交，待发布）
+> 更新时间：2027-01-02 06:56（0.11.553 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -19,16 +19,16 @@
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
 | 当前版本     | **0.11.553**                                                                         |
-| 发布状态     | **待双通道发布（代码提交 `c24dee20` + tag v0.11.553 已推双远端；文档预发布态）** |
+| 发布状态     | **已发布（2027-01-02 双通道，06:56；smoke 3/3，三端 drift 0）** |
 | 上轮发布     | 0.11.552（2027-01-02 双通道，smoke 3/3、三端 drift 0；腾讯云备份 `/var/backups/yidao-0.11.551-20270102-061157.tar.gz`，Instabox 首轮即过 103/103，boot-history 40 版） |
-| 本轮发布     | 0.11.553（待腾讯云 + Instabox 双通道发布后回填） |
+| 本轮发布     | 0.11.553（腾讯云 DEPLOY OK 备份 `/var/backups/yidao-0.11.552-20270102-064955.tar.gz`，部署门禁复跑 sha `a1242c00fe0c` 4 档 diff 全 0；Instabox 首轮 502→restore 8/8→重发 DEPLOY PASS commit `81a29fb5` 103/103，boot-history 41 版；smoke 3/3） |
 | 本轮主题     | 只读面板压在商店/详情条上时快捷键穿透修复：`input.js` `syncReadPanelPause()` 在面板打开且 `reason` 为 `shop`/`sheet` 时 `setPaused(true,"panel")` 切换顶层（手动/后台/设置暂停保持原 reason），关面板后 `setPaused(false)` 按 `coveredPauseReason()` 落回 `shop`/`sheet` 仍暂停；`tests/ui-shop-pause.cjs` 新增 E 段（Q/F 不穿透面板、关面板后保持商店暂停、关店恢复跑动）；单测仍 1006、套件仍 152；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
-| 代码提交     | `c24dee20`（单测 1006/1006，首屏 76094B 余量 906B；全量 UI 152/152，2 workers 墙钟 848s，零 flaky） |
-| Tag          | `v0.11.553`（本地 + GitCode + GitHub 镜像同名） |
+| 代码提交     | `81a29fb5`（0.11.553 补 `game/src/main.js` 源码版本号；主修复 `c24dee20`；单测 1006/1006，首屏 76094B 余量 906B；全量 UI 152/152，2 workers 墙钟 848s，零 flaky） |
+| Tag          | `v0.11.553`（→ `81a29fb5`，本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.552（腾讯云 + Instabox；0.11.553 待发布）** |
+| 线上内容版本 | **0.11.553（腾讯云 + Instabox 均已发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | 上一版发布时点 `213a0a3` drift 0（tags 591，workflow=0）；0.11.553 待发布并回填后复跑 `node tools/check-three-end.mjs` |
+| 三端一致性   | 发布时点 `81a29fb` drift 0（tags 592，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
 | 首屏预算     | **76,094B / 77,000B**（6 请求 br 合计，0.11.553 本地 build 实测，余量 906B） |
 | 开局三包     | **56,824B br**（3 请求合计，main 36,999B + vendor 17,782B + start 2,043B） |
 
