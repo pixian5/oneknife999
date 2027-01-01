@@ -30,7 +30,17 @@ import { resolveBossUiPortrait } from "./assets.js";
 import { equipmentSlotCount } from "./drops.js";
 import { abyssDropPowerMult } from "./endgame.js";
 import { KEYBIND_ACTIONS, keyLabel } from "./keybinds.js";
-import { state, activeMap, activeHero, equipmentItemStats, keybindCapture, mapProgress, previewEquipStats, questStatus, chapterStats } from "./runtime.js";
+import {
+  state,
+  activeMap,
+  activeHero,
+  equipmentItemStats,
+  keybindCapture,
+  mapProgress,
+  previewEquipStats,
+  questStatus,
+  chapterStats
+} from "./runtime.js";
 import { objectiveView, panelChanged, setClass, setHtml, setText } from "./render-hud.js";
 
 const QUEST_REWARD_GOLD_TEXT = fmtCount(QUEST_REWARD.gold);
@@ -491,7 +501,6 @@ export function renderQuestChain() {
   );
 }
 
-
 export function renderInventory() {
   const inventory = state.inventory || [];
   // 签名含 id 与 count：材料堆叠数量变化（count）也触发背包重渲染。
@@ -505,7 +514,10 @@ export function renderInventory() {
   // 表现就是「点了排序没反应」（数据没变，只是显示顺序要变）。
   // 0.11.311：层数必须进签名——格内 title / data-sheet-note 里的「深层档位 ×N」按当前层数算，
   // 深层回百图（abyssFloor 归零）时若不重渲染，玩家会一直看到上一层的倍率（0.11.306 排序漏签名的同款）。
-  const signature = `${bagSortMode}||${bagOnlyUpgrade}||${state.abyssFloor || 0}||${equippedSignature}||${inventory.map((item) => `${item.id}:${item.count || 1}:${item.enhance || 0}`).join(",")}`;
+  // 0.11.540：职业 / 玩家等级 / 金币也必须进签名——「装备后三围」预览按职业与等级算（升级后攻击 +4、生命 +18），
+  // 深层「强化继承」能否继承取决于金币是否够工费（数据写在 title 与 data-sheet-note，手机详情条直接读）；
+  // 此前升级后预览仍停在旧数值、金币跨过工费后仍写「不可继承：金币不足」。
+  const signature = `${bagSortMode}||${bagOnlyUpgrade}||${state.abyssFloor || 0}||${state.classId}||${state.player.level}||${state.player.gold}||${equippedSignature}||${inventory.map((item) => `${item.id}:${item.count || 1}:${item.enhance || 0}`).join(",")}`;
   if (!panelChanged($("inventoryGrid"), signature)) return;
   bindBagTools();
   // 0.8.56：材料不占装备容量，但旧渲染仍按原数组取前 12 件——12 种材料会把新装备挤到
@@ -640,7 +652,11 @@ export function renderShopPanel() {
     // 没药时优先说「还差几只」——「先在下方购买」对买不起的玩家是句空话（按钮就在那儿，但他点不动）。
     const potionShort = potions > 0 ? "" : goldShortfall({ gold }, perKill, 90);
     potionBtn.title =
-      potions > 0 ? `立即喝一瓶生命药水（${keyLabel("potion")}）` : potionShort ? `没有药了：${potionShort}（先打怪）` : "没有生命药水了，先在下方购买";
+      potions > 0
+        ? `立即喝一瓶生命药水（${keyLabel("potion")}）`
+        : potionShort
+          ? `没有药了：${potionShort}（先打怪）`
+          : "没有生命药水了，先在下方购买";
   }
   // 签名包含金币、卷轴与已穿戴装备的词缀状态：任一变化都重建商品 / 重铸列表。
   // 0.8.7：重铸后的 2 秒高亮不再进签名——此前它每帧都变，导致高亮期内整个重铸列表每帧重建，
@@ -698,7 +714,8 @@ export function renderShopPanel() {
     [
       ...SHOP_GOODS.map((good) => {
         const price = shopPrice(good, { deep: deepShop });
-        const deepNote = deepShop && good.effect === "potion" ? ` · 深层军需 ${fmtCount(DEEP_POTION_PRICE)}（城镇 ${fmtCount(good.price)}）` : "";
+        const deepNote =
+          deepShop && good.effect === "potion" ? ` · 深层军需 ${fmtCount(DEEP_POTION_PRICE)}（城镇 ${fmtCount(good.price)}）` : "";
         // 0.11.421：药水在本图带满时直接变灰（点了也只是提示上限），免得玩家以为还能买。
         const full = good.effect === "potion" && potionFull;
         const affordable = gold >= price && !full;

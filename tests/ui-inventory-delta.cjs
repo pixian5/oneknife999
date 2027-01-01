@@ -77,6 +77,42 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
     // 差值标在左下、拆解按钮在右下：两者不能叠在一起，否则点拆时会看不清数字。
     assert.equal(overlaps(up.badgeBox, up.salvageBox), false, "差值标与拆解按钮重叠");
 
+    // 0.11.540：升级后「装备后三围」预览必须跟着刷新（攻击每级 +4、生命每级 +18）。
+    // 旧缓存签名不含 player.level，升级后格内 title 的预览停在旧等级数值。
+    const previewOf = (title) => (title.match(/装备后：[^\n]*/) || [""])[0];
+    const previewMatch = previewOf(up.title).match(/装备后：攻击 (\d+)(?:→(\d+))? · 生命 (\d+)(?:→(\d+))? · 防御 (\d+)(?:→(\d+))?/);
+    assert.ok(previewMatch, `没找到装备后三围预览：${previewOf(up.title)}`);
+    const bump = (value, gain) => String(Number(value) + gain);
+    const paired = (a, b, gain) => `${bump(a, gain)}${b ? `→${bump(b, gain)}` : ""}`;
+    const expectedPreview = `装备后：攻击 ${paired(previewMatch[1], previewMatch[2], 4)} · 生命 ${paired(
+      previewMatch[3],
+      previewMatch[4],
+      18
+    )} · 防御 ${previewMatch[5]}${previewMatch[6] ? `→${previewMatch[6]}` : ""}`;
+    await page.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.player.level += 1;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
+    try {
+      await page.waitForFunction(
+        ({ expected }) =>
+          Array.from(document.querySelectorAll("#inventoryGrid .inventory-slot")).some((node) =>
+            (node.getAttribute("title") || "").includes(expected)
+          ),
+        { expected: expectedPreview },
+        { timeout: 3000 }
+      );
+    } catch (error) {
+      const actual = await page.evaluate(() => {
+        const el = Array.from(document.querySelectorAll("#inventoryGrid .inventory-slot")).find((node) =>
+          (node.getAttribute("title") || "").includes("更强的剑")
+        );
+        return el?.getAttribute("title") || "";
+      });
+      throw new Error(`升级后背包「装备后三围」未刷新：期望含「${expectedPreview}」，实际「${previewOf(actual)}」`);
+    }
+
     // 空部位：没有可比的穿戴物时，差值是本件全战力（仍是「穿上能涨多少」的同一口径）。
     const emptySlotPower = await page.evaluate(() => {
       const st = window.__ONEKNIFE_E2E__.testApi.state();
@@ -165,7 +201,8 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
     await phone.evaluate(() => {
       const st = window.__ONEKNIFE_E2E__.testApi.state();
       st.abyssFloor = 40;
-      st.player.gold = 900;
+      // 0.11.540：先给不够工费的金币（+2 继承要 300），下一步再抬到 900 验证提示会刷新。
+      st.player.gold = 100;
       st.player.equipment = {
         weapon: { id: "w-iron", name: "铁剑", slot: "weapon", quality: "blue", color: "#6cb2ff", power: 50, desc: "测试", setKey: "iron" },
         armor: {
@@ -197,10 +234,29 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
       window.__ONEKNIFE_E2E__.testApi.renderAll();
     });
     await phone.waitForFunction(
-      () => (document.querySelector("#inventoryGrid .inventory-slot")?.dataset.sheetNote || "").includes("套装"),
+      () => (document.querySelector("#inventoryGrid .inventory-slot")?.dataset.sheetNote || "").includes("不可继承"),
       null,
       { timeout: 8000 }
     );
+    const poorNote = await phone.evaluate(() => document.querySelector("#inventoryGrid .inventory-slot")?.dataset.sheetNote || "");
+    assert.match(poorNote, /强化 \+2 不可继承：金币不足（继承 \+2 需要 300）/, `金币不足时详情条没说明继承工费：${poorNote}`);
+    // 0.11.540：金币跨过继承工费（100 → 900）后，详情条必须从「不可继承：金币不足」变成「继承（工费 300 金）」。
+    // 旧缓存签名不含 player.gold，金币变化不会触发重绘，玩家拿到钱后仍看到旧结论。
+    await phone.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.player.gold = 900;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
+    try {
+      await phone.waitForFunction(
+        () => (document.querySelector("#inventoryGrid .inventory-slot")?.dataset.sheetNote || "").includes("强化 +2 继承（工费 300 金）"),
+        null,
+        { timeout: 3000 }
+      );
+    } catch (error) {
+      const actual = await phone.evaluate(() => document.querySelector("#inventoryGrid .inventory-slot")?.dataset.sheetNote || "");
+      throw new Error(`金币够工费后强化继承提示未刷新：实际「${actual}」`);
+    }
     const abyssSheet = await longPressSlot("铁鳞甲");
     assert.match(abyssSheet.desc, /套装「iron」· 穿上后 3 件/, `详情条没写套装进度：${abyssSheet.desc}`);
     assert.match(abyssSheet.desc, /强化 \+2 继承（工费 \d+ 金）/, `详情条没写继承工费：${abyssSheet.desc}`);

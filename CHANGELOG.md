@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.540 — 待发布
+
+- 修复背包缓存签名漏职业 / 等级 / 金币输入：`render-hud-panels.js` 的 `renderInventory()` 的 `panelChanged` 签名此前只有排序 / 筛选 / 层数 / 已穿戴装备摘要 / 背包件列表，缺 `state.classId`、`state.player.level`、`state.player.gold`——升级后格内 title 的「装备后：攻击 / 生命」预览按等级算（每级攻击 +4、生命 +18）却停在旧值（旧 0.11.539 实测 Lv.1→2 仍 `82→109 / 368`，应为 `86→113 / 386`）；深层带强化装备且背包有同部位另一件时，金币从 100 涨到 900 跨过 +2 继承工费 300，`title` 与 `data-sheet-note` 仍停在「强化 +2 不可继承：金币不足（继承 +2 需要 300）」，应为「强化 +2 继承（工费 300 金）」。现 3 项补入签名；扩写 `tests/ui-inventory-delta.cjs`：桌面段解析 title 预览并断言升级后攻击 +4 / 生命 +18，触屏深层段先 `gold=100` 断言不可继承再加到 900 等提示变为可继承后继续原断言（套件仍 152、单测仍 997）；旧构建复现日志 `.tmp-logs/repro-inventory-level-gold-0.11.539.log`（levelStale / goldStale 均 true），修复后 `.tmp-logs/verify-inventory-signature-0.11.540.log`；单测 997/997、`check` 19/19、首屏 75,994B 余量 1,006B（-13B；开局三包 56,764B br，main 36,997B；懒包 `render-hud-panels` 10,905B 不计首屏）、四档门禁首跑 diff 全 0（站点 133/130/108/132，收据 wall 11,356ms / total 42,277ms / sha fb1525b9e414，历史 50 行）、全量 UI 152/152（2 workers，墙钟 776s，单条合计 1,438s）
+
 ## 0.11.539 — 待发布
 
 - 修复玩家 HUD 缓存签名漏地图 / 任务 / 罪恶 / 等级输入：`render-hud.js` 的 `renderPlayer()` 签名此前缺 `state.currentMapId`、`clearedMapNow`、`state.player.level`、`state.quest.need`、`state.quest.completed`、`state.player.sin`，切到另一张通关进度签名相同的图（`stage_011 → stage_012` 都归零）时早退、`#damageEstimate`「普攻期望(本区怪)」停在旧图（旧 0.11.538 实测仍 853，正确 850）；击杀白名武者只改罪恶值时 `#sinPill` 也一直隐藏 / 不红名（旧构建单独跑罪恶断言实测隐藏）。现把 6 项补入签名并把 `clearedMapNow` 计算提前；扩写 `tests/ui-boss-alert-clear.cjs`：两张图进度同时归零后断言切图伤害等于「改 exp 强制重建」的正确值，并断言 `sin=100`「罪恶 100」非红、`sin=300`「红名 · 罪恶 300」带 `red`（套件仍 152、单测仍 997）；旧构建复现日志 `.tmp-logs/repro-player-panel-map-sin-0.11.538.log`；单测 997/997、`check` 19/19、首屏 76,007B 余量 993B（+18B；开局三包 56,777B br，main 37,010B）、四档门禁首跑 diff 全 0（站点 133/130/108/132，收据 wall 12,505ms / total 47,047ms / sha 5713a8561f99，历史 49 行）、全量 UI 152/152（2 workers，墙钟 764s，单条合计 1,409s）
