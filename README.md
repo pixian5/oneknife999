@@ -1,3 +1,13 @@
+### 0.11.539 当前开发进度（2027-01-01 22:55）
+
+**修复玩家 HUD 缓存签名漏地图 / 任务 / 等级 / 罪恶输入**。`renderPlayer()` 的 `panelChanged` 签名此前缺 `currentMapId`、`quest.need`、`quest.completed`、`player.level`、`player.sin`、`clearedMapNow`：切到另一张通关进度签名相同的图时早退，`#damageEstimate`「普攻期望(本区怪)」停在上一张图（实测 853 应为 850）；击杀白名武者只改罪恶值时 `#sinPill` 一直隐藏 / 不红名。现 6 项全部补入签名，扩写 `ui-boss-alert-clear` 切图段新增伤害期望对照与罪恶 100/300 断言（两张图进度同时归零以复现同签名）；不改玩法/数值/存档/键位表。
+单测 **997/997**、`check` 19/19、首屏 **76,007B / 77,000B（余量 993B，+18B；开局三包 56,777B br，main 37,010B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **wallMs 12,505ms / totalMs 47,047ms**（四档 diff 均**新增 0 / 消失 0 / 位移 0 / 漏站变化 0**，站点保持 **133/130/108/132**）、全量 UI **152/152 全绿（2 workers，墙钟 764s，单条合计 1409s）**。
+
+**发布**：已双通道发布（2027-01-01 23:09，代码提交 `3b10c652`，tag `v0.11.539`，smoke 3/3、drift 0；腾讯云 0.11.538→0.11.539 `gate=reuse sha=5713a8561f99`，备份 `/var/backups/yidao-0.11.538-20270101-230912.tar.gz`；Instabox 一次成功 `files=103 ok=103 fail=0 bootBr=76007 bootMargin=993B gate=reuse sha=5713a8561f99`）。
+
+[当前开发进度](docs/2027-01-01-2255-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-01-2255-下一步待实现-豆包.md) ·
+[玩家面板切图与罪恶值缓存修复](docs/2027-01-01-2255-玩家面板切图与罪恶值缓存修复-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.538 当前开发进度（2027-01-01 22:25）
 
 **修复首领情报切图后的缓存早退**。`renderBoss()` 的 `panelChanged` 签名此前只有存活 / 血量% / 阶段，切到另一张同样满血阶段 1 的首领图（`stage_011` → `stage_012`）时缓存早退，立绘已换、`#bossAlertText` 的名字与「阶段 1/N」却停在上一张图；现补入 `map.id`、`boss.name`、`map.boss.phases` 并复用阶段总数，扩写 `ui-boss-alert-clear` 新增切图断言（等 `maps.ready` + `dataset.hudPanels === "1"`，再恢复 `abyss-F2` 清层段）；不改玩法/数值/存档/键位表，门禁量具零改动。
