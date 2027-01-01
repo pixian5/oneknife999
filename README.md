@@ -3,7 +3,7 @@
 **商店切难度暂停失步与药水回复文案同源**。① 商店开着时从顶栏切难度，`loadMap()` 只置 `state.shopOpen=false` 不回收 `pauseState.reason="shop"` 暂停；关掉难度面板后 `syncReadPanelPause()` 不认 `shop`，画面无遮罩却完全走不动。现 `loadMap()` 关店后即 `setPaused(false)` 按当前浮层重新认领，`shop-ui.js` 的 `buyGoods` / `buyPotionBulk` `!nearTown()` 分支补 `syncShopPause()`、`closeShop()` 不再因 `shopOpen=false` 早退。② 商店药水说明写死 32%、灰烬入场提示写死「减半」，实际深层 34%、灰烬后段战士/道士 7%、法师 22%；现 `endgame.js` 导出 `POTION_HEAL_BASE` 与 `potionHealPercent`，`usePotion()` / 商店商品行 / 灰烬 toast 同源，`shopGoods` 签名升 v8 纳入百分比。`tests/ui-shop-pause.cjs` 新增 D 段（开店→切烬火→关难度面板→恢复跑动），`tests/ui-deep-potion-price.cjs` 断言深层 34% / 灰烬道士 7%；单测 1003→1006（新增 3 条），套件仍 152；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **1006/1006**、`check` 19/19、首屏 **76,076B / 77,000B（余量 924B，-32B；开局三包 56,806B br，main 36,981B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `test:ui:shop-pause`（A/B/C/D）与 `test:ui:deep-potion-price` PASS、四档门禁 **首跑 diff 全 0（wallMs 16,574ms / totalMs 63,019ms，站点保持 133/130/108/132）**、全量 UI **152/152 全绿（2 workers，墙钟 842s，单条合计 1,564s，零 flaky）**。
 
-**发布**：待双通道发布（代码提交 `8d6d6455`，tag `v0.11.552`）。
+**发布**：2027-01-02 双通道已发布（smoke 3/3，三端 drift 0，tags 591）：腾讯云 DEPLOY OK（备份 `/var/backups/yidao-0.11.551-20270102-061157.tar.gz`）；Instabox 首轮即过 `DEPLOY PASS commit=213a0a3c files=103 ok=103 fail=0`，boot-history 40 版。代码提交 `8d6d6455` + 文档回填提交，tag `v0.11.552`。
 
 [当前开发进度](docs/2027-01-02-0608-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0608-下一步待实现-豆包.md) ·
 [商店切难度暂停失步与药水回复文案同源](docs/2027-01-02-0608-商店切难度暂停失步与药水回复文案同源-豆包.md) · [文档索引](文档索引.md)
