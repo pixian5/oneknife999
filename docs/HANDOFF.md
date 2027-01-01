@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 00:10（0.11.541 发布中）
+> 更新时间：2027-01-02 00:12（0.11.541 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -19,16 +19,16 @@
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
 | 当前版本     | **0.11.541**                                                                         |
-| 发布状态     | **发布中（2027-01-02 00:10 代码已推双远端，待双通道部署 / 三端核验）** |
+| 发布状态     | **已发布（2027-01-02 00:12 双通道，smoke 3/3、三端 drift 0）** |
 | 上轮发布     | 0.11.540（2027-01-01 23:40 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.541（待发布：腾讯云 + Instabox 双通道后回填） |
+| 本轮发布     | 0.11.541（已完成：腾讯云 `DEPLOY OK v0.11.541 ... gate=reuse sha=3ece83fe8bbb views=4 baselines=0.11.540→0.11.541`（备份 `/var/backups/yidao-0.11.540-20270102-001206.tar.gz`）+ Instabox 一次成功 `DEPLOY PASS ... files=103 ok=103 fail=0 bootBr=76029 bootMargin=971B gate=reuse sha=3ece83fe8bbb`） |
 | 本轮主题     | 事件日志缓存签名纳入全部 8 条 `type` / `message`（修满 8 条后同文案 / 换 type 早退：最新条目与 warn 样式不出现、最旧条目滞留；扩写 `ui-equip-gain` D 段；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构） |
 | 代码提交     | `73bbdbf6`（0.11.541 事件日志重复文案缓存签名修复；单测 997/997，首屏 76029B 余量 971B；全量 UI 152/152，2 workers 墙钟 785s） |
 | Tag          | `v0.11.541`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **发布中（目标 0.11.541，两通道）** |
+| 线上内容版本 | **0.11.541（线上，两通道）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | 代码提交 `73bbdbf6` 已推双远端；发布后回填 `check-three-end` drift 0（tags 580） |
+| 三端一致性   | `node tools/check-three-end.mjs` drift 0（发布时点 gitcode / github / local 同 `053dd447` / VERSION 0.11.541；tag 同名，tags 580） |
 | 首屏预算     | **76,029B / 77,000B**（6 请求 br 合计，0.11.541 本地 build 实测，余量 971B） |
 | 开局三包     | **56,799B br**（3 请求合计，main 37,032B） |
 
