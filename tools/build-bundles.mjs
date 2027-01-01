@@ -62,8 +62,15 @@ const bundle = await rollup({
       // 单独只开 pure_getters 收益最大（-212B br，其余几项 0~-13B）且语义面最小：
       // 断言「读对象属性无副作用」——本项目状态都是普通对象字面量，没有 getter。
       // 改了这里必须重跑 test:unit（422 条覆盖战斗/经济/存档）与全量 UI。
-      compress: { passes: 3, drop_debugger: true, pure_getters: true },
+      // 0.11.517：首屏余量预警（600B）后再腾挪一轮，两项零语义风险的压缩旋钮实测（当前源）：
+      // ecma 2020（保留 ?./?? 现代写法，不降写）+ hoist_funs（函数声明提到作用域顶，省重复包装）。
+      // 6 请求 .br 合计 76197B → 76089B（−108B），余量 803B → 911B。
+      // 试过但在当前产物上更胖、已回退：hoist_vars（76096B）、quote_style 3（76140B）、
+      // semicolons:false（76161B）——brotli 对语句重排敏感，后续勿凭直觉再加。
+      // 契约见 tests/unit/terser-output-contract.test.mjs。
+      compress: { passes: 3, drop_debugger: true, pure_getters: true, hoist_funs: true },
       mangle: { toplevel: true },
+      ecma: 2020,
       module: true,
       format: { comments: false }
     })
