@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.536 — 待发布
+
+- 修复无目标提示误导按 Space 与暂停守卫 Toast 被队列拖住：`main.js` `normalAttack()` 全图无存活敌人分支删掉不存在的「按 Space 搜索」（空格是 `RESERVED_KEYS` 保留键，只 preventDefault 不触发动作），改为随改键同步的「遇到怪物后按 ${keyLabel("attack")} 攻击」；`input.js` 三处暂停守卫提示（通用暂停守卫 / 深层三选一 `blessing` 守卫 / 暂停动作被覆盖层挡住）改为 `showToast(..., true)` 插队即时显示，不再排在「已复活 / 继续游戏」后面等约 10 秒；扩写 `ui-keybind-hints` 新增无目标 Toast 断言（按 V 后不含 Space、含「按 V 攻击」），扩写 `ui-toast-priority` 新增守卫 600ms 内即时显示断言（套件仍 152、单测仍 997）；单测 997、`check` 19/19、首屏 76,025B 余量 975B（开局三包 56,774B br）、四档门禁 diff 全 0（站点 133/130/108/132，收据 wall 11,080ms / total 41,607ms / sha aee011665ae1）、全量 UI 152/152（2 workers，墙钟 776s）
+
 ## 0.11.535 — 待发布
 
 - 修复改键后缓存 HUD 区块不刷新（0.11.534 残留）：`render-hud.js` 的 `renderTarget` 签名补 `keyLabel("attack")` / `keyLabel("travel")`（无目标提示与深层清层「卡/按…」不再停在旧键）、`renderPlayer` 签名补 `keyLabel("potion")`（药水键帽不再停在 Q）、`renderMapObjective` 签名补 `keyLabel("travel")`（深层未完成态任务描述与勾选项同步）、`renderMapHeader` 签名补 `keyLabel("travel")` / `keyLabel("pickup")`（深层深入、站点与秘藏补给箱提示同步）、`renderRegion` 深层签名补 `keyLabel("travel")`（区域导航下一层提示同步）；`render-hud-panels.js` 的 `renderQuestChain` 深层签名补 `keyLabel("travel")`（已清层任务链同步）；`tests/ui-keybind-hints.cjs` 扩写覆盖主图药水键 / 目标提示 / 地图动态，以及深层未完成态和已清层态（目标栏、目标卡、地图动态、区域导航、任务链）改键 Y→Z→U 后全部同步（套件仍 152 条）；单测 997、`check` 19/19、首屏 75,987B 余量 1,013B（开局三包 56,736B br）、四档门禁 diff 全 0（站点 133/130/108/132，收据 wall 10,821ms / total 40,949ms / sha 86840ce21134）、全量 UI 152/152（2 workers，墙钟 795s）

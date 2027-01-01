@@ -46,8 +46,34 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     assert.ok(!/继续游戏/.test(first.text), `旧提示必须被清掉，实际「${first.text}」`);
     assert.equal(first.shown, true, "插队 toast 必须处于显示态");
 
+    // 0.11.536：暂停守卫提示（面板开着按无效键）也属于「立刻要看到」的反馈，
+    // 必须顶掉队列里的旧提示；此前会排在「继续游戏」后面等约 2 秒以上。
+    await page.evaluate(() => {
+      const pauseBtn = document.getElementById("pauseBtn");
+      const overlay = document.getElementById("pauseOverlay");
+      for (let i = 0; i < 3; i += 1) {
+        pauseBtn?.click();
+        overlay?.click();
+      }
+    });
+    await page.bringToFront();
+    await page.keyboard.press("o");
+    await page.waitForFunction(() => !document.getElementById("settingsModal")?.classList.contains("hidden"), null, { timeout: 3000 });
+    await page.keyboard.press("x");
+    await page
+      .waitForFunction(() => (document.getElementById("toast")?.textContent || "").includes("键位设置开着"), null, { timeout: 600 })
+      .catch(async () => {
+        throw new Error(`暂停守卫提示被旧 toast 拖住：${await page.locator("#toast").textContent()}`);
+      });
+    const guard = await page.evaluate(() => ({
+      text: document.getElementById("toast")?.textContent?.trim() || "",
+      shown: document.getElementById("toast")?.classList.contains("show")
+    }));
+    assert.ok(!/继续游戏/.test(guard.text), `守卫提示必须立即顶掉旧提示，实际「${guard.text}」`);
+    assert.equal(guard.shown, true, "守卫提示必须处于显示态");
+
     assert.deepEqual(errors, [], `页面不应报错：${errors.join(" | ")}`);
-    console.log(`PASS ui-toast-priority | 首条=${first.text.slice(0, 24)}…（队列已清）`);
+    console.log(`PASS ui-toast-priority | 首条=${first.text.slice(0, 24)}…（队列已清）；守卫提示立即显示=键位设置开着`);
   } finally {
     await browser.close();
   }

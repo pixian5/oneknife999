@@ -325,13 +325,15 @@ export function setupInput() {
     if (pauseState.paused && !panelOnly && !shopEscape && !shopPotionEscape && !pauseKey) {
       // 0.11.175：reason 可能停在下面那一层（例如商店开着再按 K 打开技能面板），
       // 提示要按「现在真正盖住画面的那一层」说，否则会教玩家去按一个用不上的键。
-      showToast(pauseHintFor(coveredPauseReason() || pauseState.reason));
+      // 0.11.536：守卫提示是玩家刚按键后的即时反馈，插队显示，不能排在旧 Toast（如「已复活 / 继续游戏」）后面。
+      showToast(pauseHintFor(coveredPauseReason() || pauseState.reason), true);
       return;
     }
     // 0.11.532：深层三选一没有退路（面板无关闭键、Esc 被捕获），此时按 B / O / 暂停键不能把图鉴、设置或暂停盖上；
     // 尤其设置入口会接管暂停 reason，关闭时可能把祝福面板留在画面上却解冻世界。与 T 等动作同一句提示。
     if ((action === "bestiary" || action === "settings" || action === "pause") && coveredPauseReason() === "blessing") {
-      showToast(pauseHintFor("blessing"));
+      // 0.11.536：同上，三选一的退路提示也要立即显示，否则玩家连按几个键都看不到原因。
+      showToast(pauseHintFor("blessing"), true);
       return;
     }
     if (action === "attack") normalAttack();
@@ -350,7 +352,8 @@ export function setupInput() {
     if (action === "pause") {
       const covered = coveredPauseReason();
       if (covered && covered !== "shop" && covered !== "sheet") {
-        showToast(pauseHintFor(covered));
+        // 0.11.536：设置 / 面板开着按暂停键的退路提示同样插队，立即反馈。
+        showToast(pauseHintFor(covered), true);
         return;
       }
       togglePause();

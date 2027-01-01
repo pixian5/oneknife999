@@ -349,9 +349,31 @@ async function rebind(page, action, key, expectedLabel) {
         );
       });
 
+    // ⑧ 0.11.536：场上没有敌人时按普攻键，提示必须指向真正的普攻键（当前 V），
+    // 不能残留早已不存在的「按 Space 搜索」——空格是保留键，按下不会触发任何动作。
+    await page.evaluate(() => {
+      const state = window.__ONEKNIFE_E2E__.modules.runtime.state;
+      for (const entity of state.entities) {
+        if (!entity.friendly && !entity.npc) entity.alive = false;
+      }
+      state.player.targetId = null;
+      state.player.autoAttackId = null;
+    });
+    await page.keyboard.press("v");
+    await page
+      .waitForFunction(() => (document.querySelector("#toast")?.textContent || "").includes("附近没有可攻击目标"), null, {
+        timeout: 15000
+      })
+      .catch(async () => {
+        throw new Error(`无目标提示未出现：${await page.locator("#toast").textContent()}`);
+      });
+    const noTargetToast = (await page.locator("#toast").textContent()).trim();
+    assert.ok(!/Space/i.test(noTargetToast), `无目标提示仍误导按 Space 搜索：「${noTargetToast}」`);
+    assert.ok(noTargetToast.includes("按 V 攻击"), `无目标提示未同步普攻键 V：「${noTargetToast}」`);
+
     assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
     console.log(
-      "ui-keybind-hints: PASS 改键 G/V/Y/E 后交互键帽、操作提示、引导横幅、商店三提示、暂停退路 Toast，以及深层五块缓存 HUD 全部同步"
+      "ui-keybind-hints: PASS 改键 G/V/Y/E 后交互键帽、操作提示、引导横幅、商店三提示、暂停退路 Toast、无目标 Toast，以及深层五块缓存 HUD 全部同步"
     );
     await context.close();
   } finally {

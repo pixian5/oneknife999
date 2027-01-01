@@ -313,7 +313,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.535";
+const CURRENT_APP_VERSION = "0.11.536";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1204,7 +1204,9 @@ export function normalAttack() {
       const dist = Math.round(distance(state.player, nearest));
       showToast(`附近没有可攻击目标：最近的 ${nearest.name} 距离 ${dist}（射程 ${hero.range}），先靠近`);
     } else {
-      showToast("附近没有可攻击目标：往东侧主路走，或按 Space 搜索");
+      // 0.11.536：空格是保留键（只阻止滚动，不触发任何动作），旧文案「按 Space 搜索」会骗玩家空按；
+      // 改为指向真正的普攻键（随改键同步），并保留主线寻路提示。
+      showToast(`附近没有可攻击目标：往东侧主路走，遇到怪物后按 ${keyLabel("attack")} 攻击`);
     }
     return;
   }
