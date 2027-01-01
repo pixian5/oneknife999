@@ -3,7 +3,7 @@
 **深层离开祝福张数按叠层统计 + 三选一期间禁止叠开技能面板**。`abyss-region.js` 的 `abyssLeaveLossText()` 原先取 `blessings.length`（祝福种类数），`tough×2 + edge×1 + haste×1` 实际 4 层却报「本趟 3 张祝福清空」，与三选一页脚、深层尽头按 `stacks` 求和的口径打架；现按叠层总数求和（缺 `stacks` 旧档按 1 张兜底），0 张文案不变。`input.js` 的三选一快捷键守卫原先只挡 `B / O / P`，漏了 `K`（`skillUpgrade`）：按 `K` 会把技能面板开在三选一面板后面，选完卡后 `finally` 的 `setPaused(false)` 被 `coveredPauseReason()` 认领为 `panel`，世界保持暂停、技能面板突然露出来；现守卫补上 `skillUpgrade`，按 `K` 立即 toast「先选一张深层祝福」。`tests/ui-abyss-leave.cjs` A3 改为断言 4 张，`tests/ui-abyss-choice.cjs` 场景 3 补按 `K` / `Esc` / 选卡后的技能面板与暂停断言；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **1006/1006**、`check` 19/19、首屏 **76,091B / 77,000B（余量 909B，-3B；开局三包 56,786B br，main 36,961B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-abyss-leave` 与 `ui-abyss-choice` PASS、四档门禁 **首跑 diff 全 0（wallMs 11,980ms / totalMs 44,823ms，站点保持 133/130/108/132）**、全量 UI **152/152 全绿（2 workers，墙钟 832s，单条合计 1,550s，零 flaky）**。
 
-**发布**：【发布待回填】
+**发布**：2027-01-02 双通道已发布（07:33，smoke 3/3，三端 drift 0，tags 593）：腾讯云 `DEPLOY OK v0.11.554`（`http://43.142.248.245/`，备份 `/var/backups/yidao-0.11.553-20270102-073116.tar.gz`，门禁复用收据 sha `a8b5596ecd47`、四档 diff 全 0；首屏 gzip 15,476B，8 关键资源全 200）；Instabox 首轮即过 `DEPLOY PASS commit=2bfb677f files=103 ok=103 fail=0 bootBr=76091 bootMargin=909B`，boot-history 42 版。代码提交 `8786d4e9`，文档提交 `2bfb677f`，tag `v0.11.554`。
 
 [当前开发进度](docs/2027-01-02-0715-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0715-下一步待实现-豆包.md) ·
 [深层离开祝福张数叠层统计与三选一禁叠技能面板](docs/2027-01-02-0715-深层离开祝福张数叠层统计与三选一禁叠技能面板-豆包.md) · [文档索引](文档索引.md)
