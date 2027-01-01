@@ -1,3 +1,13 @@
+### 0.11.549 当前开发进度（2027-01-02 04:24）
+
+**深层回顾继续落点与 F330 尽头继续入口修正**。`abyss-run-recap.js` 的回顾卡此前固定写「会接着打 F{best} 起的未完层」，而主线「继续深层」与 `enterAbyss()` 都走 `abyssResumeFloor(best, progress)`，最深那层已通关时回顾写旧层、点入口实际进下一层（旧 0.11.548 实测：best=27 且 F27 已通关，回顾写「F27 起的未完层」）；同时 `abyss-region.js` 的 `prependAbyssEntry()` 在 F330 已通关时按同函数算出 331，仍渲染「下一层 F331」死入口（`canEnterAbyssFloor` 拒绝）。现导出纯函数 `recapTip(best, progress)` 与 `abyssResumeFloor` 同源，按未完 / 已通关下一层 / 内容尽头分支；`prependAbyssEntry()` 在 `floor > ABYSS_OPEN_MAX_FLOOR` 时不再补入口（F330 未完仍显示「未完 F330 · 接着打」）。`tests/unit/abyss-run-recap.test.mjs` 新增 1 条用例（单测 1002→1003；旧 0.11.548 构建复现红灯），`tests/ui-abyss-leave.cjs` 扩写 E7 并新增 F/G 段（套件仍 152；夹具预置 `abyssRun.offerFloor=330` 与 `oneknife999-abyss-apex-seen=1` 固定异步遮罩，避免并行整跑 FLAKY）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1003/1003**、`check` 19/19、首屏 **76,079B / 77,000B（余量 921B，-30B；开局三包 56,789B br，main 36,951B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **单独复跑 diff 全 0（wallMs 10,711ms / totalMs 41,068ms，站点保持 133/130/108/132；首跑与 focus-cover-sample 并行多 2 个 `@body` 临时站）**、全量 UI **152/152 全绿（2 workers，墙钟 759s，单条合计 1,410s，零 flaky）**。
+
+**发布**：待发布（代码提交 `37b9f171`、tag `v0.11.549` 已推双远端；腾讯云 + Instabox 双通道待执行回填）。
+
+[当前开发进度](docs/2027-01-02-0424-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0424-下一步待实现-豆包.md) ·
+[深层回顾与尽头入口落点同源](docs/2027-01-02-0424-深层回顾与尽头入口落点同源-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.548 当前开发进度（2027-01-02 03:40）
 
 **深层难度档金币系数进入「还差 N 只」口径**。`death-cause.js` 的 `mapGoldPerKill()` 此前只取 `monsterTypes[].gold` 原始均值，未乘深层击杀结算的难度档金币系数（烬火 ×1.15 / 灰烬 ×1.4，`deepGoldMult(floor, difficulty.id)`），导致深层商店货架 / 重铸 / 喝药缺口与复活提示多报只数。现按 `map.abyssFloor` 与 `resolveDifficulty(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest)` 同源折算，有倍率时逐只 `Math.round` 后平均；不在深层 / 未解锁 / 未知档保持旧口径，猎金祝福 `goldMult` 仍不提前计入。`tests/unit/death-cause-and-milestone.test.mjs` 新增 1 条用例（单测 1001→1002；旧 0.11.547 构建复现红灯），`tests/ui-deep-potion-price.cjs` 新增灰烬深层重铸缺口段（套件仍 152；旧构建实测仍报「还差 6 只」）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
