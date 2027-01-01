@@ -89,6 +89,18 @@ async function rebind(page, action, key, expectedLabel) {
     // 默认键位先核对一遍，确认下面的变化确实来自改键。
     assert.equal((await page.locator("#interactBtn b").textContent()).trim(), "F", "默认交互键键帽应为 F");
     assert.match(await page.locator("#interactBtn").getAttribute("title"), /快捷键 F/, "默认交互键 title 应写 F");
+    // 0.11.535：先固定无目标态并渲染一遍，确保后面的断言打到「已有缓存」的 HUD 区块。
+    await page.evaluate(() => {
+      const state = window.__ONEKNIFE_E2E__.modules.runtime.state;
+      state.player.targetId = null;
+      state.player.autoAttackId = null;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
+    await page
+      .waitForFunction(() => (document.querySelector("#targetHint")?.textContent || "").includes("按 X 攻击"), null, { timeout: 5000 })
+      .catch(async () => {
+        throw new Error(`默认无目标提示未就绪：${await page.locator("#targetHint").textContent()}`);
+      });
 
     // ① 设置面板改绑拾取 G / 普攻 V / 前往出口 Y / 药水 E。
     await page.keyboard.press("o");
@@ -114,6 +126,31 @@ async function rebind(page, action, key, expectedLabel) {
     }, null, { timeout: 4000 }).catch(async () => {
       throw new Error(`底部操作提示没同步新键：${await page.locator("#combatHint").textContent()}`);
     });
+    // ①b 0.11.535：写入 panelChanged 缓存的 HUD 区块也必须随改键刷新，不能停在旧键。
+    await page
+      .waitForFunction(
+        () => {
+          const text = (selector) => document.querySelector(selector)?.textContent || "";
+          return (
+            text("#potionKey").trim() === "E" &&
+            text("#targetHint").includes("按 V") &&
+            text("#mapDynamics").includes("G 搜寻秘藏补给箱")
+          );
+        },
+        null,
+        { timeout: 5000 }
+      )
+      .catch(async () => {
+        throw new Error(
+          `改键后缓存 HUD 区块未刷新：${JSON.stringify(
+            await page.evaluate(() => ({
+              potionKey: document.querySelector("#potionKey")?.textContent,
+              targetHint: document.querySelector("#targetHint")?.textContent,
+              mapDynamics: document.querySelector("#mapDynamics")?.textContent
+            }))
+          )}`
+        );
+      });
 
     // ② 引导横幅第 2 / 3 步文字跟随新键（真渲染里读取）。
     await page.evaluate(() => {
@@ -173,8 +210,149 @@ async function rebind(page, action, key, expectedLabel) {
     await page.waitForFunction(() => document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 4000 });
     await waitPaused(page, false, "按 G 关店恢复");
 
+    // ⑥ 0.11.535：换一份未完成深层的存档重新进入（键位保留上一步的 G/V/Y/E），
+    // 再改前往出口键 Y→Z，目标卡 / 地图动态 / 区域导航必须一起刷新，不能停在 Y。
+    const abyssSave = makeSave();
+    abyssSave.currentMapId = "abyss-F2";
+    abyssSave.abyssFloor = 2;
+    abyssSave.abyssBest = 2;
+    abyssSave.player.x = 240;
+    abyssSave.player.y = 705;
+    abyssSave.mapProgress = abyssSave.mapProgress || {};
+    abyssSave.mapProgress["abyss-F2"] = {
+      kills: 0,
+      need: 5,
+      bossDefeated: false,
+      completed: false,
+      rewardClaimed: false,
+      completionAnnounced: false,
+      resourceClaimed: false,
+      siteClaimed: false,
+      killAnnounced: false
+    };
+    await page.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: SAVE_KEY, value: abyssSave });
+    await enterGame(page, BASE_URL);
+    await waitForDeferredCss(page);
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2", null, { timeout: 8000 });
+    await page.waitForFunction(() => (document.querySelector(".region-tip")?.textContent || "").includes("第 2 层"), null, {
+      timeout: 8000
+    });
+    await page.waitForFunction(() => (document.querySelector("#questChainTitle")?.textContent || "").includes("无尽深层"), null, {
+      timeout: 8000
+    });
+    await page.keyboard.press("o");
+    await waitModal(page, "settingsModal", true, "深层按 O 开设置");
+    await waitPaused(page, true, "深层设置暂停");
+    await rebind(page, "travel", "z", "Z");
+    await page.keyboard.press("Escape");
+    await waitModal(page, "settingsModal", false, "深层改键后 Esc 关设置");
+    await waitPaused(page, false, "深层关设置恢复");
+    await page
+      .waitForFunction(
+        () => {
+          const text = (selector) => document.querySelector(selector)?.textContent || "";
+          return (
+            text("#questDescription").includes("按 Z 深入第 3 层") &&
+            text("#mapObjectiveChecks").includes("卡/按Z") &&
+            text("#mapDynamics").includes("完成目标后卡/按Z") &&
+            text("#regionList").includes("完成目标后卡/按Z")
+          );
+        },
+        null,
+        { timeout: 8000 }
+      )
+      .catch(async () => {
+        throw new Error(
+          `深层未完成态改键后缓存区块未刷新：${JSON.stringify(
+            await page.evaluate(() => ({
+              questDescription: document.querySelector("#questDescription")?.textContent,
+              objectiveChecks: document.querySelector("#mapObjectiveChecks")?.textContent,
+              dynamics: document.querySelector("#mapDynamics")?.textContent,
+              region: document.querySelector("#regionList")?.textContent
+            }))
+          )}`
+        );
+      });
+
+    // ⑦ 已清层后五块 HUD 都带「卡/按 travel」，再改键 Z→U 必须整组同步（含目标栏与任务链）。
+    await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__;
+      const progress = api.modules.runtime.mapProgress("abyss-F2");
+      progress.kills = progress.need;
+      progress.bossDefeated = true;
+      progress.completed = true;
+      api.testApi.renderAll();
+    });
+    await page
+      .waitForFunction(
+        () => {
+          const text = (selector) => document.querySelector(selector)?.textContent || "";
+          return (
+            text("#targetHint").includes("卡/按Z") &&
+            text("#questChainList").includes("卡/按Z") &&
+            text("#mapObjectiveChecks").includes("卡/按Z") &&
+            text("#mapDynamics").includes("卡/按Z") &&
+            text("#regionList").includes("卡/按Z")
+          );
+        },
+        null,
+        { timeout: 8000 }
+      )
+      .catch(async () => {
+        throw new Error(
+          `深层清层态未显示 Z：${JSON.stringify(
+            await page.evaluate(() => ({
+              targetHint: document.querySelector("#targetHint")?.textContent,
+              questChain: document.querySelector("#questChainList")?.textContent,
+              objectiveChecks: document.querySelector("#mapObjectiveChecks")?.textContent,
+              dynamics: document.querySelector("#mapDynamics")?.textContent,
+              region: document.querySelector("#regionList")?.textContent
+            }))
+          )}`
+        );
+      });
+    await page.keyboard.press("o");
+    await waitModal(page, "settingsModal", true, "深层清层态按 O 开设置");
+    await waitPaused(page, true, "深层清层态设置暂停");
+    await rebind(page, "travel", "u", "U");
+    await page.keyboard.press("Escape");
+    await waitModal(page, "settingsModal", false, "深层清层态改键后 Esc 关设置");
+    await waitPaused(page, false, "深层清层态关设置恢复");
+    await page
+      .waitForFunction(
+        () => {
+          const text = (selector) => document.querySelector(selector)?.textContent || "";
+          return (
+            text("#targetHint").includes("卡/按U") &&
+            text("#mapObjectiveChecks").includes("卡/按U") &&
+            text("#mapObjectiveText").includes("按 U 继续深入") &&
+            text("#mapDynamics").includes("卡/按U") &&
+            text("#regionList").includes("卡/按U") &&
+            text("#questChainList").includes("卡/按U")
+          );
+        },
+        null,
+        { timeout: 8000 }
+      )
+      .catch(async () => {
+        throw new Error(
+          `深层清层态改键后缓存区块未刷新：${JSON.stringify(
+            await page.evaluate(() => ({
+              targetHint: document.querySelector("#targetHint")?.textContent,
+              objectiveChecks: document.querySelector("#mapObjectiveChecks")?.textContent,
+              objectiveText: document.querySelector("#mapObjectiveText")?.textContent,
+              dynamics: document.querySelector("#mapDynamics")?.textContent,
+              region: document.querySelector("#regionList")?.textContent,
+              questChain: document.querySelector("#questChainList")?.textContent
+            }))
+          )}`
+        );
+      });
+
     assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
-    console.log("ui-keybind-hints: PASS 改键 G/V/Y/E 后交互键帽、操作提示、引导横幅、商店三提示与暂停退路 Toast 全部同步");
+    console.log(
+      "ui-keybind-hints: PASS 改键 G/V/Y/E 后交互键帽、操作提示、引导横幅、商店三提示、暂停退路 Toast，以及深层五块缓存 HUD 全部同步"
+    );
     await context.close();
   } finally {
     await browser.close();

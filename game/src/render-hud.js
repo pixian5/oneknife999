@@ -203,11 +203,13 @@ export function renderTarget() {
   const ward = target?.rangeWard || null;
   const wardActive = Boolean(ward && rawDist > ward.maxDistance);
   const wardText = wardActive ? ` · 禁门力场 -${Math.round((1 - ward.damageMult) * 100)}%` : "";
+  // 0.11.535：目标提示里含普攻 / 前往出口键位；键位必须进签名，否则改键后这里会早退，
+  // 玩家继续看到「按 X 攻击 / 卡/按 T」的旧键提示直到目标或通关状态变化。
   if (
     state &&
     !panelChanged(
       $("targetText"),
-      `${state.player.targetId}|${target ? Math.ceil(target.hp) : 0}|${dist}|${autoApproach ? 1 : 0}|${abyssCleared ? nextFloor : 0}|${wardActive ? 1 : 0}`
+      `${state.player.targetId}|${target ? Math.ceil(target.hp) : 0}|${dist}|${autoApproach ? 1 : 0}|${abyssCleared ? nextFloor : 0}|${wardActive ? 1 : 0}|${keyLabel("attack")}|${keyLabel("travel")}`
     )
   )
     return;
@@ -267,6 +269,8 @@ export function renderPlayer() {
     state.player.marks,
     // 0.11.329：携带上限（-1 = 不限）必须进签名，否则「限 3 瓶的层 → 不限的主线」之间切换时药水格不动。
     `${state.player.potion}/${state.potionCap}`,
+    // 0.11.535：药水键帽在下面一起渲染，键位变化也要触发这次重建，不能停在旧 Q。
+    keyLabel("potion"),
     // 0.8.31：技能点与技能等级进入签名，否则升级加点后按钮 Lv 与角标不刷新。
     state.player.skillPoints || 0,
     (state.player.skillLevels || []).join(","),
@@ -466,7 +470,9 @@ function renderMapObjective() {
     view.step,
     view.text,
     view.complete,
-    abyssFloor
+    abyssFloor,
+    // 0.11.535：深层未完成态的目标卡也带「卡/按 travel 深入」，键位变化必须让目标卡重渲染。
+    keyLabel("travel")
   ].join("|");
   if (!panelChanged($("mapObjective"), signature)) return;
   setClass($("mapObjective"), "complete", view.complete);
@@ -558,7 +564,10 @@ function renderMapHeader() {
     progress.completed,
     progress.siteClaimed,
     progress.resourceClaimed,
-    abyssFloor
+    abyssFloor,
+    // 0.11.535：地图动态里的深层深入 / 站点 / 秘藏提示使用 travel 与 pickup 键，键位进签名。
+    keyLabel("travel"),
+    keyLabel("pickup")
   ].join("|");
   if (!panelChanged($("mapDynamics"), signature)) return;
   setText($("mapTitle"), `${map.name} · ${map.subtitle}`);
@@ -672,7 +681,17 @@ function renderRegion() {
   if (abyssFloor) {
     const progress = mapProgress();
     const best = Math.max(abyssFloor, state.abyssBest || 0);
-    const signature = ["abyss", abyssFloor, best, progress.kills, progress.need, progress.bossDefeated, progress.completed].join("|");
+    const signature = [
+      "abyss",
+      abyssFloor,
+      best,
+      progress.kills,
+      progress.need,
+      progress.bossDefeated,
+      progress.completed,
+      // 0.11.535：深层区域导航下一层提示含 travel 键；懒包重绘前先由签名放行。
+      keyLabel("travel")
+    ].join("|");
     if (!panelChanged($("regionList"), signature)) return;
     // 0.11.317：三段文案 + 「离开深层」入口整段在懒包里（首屏余量告急，见 tools/check-boot-budget.mjs）。
     void import("./abyss-region.js")

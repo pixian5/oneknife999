@@ -398,7 +398,17 @@ export function renderQuestChain() {
   // 改为展示本层击杀、回响状态和下一层入口，保证深层有明确的“当前进度”。
   if (abyssFloor) {
     const best = Math.max(abyssFloor, state.abyssBest || 0);
-    const signature = ["abyss-chain", abyssFloor, best, progress.kills, progress.need, progress.bossDefeated, progress.completed].join("|");
+    // 0.11.535：已清层时任务链写「卡/按 travel 深入第 N 层」，键位变化必须重绘任务链。
+    const signature = [
+      "abyss-chain",
+      abyssFloor,
+      best,
+      progress.kills,
+      progress.need,
+      progress.bossDefeated,
+      progress.completed,
+      keyLabel("travel")
+    ].join("|");
     if (!panelChanged($("questChainList"), signature)) return;
     setText($("questChainTitle"), `无尽深层 · 第 ${abyssFloor} 层`);
     setText($("questChainTip"), `最深 ${best} 层`);

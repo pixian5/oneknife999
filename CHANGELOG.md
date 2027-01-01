@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.535 — 待发布
+
+- 修复改键后缓存 HUD 区块不刷新（0.11.534 残留）：`render-hud.js` 的 `renderTarget` 签名补 `keyLabel("attack")` / `keyLabel("travel")`（无目标提示与深层清层「卡/按…」不再停在旧键）、`renderPlayer` 签名补 `keyLabel("potion")`（药水键帽不再停在 Q）、`renderMapObjective` 签名补 `keyLabel("travel")`（深层未完成态任务描述与勾选项同步）、`renderMapHeader` 签名补 `keyLabel("travel")` / `keyLabel("pickup")`（深层深入、站点与秘藏补给箱提示同步）、`renderRegion` 深层签名补 `keyLabel("travel")`（区域导航下一层提示同步）；`render-hud-panels.js` 的 `renderQuestChain` 深层签名补 `keyLabel("travel")`（已清层任务链同步）；`tests/ui-keybind-hints.cjs` 扩写覆盖主图药水键 / 目标提示 / 地图动态，以及深层未完成态和已清层态（目标栏、目标卡、地图动态、区域导航、任务链）改键 Y→Z→U 后全部同步（套件仍 152 条）；单测 997、`check` 19/19、首屏 75,987B 余量 1,013B（开局三包 56,736B br）、四档门禁 diff 全 0（站点 133/130/108/132，收据 wall 10,821ms / total 40,949ms / sha 86840ce21134）、全量 UI 152/152（2 workers，墙钟 795s）
+
 ## 0.11.534 — 待发布
 
 - 改键后全量可见按键提示同步：`input.js` 的商店暂停退路提示支持函数型并接入 `keyLabel("pickup")`（`pauseHintFor()` 支持动态提示）；`render-hud.js` 的目标 / 深层 / 主线卡片、世界事件、`#targetHint`、`#interactBtn` title 与 `<b>` 键帽改用 `keyLabel()`；`render-hud-panels.js` 的商店三处提示、深层任务链与六份引导文案改用 `keyLabel()` / `{attack}` `{pickup}` 占位符并在 `guideTextFor()` 时替换；`main.js` 保底 / 深层日志 / 掉落与自动拾取 / 新手引导 / 篝火 / 药水与杂货商提示，以及 `death-cause.js` 复活退出文案、`render.js` 目标兜底、`abyss-region.js` / `clear-announce.js` / `campaign-clear-panel.js` / `maps.js` 口述出口提示全部随键位动态更新；`index.html` 交互按钮静态 title 统一为「交互（快捷键 F）」；新增 `tests/ui-keybind-hints.cjs`（改绑 G/V/Y/E 后验证 15 处可见提示与旧键 F 不再开店，套件 151→152），`keybinds.test.mjs` 新增复活退出文案同步用例（单测 996→997），`drop-log-affix-tag.test.mjs` 匹配动态模板；四档门禁 diff 新增 0 / 消失 0 / 位移 0 / 漏站 0（133/130/108/132），收据 wall 11,064ms、total 41,348ms；单测 997，首屏 76,038B 余量 962B，全量 UI 152/152
