@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-01 21:45（0.11.536 已发布）
+> 更新时间：2027-01-01 22:14（0.11.537 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.536**                                                                         |
-| 发布状态     | **已发布（2027-01-01 21:45 双通道，smoke 3/3、三端 drift 0）** |
-| 上轮发布     | 0.11.535（2027-01-01 21:07 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.536（已完成：腾讯云 `DEPLOY OK v0.11.536 ... gate=reuse sha=aee011665ae1 views=4 baselines=0.11.535→0.11.536`（备份 `/var/backups/yidao-0.11.535-20270101-213925.tar.gz`）+ Instabox 首轮 502 → restore 8/8 后重发成功 `DEPLOY PASS ... files=103 ok=103 fail=0 bootBr=76025 bootMargin=975B gate=reuse sha=aee011665ae1`） |
-| 本轮主题     | 无目标提示与暂停守卫 Toast 即时反馈修复（全图无敌人分支删掉不存在的「按 Space 搜索」改为随改键同步的普攻键提示；`input.js` 三处暂停守卫 `showToast(..., true)` 插队即时显示；扩写 `ui-keybind-hints` 与 `ui-toast-priority`；不改键位表、不改玩法/数值/存档结构） |
-| 代码提交     | `89e6adad`（0.11.536 无目标 Space 提示与暂停守卫 Toast 插队；单测 997/997，首屏 76025B 余量 975B；全量 UI 152/152，2 workers 墙钟 776s） |
-| Tag          | `v0.11.536`（本地 + GitCode + GitHub 镜像同名） |
+| 当前版本     | **0.11.537**                                                                         |
+| 发布状态     | **已发布（2027-01-01 22:14 双通道，smoke 3/3、三端 drift 0）** |
+| 上轮发布     | 0.11.536（2027-01-01 21:45 双通道，smoke 3/3、三端 drift 0） |
+| 本轮发布     | 0.11.537（已完成：腾讯云 `DEPLOY OK v0.11.537 ... gate=reuse sha=bd7758b8c6bf views=4 baselines=0.11.536→0.11.537`（备份 `/var/backups/yidao-0.11.536-20270101-221112.tar.gz`）+ Instabox 一次成功 `DEPLOY PASS ... files=103 ok=103 fail=0 bootBr=75992 bootMargin=1008B gate=reuse sha=bd7758b8c6bf`） |
+| 本轮主题     | 区域导航 Toast 插队即时反馈修复（`render.js` 唯一监听 `oneknife:toast` 改为 `showToast(text, true)`；该事件仅 `render-hud.js` `hudToast()` 用于区域导航 4 种点击直接反馈，含暂停时点区域卡的守卫提示；`render-hud.js` 仅补注释；扩写 `ui-toast-priority` 新增真实鼠标点击区域卡断言；不改键位表、不改玩法/数值/存档结构） |
+| 代码提交     | `63b5508e`（0.11.537 区域导航 Toast 插队；单测 997/997，首屏 75992B 余量 1008B；全量 UI 152/152，2 workers 墙钟 781s） |
+| Tag          | `v0.11.537`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.536（线上，两通道）** |
+| 线上内容版本 | **0.11.537（线上，两通道）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | `node tools/check-three-end.mjs` drift 0（发布时点 gitcode / github / local 同 `48696d9d` / VERSION 0.11.536；tag 同名，tags 575） |
-| 首屏预算     | **76,025B / 77,000B**（6 请求 br 合计，0.11.536 本地 build 实测，余量 975B） |
-| 开局三包     | **56,774B br**（3 请求合计，main 37,007B） |
+| 三端一致性   | `node tools/check-three-end.mjs` drift 0（发布时点 gitcode / github / local 同 `df58184b` / VERSION 0.11.537；tag 同名，tags 576） |
+| 首屏预算     | **75,992B / 77,000B**（6 请求 br 合计，0.11.537 本地 build 实测，余量 1,008B） |
+| 开局三包     | **56,773B br**（3 请求合计，main 37,006B） |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
