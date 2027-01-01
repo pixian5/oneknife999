@@ -890,4 +890,7 @@ export function renderHud(options = {}) {
   // 0.11.332：这句静态文案 index.html 的 #skillModalTip 里本来就有，JavaScript 再写一遍纯属首屏白背（见 docs）。
   $("skillBtn").title = `技能升级（快捷键 ${keyLabel("skillUpgrade")}）`;
   $("potionBtn").title = `使用生命药水（快捷键 ${keyLabel("potion")}）`;
+  // 0.11.532：图鉴 / 设置也已接入可改键动作，悬停提示随键位同步（首屏静态 title 写默认 B / O）。
+  $("bestiaryBtn").title = `怪物图鉴（快捷键 ${keyLabel("bestiary")}）`;
+  $("settingsBtn").title = `键位设置（快捷键 ${keyLabel("settings")}）`;
 }

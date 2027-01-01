@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-01 18:40（0.11.531 已发布）
+> 更新时间：2027-01-01 19:13（0.11.532 已开发验证，待发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.531**                                                                         |
-| 发布状态     | **已发布（2027-01-01 18:37 双通道，smoke 3/3、三端 drift 0）** |
-| 上轮发布     | 0.11.530（2027-01-01 17:58 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.531（已完成：腾讯云 `DEPLOY OK ... gate=reuse sha=7272a659fe55 views=4 baselines=0.11.530→0.11.531`（备份 `yidao-0.11.530-20270101-183701.tar.gz`）+ Instabox 一次成功 `DEPLOY PASS ... files=103 ok=103 fail=0 bootBr=75596 bootMargin=1404B gate=reuse sha=7272a659fe55`） |
-| 本轮主题     | 门禁 CDP 直驱与懒包预载（顺序档 Tab 改 CDP `Input.dispatchKeyEvent` 直驱，`keyUp` 与 `Runtime.evaluate` 并行；场景首尾快照合并；`resetSharedScene`/`ensureFocusBlade` 合并 evaluate；title 页提前 `modulepreload` HUD 面板懒包；顺序档 4/8ms 短轮询；新增 `prepareLongPressSlot` 修 320×480 `content-visibility:auto` 长按落空；不改生产玩法/数值/加载架构） |
-| 代码提交     | `5b6ba13e`（门禁 CDP 直驱与懒包预载；单测 994，首屏 75596B 余量 1404B；全量 UI 149/149，2 workers 墙钟 767s） |
-| Tag          | `v0.11.531`（本地 + GitCode + GitHub 镜像同名） |
+| 当前版本     | **0.11.532**                                                                         |
+| 发布状态     | **待本轮双通道发布（0.11.532 本地全量验证已通过）** |
+| 上轮发布     | 0.11.531（2027-01-01 18:37 双通道，smoke 3/3、三端 drift 0） |
+| 本轮发布     | 0.11.532（待发布：本地验证完成，待提交 + 腾讯云/Instabox 双通道 + smoke + 三端核对） |
+| 本轮主题     | 图鉴 / 设置快捷键（默认 B / O 可改键；旧 12 键存档自动补默认、冲突走候补键；顶栏按钮与快捷键共用开关函数；深层三选一暂停守卫；按钮 title 随改键同步；不改玩法/数值/存档结构） |
+| 代码提交     | `待提交`（0.11.532 图鉴设置快捷键；单测 995，首屏 75681B 余量 1319B；全量 UI 150/150，2 workers 墙钟 763s） |
+| Tag          | `v0.11.532`（待本轮发布后三端同步） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.531（线上，两通道）** |
+| 线上内容版本 | **0.11.531（线上，两通道；0.11.532 待发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | `node tools/check-three-end.mjs` drift 0（gitcode / github / local 同 sha；tag 同名） |
-| 首屏预算     | **75,596B / 77,000B**（6 请求 br 合计，0.11.531 本地 build 实测，余量 1,404B） |
-| 开局三包     | **56,446B br**（3 请求合计，main 36,879B） |
+| 三端一致性   | `node tools/check-three-end.mjs` drift 0（待发布后回填） |
+| 首屏预算     | **75,681B / 77,000B**（6 请求 br 合计，0.11.532 本地 build 实测，余量 1,319B） |
+| 开局三包     | **56,556B br**（3 请求合计，main 36,897B） |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 

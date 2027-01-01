@@ -122,6 +122,37 @@ function syncReadPanelPause() {
 }
 // 从 main.js 拆出：与 main 的循环引用只发生在事件回调里（函数声明提升后绑定安全）。
 
+// 0.11.532：图鉴 / 设置原先只有顶栏按钮入口，现在补上可改键快捷键（默认 B / O）。
+// 按钮点击与快捷键共用这两个开关函数，保证两条入口的暂停、关店、懒面板刷新逻辑完全一致。
+function toggleBestiaryPanel() {
+  // 0.11.187：图鉴要的是全部 100 张图的分组；地图还没懒加载完时主动催一次，
+  // 不要让玩家盯着「载入中…」等启动定时器（默认 2.5 秒后才开始）。
+  if (!mapsLoaded()) loadMaps().catch(() => {});
+  $("bestiaryModal").classList.toggle("hidden");
+  syncReadPanelPause();
+  renderAll();
+}
+
+function toggleSettingsPanel() {
+  keybindCapture.action = null;
+  // 0.11.174：设置浮层盖住整个画面，不许与商店叠在一起。叠着的话 reason 会停在 "shop"，
+  // 于是「设置开着」时提示写商店、喝药放行也照旧生效——玩家会以为是设置页在纵容。
+  // 打开设置就先把店收掉（closeShop 自己会解冻），随后由设置自己接管 reason。
+  if (state?.shopOpen) closeShop();
+  $("skillModal").classList.add("hidden");
+  // 0.11.45：先收掉技能面板造成的暂停，再让设置面板自己接管暂停 reason，
+  // 否则“技能面板暂停中→点设置”会保留 reason=panel，关设置后 sync 把玩家直接解暂停。
+  syncReadPanelPause();
+  $("settingsModal").classList.toggle("hidden");
+  // 0.8.45：打开设置即暂停，避免玩家看键位/存档时被怪打死；关闭设置再恢复。
+  if (state) {
+    if (!$("settingsModal").classList.contains("hidden")) setPaused(true, "settings");
+    else if (pauseState.reason === "settings") setPaused(false);
+  }
+  refreshViewZoomButtons();
+  renderKeybindPanel();
+}
+
 // 0.8.43：立绘是“脚在实体坐标、身体向上延伸”的画法。只按 radius 判点击时，
 // 点头部/胸甲会落到实体坐标上方几十像素，被判成点地走位。这里用一条从脚到
 // 身体 62% 高度的竖直胶囊做命中，点击立绘任何部位都能锁定。
@@ -269,8 +300,13 @@ export function setupInput() {
     // 0.8.7：按键触发的动作按动作键 250ms 节流记录——「按了没反应」时先看动作有没有派发。
     logThrottled(`key-${action}`, 250, "debug", "input", "action", { action, key });
     // 0.8.31：职业选择页 / 重置后 state 为空，R/T/F 等游戏动作会直接访问空状态而抛 TypeError。
-    // 面板类动作（K 技能面板、M 静音、改键）不依赖 state，仍允许使用。
-    const panelOnly = action === "skillUpgrade" || action === "mute" || action === "keybind";
+    // 面板类动作（K 技能面板、B 图鉴、O 设置、M 静音、改键）不依赖 state，仍允许使用。
+    const panelOnly =
+      action === "skillUpgrade" ||
+      action === "bestiary" ||
+      action === "settings" ||
+      action === "mute" ||
+      action === "keybind";
     if (!state && !panelOnly) {
       showToast("请先选择职业开始游戏");
       return;
@@ -288,6 +324,12 @@ export function setupInput() {
       showToast(pauseHintFor(coveredPauseReason() || pauseState.reason));
       return;
     }
+    // 0.11.532：深层三选一没有退路（面板无关闭键、Esc 被捕获），此时按 B / O 不能把图鉴或设置叠上来；
+    // 尤其设置入口会接管暂停 reason，关闭时可能把祝福面板留在画面上却解冻世界。与 T 等动作同一句提示。
+    if ((action === "bestiary" || action === "settings") && coveredPauseReason() === "blessing") {
+      showToast(pauseHintFor("blessing"));
+      return;
+    }
     if (action === "attack") normalAttack();
     if (action === "potion") usePotion();
     if (action === "pickup") collectDrops();
@@ -297,6 +339,8 @@ export function setupInput() {
       syncReadPanelPause();
       renderAll();
     }
+    if (action === "bestiary") toggleBestiaryPanel();
+    if (action === "settings") toggleSettingsPanel();
     if (action === "travel") runTravelAction();
     if (/^skill[1-6]$/.test(action)) castSkill(Number(action.slice(5)) - 1);
   });
@@ -558,14 +602,7 @@ export function setupInput() {
     }
   });
   // 0.6.0 P2：怪物图鉴面板。
-  $("bestiaryBtn").addEventListener("click", () => {
-    // 0.11.187：图鉴要的是全部 100 张图的分组；地图还没懒加载完时主动催一次，
-    // 不要让玩家盯着「载入中…」等启动定时器（默认 2.5 秒后才开始）。
-    if (!mapsLoaded()) loadMaps().catch(() => {});
-    $("bestiaryModal").classList.toggle("hidden");
-    syncReadPanelPause();
-    renderAll();
-  });
+  $("bestiaryBtn").addEventListener("click", toggleBestiaryPanel);
   $("bestiaryModal").addEventListener("click", (event) => {
     if (event.target.closest("[data-close-bestiary]")) {
       $("bestiaryModal").classList.add("hidden");
@@ -573,25 +610,7 @@ export function setupInput() {
       renderAll();
     }
   });
-  $("settingsBtn").addEventListener("click", () => {
-    keybindCapture.action = null;
-    // 0.11.174：设置浮层盖住整个画面，不许与商店叠在一起。叠着的话 reason 会停在 "shop"，
-    // 于是「设置开着」时提示写商店、喝药放行也照旧生效——玩家会以为是设置页在纵容。
-    // 打开设置就先把店收掉（closeShop 自己会解冻），随后由设置自己接管 reason。
-    if (state?.shopOpen) closeShop();
-    $("skillModal").classList.add("hidden");
-    // 0.11.45：先收掉技能面板造成的暂停，再让设置面板自己接管暂停 reason，
-    // 否则“技能面板暂停中→点设置”会保留 reason=panel，关设置后 sync 把玩家直接解暂停。
-    syncReadPanelPause();
-    $("settingsModal").classList.toggle("hidden");
-    // 0.8.45：打开设置即暂停，避免玩家看键位/存档时被怪打死；关闭设置再恢复。
-    if (state) {
-      if (!$("settingsModal").classList.contains("hidden")) setPaused(true, "settings");
-      else if (pauseState.reason === "settings") setPaused(false);
-    }
-    refreshViewZoomButtons();
-    renderKeybindPanel();
-  });
+  $("settingsBtn").addEventListener("click", toggleSettingsPanel);
   $("settingsModal").addEventListener("click", (event) => {
     const keyButton = event.target.closest("[data-keybind-action]");
     if (keyButton) {

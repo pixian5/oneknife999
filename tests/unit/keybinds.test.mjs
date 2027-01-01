@@ -62,6 +62,28 @@ test("sanitizeKeybinds：空输入得到完整默认键位", () => {
   assert.deepEqual(sanitizeKeybinds(null), { ...DEFAULT_KEYBINDS });
 });
 
+test("0.11.532 快捷键：图鉴 B / 设置 O 默认可改键，旧存档缺字段自动补默认值", () => {
+  assert.equal(DEFAULT_KEYBINDS.bestiary, "b");
+  assert.equal(DEFAULT_KEYBINDS.settings, "o");
+  assert.ok(KEYBIND_ACTIONS.some((entry) => entry.id === "bestiary" && entry.label === "怪物图鉴"));
+  assert.ok(KEYBIND_ACTIONS.some((entry) => entry.id === "settings" && entry.label === "设置面板"));
+  // 旧版保存的键位只有原先 12 个动作：读取后两个新动作应拿到默认 B / O，而不是 undefined。
+  const legacy = { ...DEFAULT_KEYBINDS };
+  delete legacy.bestiary;
+  delete legacy.settings;
+  const migrated = sanitizeKeybinds(legacy);
+  assert.equal(migrated.bestiary, "b");
+  assert.equal(migrated.settings, "o");
+  // 老玩家已把 B 绑给别的动作时，新动作自动让位到未占用候补键，不能出现重复绑定。
+  const oldPlayer = { ...legacy, attack: "b" };
+  const conflicted = sanitizeKeybinds(oldPlayer);
+  assert.equal(conflicted.attack, "b", "既有自定义键保留");
+  assert.notEqual(conflicted.bestiary, "b", "新动作不得抢占已有键");
+  assert.equal(new Set(Object.values(conflicted)).size, KEYBIND_ACTIONS.length, "规范化后不应存在重复绑定");
+  // 校验层同样拦住「把设置改到图鉴已占用的 B」这种冲突。
+  assert.equal(validateKeybindChange(DEFAULT_KEYBINDS, "settings", "b").ok, false);
+});
+
 test("setKeybind / actionForKey：改键后反向查表立即生效，恢复默认可还原", () => {
   resetKeybinds();
   assert.equal(actionForKey("x"), "attack");

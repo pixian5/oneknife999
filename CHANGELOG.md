@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.532 — 待发布
+
+- 图鉴 / 设置快捷键：`DEFAULT_KEYBINDS` 新增 `bestiary:"b"` / `settings:"o"`，`KEYBIND_ACTIONS` 追加「怪物图鉴」「设置面板」（键位面板 12→14 行）；旧 12 键存档缺字段自动补默认，B 被老玩家占用时新动作走候补键不重复；`input.js` 抽出 `toggleBestiaryPanel()` / `toggleSettingsPanel()` 与 `#bestiaryBtn` / `#settingsBtn` 共用，`panelOnly` 纳入两动作，深层三选一暂停中按 B/O 被拒并提示先选祝福（避免设置接管暂停 reason 后关设置解冻世界）；`render-hud.js` 按钮 `title` 随改键同步、`index.html` 默认文案标 B/O；单测新增迁移/冲突用例、新增 `test:ui:panel-shortcuts`（6 组断言，套件 149→150）；四档门禁 diff 新增 4（settings / shop-settings 各 +2 行 B/O 改键按钮）/ 消失 0 / 位移 0 / 漏站 0，收据 wall 10,977ms、total 41,264ms；单测 995，首屏 75,681B 余量 1,319B，全量 UI 150/150
+
 ## 0.11.531 — 待发布
 
 - 门禁 CDP 直驱与懒包预载：顺序档 Tab 改 CDP `Input.dispatchKeyEvent` 直驱（`keyUp` 与 `Runtime.evaluate` 并行），场景首尾快照合并、`resetSharedScene`/`ensureFocusBlade` 合并 evaluate，title 页提前 `modulepreload` HUD 面板懒包，条件等待改顺序档 4/8ms 短轮询；新增 `prepareLongPressSlot` 等侧栏 `content-visibility:auto` 展开命中点落回背包格再长按，修 320×480 偶发长按落空（单档 12/12 PASS）；四档 dump 与 0.11.530 除 `at` 外全等，修后正式门禁两次 10,922 / 11,085ms（total 41,245 / 41,612ms，0.11.530 12,013/45,029ms，−7.7%/−7.6%），diff 0/0/0/0，单测 994，首屏 75,596B 余量 1,404B

@@ -20,7 +20,10 @@ export const DEFAULT_KEYBINDS = {
   pickup: "f",
   ultimate: "r",
   travel: "t",
-  skillUpgrade: "k"
+  skillUpgrade: "k",
+  // 0.11.532：给怪物图鉴与键位设置补上可改键的打开 / 关闭快捷键（默认 B / O，均未被既有动作占用）。
+  bestiary: "b",
+  settings: "o"
 };
 
 // 设置面板展示顺序与中文说明。default 值仅用于「恢复默认」提示。
@@ -36,7 +39,10 @@ export const KEYBIND_ACTIONS = [
   { id: "pickup", label: "拾取 / 交互", hint: "优先拾取掉落，其次补给箱与场景节点" },
   { id: "ultimate", label: "一刀时刻", hint: "破势槽满后释放" },
   { id: "travel", label: "前往出口", hint: "走向当前关卡东侧出口" },
-  { id: "skillUpgrade", label: "技能升级面板", hint: "打开 / 关闭技能升级弹窗" }
+  { id: "skillUpgrade", label: "技能升级面板", hint: "打开 / 关闭技能升级弹窗" },
+  // 0.11.532：图鉴 / 设置原先只能点顶栏按钮，补成可改键动作后键盘玩家也能直达。
+  { id: "bestiary", label: "怪物图鉴", hint: "打开 / 关闭怪物图鉴（收集度）" },
+  { id: "settings", label: "设置面板", hint: "打开 / 关闭键位设置与存档操作" }
 ];
 
 // 保留键：移动、取消、浏览器切焦等。绑定时直接拒绝，避免与固定操作冲突。
