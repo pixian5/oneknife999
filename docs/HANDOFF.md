@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 02:39（0.11.546 待发布）
+> 更新时间：2027-01-02 03:04（0.11.547 待发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.546**                                                                         |
-| 发布状态     | **已发布（2027-01-02 双通道，smoke 3/3，三端 drift 0）** |
-| 上轮发布     | 0.11.545（2027-01-02 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.546（腾讯云 DEPLOY OK 备份 `/var/backups/yidao-0.11.545-20270102-024051.tar.gz`；Instabox 首轮直接成功 DEPLOY PASS commit `b6355f10` 103/103，boot-history 34 版；smoke 3/3） |
-| 本轮主题     | 目标栏分数血量缓存签名取整修正：`render-hud.js` 的 `renderTarget()` 签名由 `Math.ceil(target.hp)` 改为与展示同源的 `Math.max(0, Math.round(target.hp))`（修复 6.0→5.4 时不刷新仍显示 6/10）；`tests/ui-target-hint.cjs` 新增分数血量回归段（套件仍 152、单测仍 1000）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
-| 代码提交     | `0dece33f`（0.11.546 目标栏分数血量签名取整修正；单测 1000/1000，首屏 76021B 余量 979B；全量 UI 152/152，2 workers 墙钟 775s） |
-| Tag          | `v0.11.546`（本地 + GitCode + GitHub 镜像同名） |
+| 当前版本     | **0.11.547**                                                                         |
+| 发布状态     | **待双通道发布（本地全量验证已绿；代码提交 8726b1b8 / tag v0.11.547 已推双远端）** |
+| 上轮发布     | 0.11.546（2027-01-02 双通道，smoke 3/3、三端 drift 0） |
+| 本轮发布     | 0.11.547（待腾讯云 + Instabox 发布后回填） |
+| 本轮主题     | 深层祝福「本件贡献」倍率与缓存签名修正：`equipmentItemStats()` 生命 / 防御按深层 `maxHpMult` / `defenseMult` 乘并取整（攻击不变）；`renderEquipment()` 签名加 `abyssMultKey`，`renderShopPanel()` 的 `shopGoods` 签名升 v7 并纳入两项倍率；新增 1 条单测（1001）、扩写 `ui-inventory-delta.cjs` 本件贡献刷新断言（套件仍 152）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
+| 代码提交     | `8726b1b8`（0.11.547 深层本件贡献倍率同源；单测 1001/1001，首屏 76103B 余量 897B；全量 UI 152/152，2 workers 墙钟 776s） |
+| Tag          | `v0.11.547`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.546（腾讯云 + Instabox 均已发布）** |
+| 线上内容版本 | **0.11.546（待发布 0.11.547）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | 发布时点 `b6355f1` drift 0（tags 585，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
-| 首屏预算     | **76,021B / 77,000B**（6 请求 br 合计，0.11.546 本地 build 实测，余量 979B） |
-| 开局三包     | **56,725B br**（3 请求合计，main 36,949B） |
+| 三端一致性   | 待发布后回填（代码提交 8726b1b8 / tag v0.11.547 已推 gitcode + github；回填提交后复跑 `node tools/check-three-end.mjs`） |
+| 首屏预算     | **76,103B / 77,000B**（6 请求 br 合计，0.11.547 本地 build 实测，余量 897B） |
+| 开局三包     | **56,807B br**（3 请求合计，main 36,969B） |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 

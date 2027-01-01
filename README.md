@@ -1,3 +1,13 @@
+### 0.11.547 当前开发进度（2027-01-02 03:04）
+
+**深层祝福「本件贡献」倍率与缓存签名修正**。`runtime.js` 的 `equipmentItemStats()` 此前返回原始生命 / 防御，0.11.543 只让背包总预览与 HUD 乘深层 `maxHpMult` / `defenseMult`，装备格 title 与商店重铸行的「本件贡献」仍显示未乘倍率的旧值；且 `renderEquipment()` / `renderShopPanel()` 的签名都不含深层倍率，同层拿到祝福后不刷新。现 `equipmentItemStats()` 乘倍率并取整（攻击不变，锋锐只影响伤害期望），`renderEquipment()` 签名加 `abyssMultKey`，`shopGoods` 签名升 `v7` 并纳入两项倍率；`tests/unit/equipment.test.mjs` 新增 1 条用例（单测 1000→1001；旧 0.11.546 构建复现红灯），`tests/ui-inventory-delta.cjs` 补深层装备面板 / 商店重铸行本件贡献刷新断言（套件仍 152）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1001/1001**、`check` 19/19、首屏 **76,103B / 77,000B（余量 897B，+82B；开局三包 56,807B br，main 36,969B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **复跑 diff 全 0（wallMs 12,431ms / totalMs 46,559ms，站点保持 133/130/108/132；首跑 390×844 偶发多 1 个 `@body` 临时站，脚本判 PASS）**、全量 UI **152/152 全绿（2 workers，墙钟 776s，单条合计 1,434s）**。
+
+**发布**：待双通道发布（代码提交 `8726b1b8`，tag `v0.11.547`）。
+
+[当前开发进度](docs/2027-01-02-0304-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0304-下一步待实现-豆包.md) ·
+[深层本件贡献倍率同源](docs/2027-01-02-0304-深层本件贡献倍率同源-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.546 当前开发进度（2027-01-02 02:39）
 
 **目标栏分数血量缓存签名取整修正**。`render-hud.js` 的 `renderTarget()` 签名用 `Math.ceil(target.hp)`，而提示展示用 `Math.round(target.hp)`：血量 6.0 → 5.4 时 ceil 都是 6、签名不变导致 `panelChanged` 早退，目标栏仍停在「6/10 · 距 150 · 超射程 70」，应为「5/10」（旧 0.11.545 实测）。现签名改为同源的 `Math.max(0, Math.round(target.hp))`；`tests/ui-target-hint.cjs` 新增暂停世界固定距离 150 的分数血量回归段（套件仍 152、单测仍 1000）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
