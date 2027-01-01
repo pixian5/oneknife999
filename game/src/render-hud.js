@@ -13,6 +13,7 @@ const QUEST_REWARD_GOLD_TEXT = fmtCount(QUEST_REWARD.gold);
 const QUEST_REWARD_MARKS_TEXT = fmtCount(QUEST_REWARD.marks);
 import { keyLabel } from "./keybinds.js";
 import { computeDamage } from "./combat.js";
+import { SKILL_RULES } from "./skills.js";
 import {
   state,
   activeMap,
@@ -251,7 +252,10 @@ export function renderPlayer() {
   // - 攻击与 computeDamage 的 base 公式一致（装备战力 ×0.9），不是简单相加；
   // - 生命取 playerMaxHp()（含部位基础加成与生命词缀）；
   // - 防御取 playerDefense()（职业基础 + 防御词缀），与承伤结算同源。
-  const attackStat = Math.round(hero.attack + state.player.level * 4 + equippedPower * 0.9 + setBonuses().attack);
+  // 0.11.543：套装攻击与深层「锋锐」倍率要一并进普攻期望，否则估算比真实结算低。
+  const setAttack = setBonuses().attack;
+  const abyssDamageMult = state.abyssRun?.stats?.damageMult || 1;
+  const attackStat = Math.round(hero.attack + state.player.level * 4 + equippedPower * 0.9 + setAttack);
   const hpMax = playerMaxHp();
   const hpNow = Math.max(0, Math.min(hpMax, Math.ceil(state.player.hp)));
   const defenseStat = playerDefense();
@@ -265,6 +269,7 @@ export function renderPlayer() {
     state.classId,
     state.currentMapId,
     clearedMapNow,
+    abyssDamageMult,
     state.player.level,
     power,
     attackStat,
@@ -363,19 +368,28 @@ export function renderPlayer() {
     target: { defense: medianDefense, maxHp: 1, boss: false },
     hero,
     player: state.player,
-    multiplier: 1,
+    multiplier: abyssDamageMult,
     kind: "普通",
-    random: () => 0.5
+    random: () => 0.5,
+    setAttack
   });
-  // 满 3 层破甲：每层 -4%，合计 -12%。
-  const brokenTarget = { defense: Math.round(medianDefense * 0.88), maxHp: 1, boss: false, armorBreakTimer: 1, armorBreakRatio: 0.12 };
+  // 0.11.543：满 3 层破甲每层 -4%（合计 -12%）交给 computeDamage 处理，
+  // 旧实现先把 defense 乘 0.88 又挂 1 层破甲状态，被二次减 4% 变成 -15.52%，破甲期期望偏高。
+  const brokenTarget = {
+    defense: medianDefense,
+    maxHp: 1,
+    boss: false,
+    armorBreakTimer: 1,
+    armorBreakStacks: SKILL_RULES.armorBreak.maxStacks
+  };
   const brokenEstimate = computeDamage({
     target: brokenTarget,
     hero,
     player: state.player,
-    multiplier: 1,
+    multiplier: abyssDamageMult,
     kind: "普通",
-    random: () => 0.5
+    random: () => 0.5,
+    setAttack
   });
   setText($("damageEstimate"), `普攻期望(本区怪) ≈ ${formatNumber(estimate.damage)} · 破甲期 ≈ ${formatNumber(brokenEstimate.damage)}`);
   const sin = state.player.sin || 0;

@@ -519,7 +519,10 @@ export function renderInventory() {
   // 0.11.540：职业 / 玩家等级 / 金币也必须进签名——「装备后三围」预览按职业与等级算（升级后攻击 +4、生命 +18），
   // 深层「强化继承」能否继承取决于金币是否够工费（数据写在 title 与 data-sheet-note，手机详情条直接读）；
   // 此前升级后预览仍停在旧数值、金币跨过工费后仍写「不可继承：金币不足」。
-  const signature = `${bagSortMode}||${bagOnlyUpgrade}||${state.abyssFloor || 0}||${state.classId}||${state.player.level}||${state.player.gold}||${equippedSignature}||${inventory.map((item) => `${item.id}:${item.count || 1}:${item.enhance || 0}`).join(",")}`;
+  // 0.11.543：深层「坚韧 / 铁壁」倍率也是预览输入——同层选到祝福后 abyssFloor 不变，必须靠这两项触发重绘。
+  const abyssHpMult = state.abyssRun?.stats?.maxHpMult || 1;
+  const abyssDefenseMult = state.abyssRun?.stats?.defenseMult || 1;
+  const signature = `${bagSortMode}||${bagOnlyUpgrade}||${state.abyssFloor || 0}||${abyssHpMult}||${abyssDefenseMult}||${state.classId}||${state.player.level}||${state.player.gold}||${equippedSignature}||${inventory.map((item) => `${item.id}:${item.count || 1}:${item.enhance || 0}`).join(",")}`;
   if (!panelChanged($("inventoryGrid"), signature)) return;
   bindBagTools();
   // 0.8.56：材料不占装备容量，但旧渲染仍按原数组取前 12 件——12 种材料会把新装备挤到

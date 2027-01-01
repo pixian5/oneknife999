@@ -122,6 +122,124 @@ function abyssSave() {
     assert.match(stageSwitch.sin300.sinText, /红名 · 罪恶 300/, `红名胶囊文案未刷新：${stageSwitch.sin300.sinText}`);
     assert.equal(stageSwitch.sin300.sinRed, true, "罪恶 300 应显示红名样式");
 
+    // 0.11.543：普攻期望必须与真实结算同源——套装攻击 setAttack、深层「锋锐」伤害倍率、
+    // 满 3 层破甲 -12%。旧实现：computeDamage 没传 setAttack；深层 damageMult 未计且不在签名；
+    // 破甲目标先把 defense 乘 0.88，又挂 armorBreakTimer 被按 1 层再减 4%（合计 -15.52%），破甲期期望明显偏高。
+    const damageMath = await page.evaluate(async () => {
+      const api = window.__ONEKNIFE_E2E__;
+      const runtime = api.modules.runtime;
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const map = runtime.activeMap();
+      const originalTypes = map.monsterTypes;
+      // 固定高防怪把差异放大到个位数，避免低防图里四舍五入掩盖公式偏差。
+      map.monsterTypes = [
+        { ...originalTypes[0], defense: 400 },
+        { ...originalTypes[0], defense: 400 }
+      ];
+      const parse = () => {
+        const text = document.querySelector("#damageEstimate")?.textContent || "";
+        const match = text.match(/≈ ([\d,]+) · 破甲期 ≈ ([\d,]+)/);
+        return {
+          text,
+          normal: match ? Number(match[1].replace(/,/g, "")) : 0,
+          broken: match ? Number(match[2].replace(/,/g, "")) : 0
+        };
+      };
+      const read = async () => {
+        api.testApi.renderAll();
+        await frame();
+        return {
+          ...parse(),
+          attack: Number(String(document.querySelector("#attackStat")?.textContent || "0").replace(/,/g, ""))
+        };
+      };
+      const expected = (base, multiplier, broken) => {
+        const defense = 400 * (broken ? 1 - 0.04 * 3 : 1);
+        const reduction = defense / (defense + 100 + runtime.state.player.level * 5);
+        return Math.max(1, Math.round(base * multiplier * (1 - reduction)));
+      };
+      try {
+        runtime.state.abyssRun = null;
+        delete runtime.state.player.equipment.helmet.setKey;
+        delete runtime.state.player.equipment.boots.setKey;
+        // 测试替换了同图怪表（真实流程里换怪表必然换图），用金币 +1 打破玩家面板缓存，确保按新怪表重建。
+        runtime.state.player.gold += 1;
+        const base = await read();
+        runtime.state.player.equipment.helmet.setKey = "边境";
+        runtime.state.player.equipment.boots.setKey = "边境";
+        const withSet = await read();
+        runtime.state.abyssRun = {
+          seed: 1,
+          blessings: [],
+          stats: { damageMult: 1, maxHpMult: 1, defenseMult: 1 }
+        };
+        const deepOne = await read();
+        runtime.state.abyssRun.stats.damageMult = 1.3;
+        const deepThree = await read();
+        return {
+          base,
+          withSet,
+          deepOne,
+          deepThree,
+          expects: {
+            baseNormal: expected(base.attack, 1, false),
+            baseBroken: expected(base.attack, 1, true),
+            setNormal: expected(withSet.attack, 1, false),
+            setBroken: expected(withSet.attack, 1, true),
+            deepNormal: expected(deepThree.attack, 1.3, false),
+            deepBroken: expected(deepThree.attack, 1.3, true)
+          }
+        };
+      } finally {
+        map.monsterTypes = originalTypes;
+        runtime.state.abyssRun = null;
+        delete runtime.state.player.equipment.helmet.setKey;
+        delete runtime.state.player.equipment.boots.setKey;
+      }
+    });
+    // HUD 的 #attackStat 取整显示，真实结算 base 可带小数（有效战力 ×0.9），公式对照允许 ±1 舍入差。
+    const near = (actual, expected, message) =>
+      assert.ok(Math.abs(actual - expected) <= 1, `${message}：实际 ${actual} / 期望 ${expected}（±1）`);
+    near(damageMath.base.normal, damageMath.expects.baseNormal, `基线普攻期望与公式不一致：${damageMath.base.text}`);
+    near(
+      damageMath.base.broken,
+      damageMath.expects.baseBroken,
+      `满 3 层破甲期望仍按双重减防高算：${damageMath.base.text}（应为破甲 ${damageMath.expects.baseBroken}）`
+    );
+    assert.ok(
+      damageMath.withSet.normal > damageMath.base.normal,
+      `2 件套攻击 +12 未进入普攻期望：${damageMath.base.normal} → ${damageMath.withSet.normal}`
+    );
+    near(
+      damageMath.withSet.normal,
+      damageMath.expects.setNormal,
+      `套装攻击未按 setAttack 计入普攻期望：${damageMath.withSet.text}（应为 ${damageMath.expects.setNormal}）`
+    );
+    near(
+      damageMath.withSet.broken,
+      damageMath.expects.setBroken,
+      `套装攻击未按 setAttack 计入破甲期望：${damageMath.withSet.text}（应为 ${damageMath.expects.setBroken}）`
+    );
+    assert.equal(
+      damageMath.deepOne.normal,
+      damageMath.withSet.normal,
+      `深层祝福倍率 1 时不该改变普攻期望：${damageMath.deepOne.text} / ${damageMath.withSet.text}`
+    );
+    assert.ok(
+      damageMath.deepThree.normal > damageMath.deepOne.normal,
+      `深层锋锐 ×1.3 未进入普攻期望（或签名漏了 damageMult）：${damageMath.deepOne.normal} → ${damageMath.deepThree.normal}`
+    );
+    near(
+      damageMath.deepThree.normal,
+      damageMath.expects.deepNormal,
+      `深层锋锐 ×1.3 普攻期望与公式不一致：${damageMath.deepThree.text}（应为 ${damageMath.expects.deepNormal}）`
+    );
+    near(
+      damageMath.deepThree.broken,
+      damageMath.expects.deepBroken,
+      `深层锋锐 ×1.3 破甲期望与公式不一致：${damageMath.deepThree.text}（应为 ${damageMath.expects.deepBroken}）`
+    );
+
     await reseedAndReload(page, SAVE_KEY, abyssSave());
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
     await page.waitForTimeout(180);

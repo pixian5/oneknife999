@@ -262,10 +262,93 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
     assert.match(abyssSheet.desc, /强化 \+2 继承（工费 \d+ 金）/, `详情条没写继承工费：${abyssSheet.desc}`);
     assert.match(abyssSheet.desc, /深层档位 ×\d/, `详情条没写深层档位：${abyssSheet.desc}`);
 
+    // 0.11.543：深层祝福「坚韧 / 铁壁」倍率必须进入背包「装备后三围」预览，并需要进渲染签名。
+    // 旧 previewEquipStats 没乘 maxHpMult / defenseMult，且签名只看 abyssFloor——同层拿到祝福后预览不刷新、数值也比 HUD 小一截。
+    await phone.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.abyssRun = { seed: 1, blessings: [], stats: { damageMult: 1, maxHpMult: 1, defenseMult: 1 } };
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
+    await phone.waitForFunction(
+      () =>
+        Array.from(document.querySelectorAll("#inventoryGrid .inventory-slot")).some((node) =>
+          (node.getAttribute("title") || "").includes("铁鳞甲")
+        ),
+      null,
+      { timeout: 5000 }
+    );
+    const readPreview = () =>
+      phone.evaluate(() => {
+        const el = Array.from(document.querySelectorAll("#inventoryGrid .inventory-slot")).find((node) =>
+          (node.getAttribute("title") || "").includes("铁鳞甲")
+        );
+        const match = (el?.getAttribute("title") || "").match(/装备后：攻击 \d+(?:→\d+)? · 生命 (\d+)(?:→(\d+))? · 防御 (\d+)(?:→(\d+))?/);
+        return {
+          beforeHp: match ? Number(match[1]) : 0,
+          afterHp: match ? Number(match[2] || match[1]) : 0,
+          beforeDef: match ? Number(match[3]) : 0,
+          afterDef: match ? Number(match[4] || match[3]) : 0,
+          hpStat: document.querySelector("#hpStat")?.textContent || "",
+          defenseStat: document.querySelector("#defenseStat")?.textContent || ""
+        };
+      });
+    const plainPreview = await readPreview();
+    assert.ok(plainPreview.beforeHp > 0 && plainPreview.afterHp > 0, `没读到深层基础装备预览：${JSON.stringify(plainPreview)}`);
+    await phone.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.abyssRun.stats.maxHpMult = 1.36;
+      st.abyssRun.stats.defenseMult = 1.3;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
+    const expectedHp = Math.round(plainPreview.beforeHp * 1.36);
+    const expectedDef = Math.round(plainPreview.beforeDef * 1.3);
+    try {
+      await phone.waitForFunction(
+        ({ expectedHp, expectedDef }) => {
+          const el = Array.from(document.querySelectorAll("#inventoryGrid .inventory-slot")).find((node) =>
+            (node.getAttribute("title") || "").includes("铁鳞甲")
+          );
+          const match = (el?.getAttribute("title") || "").match(/生命 (\d+)(?:→\d+)? · 防御 (\d+)(?:→\d+)?/);
+          return match && Number(match[1]) === expectedHp && Number(match[2]) === expectedDef;
+        },
+        { expectedHp, expectedDef },
+        { timeout: 3000 }
+      );
+    } catch (error) {
+      const actual = await readPreview();
+      throw new Error(`深层坚韧/铁壁倍率后背包预览未刷新：期望生命 ${expectedHp} / 防御 ${expectedDef}，实际 ${JSON.stringify(actual)}`);
+    }
+    const deepPreview = await readPreview();
+    assert.equal(deepPreview.beforeHp, expectedHp, `坚韧 ×1.36 未进入背包预览生命：${JSON.stringify(deepPreview)}`);
+    assert.equal(
+      deepPreview.afterHp,
+      Math.round(plainPreview.afterHp * 1.36),
+      `坚韧 ×1.36 未进入背包预览换装后生命：${JSON.stringify(deepPreview)}`
+    );
+    assert.equal(deepPreview.beforeDef, expectedDef, `铁壁 ×1.3 未进入背包预览防御：${JSON.stringify(deepPreview)}`);
+    assert.equal(
+      deepPreview.afterDef,
+      Math.round(plainPreview.afterDef * 1.3),
+      `铁壁 ×1.3 未进入背包预览换装后防御：${JSON.stringify(deepPreview)}`
+    );
+    const hudMaxHp = Number(String(deepPreview.hpStat).split("/").pop().replace(/,/g, "").trim());
+    assert.equal(
+      hudMaxHp,
+      deepPreview.beforeHp,
+      `背包预览当前生命与 HUD 最大生命不一致：HUD ${deepPreview.hpStat} / 预览 ${deepPreview.beforeHp}`
+    );
+    const hudDefense = Number(String(deepPreview.defenseStat).replace(/,/g, "").trim());
+    assert.equal(
+      hudDefense,
+      deepPreview.beforeDef,
+      `背包预览当前防御与 HUD 防御不一致：HUD ${deepPreview.defenseStat} / 预览 ${deepPreview.beforeDef}`
+    );
+
     // F 段：回到百图（abyssFloor=0）时，这三段深层专属信息不该继续冒出来。
     await phone.evaluate(() => {
       const st = window.__ONEKNIFE_E2E__.testApi.state();
       st.abyssFloor = 0;
+      st.abyssRun = null;
       window.__ONEKNIFE_E2E__.testApi.renderAll();
     });
     await phone.waitForFunction(

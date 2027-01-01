@@ -311,6 +311,7 @@ export function equipmentItemStats(item) {
 // 装备预览（0.4.0）：假设把背包里这件装备换到对应部位，三围分别会变成多少。
 // 与 renderPlayer 的展示公式、playerMaxHp / playerDefense 完全同源；
 // 返回 before / after，由面板决定是否显示箭头（差值 0 时只显示单个数字）。
+// 0.11.543：生命 / 防御必须同步乘深层祝福「坚韧 / 铁壁」倍率，否则深层背包预览比 HUD 少一截。
 export function previewEquipStats(item) {
   if (!item || !EQUIPMENT_SLOT_KEYS.includes(item.slot)) return null;
   const hero = activeHero();
@@ -321,10 +322,12 @@ export function previewEquipStats(item) {
   const afterTotals = equipmentTotals(nextEquipment);
   const beforeBonus = setBonusTotals(current);
   const afterBonus = setBonusTotals(nextEquipment);
+  const maxHpMult = state?.abyssRun?.stats?.maxHpMult || 1;
+  const defenseMult = state?.abyssRun?.stats?.defenseMult || 1;
   const stats = (totals, bonus) => ({
     attack: Math.round(hero.attack + level * 4 + totals.power * 0.9 + bonus.attack),
-    hp: hero.hp + level * 18 + totals.hp + bonus.hp,
-    defense: hero.defense + totals.defense + bonus.defense
+    hp: Math.round((hero.hp + level * 18 + totals.hp + bonus.hp) * maxHpMult),
+    defense: Math.round((hero.defense + totals.defense + bonus.defense) * defenseMult)
   });
   return { slotKey: item.slot, before: stats(beforeTotals, beforeBonus), after: stats(afterTotals, afterBonus) };
 }

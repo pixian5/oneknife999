@@ -14,7 +14,7 @@ import {
   PK_RULES
 } from "../../game/src/config.js";
 import { CLASSES } from "../../game/src/class-data.js";
-import { setState, playerDefense, previewEquipStats } from "../../game/src/runtime.js";
+import { setState, playerDefense, playerMaxHp, previewEquipStats } from "../../game/src/runtime.js";
 import { rollAffixes } from "../../game/src/drops.js";
 
 // 队列式假随机：按给定顺序返回，用尽后回退 0。
@@ -179,6 +179,32 @@ test("previewEquipStats：换装预览与面板公式同源（0.4.0）", () => {
   // 材料 / 消耗品没有部位，不产生预览。
   assert.equal(previewEquipStats({ slot: "material", name: "黑铁矿石" }), null);
   assert.equal(previewEquipStats(null), null);
+});
+
+test("previewEquipStats：深层坚韧/铁壁倍率与 playerMaxHp / playerDefense 同源（0.11.543）", () => {
+  const armor = { slot: "armor", affixes: [{ key: "defense", value: 15 }] };
+  setState({
+    classId: "warrior",
+    player: { level: 1, equipment: { armor } },
+    abyssFloor: 40,
+    abyssRun: { stats: { maxHpMult: 1.36, defenseMult: 1.3 } }
+  });
+  const weapon = {
+    slot: "weapon",
+    power: 40,
+    affixes: [
+      { key: "hp", value: 60 },
+      { key: "attack", value: 10 }
+    ]
+  };
+  const preview = previewEquipStats(weapon);
+  const hero = CLASSES.warrior;
+  assert.equal(preview.before.hp, Math.round((hero.hp + 18 + EQUIPMENT_SLOTS.armor.hp) * 1.36));
+  assert.equal(preview.after.hp, Math.round((hero.hp + 18 + EQUIPMENT_SLOTS.armor.hp + EQUIPMENT_SLOTS.weapon.hp + 60) * 1.36));
+  assert.equal(preview.before.hp, playerMaxHp(), "预览当前生命必须与 playerMaxHp 一致");
+  assert.equal(preview.before.defense, Math.round((hero.defense + 15) * 1.3));
+  assert.equal(preview.after.defense, preview.before.defense, "换武器不影响已有防御词缀，也要保留铁壁倍率");
+  assert.equal(preview.before.defense, playerDefense(), "预览当前防御必须与 playerDefense 一致");
 });
 
 test("规则常量与 docs/02/03/05 对齐", () => {
