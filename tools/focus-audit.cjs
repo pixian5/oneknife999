@@ -141,7 +141,8 @@ async function armLazyA11y(page) {
   await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
   await page.waitForFunction(() => window.__modalFocusInstalled === true, null, { timeout: 8000 }).catch(() => {});
   // 0.11.522：installModalFocus 同步完成激活，__modalFocusInstalled 为真后只需留一小段缓冲。
-  await page.waitForTimeout(40);
+  // 0.11.526：顺序档只读 DOM 焦点，不再等这 40ms 绘制缓冲；截图型仍保留让焦点环先画出来。
+  if (!ORDER_ONLY) await page.waitForTimeout(40);
 }
 
 // 0.11.497：列出「当前开着的浮层里，DOM 上可聚焦」的元素——用来和 Tab 实达站点对差。
@@ -770,6 +771,25 @@ function summarizeOrder(scene, steps, openFocus) {
   };
 }
 
+// 0.11.526：顺序档叠层打开后不再固定睡 60/80ms——改为等焦点陷阱把焦点真正送进目标叠层（与 ORDER_TRAP_SCOPES 同源）。
+// 截图形 qa:focus 仍需保留原固定等待让首帧绘制稳定，避免焦点环像素采样过早。
+async function settleFocusTrap(page, selector, { display = null, fallbackMs = 80 } = {}) {
+  if (!ORDER_ONLY) {
+    await page.waitForTimeout(fallbackMs);
+    return;
+  }
+  await page.waitForFunction(
+    ({ selector, display }) => {
+      const el = document.querySelector(selector);
+      if (!el) return false;
+      if (display ? el.style.display !== display : el.classList.contains("hidden")) return false;
+      return Boolean(document.activeElement && el.contains(document.activeElement));
+    },
+    { selector, display },
+    { timeout: 8000, polling: 16 }
+  );
+}
+
 async function openScene(context, scene, reusePage = null) {
   let page;
   if (reusePage) {
@@ -845,50 +865,52 @@ async function openScene(context, scene, reusePage = null) {
   if (scene === "shop") {
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(80);
+    if (!ORDER_ONLY) await page.waitForTimeout(80);
   } else if (scene === "pause") {
     await page.click("#pauseBtn");
     await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(80);
+    await settleFocusTrap(page, "#pauseOverlay", { fallbackMs: 80 });
   } else if (scene === "abyss-choice") {
     // 0.11.489：三选一浮层自己就是暂停源，等它弹出后再量。
     // 同一条用例里排在后面的页面会被无头浏览器判成后台页、RAF 被节流，三选一就不弹；
     // 先置前并手动补一帧（与 tests/ui-abyss-choice.cjs 的 boot 同口径）。
     await page.bringToFront();
     await page.evaluate(() => window.__ONEKNIFE_E2E__?.testApi?.renderAll());
-    await page.waitForTimeout(120);
+    // 0.11.526：顺序档 renderAll 后懒包弹层就绪即用轮询接住（实测 <10ms 就已弹出，原 120ms 是纯等待）；
+    // 截图型仍保留 120ms 让首帧绘制稳定。
+    if (!ORDER_ONLY) await page.waitForTimeout(120);
     await page.waitForFunction(() => {
       const modal = document.getElementById("abyssBlessingModal");
       return modal && !modal.classList.contains("hidden");
-    }, null, { timeout: 15000 });
-    await page.waitForTimeout(80);
+    }, null, { timeout: 15000, polling: ORDER_ONLY ? 16 : "raf" });
+    await settleFocusTrap(page, "#abyssBlessingModal", { fallbackMs: 80 });
   } else if (scene === "shop-settings") {
     // 0.11.488：商店卡开着再开设置页——两层都不是 role=dialog 的主路径（商店是画布内卡片），
     // 焦点作用域应归最后打开的设置浮层。
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(60);
+    if (!ORDER_ONLY) await page.waitForTimeout(60);
     await page.click("#settingsBtn");
     await page.waitForFunction(() => !document.getElementById("settingsModal")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(80);
+    await settleFocusTrap(page, "#settingsModal", { fallbackMs: 80 });
   } else if (scene === "shop-bestiary") {
     // 0.11.488：商店卡开着点顶栏「图鉴」——商店是画布内卡片（不挡顶栏），图鉴浮层盖上来后
     // 焦点作用域必须归图鉴。反过来的「图鉴 + 设置」在鼠标路径下不成立：图鉴是全屏浮层，顶栏点不到。
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(60);
+    if (!ORDER_ONLY) await page.waitForTimeout(60);
     await page.click("#bestiaryBtn");
     await page.waitForFunction(() => !document.getElementById("bestiaryModal")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(80);
+    await settleFocusTrap(page, "#bestiaryModal", { fallbackMs: 80 });
   } else if (scene === "shop-skill") {
     // 0.11.486：商店卡开着再按 K 叠技能面板。这里是「reason 停在下面一层」的历史问题区
     // （暂停由 shop 认领，面板又要盖在商店上），焦点作用域归最上层面板才正确。
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(60);
+    if (!ORDER_ONLY) await page.waitForTimeout(60);
     await page.keyboard.press("KeyK");
     await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(80);
+    await settleFocusTrap(page, "#skillModal", { fallbackMs: 80 });
   } else if (scene === "pause-skill") {
     // 0.11.485：暂停中打开技能面板。暂停时顶栏被遮罩盖住点不到，只能走快捷键（默认 K）。
     // 这一层是「暂停 + 面板」叠着的形态，历史缺陷（面板开着但 Tab 逃到遮罩/暂停没解冻）都出在这里。
@@ -896,7 +918,7 @@ async function openScene(context, scene, reusePage = null) {
     await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
     await page.keyboard.press("KeyK");
     await page.waitForFunction(() => !document.getElementById("skillModal")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(80);
+    await settleFocusTrap(page, "#skillModal", { fallbackMs: 80 });
   } else if (scene === "item-sheet") {
     // 0.11.498：物品详情条（#itemSheet）打开时的键盘环。触摸档（qa:tap）一直有这条场景，
     // 键盘档从来没有——而详情条在 ORDER_TRAP_SCOPES 白名单里，意味着「陷阱应该管住它」是既定口径，
@@ -907,7 +929,7 @@ async function openScene(context, scene, reusePage = null) {
     const openSheet = async (index) => {
       const slot = page.locator(".inventory-slot:not(.empty)").nth(index);
       await slot.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }));
-      await page.waitForTimeout(50);
+      if (!ORDER_ONLY) await page.waitForTimeout(50);
       const box = await slot.boundingBox();
       // 0.11.515：格子零尺寸（844×390 折叠侧栏）→ 直接按「本档量不到」跳过，
       // 别再落到「前 8 个背包格里没有可装备件」那种会误导成夹具问题的报错。
@@ -917,7 +939,7 @@ async function openScene(context, scene, reusePage = null) {
       await page.waitForTimeout(700);
       await page.mouse.up();
       await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 8000 }).catch(() => {});
-      await page.waitForTimeout(60);
+      await settleFocusTrap(page, "#itemSheet", { display: "flex", fallbackMs: 60 });
       return true;
     };
     const slotTotal = await page.locator(".inventory-slot:not(.empty)").count();
@@ -941,11 +963,11 @@ async function openScene(context, scene, reusePage = null) {
     // 0.11.515：纳入默认 15 场景（之前只在 --scene=pause-sheet 手工跑得到）。
     await page.click("#pauseBtn");
     await page.waitForFunction(() => !document.getElementById("pauseOverlay")?.classList.contains("hidden"), null, { timeout: 8000 });
-    await page.waitForTimeout(60);
+    await settleFocusTrap(page, "#pauseOverlay", { fallbackMs: 60 });
     const slotP = page.locator(".inventory-slot:not(.empty)").first();
     if (!(await slotP.count())) throw new Error("SKIP:pause-sheet 本档没有可见的非空背包格（面板折叠）");
     await slotP.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center" }));
-    await page.waitForTimeout(50);
+    if (!ORDER_ONLY) await page.waitForTimeout(50);
     const boxP = await slotP.boundingBox();
     // 0.11.515：844×390 折叠侧栏下格子还在 DOM 里（count=1）但零尺寸、boundingBox 为 null。
     // 以前这里抛的是硬错误（整轮退出码 2），把「这一档量不到」当成「量红了」，与 item-sheet 的
@@ -956,12 +978,12 @@ async function openScene(context, scene, reusePage = null) {
     await page.waitForTimeout(700);
     await page.mouse.up();
     await page.waitForFunction(() => document.getElementById("itemSheet")?.style.display === "flex", null, { timeout: 8000 });
-    await page.waitForTimeout(60);
+    await settleFocusTrap(page, "#itemSheet", { display: "flex", fallbackMs: 60 });
   } else if (MODAL_SCENES[scene]) {
     const { button, modal } = MODAL_SCENES[scene];
     await page.click(button);
     await page.waitForFunction((id) => !document.getElementById(id)?.classList.contains("hidden"), modal.slice(1), { timeout: 8000 });
-    await page.waitForTimeout(80);
+    await settleFocusTrap(page, modal, { fallbackMs: 80 });
   }
   // 0.11.524：复用页的焦点陷阱在首次建页时已装好（armLazyA11y 装完一直保持），不必每场景再等 40ms。
   if (!reusePage) await armLazyA11y(page);

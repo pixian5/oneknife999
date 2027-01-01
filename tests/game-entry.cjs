@@ -111,18 +111,22 @@ async function enterGame(page, baseUrl, { tailWait = 200, eagerUi = false } = {}
         { timeout: 30000 }
       );
       // 首帧标记在绘制开始前发出；再等画布真正出现非黑像素，避免测试抢在 renderAll 中途取样。
-      await page.waitForFunction(
-        () => {
-          const canvas = document.querySelector("#gameCanvas");
-          if (!canvas || canvas.width < 10 || canvas.height < 10) return false;
-          const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-          for (let index = 0; index < pixels.length; index += 256) {
-            if (pixels[index] || pixels[index + 1] || pixels[index + 2]) return true;
-          }
-          return false;
-        },
-        { timeout: 30000, polling: 100 }
-      );
+      // 0.11.526：顺序档焦点门禁只看 DOM 焦点顺序，不截画布也不判像素；跳过整屏 getImageData（高 DPR 下每 100ms 读一遍很吃 CPU），
+      // 普通 UI 用例与截图型 qa:focus（eagerUi=false）保持原等待。画布尺寸/首屏门闩/CSS 布局仍由上下的条件等待严格把关。
+      if (!eagerUi) {
+        await page.waitForFunction(
+          () => {
+            const canvas = document.querySelector("#gameCanvas");
+            if (!canvas || canvas.width < 10 || canvas.height < 10) return false;
+            const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+            for (let index = 0; index < pixels.length; index += 256) {
+              if (pixels[index] || pixels[index + 1] || pixels[index + 2]) return true;
+            }
+            return false;
+          },
+          { timeout: 30000, polling: 100 }
+        );
+      }
       // 0.10.40：deferred CSS 生效会改变画布布局并触发一次清空+补帧；
       // 等样式表真正可用后再交给用例取样，避免把中间空白态当成渲染失败。
       await page.waitForFunction(

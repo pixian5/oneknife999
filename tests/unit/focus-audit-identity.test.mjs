@@ -321,3 +321,42 @@ test("title 场景等 main.js 启动完成再装配焦点陷阱，不再固定�
   assert.equal(/await page\.waitForTimeout\(500\)/.test(titleBlock), false, "title 不能再靠固定 500ms 掩盖启动竞态");
   assert.match(titleBlock, /await armLazyA11y\(page\);/);
 });
+
+test("顺序档跳过画布像素轮询与叠层固定等待，改等焦点真正落入叠层（0.11.526）", () => {
+  const entry = readFileSync(fileURLToPath(new URL("../../tests/game-entry.cjs", import.meta.url)), "utf8");
+  // 顺序档只读 DOM 焦点顺序，不需要等画布出现非黑像素；整屏 getImageData 轮询在四路并行下白吃 CPU。
+  // 普通 UI 用例与截图型 qa:focus（eagerUi=false）仍保留画布像素等待。
+  assert.match(entry, /if \(!eagerUi\) \{\s*await page\.waitForFunction\(/);
+  assert.match(entry, /getContext\("2d"\)\.getImageData\(0, 0, canvas\.width, canvas\.height\)/);
+
+  // 叠层打开后的固定 60/80ms 在顺序档改为条件等待焦点陷阱把焦点送进目标叠层；截图型回退到原固定等待。
+  assert.match(
+    src,
+    /async function settleFocusTrap\(page, selector, \{ display = null, fallbackMs = 80 \} = \{\}\) \{[\s\S]{0,220}if \(!ORDER_ONLY\) \{[\s\S]{0,80}await page\.waitForTimeout\(fallbackMs\);\s*return;/
+  );
+  assert.match(src, /return Boolean\(document\.activeElement && el\.contains\(document\.activeElement\)\);/);
+  for (const selector of [
+    "#pauseOverlay",
+    "#abyssBlessingModal",
+    "#settingsModal",
+    "#bestiaryModal",
+    "#skillModal",
+    "#itemSheet"
+  ]) {
+    assert.ok(src.includes(`settleFocusTrap(page, "${selector}"`), `缺少 ${selector} 的焦点条件等待`);
+  }
+  assert.match(src, /settleFocusTrap\(page, "#itemSheet", \{ display: "flex", fallbackMs: 60 \}\);/);
+  assert.match(src, /settleFocusTrap\(page, "#pauseOverlay", \{ fallbackMs: 60 \}\);/);
+
+  // abyss-choice 顺序档不再固定睡 120ms 再查弹层；renderAll 后按 16ms 轮询直接接住弹出，再等焦点落入。
+  assert.match(src, /if \(!ORDER_ONLY\) await page\.waitForTimeout\(120\);/);
+  assert.match(src, /polling: ORDER_ONLY \? 16 : "raf"/);
+
+  // 焦点陷阱安装后的 40ms 绘制缓冲、商店打开后的 80/60ms 缓冲在顺序档全部去掉。
+  assert.match(src, /if \(!ORDER_ONLY\) await page\.waitForTimeout\(40\);/);
+  assert.match(src, /if \(!ORDER_ONLY\) await page\.waitForTimeout\(80\);/);
+  assert.equal((src.match(/if \(!ORDER_ONLY\) await page\.waitForTimeout\(60\);/g) || []).length, 3);
+  // 真实长按与截图型每站 80ms 稳定等待不能砍。
+  assert.equal((src.match(/await page\.waitForTimeout\(700\);/g) || []).length, 2);
+  assert.equal((src.match(/^      await page\.waitForTimeout\(80\);$/gm) || []).length, 2);
+});
