@@ -80,6 +80,52 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
         await context.close();
       }
     }
+    {
+      // 0.11.546：目标栏缓存签名曾用 Math.ceil(hp) 而展示用 Math.round(hp)：
+      // 6.0 → 5.4 一格内 ceil 都是 6，签名不变导致早退，提示仍停在「6/10」，应为「5/10」。
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      try {
+        await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+        await page.locator('[data-class="warrior"]').click();
+        await waitForDeferredCss(page);
+        const ready = await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          api.testApi.setPaused(true);
+          const s = api.modules.runtime.state;
+          const entity = s.entities.find((item) => item.alive && !item.friendly && !item.npc && !item.boss);
+          if (!entity) return false;
+          s.player.x = entity.x + 150;
+          s.player.y = entity.y;
+          s.player.targetId = entity.id;
+          s.player.autoAttackId = null;
+          entity.maxHp = 10;
+          entity.hp = 6;
+          api.testApi.renderAll();
+          return true;
+        });
+        assert.ok(ready, "分数血量用例：第 1 关没有普通怪");
+        await page.waitForFunction(() => (document.querySelector("#targetHint")?.textContent || "").startsWith("6/10"), null, {
+          timeout: 5000
+        });
+        await page.evaluate(() => {
+          const api = window.__ONEKNIFE_E2E__;
+          const s = api.modules.runtime.state;
+          const entity = s.entities.find((item) => item.id === s.player.targetId);
+          entity.hp = 5.4;
+          api.testApi.renderAll();
+        });
+        await page.waitForTimeout(200);
+        const hint = await page.evaluate(() => document.querySelector("#targetHint")?.textContent || "");
+        assert.ok(hint.startsWith("5/10"), `目标血量 6 → 5.4 时提示应按 Math.round 刷新为 5/10，实际仍停在：${hint}`);
+        assert.deepEqual(errors, [], "分数血量用例：页面异常");
+        process.stdout.write(`TARGET HINT fractional: PASS · ${hint}\n`);
+      } finally {
+        await context.close();
+      }
+    }
   } finally {
     await browser.close();
   }

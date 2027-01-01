@@ -206,11 +206,13 @@ export function renderTarget() {
   const wardText = wardActive ? ` · 禁门力场 -${Math.round((1 - ward.damageMult) * 100)}%` : "";
   // 0.11.535：目标提示里含普攻 / 前往出口键位；键位必须进签名，否则改键后这里会早退，
   // 玩家继续看到「按 X 攻击 / 卡/按 T」的旧键提示直到目标或通关状态变化。
+  // 0.11.546：签名里的血量与展示同用 Math.round——此前用 Math.ceil，6.0 → 5.4 时两者 ceil 都是 6，
+  // 签名不变早退，目标栏仍显示「6/10」而实际应为「5/10」（分数血量）。
   if (
     state &&
     !panelChanged(
       $("targetText"),
-      `${state.player.targetId}|${target ? Math.ceil(target.hp) : 0}|${dist}|${autoApproach ? 1 : 0}|${abyssCleared ? nextFloor : 0}|${wardActive ? 1 : 0}|${keyLabel("attack")}|${keyLabel("travel")}`
+      `${state.player.targetId}|${target ? Math.max(0, Math.round(target.hp)) : 0}|${dist}|${autoApproach ? 1 : 0}|${abyssCleared ? nextFloor : 0}|${wardActive ? 1 : 0}|${keyLabel("attack")}|${keyLabel("travel")}`
     )
   )
     return;
