@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 04:53（0.11.550 待发布，文档预发布态）
+> 更新时间：2027-01-02 04:58（0.11.550 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -19,16 +19,16 @@
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
 | 当前版本     | **0.11.550**                                                                         |
-| 发布状态     | **待发布（代码 `ec2f14b4` / tag `v0.11.550` 已推双远端；文档预发布提交后走腾讯云 + Instabox）** |
+| 发布状态     | **已发布（2027-01-02 双通道，04:58；smoke 3/3，三端 drift 0）** |
 | 上轮发布     | 0.11.549（2027-01-02 双通道，smoke 3/3、三端 drift 0；腾讯云备份 `/var/backups/yidao-0.11.548-20270102-042729.tar.gz`，Instabox boot-history 37 版） |
-| 本轮发布     | 待双通道发布后回填（腾讯云备份路径 / Instabox boot-history 38 版待写） |
+| 本轮发布     | 0.11.550（腾讯云 DEPLOY OK 备份 `/var/backups/yidao-0.11.549-20270102-045523.tar.gz`；Instabox 一次成功 DEPLOY PASS commit `66190f53` 103/103，boot-history 38 版；smoke 3/3） |
 | 本轮主题     | 深层选卡最大生命二次取整修正：`abyss-blessing-panel.js` 的 `offer()` 改用 `playerMaxHp()` 真值（前后同源，与 `refreshAbyssRunStats()` 一致），`beforeHp > 0` 按上限涨幅补当前血；扩写 `ui-abyss-choice.cjs` 场景 7（法师 Lv.41 无装备坚韧 1→2 层，内存与即时存档均断言 1027；套件仍 152、单测仍 1003）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
 | 代码提交     | `ec2f14b4`（0.11.550 深层选卡最大生命二次取整；单测 1003/1003，首屏 76098B 余量 902B；全量 UI 152/152，2 workers 墙钟 782s，零 flaky） |
 | Tag          | `v0.11.550`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.549（0.11.550 待双通道发布）** |
+| 线上内容版本 | **0.11.550（腾讯云 + Instabox 均已发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | 待发布后回填（发布时点与回填后各复跑 `node tools/check-three-end.mjs`） |
+| 三端一致性   | 发布时点 `66190f5` drift 0（tags 589，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
 | 首屏预算     | **76,098B / 77,000B**（6 请求 br 合计，0.11.550 本地 build 实测，余量 902B） |
 | 开局三包     | **56,808B br**（3 请求合计，main 36,970B） |
 

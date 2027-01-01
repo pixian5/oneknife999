@@ -3,7 +3,7 @@
 **深层选卡最大生命二次取整修正**。`abyss-blessing-panel.js` 的 `offer()` 旧实现用已取整旧上限乘除新旧倍率反推新上限（`round(beforeMaxHp × 新倍率 / 旧倍率)`），与 `runtime.js` 的 `playerMaxHp()` 真值 `round(基础生命 × maxHpMult)` 会差 1：法师 Lv.41 无装备基础生命 828，坚韧×1 上限 927，选第 2 层坚韧（1.12→1.24）真值 1027、旧式得 1026，满血选卡后当前血停在 1026 并立即存档写 1026/1026（旧 0.11.549 构建复现 `.tmp-logs/repro-tough2-maxhp-0.11.549.log`）。现 `offer()` 前后都直接调 `playerMaxHp()` 真值（与 `main.js` `refreshAbyssRunStats()` 同源），`beforeHp > 0` 时按上限涨幅补当前血，死亡态不借选卡复活。`tests/ui-abyss-choice.cjs` 新增场景 7（断言内存 `hp/maxHp` 与即时存档 `saveHp/saveMaxHp` 均为 1027；套件仍 152、单测仍 1003）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **1003/1003**、`check` 19/19、首屏 **76,098B / 77,000B（余量 902B，+19B；开局三包 56,808B br，main 36,970B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **首跑 diff 全 0（wallMs 12,620ms / totalMs 47,680ms，站点保持 133/130/108/132）**、全量 UI **152/152 全绿（2 workers，墙钟 782s，单条合计 1,450s，零 flaky）**。
 
-**发布**：待发布（代码提交 `ec2f14b4`、tag `v0.11.550` 已推双远端；腾讯云 + Instabox 双通道待执行回填）。
+**发布**：已发布（2027-01-02 双通道，04:58）——腾讯云 `DEPLOY OK v0.11.550 | http://43.142.248.245/ | gate=reuse sha=f0adb77e0903 views=4 baselines=0.11.549→0.11.550`（首屏 gzip 15,477B，8 关键资源全 200，备份 `/var/backups/yidao-0.11.549-20270102-045523.tar.gz`）；Instabox 一次成功 `DEPLOY PASS version=0.11.550 commit=66190f53 files=103 ok=103 fail=0 bootBr=76098 bootReqs=6 bootMargin=902B`（`dist/boot-history.json` 38 版）。`smoke:online` 3/3，发布时点 `check-three-end` drift 0（三端 `66190f5`，tags 589，workflow=0）。
 
 [当前开发进度](docs/2027-01-02-0453-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0453-下一步待实现-豆包.md) ·
 [深层选卡最大生命二次取整](docs/2027-01-02-0453-深层选卡最大生命二次取整-豆包.md) · [文档索引](文档索引.md)
