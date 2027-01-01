@@ -9,8 +9,11 @@ import { keyLabel } from "./keybinds.js";
 
 // 离开深层会丢什么：本趟祝福张数（`abyssRun` 只在深层内存在）。卡片面板选完卡也会调这个刷新，
 // 否则站在已清层上，区域导航的签名没变不会重绘，玩家看到的是选卡前的旧张数。
+// 0.11.554：张数按「叠层总数」算（与三选一页脚、深层尽头结算的「本轮祝福 N 张」同源）——
+// 旧写法只取 blessings.length（种类数），坚韧×2 + 锋锐×1 会报 2 张，实际选了 3 张。
+// 缺 stacks 的旧档条目按 1 张计，与深层尽头结算的兜底一致。
 export function abyssLeaveLossText(blessings = state?.abyssRun?.blessings) {
-  const count = blessings?.length || 0;
+  const count = (blessings || []).reduce((sum, entry) => sum + Math.max(1, Number(entry?.stacks) || 1), 0);
   return count ? `回主线 · 本趟 ${count} 张祝福清空` : "回主线 · 本趟没拿祝福，可直接回";
 }
 

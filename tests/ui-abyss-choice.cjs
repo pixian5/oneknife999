@@ -255,10 +255,22 @@ async function readSave(page) {
       const choices = await waitChoice(page);
       assert.equal(choices.length, 3, "待选祝福读档应补弹 3 张");
       assert.equal(await page.evaluate(() => window.__ONEKNIFE_E2E__.meta().paused), true, "补弹期间应暂停");
+      // 0.11.554：三选一期间按 K 不能在三选一面板后面偷开技能面板——否则选完卡后技能面板会突然露出来，
+      // 世界停在 panel 暂停里，玩家以为选卡把游戏卡死了。应直接弹「先选一张深层祝福」的退路提示。
+      await page.keyboard.press("k");
+      await page
+        .waitForFunction(() => /先选一张深层祝福/.test(document.querySelector("#toast")?.textContent || ""), null, { timeout: 3000 })
+        .catch(() => {});
+      const blessToast = await page.evaluate(() => document.querySelector("#toast")?.textContent || "");
+      assert.equal(await page.locator("#skillModal").isVisible(), false, "三选一期间按 K 不应打开技能面板");
+      assert.match(blessToast, /先选一张深层祝福/, `三选一期间按 K 应提示先选卡：${blessToast}`);
       await page.keyboard.press("Escape");
       assert.equal(await page.locator("#abyssBlessingModal").isVisible(), true, "Escape 不应关闭三选一");
+      assert.equal(await page.locator("#skillModal").isVisible(), false, "Escape 被三选一捕获后也不应露出技能面板");
       await page.keyboard.press("3");
       await page.locator("#abyssBlessingModal").waitFor({ state: "hidden", timeout: 3000 });
+      assert.equal(await page.locator("#skillModal").isVisible(), false, "选完卡后不应残留技能面板");
+      assert.equal(await page.evaluate(() => window.__ONEKNIFE_E2E__.meta().paused), false, "正常选完卡应恢复游戏");
       assert.equal((await readRun(page)).blessings[0].id, choices[2], "键盘 3 应选中第三张");
       assert.deepEqual(errors, [], `补弹场景页面异常：${errors.join(" | ")}`);
       await context.close();

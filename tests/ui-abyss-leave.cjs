@@ -61,7 +61,9 @@ function abyssSave(blessings = []) {
     assert.equal(node.tag, "BUTTON", "A1 离开深层必须是可点按钮，不能是只读卡片");
     assert.match(node.text, /最深纪录 F27 保留/, `A2 离开前必须写明纪录保留：${node.text}`);
     // 0.11.323：不再只说「清空本趟祝福」，改为报出具体张数——玩家才知道这一下要丢多少。
-    assert.match(node.text, /本趟 3 张祝福清空/, `A3 离开前必须报出要丢的祝福张数：${node.text}`);
+    // 0.11.554：播种的 3 种祝福共叠了 4 层（tough×2 + edge×1 + haste×1），
+    // 离开格与三选一页脚 / 深层尽头结算统一按「总层数（实际拿到的张数）」报 4，不能按种类数报 3。
+    assert.match(node.text, /本趟 4 张祝福清空/, `A3 离开前必须报出要丢的祝福总张数（含叠层）：${node.text}`);
 
     // B 段：第一次点击只进确认态，状态不变（层数与祝福都还在）。
     await page.locator("#regionList [data-abyss-leave]").click();

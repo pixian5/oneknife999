@@ -331,7 +331,11 @@ export function setupInput() {
     }
     // 0.11.532：深层三选一没有退路（面板无关闭键、Esc 被捕获），此时按 B / O / 暂停键不能把图鉴、设置或暂停盖上；
     // 尤其设置入口会接管暂停 reason，关闭时可能把祝福面板留在画面上却解冻世界。与 T 等动作同一句提示。
-    if ((action === "bestiary" || action === "settings" || action === "pause") && coveredPauseReason() === "blessing") {
+    // 0.11.554：K（技能面板）同属只读面板，原先漏挡：技能面板会开在三选一后面，选完卡才突然露出来并停在 panel 暂停。
+    if (
+      (action === "bestiary" || action === "settings" || action === "pause" || action === "skillUpgrade") &&
+      coveredPauseReason() === "blessing"
+    ) {
       // 0.11.536：同上，三选一的退路提示也要立即显示，否则玩家连按几个键都看不到原因。
       showToast(pauseHintFor("blessing"), true);
       return;
