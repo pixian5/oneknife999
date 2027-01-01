@@ -1,3 +1,13 @@
+### 0.11.543 当前开发进度（2027-01-02 01:18）
+
+**装备预览与普攻期望口径修正**。`runtime.js` 的 `previewEquipStats()` 此前只算基础生命/防御，没乘深层祝福 `maxHpMult`（坚韧≤×1.36）/ `defenseMult`（铁壁≤×1.3），深层带祝福时 HUD 最大生命 582 / 防御 29，背包「装备后」预览仍是 428 / 22；现按 `playerMaxHp` / `playerDefense` 同源公式乘倍率并取整，`renderInventory()` 缓存签名补两项倍率。`render-hud.js` 的 `renderPlayer()` 普攻期望调 `computeDamage` 漏传 `setAttack`（套装攻击只进 `#attackStat`）、漏深层 `damageMult`（锋锐≤×1.3，且不进签名），破甲期目标又因预乘 `defense*0.88` + `armorBreakTimer` 被按 1 层再减 4%（实际 -15.52% 而非 -12%，旧构建破甲期望 431 应为 422）；现补 `setAttack` / 深层倍率 / 签名，并改传 `armorBreakStacks: SKILL_RULES.armorBreak.maxStacks`。扩写单测与 `ui-inventory-delta`、`ui-boss-alert-clear`（套件仍 152，单测 998→999）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **999/999**、`check` 19/19、首屏 **76,154B / 77,000B（余量 846B，+178B；开局三包 56,889B br，main 37,075B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **wallMs 12,640ms / totalMs 47,478ms**（四档 diff 均**新增 0 / 消失 0 / 位移 0 / 漏站变化 0**，站点保持 **133/130/108/132**）、全量 UI **152/152 全绿（2 workers，墙钟 780s，单条合计 1,444s）**。
+
+**发布**：待发布（文档提交后走腾讯云 + Instabox 双通道并回填）。
+
+[当前开发进度](docs/2027-01-02-0118-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0118-下一步待实现-豆包.md) ·
+[装备预览与普攻期望口径修正](docs/2027-01-02-0118-装备预览与普攻期望口径修正-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.542 当前开发进度（2027-01-02 00:45）
 
 **深层药水 72 金折扣的提示口径统一**。0.11.435 深层药水降到 72（城镇 90）后，商品行与结算已按 72，但三处提示仍写死 90：`renderShopPanel()` 的「喝药」缺药 title（深层 80 金明明买得起 72 却误报「还差 1 只」）、`main.js` 深层低药提醒 toast（写「90 金币/瓶」）、`death-cause.js` 复活出口与「还差几只」（深层 80 金误判「打怪攒药钱」、36 金多报 1 只）。现 `config.js` 新增 `POTION_PRICE` / `DEEP_POTION_PRICE` / `potionPriceFor(mapId)` 单源，`shop.js` 复用并 re-export，`reviveSegments` 按 `map.id` 取价，toast 与商店喝药 title 同源取价；扩写 `ui-deep-potion-price`、`ui-panel-expectations` 与 `death-cause-and-milestone` 单测（套件仍 152、单测 997→998）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
