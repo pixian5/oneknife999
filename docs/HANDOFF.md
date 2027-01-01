@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 01:18（0.11.543 待发布）
+> 更新时间：2027-01-02 01:27（0.11.543 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -19,16 +19,16 @@
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
 | 当前版本     | **0.11.543**                                                                         |
-| 发布状态     | **待发布（文档提交后走双通道）** |
+| 发布状态     | **已发布（2027-01-02 01:27 双通道，smoke 3/3、三端 drift 0）** |
 | 上轮发布     | 0.11.542（2027-01-02 00:47 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.543（待发布：文档提交后执行腾讯云 + Instabox 双通道并回填） |
+| 本轮发布     | 0.11.543（已完成：腾讯云 `DEPLOY OK v0.11.543 ... gate=reuse sha=6e54a70db4f4 views=4 baselines=0.11.542→0.11.543`（首屏 gzip 15,477B，8 关键资源全 200，备份 `/var/backups/yidao-0.11.542-20270102-012129.tar.gz`）+ Instabox 首轮 502 → `restore.sh` 8/8 → 重发成功 `DEPLOY PASS version=0.11.543 commit=0a12e39d... files=103 ok=103 fail=0 bootBr=76154 bootReqs=6 bootMargin=846B gate=reuse sha=6e54a70db4f4`（`dist/boot-history.json` 31 版）） |
 | 本轮主题     | 装备预览与普攻期望口径修正：`runtime.js` 的 `previewEquipStats()` 补乘深层 `maxHpMult` / `defenseMult` 并与 `playerMaxHp` / `playerDefense` 同源，`renderInventory()` 签名补两项倍率；`render-hud.js` 的 `renderPlayer()` 普攻期望补 `setAttack`、深层 `damageMult` 与签名，破甲目标改传 `armorBreakStacks: SKILL_RULES.armorBreak.maxStacks`（修 -15.52% 双重折减为 -12%）；扩写 `equipment` 单测与 `ui-inventory-delta`、`ui-boss-alert-clear`；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
 | 代码提交     | `12ae7a2a`（0.11.543 装备预览与普攻期望口径修正；单测 999/999，首屏 76154B 余量 846B；全量 UI 152/152，2 workers 墙钟 780s） |
 | Tag          | `v0.11.543`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.542（线上；0.11.543 待发布）** |
+| 线上内容版本 | **0.11.543（线上，两通道）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | `node tools/check-three-end.mjs` 待发布后核验（代码 `12ae7a2a` / tag `v0.11.543` 已推 gitcode / github） |
+| 三端一致性   | `node tools/check-three-end.mjs` drift 0（发布时点 gitcode / github / local 同 `0a12e39d` / VERSION 0.11.543；tags 582，github workflow=0） |
 | 首屏预算     | **76,154B / 77,000B**（6 请求 br 合计，0.11.543 本地 build 实测，余量 846B） |
 | 开局三包     | **56,889B br**（3 请求合计，main 37,075B） |
 

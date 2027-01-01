@@ -3,7 +3,7 @@
 **装备预览与普攻期望口径修正**。`runtime.js` 的 `previewEquipStats()` 此前只算基础生命/防御，没乘深层祝福 `maxHpMult`（坚韧≤×1.36）/ `defenseMult`（铁壁≤×1.3），深层带祝福时 HUD 最大生命 582 / 防御 29，背包「装备后」预览仍是 428 / 22；现按 `playerMaxHp` / `playerDefense` 同源公式乘倍率并取整，`renderInventory()` 缓存签名补两项倍率。`render-hud.js` 的 `renderPlayer()` 普攻期望调 `computeDamage` 漏传 `setAttack`（套装攻击只进 `#attackStat`）、漏深层 `damageMult`（锋锐≤×1.3，且不进签名），破甲期目标又因预乘 `defense*0.88` + `armorBreakTimer` 被按 1 层再减 4%（实际 -15.52% 而非 -12%，旧构建破甲期望 431 应为 422）；现补 `setAttack` / 深层倍率 / 签名，并改传 `armorBreakStacks: SKILL_RULES.armorBreak.maxStacks`。扩写单测与 `ui-inventory-delta`、`ui-boss-alert-clear`（套件仍 152，单测 998→999）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **999/999**、`check` 19/19、首屏 **76,154B / 77,000B（余量 846B，+178B；开局三包 56,889B br，main 37,075B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **wallMs 12,640ms / totalMs 47,478ms**（四档 diff 均**新增 0 / 消失 0 / 位移 0 / 漏站变化 0**，站点保持 **133/130/108/132**）、全量 UI **152/152 全绿（2 workers，墙钟 780s，单条合计 1,444s）**。
 
-**发布**：待发布（文档提交后走腾讯云 + Instabox 双通道并回填）。
+**发布**：已发布（2027-01-02 01:27 双通道）——腾讯云 `DEPLOY OK v0.11.543 | http://43.142.248.245/ | gate=reuse sha=6e54a70db4f4 views=4 baselines=0.11.542→0.11.543`（首屏 gzip 15,477B，8 关键资源全 200，备份 `/var/backups/yidao-0.11.542-20270102-012129.tar.gz`）；Instabox 首轮 502 → restore 8/8 后重发成功 `DEPLOY PASS version=0.11.543 commit=0a12e39d files=103 ok=103 fail=0 bootBr=76154 bootReqs=6 bootMargin=846B gate=reuse sha=6e54a70db4f4`（`dist/boot-history.json` 31 版）。`npm run smoke:online` 3/3（线上 VERSION 0.11.543），发布时点 `check-three-end` drift 0（三端 `0a12e39d`，tags 582，workflow=0）。
 
 [当前开发进度](docs/2027-01-02-0118-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0118-下一步待实现-豆包.md) ·
 [装备预览与普攻期望口径修正](docs/2027-01-02-0118-装备预览与普攻期望口径修正-豆包.md) · [文档索引](文档索引.md)
