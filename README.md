@@ -1,3 +1,13 @@
+### 0.11.548 当前开发进度（2027-01-02 03:40）
+
+**深层难度档金币系数进入「还差 N 只」口径**。`death-cause.js` 的 `mapGoldPerKill()` 此前只取 `monsterTypes[].gold` 原始均值，未乘深层击杀结算的难度档金币系数（烬火 ×1.15 / 灰烬 ×1.4，`deepGoldMult(floor, difficulty.id)`），导致深层商店货架 / 重铸 / 喝药缺口与复活提示多报只数。现按 `map.abyssFloor` 与 `resolveDifficulty(state.difficulty, clearedMapCount(state.mapProgress), state.abyssBest)` 同源折算，有倍率时逐只 `Math.round` 后平均；不在深层 / 未解锁 / 未知档保持旧口径，猎金祝福 `goldMult` 仍不提前计入。`tests/unit/death-cause-and-milestone.test.mjs` 新增 1 条用例（单测 1001→1002；旧 0.11.547 构建复现红灯），`tests/ui-deep-potion-price.cjs` 新增灰烬深层重铸缺口段（套件仍 152；旧构建实测仍报「还差 6 只」）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1002/1002**、`check` 19/19、首屏 **76,109B / 77,000B（余量 891B，+6B；开局三包 56,813B br，main 36,975B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **首跑 diff 全 0（wallMs 12,418ms / totalMs 46,914ms，站点保持 133/130/108/132）**、全量 UI **152/152 全绿（2 workers，墙钟 774s，单条合计 1,435s）**。
+
+**发布**：待发布（文档提交后走腾讯云 + Instabox 双通道并回填）。
+
+[当前开发进度](docs/2027-01-02-0340-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0340-下一步待实现-豆包.md) ·
+[深层难度档金币系数同源](docs/2027-01-02-0340-深层难度档金币系数同源-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.547 当前开发进度（2027-01-02 03:04）
 
 **深层祝福「本件贡献」倍率与缓存签名修正**。`runtime.js` 的 `equipmentItemStats()` 此前返回原始生命 / 防御，0.11.543 只让背包总预览与 HUD 乘深层 `maxHpMult` / `defenseMult`，装备格 title 与商店重铸行的「本件贡献」仍显示未乘倍率的旧值；且 `renderEquipment()` / `renderShopPanel()` 的签名都不含深层倍率，同层拿到祝福后不刷新。现 `equipmentItemStats()` 乘倍率并取整（攻击不变，锋锐只影响伤害期望），`renderEquipment()` 签名加 `abyssMultKey`，`shopGoods` 签名升 `v7` 并纳入两项倍率；`tests/unit/equipment.test.mjs` 新增 1 条用例（单测 1000→1001；旧 0.11.546 构建复现红灯），`tests/ui-inventory-delta.cjs` 补深层装备面板 / 商店重铸行本件贡献刷新断言（套件仍 152）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
