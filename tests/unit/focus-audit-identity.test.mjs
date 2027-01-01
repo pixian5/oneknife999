@@ -223,8 +223,8 @@ test("门禁提速的可等待信号：hudPanels 标记、装饰图补水、开�
   assert.match(src, /document\.documentElement\.dataset\.hudPanels === "1"/);
   // 首帧后 700ms 的装饰图补水也要等属性消费完，避免四路并行下 Tab 撞上补水出现末尾 @body 差
   assert.match(src, /!document\.querySelector\("img\[data-ui-src\], img\[data-status-src\]"\)/);
-  // 新页先置前，键盘焦点稳定留在文档内
-  assert.match(src, /const page = await saveContext\.newPage\(\);[\s\S]{0,220}await page\.bringToFront\(\);/);
+  // 新页先置前，键盘焦点稳定留在文档内（0.11.524 起新页创建在 openScene 的 else 分支里）
+  assert.match(src, /page = await saveContext\.newPage\(\);[\s\S]{0,220}await page\.bringToFront\(\);/);
   // 稳定窗 0.11.522 由 400ms 收到 250ms；0.11.523 起顺序档改读 HUD_STABLE_MS（100ms / 截图档 250ms）
   assert.match(src, /return Date\.now\(\) - state\.at >= minStableMs;/);
   assert.match(src, /const HUD_STABLE_MS = ORDER_ONLY \? 100 : 250;/);
@@ -271,7 +271,35 @@ test("门禁终态快路径：eagerUi 仅顺序档启用、等启动收尾再撤
   assert.match(src, /return Date\.now\(\) - state\.at >= minStableMs;/);
   assert.match(src, /\{ signatureSource: HUD_SIGNATURE\.toString\(\), minStableMs: HUD_STABLE_MS \}/);
   // 顺序档冻结游戏 rAF，避免四路并行时绘制抢 CPU；漏站重走时新页重新冻结
-  assert.match(src, /const freezeGameLoop = \(target\) =>[\s\S]{0,160}window\.requestAnimationFrame = \(\) => 0;/);
+  assert.match(src, /const freezeGameLoop = \(target\) =>[\s\S]{0,260}window\.__focusOriginalRaf[\s\S]{0,120}window\.requestAnimationFrame = \(\) => 0;/);
   assert.match(src, /await freezeGameLoop\(page\);/);
-  assert.match(src, /page = await openScene\(context, scene\);\s*\n\s*await freezeGameLoop\(page\);/);
+  assert.match(src, /page = await openScene\(context, scene\);\s*\n\s*if \(reusable\) sharedPage = page;\s*\n\s*await freezeGameLoop\(page\);/);
+});
+
+test("顺序档同夹具场景复用基线页：只做浮层回收与动作、逐场景清残状态（0.11.524）", () => {
+  // 11 个同 makeSave 夹具场景（hud/pause/shop/叠层/顶栏模态）共用一张基线页；
+  // title / abyss-choice / item-sheet / pause-sheet 夹具或 context 不同，仍各开新页。
+  assert.match(
+    src,
+    /function canReuseBaselinePage\(scene\) \{\s*\n\s*return scene !== "title" && scene !== "abyss-choice" && scene !== "item-sheet" && scene !== "pause-sheet";/
+  );
+  // 仅顺序档启用；截图型 qa:focus 仍逐场景新页，避免共享任何状态。
+  assert.match(src, /const reusable = ORDER_ONLY && canReuseBaselinePage\(scene\);/);
+  assert.match(src, /page = await openScene\(context, scene, reusable \? sharedPage : null\);/);
+  // 复用页入口：先还原被 freezeGameLoop 冻结的 rAF（开店两帧 scrollIntoView 依赖），
+  // 按真实 Escape 路径关层并等 shop/pause/四面板/itemSheet 全隐藏且 paused=false。
+  assert.match(src, /if \(reusePage\) \{[\s\S]{0,240}await resetSharedScene\(page\);[\s\S]{0,80}\} else \{/);
+  assert.match(src, /if \(window\.__focusOriginalRaf\) window\.requestAnimationFrame = window\.__focusOriginalRaf;/);
+  assert.match(src, /if \(hasOpenLayer\) await page\.keyboard\.press\("Escape"\);/);
+  assert.match(src, /!paused[\s\S]{0,160}timeout: 8000/);
+  // 清上一场景 TAB_STEP 留下的 __focusAuditSeen，否则顶栏同批按钮被判 repeat 提前收工（shop 14→6 站）。
+  assert.match(src, /delete el\.__focusAuditSeen;/);
+  // 复用页不再重复整页启动；首建页才 armLazyA11y，焦点陷阱装一次持续生效。
+  assert.match(src, /if \(!reusePage\) await armLazyA11y\(page\);/);
+  // 面板隐藏时浏览器会保留内部滚动位置，重新打开后按 role=dialog 归零，与 fresh page 同口径。
+  assert.match(src, /querySelectorAll\('\[role="dialog"\], \[role="dialog"\] \*'\)/);
+  // 漏站重走仍换全新页并更新 sharedPage；复用页不逐场景关闭，循环结束统一关。
+  assert.match(src, /if \(reusable\) sharedPage = page;/);
+  assert.match(src, /if \(!reusable\) await closeScenePage\(page\);/);
+  assert.match(src, /if \(sharedPage\) await closeScenePage\(sharedPage\);/);
 });

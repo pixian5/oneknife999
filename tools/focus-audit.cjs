@@ -471,6 +471,75 @@ async function closeScenePage(page) {
   await page.close();
 }
 
+// 0.11.524：顺序档同一份 makeSave 夹具的 11 个场景共用一张基线页。
+// 这些场景（hud/pause/shop/各叠层/四个顶栏模态）进入游戏后的存档与初始 DOM 完全相同，
+// 只是后续打开不同浮层；以前每个场景都要整页 newPage + enterGame + waitForHudSettled，
+// 单档 15 场景里重复启动 ~7s（四路并行时整页加载/解析还要抢 2 核 CPU）。
+// 复用边界：title（无存档职业卡）、abyss-choice / item-sheet / pause-sheet（独立夹具 context）仍各开新页。
+// 退出一个场景时按真实玩家路径按 Esc（隐藏全部面板 + 关店 + 解暂停），等回到无浮层基线再开下一个。
+function canReuseBaselinePage(scene) {
+  return scene !== "title" && scene !== "abyss-choice" && scene !== "item-sheet" && scene !== "pause-sheet";
+}
+
+async function resetSharedScene(page) {
+  // 场景测量期间 window.requestAnimationFrame 被冻结（见 freezeGameLoop）；回到场景动作前必须还原，
+  // 否则开店等依赖 rAF 的收尾（例如 shop-ui 两帧后 scrollIntoView）不会发生。
+  await page.evaluate(() => {
+    if (window.__focusOriginalRaf) window.requestAnimationFrame = window.__focusOriginalRaf;
+  });
+  const hasOpenLayer = await page.evaluate(() => {
+    const hidden = (id) => {
+      const el = document.getElementById(id);
+      return !el || el.classList.contains("hidden");
+    };
+    const sheet = document.getElementById("itemSheet");
+    return (
+      !hidden("shopCard") ||
+      !hidden("pauseOverlay") ||
+      !hidden("settingsModal") ||
+      !hidden("skillModal") ||
+      !hidden("bestiaryModal") ||
+      !hidden("difficultyModal") ||
+      Boolean(sheet && getComputedStyle(sheet).display !== "none")
+    );
+  });
+  if (hasOpenLayer) await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => {
+      const hidden = (id) => {
+        const el = document.getElementById(id);
+        return !el || el.classList.contains("hidden");
+      };
+      const sheet = document.getElementById("itemSheet");
+      const paused = window.__ONEKNIFE_E2E__?.testApi?.paused?.();
+      return (
+        hidden("shopCard") &&
+        hidden("pauseOverlay") &&
+        hidden("settingsModal") &&
+        hidden("skillModal") &&
+        hidden("bestiaryModal") &&
+        hidden("difficultyModal") &&
+        (!sheet || getComputedStyle(sheet).display === "none") &&
+        !paused
+      );
+    },
+    null,
+    { timeout: 8000 }
+  );
+  // 上一场景量 Tab 时 focusAndReveal 会把滚动容器挪位；新页初始都在 0，这里一并归零，
+  // 保证复用页与 fresh page 的布局/遮挡判定同口径（尤其商店卡、顶栏的 hit-test）。
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    for (const el of document.querySelectorAll("*")) {
+      if (el.scrollTop) el.scrollTop = 0;
+      if (el.scrollLeft) el.scrollLeft = 0;
+      // 上一场景走 Tab 时 TAB_STEP 会把 __focusAuditSeen 永久标在 DOM 元素上；复用页里
+      // 同一批顶栏按钮再次入圈时会被误判为 repeat 提前收工（商店 14 站变 6 站），逐场景清零。
+      delete el.__focusAuditSeen;
+    }
+  });
+}
+
 
 // 0.11.500：HUD 进游戏后并不是一次画齐 —— 技能栏、区域列表、装备格、背包工具条分批长出来。
 // 以前 enterGame 后只等 500ms 就开始按 Tab，2 核并行跑时会撞上「第 6 个技能键刚补上来」或
@@ -647,79 +716,86 @@ function summarizeOrder(scene, steps, openFocus) {
   };
 }
 
-async function openScene(context, scene) {
-  // 0.11.489：addInitScript 挂在 context 上，同一 context 里先前场景注册的存档脚本会一起跑，
-  // 实测最终生效的是先注册那份（mage 城镇档），深渊档写不进去 → abyss-choice 永远等不到三选一。
-  // 所以这一场景单开一个 context，跑完连 context 一起关（见 closeScenePage）。
-  // 0.11.498：item-sheet / pause-sheet 也要单开 context——它们的存档夹具多塞了一件可装备长锋，
-  // 而同一 context 里 addInitScript 是「先注册的那份生效」（0.11.489 的三选一坑），
-  // 联跑时会被前面场景的 mage 存档覆盖掉，于是「前 8 格没有可装备件」直接报错。
-  const ownContext =
-    scene === "abyss-choice" || scene === "item-sheet" || scene === "pause-sheet"
-      ? await context.browser().newContext({
-          viewport: VIEWPORT,
-          serviceWorkers: "block",
-          hasTouch: TOUCH ?? VIEWPORT.width <= 900,
-          isMobile: TOUCH ?? VIEWPORT.width <= 900
-        })
-      : null;
-  const saveContext = ownContext || context;
-  const page = await saveContext.newPage();
-  // 0.11.522：四路并行/连续开页时新页偶尔不是活动页，Tab 走到末站会漏到浏览器 UI 变成 @body 哨兵。
-  // 每个场景开页后先置前，保证键盘焦点留在文档内，回绕稳定落在首站。
-  await page.bringToFront();
-  if (ownContext) page.__ownContext = ownContext;
-  if (scene === "title") {
-    await page.goto(BASE_URL, { waitUntil: "load" });
-    await page.waitForFunction(
-      () => {
-        const modal = document.querySelector("#classModal");
-        return modal && !modal.classList.contains("hidden");
+async function openScene(context, scene, reusePage = null) {
+  let page;
+  if (reusePage) {
+    // 0.11.524：复用同一张基线页——只做浮层回收与场景专属动作，不再重复整页启动。
+    page = reusePage;
+    await resetSharedScene(page);
+  } else {
+    // 0.11.489：addInitScript 挂在 context 上，同一 context 里先前场景注册的存档脚本会一起跑，
+    // 实测最终生效的是先注册那份（mage 城镇档），深渊档写不进去 → abyss-choice 永远等不到三选一。
+    // 所以这一场景单开一个 context，跑完连 context 一起关（见 closeScenePage）。
+    // 0.11.498：item-sheet / pause-sheet 也要单开 context——它们的存档夹具多塞了一件可装备长锋，
+    // 而同一 context 里 addInitScript 是「先注册的那份生效」（0.11.489 的三选一坑），
+    // 联跑时会被前面场景的 mage 存档覆盖掉，于是「前 8 格没有可装备件」直接报错。
+    const ownContext =
+      scene === "abyss-choice" || scene === "item-sheet" || scene === "pause-sheet"
+        ? await context.browser().newContext({
+            viewport: VIEWPORT,
+            serviceWorkers: "block",
+            hasTouch: TOUCH ?? VIEWPORT.width <= 900,
+            isMobile: TOUCH ?? VIEWPORT.width <= 900
+          })
+        : null;
+    const saveContext = ownContext || context;
+    page = await saveContext.newPage();
+    // 0.11.522：四路并行/连续开页时新页偶尔不是活动页，Tab 走到末站会漏到浏览器 UI 变成 @body 哨兵。
+    // 每个场景开页后先置前，保证键盘焦点留在文档内，回绕稳定落在首站。
+    await page.bringToFront();
+    if (ownContext) page.__ownContext = ownContext;
+    if (scene === "title") {
+      await page.goto(BASE_URL, { waitUntil: "load" });
+      await page.waitForFunction(
+        () => {
+          const modal = document.querySelector("#classModal");
+          return modal && !modal.classList.contains("hidden");
+        },
+        { timeout: 30000 }
+      );
+      await page.waitForTimeout(500);
+      // 0.11.522：title 只有静态职业卡浮层，HUD 尚未进游戏，不需要等 HUD 面板懒包稳定窗。
+      await armLazyA11y(page);
+      return page;
+    }
+    const save = scene === "abyss-choice" ? makeAbyssSave() : makeSave();
+    if (scene === "item-sheet" || scene === "pause-sheet") {
+      // 夹具（mage-100-complete）的背包里 13 件全是材料，「穿戴」键不出现 → 详情条只剩关闭键 1 站，
+      // 量不到 穿戴/拆解/关闭 三点环。这里塞一件可装备的长锋进去，只为把三键形态摆出来。
+      save.inventory = [
+        {
+          id: "audit-focus-blade",
+          name: "审计长锋",
+          slot: "weapon",
+          quality: "orange",
+          glyph: "刃",
+          power: 100,
+          value: 100,
+          color: "#e7b36b",
+          desc: "量具夹具 · 仅用于摆出可穿戴的详情条",
+          count: 1
+        },
+        ...(save.inventory || [])
+      ];
+    }
+    await saveContext.addInitScript(
+      ({ key, save }) => {
+        if (sessionStorage.getItem("__focusSeeded")) return;
+        localStorage.setItem(key, JSON.stringify(save));
+        sessionStorage.setItem("__focusSeeded", "1");
       },
-      { timeout: 30000 }
+      { key: SAVE_KEY, save }
     );
-    await page.waitForTimeout(500);
-    // 0.11.522：title 只有静态职业卡浮层，HUD 尚未进游戏，不需要等 HUD 面板懒包稳定窗。
-    await armLazyA11y(page);
-    return page;
+    await enterGame(page, BASE_URL, { tailWait: 0, eagerUi: ORDER_ONLY });
+    // 0.11.499：把五点采样函数带进页面（不用 addInitScript —— 同 context 里先注册者生效的老坑）。
+    await page.evaluate(`window.__focusCoverSample = ${COVER_SAMPLE.toString()};`);
+    // 0.11.516：这里原来是一句固定 `waitForTimeout(500)`。0.11.500 加的 waitForHudSettled
+    // （「四个会异步长的容器数量连续 400ms 不变」）被错插进了上面 `scene === "title"` 分支里，
+    // 只在 title 那一档生效——其余 14 个场景从来没用过它。实测 2 路并行跑 hud 场景会量出 41 站
+    // （归档 40 站，「第 6 个技能键刚补上来」的老问题），就是因为这里还在靠固定 500ms 赌时序。
+    // 现在所有场景都走条件等待：签名稳定 400ms 才开走 Tab。
+    await waitForHudSettled(page);
   }
-  const save = scene === "abyss-choice" ? makeAbyssSave() : makeSave();
-  if (scene === "item-sheet" || scene === "pause-sheet") {
-    // 夹具（mage-100-complete）的背包里 13 件全是材料，「穿戴」键不出现 → 详情条只剩关闭键 1 站，
-    // 量不到 穿戴/拆解/关闭 三点环。这里塞一件可装备的长锋进去，只为把三键形态摆出来。
-    save.inventory = [
-      {
-        id: "audit-focus-blade",
-        name: "审计长锋",
-        slot: "weapon",
-        quality: "orange",
-        glyph: "刃",
-        power: 100,
-        value: 100,
-        color: "#e7b36b",
-        desc: "量具夹具 · 仅用于摆出可穿戴的详情条",
-        count: 1
-      },
-      ...(save.inventory || [])
-    ];
-  }
-  await saveContext.addInitScript(
-    ({ key, save }) => {
-      if (sessionStorage.getItem("__focusSeeded")) return;
-      localStorage.setItem(key, JSON.stringify(save));
-      sessionStorage.setItem("__focusSeeded", "1");
-    },
-    { key: SAVE_KEY, save }
-  );
-  await enterGame(page, BASE_URL, { tailWait: 0, eagerUi: ORDER_ONLY });
-  // 0.11.499：把五点采样函数带进页面（不用 addInitScript —— 同 context 里先注册者生效的老坑）。
-  await page.evaluate(`window.__focusCoverSample = ${COVER_SAMPLE.toString()};`);
-  // 0.11.516：这里原来是一句固定 `waitForTimeout(500)`。0.11.500 加的 waitForHudSettled
-  // （「四个会异步长的容器数量连续 400ms 不变」）被错插进了上面 `scene === "title"` 分支里，
-  // 只在 title 那一档生效——其余 14 个场景从来没用过它。实测 2 路并行跑 hud 场景会量出 41 站
-  // （归档 40 站，「第 6 个技能键刚补上来」的老问题），就是因为这里还在靠固定 500ms 赌时序。
-  // 现在所有场景都走条件等待：签名稳定 400ms 才开走 Tab。
-  await waitForHudSettled(page);
   if (scene === "shop") {
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
@@ -841,7 +917,8 @@ async function openScene(context, scene) {
     await page.waitForFunction((id) => !document.getElementById(id)?.classList.contains("hidden"), modal.slice(1), { timeout: 8000 });
     await page.waitForTimeout(80);
   }
-  await armLazyA11y(page);
+  // 0.11.524：复用页的焦点陷阱在首次建页时已装好（armLazyA11y 装完一直保持），不必每场景再等 40ms。
+  if (!reusePage) await armLazyA11y(page);
   return page;
 }
 
@@ -982,12 +1059,15 @@ async function main() {
   const rows = [];
   const skipped = [];
   const orders = [];
+  // 0.11.524：仅顺序档复用同一张基线页（普通截图型 qa:focus 仍每场景新页，不共享任何状态）。
+  let sharedPage = null;
   for (const scene of SCENES) {
+    const reusable = ORDER_ONLY && canReuseBaselinePage(scene);
     // 0.11.498：openScene 抛 `SKIP:` 前缀 = 这一档量不到该场景（例如 844×390 背包面板折叠，
     // 没有可见的背包格就长按不出详情条）。跳过 ≠ 判红，但要单独记一条，别让它静默消失。
     let page;
     try {
-      page = await openScene(context, scene);
+      page = await openScene(context, scene, reusable ? sharedPage : null);
     } catch (error) {
       const message = String(error?.message || error);
       if (message.startsWith("SKIP:")) {
@@ -995,6 +1075,17 @@ async function main() {
         continue;
       }
       throw error;
+    }
+    if (reusable && !sharedPage) sharedPage = page;
+    if (reusable) {
+      // 面板隐藏时浏览器会记住内部滚动位置，hide 状态重置 scrollTop 不生效；重新打开后
+      // 在测量前把浮层滚动容器归零（商店卡不算对话框，保留自己 scrollIntoView 的结果）。
+      await page.evaluate(() => {
+        for (const el of document.querySelectorAll('[role="dialog"], [role="dialog"] *')) {
+          if (el.scrollTop) el.scrollTop = 0;
+          if (el.scrollLeft) el.scrollLeft = 0;
+        }
+      });
     }
     // 先按一次 Tab，让 Chromium 进入「键盘模态」——之后 programmatic focus 才会命中 :focus-visible。
     await page.evaluate(() => document.body.focus?.());
@@ -1008,14 +1099,17 @@ async function main() {
       // 0.11.523：顺序档只看 DOM 焦点顺序，不截图；冻结游戏 rAF 循环，避免四路并行时绘制抢占 CPU。
       const freezeGameLoop = (target) =>
         target.evaluate(() => {
+          window.__focusOriginalRaf = window.__focusOriginalRaf || window.requestAnimationFrame.bind(window);
           window.requestAnimationFrame = () => 0;
         });
       await freezeGameLoop(page);
       let best = null;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         if (attempt > 0) {
+          // 漏站复走仍换一张全新页，隔离上一次 Tab 留下的焦点/滚动状态；若是复用页则换新后继续作为后续基线。
           await closeScenePage(page);
           page = await openScene(context, scene);
+          if (reusable) sharedPage = page;
           await freezeGameLoop(page);
           await page.evaluate(() => document.body.focus?.());
           await page.keyboard.press("Tab");
@@ -1051,7 +1145,8 @@ async function main() {
         if (missedCount === 0) break;
       }
       orders.push(best);
-      await closeScenePage(page);
+      // 复用页留给下一个同夹具场景；独立 context/特殊夹具场景照旧立即关页。
+      if (!reusable) await closeScenePage(page);
       continue;
     }
     const list = await page.evaluate(FOCUSABLES);
@@ -1072,6 +1167,7 @@ async function main() {
     }
     await closeScenePage(page);
   }
+  if (sharedPage) await closeScenePage(sharedPage);
   await browser.close();
 
   const fails = rows.filter((row) => !row.changed);
