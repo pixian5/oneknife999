@@ -95,9 +95,55 @@ const toastText = (page) => page.evaluate(() => document.querySelector("#toast")
     const secondLog = await logText(page);
     assert.ok(secondLog.includes("又一把剑"), `第二次穿戴没进日志：${secondLog.slice(-120)}`);
 
+    // D. 0.11.541：事件日志写满 8 条后，再记一条与上一条同文案的日志，列表仍要滚动更新。
+    // 旧签名只有「条数|最后一条文案」：条数保持 8 且文案相同就早退，
+    // 新条目（可能还换了 type 样式）不出现，被挤掉的最旧条目也一直赖在面板里。
+    const duplicateLog = await page.evaluate(() => {
+      const e2e = window.__ONEKNIFE_E2E__;
+      const st = e2e.testApi.state();
+      st.logs = ["日志一", "日志二", "日志三", "日志四", "日志五", "日志六", "日志七", "日志八"].map((message) => ({
+        message,
+        type: ""
+      }));
+      e2e.testApi.renderAll();
+      const read = () => {
+        const entries = Array.from(document.querySelectorAll("#eventLog .event-entry"));
+        return {
+          count: entries.length,
+          topClass: entries[0]?.className || "",
+          warnCount: entries.filter((el) => el.classList.contains("warn")).length,
+          texts: entries.map((el) => el.textContent)
+        };
+      };
+      const first = read();
+      const pushSame = () => {
+        st.logs.push({ message: "日志八", type: "warn" });
+        st.logs = st.logs.slice(-8);
+        e2e.testApi.renderAll();
+      };
+      pushSame();
+      const second = read();
+      pushSame();
+      const third = read();
+      return { first, second, third };
+    });
+    assert.equal(duplicateLog.first.count, 8, "事件日志初始应显示 8 条");
+    assert.equal(duplicateLog.first.texts[0], "日志八", "事件日志应按最新在前排序");
+    assert.equal(duplicateLog.first.texts[7], "日志一", "事件日志最底下应是最旧一条");
+    assert.equal(duplicateLog.second.count, 8, "重复文案日志到达后仍应只保留 8 条");
+    assert.equal(duplicateLog.second.texts[0], "日志八", "重复文案的新日志应出现在最上方");
+    assert.ok(duplicateLog.second.topClass.includes("warn"), `重复文案换了 type 后样式应更新：${duplicateLog.second.topClass}`);
+    assert.equal(duplicateLog.second.warnCount, 1, "重复文案的新日志应带 warn 样式");
+    assert.ok(!duplicateLog.second.texts.includes("日志一"), "重复文案日志到达后最旧一条应被挤出面板");
+    assert.equal(duplicateLog.second.texts.filter((text) => text === "日志八").length, 2, "重复文案日志到达后应同时保留新旧两条日志八");
+    assert.equal(duplicateLog.third.count, 8, "再记一次相同文案与 type 时仍应只保留 8 条");
+    assert.equal(duplicateLog.third.warnCount, 2, "第二次重复日志应追加第二条 warn 样式");
+    assert.ok(!duplicateLog.third.texts.includes("日志二"), "第二次重复日志到达后次旧一条也应被挤出面板");
+    assert.equal(duplicateLog.third.texts.filter((text) => text === "日志八").length, 3, "第二次重复日志到达后应保留三条日志八");
+
     assert.deepEqual(errors, [], `页面报错：${errors.join(" | ")}`);
     await context.close();
-    console.log("PASS ui-equip-gain A-C");
+    console.log("PASS ui-equip-gain A-D");
   } finally {
     await browser.close();
   }

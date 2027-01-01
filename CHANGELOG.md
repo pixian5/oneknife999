@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.541 — 待发布
+
+- 修复事件日志写满 8 条后重复文案不刷新：`render-hud-panels.js` 的 `renderLog()` 缓存签名此前只有「条数|最后一条文案」，日志封顶 8 条后条数不再增长，新日志与上一条文案相同时（哪怕 type 样式不同）`panelChanged` 早退——最新条目（含 warn 等样式）不出现、被挤掉的最旧条目仍滞留面板；改为把最多 8 条日志的 type 与 message 全部纳入签名（控制字符分隔）。扩写 `tests/ui-equip-gain.cjs` 新增 D 段（预置 8 条日志 → 连续两次追加同文案 warn 日志 → 断言条数保持 8、最新在前、warn 样式数 1→2、`日志一`/`日志二` 依次被挤出、三条 `日志八`）；旧 0.11.540 构建复现失败 `.tmp-logs/repro-log-signature-0.11.540.log`（`重复文案换了 type 后样式应更新：event-entry`），修复后 PASS `.tmp-logs/ui-equip-gain-0.11.541.log`（套件仍 152、单测仍 997）；单测 997/997、`check` 19/19、首屏 76,029B 余量 971B（+35B；开局三包 56,799B br，main 37,032B；懒包 `render-hud-panels` 10,873B 不计首屏）、四档门禁首跑 diff 全 0（站点 133/130/108/132，收据 wall 10,953ms / total 41,279ms / sha 3ece83fe8bbb，历史 51 行）、全量 UI 152/152（2 workers，墙钟 785s，单条合计 1,452s）
+
 ## 0.11.540 — 待发布
 
 - 修复背包缓存签名漏职业 / 等级 / 金币输入：`render-hud-panels.js` 的 `renderInventory()` 的 `panelChanged` 签名此前只有排序 / 筛选 / 层数 / 已穿戴装备摘要 / 背包件列表，缺 `state.classId`、`state.player.level`、`state.player.gold`——升级后格内 title 的「装备后：攻击 / 生命」预览按等级算（每级攻击 +4、生命 +18）却停在旧值（旧 0.11.539 实测 Lv.1→2 仍 `82→109 / 368`，应为 `86→113 / 386`）；深层带强化装备且背包有同部位另一件时，金币从 100 涨到 900 跨过 +2 继承工费 300，`title` 与 `data-sheet-note` 仍停在「强化 +2 不可继承：金币不足（继承 +2 需要 300）」，应为「强化 +2 继承（工费 300 金）」。现 3 项补入签名；扩写 `tests/ui-inventory-delta.cjs`：桌面段解析 title 预览并断言升级后攻击 +4 / 生命 +18，触屏深层段先 `gold=100` 断言不可继承再加到 900 等提示变为可继承后继续原断言（套件仍 152、单测仍 997）；旧构建复现日志 `.tmp-logs/repro-inventory-level-gold-0.11.539.log`（levelStale / goldStale 均 true），修复后 `.tmp-logs/verify-inventory-signature-0.11.540.log`；单测 997/997、`check` 19/19、首屏 75,994B 余量 1,006B（-13B；开局三包 56,764B br，main 36,997B；懒包 `render-hud-panels` 10,905B 不计首屏）、四档门禁首跑 diff 全 0（站点 133/130/108/132，收据 wall 11,356ms / total 42,277ms / sha fb1525b9e414，历史 50 行）、全量 UI 152/152（2 workers，墙钟 776s，单条合计 1,438s）

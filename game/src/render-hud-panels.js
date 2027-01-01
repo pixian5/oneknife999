@@ -384,9 +384,11 @@ function bindBagTools() {
 }
 
 // 0.11.331：从 render-hud.js 搬来。签名只跟「条数 + 最后一条」走，避免每帧重排整个列表。
+// 0.11.541：日志封顶 8 条后条数不再增长，连续两条文案相同（哪怕 type 样式不同）时旧签名会早退：
+// 最新一条不出现、被挤掉的最旧一条滞留。改为把 8 条的类型与文案全部纳入签名（列表最多 8 条，开销很小）。
 export function renderLog() {
-  const last = state.logs[state.logs.length - 1];
-  if (!panelChanged($("eventLog"), `${state.logs.length}|${last?.message}`)) return;
+  const signature = state.logs.map((entry) => `${entry.type || ""}\u0001${entry.message}`).join("\u0002");
+  if (!panelChanged($("eventLog"), signature)) return;
   setHtml(
     $("eventLog"),
     state.logs
