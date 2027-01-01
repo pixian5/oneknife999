@@ -68,7 +68,9 @@ test("详情条两条叠层场景进了默认场景集，四档视口都有严�
 
 test("遮挡判据是五点采样，且裁剪祖先与祖先命中都豁免", () => {
   // 0.11.499：只量中心点会漏「中心可点、边缘被别的层压住」——按钮下半截被 sticky 条压住时手表点不到。
-  assert.match(src, /const COVER_SAMPLE = \(el\) =>/);
+  // 0.11.529：可传入已算好的 rect（TAB_STEP 里已量过），裁剪祖先列表 hoist 到五点循环外只算一次。
+  assert.match(src, /const COVER_SAMPLE = \(el, knownRect\) => \{\s*\n\s*const rect = knownRect \|\| el\.getBoundingClientRect\(\);/);
+  assert.match(src, /const clipAncestors = \[\];\s*\n\s*for \(let node = el\.parentElement;/);
   assert.match(src, /\[0\.5, 0\.5, ""\]/);
   assert.match(src, /\[0\.15, 0\.15, "左上"\],/);
   assert.match(src, /\[0\.85, 0\.85, "右下"\]/);
@@ -76,7 +78,7 @@ test("遮挡判据是五点采样，且裁剪祖先与祖先命中都豁免", ()
   assert.match(src, /clipsX/);
   assert.match(src, /if \(clipped\) continue;/);
   // 量具走注入的页内函数，不自带一份平行实现
-  assert.match(src, /window\.__focusCoverSample\(el\)/);
+  assert.match(src, /window\.__focusCoverSample\(el, rect\)/);
   assert.match(src, /window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\}/);
   // 自证测试要 require 这个文件，main 只能在直接运行时跑
   assert.match(src, /if \(require\.main === module\)/);
@@ -273,7 +275,10 @@ test("门禁终态快路径：eagerUi 仅顺序档启用、等启动收尾再撤
   // 顺序档冻结游戏 rAF，避免四路并行时绘制抢 CPU；漏站重走时新页重新冻结
   assert.match(src, /const freezeGameLoop = \(target\) =>[\s\S]{0,260}window\.__focusOriginalRaf[\s\S]{0,120}window\.requestAnimationFrame = \(\) => 0;/);
   assert.match(src, /await freezeGameLoop\(page\);/);
-  assert.match(src, /page = await openScene\(context, scene\);\s*\n\s*if \(reusable\) sharedPage = page;\s*\n\s*await freezeGameLoop\(page\);/);
+  assert.match(
+    src,
+    /page = await openScene\(context, scene\);\s*\n\s*if \(ORDER_ONLY\) await disableOrderMotion\(page\);\s*\n\s*if \(reusable\) sharedPage = page;\s*\n\s*await freezeGameLoop\(page\);/
+  );
 });
 
 test("顺序档同夹具场景复用基线页：只做浮层回收与动作、逐场景清残状态（0.11.524/0.11.525/0.11.527）", () => {
@@ -392,10 +397,12 @@ test("title 页内读档转基线页：重启主循环、拨回聚焦起点、�
   assert.match(src, /api\.modules\.main\.loadGame\(\)/);
   assert.match(src, /api\.modules\.main\.loadRender\(\)/);
   assert.equal(/await api\.modules\.main\.loadGame\(\)[\s\S]{0,120}await api\.modules\.main\.loadRender\(\)/.test(src), false);
-  // 读档后按与 enterGame eagerUi 同口径撤门闩、消费装饰图占位、补五点采样、等 deferred CSS / 布局 / HUD 稳定。
+  // 读档后按与 enterGame eagerUi 同口径撤门闩、消费装饰图占位、挂 deferred CSS link（先发请求不等结果）、
+  // 补五点采样；先等 HUD 懒包/稳定窗，再等 deferred CSS 生效与两帧几何稳定（0.11.529 重排，让 CSS 下载与 HUD 等待重叠）。
   assert.match(src, /document\.body\.classList\.remove\("class-pending", "class-revealing"\);/);
   assert.match(src, /window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};/);
-  assert.match(src, /await ensureDeferredCss\(page\);[\s\S]{0,900}await waitForHudSettled\(page\);/);
+  assert.match(src, /link\.dataset\.deferredCss = "1";\s*\n\s*link\.href = "game-deferred\.css\?v=e2e";\s*\n\s*document\.head\.appendChild\(link\);/);
+  assert.match(src, /await waitForHudSettled\(page\);\s*\n\s*await waitForDeferredCss\(page\);/);;
   // 仅顺序档 title 且「后面还有可复用场景」才转；失败只 warn 并关页，让下一场景按原逻辑新开基线页。
   assert.match(src, /const laterReusable =\s*\n\s*ORDER_ONLY && scene === "title" && !sharedPage && EXEC_SCENES\.slice\(EXEC_SCENES\.indexOf\(scene\) \+ 1\)\.some\(\(item\) => canReuseBaselinePage\(item\)\);/);
   assert.match(src, /await enterBaselineFixture\(page\);\s*\n\s*sharedPage = page;/);
@@ -421,4 +428,25 @@ test("顺序档开店等 shop-ui 两帧 scrollIntoView 落完再冻结 rAF，消
   assert.equal((src.match(/await openShopCard\(page\);/g) || []).length, 4);
   assert.equal((src.match(/await page\.keyboard\.press\("KeyF"\);/g) || []).length, 1);
   assert.equal(src.includes("pressShopKey"), false);
+});
+
+test("顺序档门禁再提速：停动效、TAB_STEP 预注入、读档前同步准备合并（0.11.529）", () => {
+  // 0.11.529：顺序档只量静态 DOM 焦点顺序/几何，先停掉生产 CSS 动画/过渡/平滑滚动；
+  // 否则无头软件光栅下即使主循环冻结，图片/盒阴影/背景动画仍持续烧 CPU（实测单档省约 1.3s CPU、四档墙钟约 2.3s）。
+  assert.match(src, /const ORDER_MOTION_CSS = "\*,\*::before,\*::after\{animation:none!important;transition:none!important;scroll-behavior:auto!important\}"/);
+  assert.match(src, /if \(ORDER_ONLY\) await disableOrderMotion\(page\);/);
+  assert.match(src, /await page\.addStyleTag\(\{ content: ORDER_MOTION_CSS \}\);/);
+  assert.match(src, /if \(page\.__focusMotionOff\) return;/);
+  // 普通截图型 qa:focus 不注入：仍按真实动画/过渡帧截图判焦点环可见性。
+  assert.equal((src.match(/await disableOrderMotion\(page\);/g) || []).length, 2);
+
+  // TAB_STEP 函数体每页注入一次，逐站只传短表达式调用；原实现每站重新序列化/编译整段函数。
+  assert.match(src, /if \(!page\.__focusTabStepInstalled\) \{\s*\n\s*await page\.evaluate\(`window\.__focusTabStep = \$\{TAB_STEP\.toString\(\)\};`\);\s*\n\s*page\.__focusTabStepInstalled = true;/);
+  assert.match(src, /const step = await page\.evaluate\("window\.__focusTabStep\(\)"\);/);
+  assert.equal(/const step = await page\.evaluate\(TAB_STEP\);/.test(src), false);
+
+  // 读档前的还原 rAF / 写存档 / 重启主循环 / 焦点归零合并为一次 page.evaluate（原为四次往返）。
+  assert.match(src, /const api = window\.__ONEKNIFE_E2E__;[\s\S]{0,900}api\.modules\.main\.restartFrame\(\);[\s\S]{0,900}localStorage\.setItem\(key, JSON\.stringify\(save\)\);[\s\S]{0,900}document\.body\.removeAttribute\("tabindex"\);/);
+  // 转换后立即再冻结主循环，后续复用场景 reset/打开/长按不再逐帧画世界。
+  assert.match(src, /await enterBaselineFixture\(page\);\s*\n\s*sharedPage = page;\s*\n\s*\/\/ 转换时重启的主循环[\s\S]{0,120}await freezeGameLoop\(page\);/);
 });

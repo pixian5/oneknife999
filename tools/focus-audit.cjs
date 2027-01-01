@@ -19,7 +19,7 @@
 // 退出码：0 全过；1 有「无可见焦点指示」的元素；2 环境不满足（本地服务没起）。
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("../tests/browser-options.cjs");
-const { enterGame, ensureDeferredCss } = require("../tests/game-entry.cjs");
+const { enterGame, waitForDeferredCss } = require("../tests/game-entry.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -32,6 +32,17 @@ const ORDER_STRICT = process.env.ORDER_STRICT === "1";
 // 0.11.523：顺序档（门禁）已提前消费装饰图补水，稳定窗可收紧到 100ms；普通截图型 qa:focus
 // 仍保留 250ms，避免图片解码与首次布局变化落进失焦/聚焦两张截图的间隔造成假通过。
 const HUD_STABLE_MS = ORDER_ONLY ? 100 : 250;
+// 0.11.529：顺序档（门禁）只量静态键盘焦点顺序与几何，不判动画/过渡帧。
+// 生产 HUD 上药水脉冲、首领红点、日志入场等 CSS 动画在无头软件光栅下每帧都要重绘，
+// 即使主循环已冻结仍持续吃掉近 1 核 CPU（实测单档 pause-sheet 打开从 709ms CPU 降到 187ms）。
+// 这里仅在 ORDER_ONLY 量具页里停掉动画/过渡并关掉平滑滚动，不改 DOM、可聚焦性、页面最终布局与焦点环；
+// 普通截图型 qa:focus 保持原样，仍按真实渲染帧验「焦点指示在屏幕上可见」。
+const ORDER_MOTION_CSS = "*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}";
+async function disableOrderMotion(page) {
+  if (page.__focusMotionOff) return;
+  await page.addStyleTag({ content: ORDER_MOTION_CSS });
+  page.__focusMotionOff = true;
+}
 // 逐站打印 Tab 序列，用来回答「这一下 Tab 到底跳到哪」。
 const ORDER_VERBOSE = process.env.ORDER_VERBOSE === "1";
 // 0.11.497：逐站清单落盘。给了这个参数才写文件，平时不多产生文件。
@@ -312,8 +323,8 @@ const DOM_DISABLED_KEYS = () => {
 // 用同一份实现，免得「测试证明的是另一份逻辑」。
 // 五点 = 中心 + 四角内收 15%：只量中心会漏「中心可点、边缘被别的层压住」（按钮下半截被 sticky
 // 标题条压住、卡片只盖住左半边），那种情况下玩家点在边缘点不动。
-const COVER_SAMPLE = (el) => {
-  const rect = el.getBoundingClientRect();
+const COVER_SAMPLE = (el, knownRect) => {
+  const rect = knownRect || el.getBoundingClientRect();
   const chainOf = (hit) => {
     // 0.11.497：把命中元素的祖先链一起带上，才能看出是谁盖的。
     const chain = [];
@@ -340,6 +351,17 @@ const COVER_SAMPLE = (el) => {
     [0.15, 0.85, "左下"],
     [0.85, 0.85, "右下"]
   ];
+  // 0.11.529：裁剪祖先列表只算一次，五点共用。原实现把 getComputedStyle/getBoundingClientRect 放进
+  // 五点循环里重复算 5 遍；四档并行门禁每档 100+ 站，这是逐站 CPU 的明显大头，结果口径完全不变。
+  const clipAncestors = [];
+  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+    const cs = getComputedStyle(node);
+    const clipsX = cs.overflowX !== "visible";
+    const clipsY = cs.overflowY !== "visible";
+    if (!clipsX && !clipsY) continue;
+    const box = node.getBoundingClientRect();
+    clipAncestors.push({ clipsX, clipsY, left: box.left, right: box.right, top: box.top, bottom: box.bottom });
+  }
   const hits = [];
   for (const [gx, gy, tag] of pts) {
     const px = rect.x + rect.width * gx;
@@ -351,13 +373,11 @@ const COVER_SAMPLE = (el) => {
     // 落在 #regionList 可视框（宽 192）之外被裁，右侧两个采样点自然命中旁边的装备卡，
     // 若按「被盖住」判红就是假红：玩家看得见的左半截完好，右半截本来就该不可见。
     let clipped = false;
-    for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
-      const cs = getComputedStyle(node);
-      const clipsX = cs.overflowX !== "visible";
-      const clipsY = cs.overflowY !== "visible";
-      if (!clipsX && !clipsY) continue;
-      const box = node.getBoundingClientRect();
-      if ((clipsX && (px < box.left || px >= box.right)) || (clipsY && (py < box.top || py >= box.bottom))) {
+    for (const clip of clipAncestors) {
+      if (
+        (clip.clipsX && (px < clip.left || px >= clip.right)) ||
+        (clip.clipsY && (py < clip.top || py >= clip.bottom))
+      ) {
         clipped = true;
         break;
       }
@@ -459,7 +479,7 @@ const TAB_STEP = () => {
     // 焦点环画在卡片 sticky 标题背后——玩家看不见自己停在哪。
     // 0.11.499：改用五点采样（见 COVER_SAMPLE）。页内函数在 enterGame 之后注入，
     // 万一没注入（测试环境异常）就退回「不判遮挡」，不让量具自己崩。
-    covered: (typeof window.__focusCoverSample === "function" ? window.__focusCoverSample(el) : "")
+    covered: (typeof window.__focusCoverSample === "function" ? window.__focusCoverSample(el, rect) : "")
   };
 };
 
@@ -568,42 +588,38 @@ async function enterAbyssFixture(page) {
 // 后续 13 个复用场景（hud/各叠层/详情条/abyss-choice）全部吃这张页，省掉整页 newPage + goto + 冷启动。
 // 只走测试桥已经透出的生产 loadGame / loadRender；读取/状态机/落图/HUD 渲染与正常读档同一条路径。
 async function enterBaselineFixture(page) {
-  // title 量完后主循环冻结了 rAF（freezeGameLoop）；读档要跑首帧门闩/布局/deferred CSS 稳定帧，先还原。
-  await page.evaluate(() => {
-    if (window.__focusOriginalRaf) {
-      window.requestAnimationFrame = window.__focusOriginalRaf;
-      window.__focusOriginalRaf = null;
-    }
-  });
   const save = makeSave();
+  // 0.11.529：把读档前的同步准备合并成一次 evaluate（原为还原 rAF / 写存档 / 焦点归零 / 重启主循环四次往返）。
+  // - 还原 title 量完后被 freezeGameLoop 换掉的 rAF；
+  // - 写 mage 基线存档；
+  // - title 的 modal-focus 已把焦点放进 #classModal；loadGame 把它藏起来后 Chromium 的顺序聚焦起点
+  //   会卡在隐藏的模态按钮位置，随后 Tab 落空（0.11.528 实测 hud 首圈只量到 1 站 @body 并触发整页重开）。
+  //   先给 body 显式 tabindex=-1 并 focus，把顺序聚焦起点拨回文档开头（与新开基线页首次 Tab 落点一致）。
+  // - 主循环已停（freezeGameLoop 期间挂起的下一帧被替换成 ()=>0）；先重启生产 frame 循环再读档，
+  //   否则 releaseClassPending 虽会直接 renderAll 一次，但后续 HUD 懒包/首帧永远不会再跑（0.11.528 实测 8s 超时）。
   await page.evaluate(
     ({ key, save }) => {
+      const api = window.__ONEKNIFE_E2E__;
+      if (!api?.modules?.main?.restartFrame) throw new Error("title 页缺少 e2e 主循环重启桥，无法转基线页");
+      if (window.__focusOriginalRaf) {
+        window.requestAnimationFrame = window.__focusOriginalRaf;
+        window.__focusOriginalRaf = null;
+      }
+      api.modules.main.restartFrame();
       localStorage.setItem(key, JSON.stringify(save));
       sessionStorage.setItem("__focusSeeded", "1");
+      document.body.setAttribute("tabindex", "-1");
+      document.body.focus({ preventScroll: true });
+      // 借 tabindex 只为把顺序聚焦起点拨回文档开头；属性必须立刻摘掉，否则后续场景里
+      // 主循环的 body.focus() 会从「空操作」变成真把焦点抢回 body，焦点陷阱一圈全部错位一站（0.11.528 实测）。
+      document.body.removeAttribute("tabindex");
+      return { ok: true };
     },
     { key: SAVE_KEY, save }
   );
   // 注意：loadGame / loadRender 分两次 page.evaluate 调用并把结果包成普通对象返回。
   // 合在一个 async evaluate 里串着 await 再调用 renderAll，Playwright 偶发报
   // `Resulting promise was garbage collected.`（0.11.528 首版实测），拆开各自 await 稳定。
-  // 0.11.528：title 的 modal-focus 已把焦点放进 #classModal；loadGame 把它藏起来后 Chromium 的
-  // 顺序聚焦起点会卡在隐藏的模态按钮位置，随后 Tab 落空（实测 hud 首圈只量到 1 站 @body 并触发整页重开）。
-  // 先给 body 显式 tabindex=-1 并 focus，把顺序聚焦起点拨回文档开头（与新开基线页首次 Tab 落点一致）。
-  await page.evaluate(() => {
-    document.body.setAttribute("tabindex", "-1");
-    document.body.focus({ preventScroll: true });
-    // 借 tabindex 只为把顺序聚焦起点拨回文档开头；属性必须立刻摘掉，否则后续场景里
-    // 主循环的 body.focus() 会从「空操作」变成真把焦点抢回 body，焦点陷阱一圈全部错位一站（0.11.528 实测）。
-    document.body.removeAttribute("tabindex");
-  });
-  // title 页量完后主循环已停（freezeGameLoop 期间挂起的下一帧被替换成 ()=>0）；先重启生产 frame 循环，
-  // 再读档——否则 releaseClassPending 虽会直接 renderAll 一次，但后续 HUD 懒包/首帧永远不会再跑（0.11.528 实测 8s 超时）。
-  await page.evaluate(() => {
-    const api = window.__ONEKNIFE_E2E__;
-    if (!api?.modules?.main?.restartFrame) throw new Error("title 页缺少 e2e 主循环重启桥，无法转基线页");
-    api.modules.main.restartFrame();
-    return { ok: true };
-  });
   const loaded = await page.evaluate(async () => {
     const api = window.__ONEKNIFE_E2E__;
     if (!api?.modules?.main?.loadGame) throw new Error("title 页缺少 e2e 读档桥，无法转基线页");
@@ -617,7 +633,10 @@ async function enterBaselineFixture(page) {
     const module = await api.modules.main.loadRender();
     return { ok: Boolean(module) };
   });
-  // 与 enterGame 的 eagerUi 分支同口径：撤首屏门闩、消费装饰图占位，再等布局与 HUD 稳定。
+  // 与 enterGame 的 eagerUi 分支同口径：撤首屏门闩、消费装饰图占位。
+  // 0.11.529：deferred CSS link 的挂载也并进这次 evaluate（与 tests/game-entry.cjs 的 ensureDeferredCss 同 URL 同口径）：
+  // 先只插 link 不等加载，紧接着等 HUD 懒包/稳定窗，让 CSS 下载与 render-hud 加载重叠；
+  // HUD 落定后再等 CSS 规则生效与两帧几何稳定。title 页 eagerUi 通常已挂好 link，这里只是兜底。
   await page.evaluate(() => {
     const api = window.__ONEKNIFE_E2E__;
     document.body.classList.remove("class-pending", "class-revealing");
@@ -628,11 +647,19 @@ async function enterBaselineFixture(page) {
         img.removeAttribute(attr);
       }
     }
+    if (!document.querySelector('link[data-deferred-css="1"]')) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.dataset.deferredCss = "1";
+      link.href = "game-deferred.css?v=e2e";
+      document.head.appendChild(link);
+    }
     api.testApi.renderAll();
     return { ok: true };
   });
   await page.evaluate(`window.__focusCoverSample = ${COVER_SAMPLE.toString()};`);
-  await ensureDeferredCss(page);
+  await waitForHudSettled(page);
+  await waitForDeferredCss(page);
   await page
     .waitForFunction(
       () => {
@@ -652,7 +679,6 @@ async function enterBaselineFixture(page) {
       { timeout: 30000, polling: 50 }
     );
   await page.waitForFunction(() => document.documentElement.dataset.objectiveDock === "1", { timeout: 5000 }).catch(() => {});
-  await waitForHudSettled(page);
 }
 
 async function resetSharedScene(page, { keepBlade = false } = {}) {
@@ -796,9 +822,16 @@ async function recordTabOrder(page) {
   const steps = [];
   // 先按 DOM 顺序给当前浮层的可聚焦元素定 key，Tab 序列才能和「漏站」对差一一对齐。
   await page.evaluate(MARK_FOCUSABLES);
+  // 0.11.529：TAB_STEP 函数体按页注入一次，之后每站只回传一行短表达式调用。
+  // 原实现每站 `page.evaluate(TAB_STEP)` 都把整段函数源码重新序列化、在页内重新编译一遍，
+  // 四档并行 470+ 站累积成可观的 Node/浏览器 CPU；判定逻辑本身一字不变。
+  if (!page.__focusTabStepInstalled) {
+    await page.evaluate(`window.__focusTabStep = ${TAB_STEP.toString()};`);
+    page.__focusTabStepInstalled = true;
+  }
   for (let i = 0; i < MAX_TABS; i += 1) {
     await page.keyboard.press("Tab");
-    const step = await page.evaluate(TAB_STEP);
+    const step = await page.evaluate("window.__focusTabStep()");
     // 0.11.490：焦点掉到 body（陷阱没装 / 漏了这一层）时 TAB_STEP 返回 null，原来直接 break——
     // 报告只剩「2 站、两站不判」照样全绿，而屏幕上已经是完全没有焦点框的状态。
     // 这里补一条哨兵站再收工，让逃逸检测能看见它。
@@ -1294,6 +1327,7 @@ async function main() {
       }
       throw error;
     }
+    if (ORDER_ONLY) await disableOrderMotion(page);
     if (reusable && !sharedPage) sharedPage = page;
     if (reusable) {
       // 面板隐藏时浏览器会记住内部滚动位置，hide 状态重置 scrollTop 不生效；重新打开后
@@ -1327,6 +1361,7 @@ async function main() {
           // 漏站复走仍换一张全新页，隔离上一次 Tab 留下的焦点/滚动状态；若是复用页则换新后继续作为后续基线。
           await closeScenePage(page);
           page = await openScene(context, scene);
+          if (ORDER_ONLY) await disableOrderMotion(page);
           if (reusable) sharedPage = page;
           await freezeGameLoop(page);
           await page.evaluate(() => document.body.focus?.());
@@ -1371,6 +1406,8 @@ async function main() {
         try {
           await enterBaselineFixture(page);
           sharedPage = page;
+          // 转换时重启的主循环只服务读档/HUD 建页；进入复用场景前立刻再冻结，后续 reset/打开/长按全程不逐帧画世界。
+          await freezeGameLoop(page);
         } catch (error) {
           console.warn(`[focus] title 页内读档转基线失败，回退新开基线页：${error?.message || error}`);
           await closeScenePage(page);

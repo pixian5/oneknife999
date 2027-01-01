@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.529 — 待发布
+
+- 门禁停动效与调用瘦身：`ORDER_ONLY` 量具页注入 `ORDER_MOTION_CSS` 停掉生产 CSS 动画/过渡/平滑滚动（核心收益，单档 CPU −21%、四档 A/B wall −15%~−17.5%）；`TAB_STEP` 按页注入一次、`COVER_SAMPLE` 裁剪祖先 hoist 并复用 rect、读档前同步准备合并、deferred CSS 与 HUD 稳定窗重叠、转换后立即冻结主循环；生产 `main.js`/e2e-bridge 未改（pauseFrame 试验无收益且会卡 HUD 懒包，已回退）；四档门禁 wall 13,924→12,520ms（−10.1%）、diff 0/0/0/0，单测 992，首屏 75,598B 余量 1,402B
+
 ## 0.11.528 — 待发布
 
 - 门禁 `title` 页内读档转基线页：顺序档 `title` 量完不关页，页内写基线存档并经 e2e 桥 `restartFrame/loadGame/loadRender` 走生产读档转基线页，后续 13 场景复用同一页；单档 5,047–5,485ms，四档门禁两次 wall 13,323 / 14,308ms（0.11.527 14,960/16,157ms）、diff 0/0/0/0；另修开店两帧 scrollIntoView 与冻结 rAF 竞态（openShopCard）；单测 991，首屏 75,562B 余量 1,438B
