@@ -680,6 +680,38 @@ test("goldShortfall：按任意商品价格报「还差几只」，价格缺省�
   assert.equal(mapGoldPerKill(undefined), 0);
 });
 
+// 0.11.548：深层难度档金币系数（烬火 ×1.15 / 灰烬 ×1.4）必须进「单只怪金币均值」，
+// 否则商店「还差 N 只」与复活提示会按未加成金币多报；猎金祝福仍按原口径不提前计入。
+test("mapGoldPerKill：深层按当前难度档金币系数折算单只均值，主线与未解锁档不变", async () => {
+  const { mapGoldPerKill } = await import("../../game/src/death-cause.js");
+  const { setState } = await import("../../game/src/runtime.js");
+  const map = { id: "abyss-F40", abyssFloor: 40, monsterTypes: [{ gold: 100 }, { gold: 100 }] };
+  // 显式参数：不与全局存档耦合
+  assert.equal(mapGoldPerKill({ monsterTypes: [{ gold: 100 }] }, { floor: 20, tierId: "ember" }), 115);
+  assert.equal(mapGoldPerKill({ monsterTypes: [{ gold: 100 }] }, { floor: 20, tierId: "ashen" }), 140);
+  // 不在深层时难度系数不生效；未知档位按 ×1
+  assert.equal(mapGoldPerKill({ monsterTypes: [{ gold: 100 }] }, { floor: 0, tierId: "ashen" }), 100);
+  assert.equal(mapGoldPerKill({ monsterTypes: [{ gold: 100 }] }, { floor: 20, tierId: "unknown" }), 100);
+  // 逐只取整后再平均，与击杀结算的 Math.round(gold * mult) 同口径
+  assert.equal(mapGoldPerKill({ monsterTypes: [{ gold: 10 }, { gold: 11 }] }, { floor: 40, tierId: "ember" }), 13);
+  // 运行时从 state.difficulty + 通关数/深层纪录解析难度：未解锁的灰烬回退常规
+  const mapProgress = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`stage_${i + 1}`, { completed: true }]));
+  setState({ difficulty: "ashen", abyssBest: 40, mapProgress });
+  try {
+    assert.equal(mapGoldPerKill(map), 140);
+    assert.equal(mapGoldPerKill({ ...map, abyssFloor: 0 }), 100);
+    // 复活提示走同一条 mapGoldPerKill：72 金 / 每只 14 金 → 还差 6 只（旧口径 10 金/只 → 8 只）
+    const { reviveTip } = await import("../../game/src/death-cause.js");
+    const rows = Array.from({ length: 8 }, (_, i) => ({ killer: i % 2 ? "中毒" : "沙蝎王", mapId: "abyss-F40" }));
+    const deep = { id: "abyss-F40", abyssFloor: 40, monsterTypes: [{ gold: 10 }] };
+    assert.equal(reviveTip(rows, { gold: 0 }, [], 38, deep), "备解毒药 · 本图连死 8 次 · 打怪攒药钱 · 还差 6 只");
+  } finally {
+    setState({ difficulty: "ashen", abyssBest: 0, mapProgress: {} });
+    assert.equal(mapGoldPerKill(map), 100, "灰烬未解锁时应回退常规 ×1");
+    setState(null);
+  }
+});
+
 test("causeLineText：≥2 类死法报前两类「主要死法」，只有一类沿用「主要死因」", async () => {
   const { causeLineText } = await import("../../game/src/death-cause.js");
   const d = (killer, underfoot = null) => ({ killer, underfoot });

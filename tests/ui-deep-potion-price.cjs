@@ -146,6 +146,77 @@ function potionRowText(page) {
       `深层 50 金缺口应按 72 算：单只 ${deepShort.per} 金，实测：${deepShort.poor.title}`
     );
 
+    // 0.11.548：深层难度档金币系数必须进商店/复活「还差 N 只」——
+    // 灰烬 ×1.4 下真实击杀金币更高，缺口只数必须按加成后单只均值算，旧口径会多报一只。
+    const ashenShort = await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__;
+      const st = api.testApi.state();
+      const map = api.modules.runtime.activeMap();
+      const list = Array.isArray(map?.monsterTypes) ? map.monsterTypes : [];
+      const rawPer = list.length
+        ? Math.max(1, Math.round(list.reduce((sum, m) => sum + Math.max(0, Number(m?.gold) || 0), 0) / list.length))
+        : 0;
+      const ashenPer = list.length
+        ? Math.max(
+            1,
+            Math.round(
+              list.reduce((sum, m) => sum + Math.round(Math.max(0, Number(m?.gold) || 0) * 1.4), 0) / list.length
+            )
+          )
+        : 0;
+      const oldWeapon = st.player.equipment?.weapon;
+      const oldScroll = st.player.reforgeScroll;
+      st.player.equipment = st.player.equipment || {};
+      st.player.equipment.weapon = {
+        id: "ui-ashen-reforge",
+        slot: "weapon",
+        name: "灰烬试刃",
+        attack: 10,
+        enhance: 20,
+        affixes: [{ key: "attack", label: "攻击", value: 1 }]
+      };
+      st.player.reforgeScroll = 1;
+      st.player.gold = 0;
+      st.difficulty = "ashen";
+      api.testApi.renderAll();
+      const ashenTitle = document.querySelector('#shopReforge [data-reforge="weapon"]')?.getAttribute("title") || "";
+      st.difficulty = "normal";
+      api.testApi.renderAll();
+      const normalTitle = document.querySelector('#shopReforge [data-reforge="weapon"]')?.getAttribute("title") || "";
+      if (oldWeapon) st.player.equipment.weapon = oldWeapon;
+      else delete st.player.equipment.weapon;
+      st.player.reforgeScroll = oldScroll ?? 0;
+      st.player.gold = 5000;
+      st.player.potion = 0;
+      api.testApi.renderAll();
+      return { rawPer, ashenPer, ashenTitle, normalTitle };
+    });
+    const reforgeCost = 120 + 40 * 20 + 60; // 基础价 120 + 强化 20 步 800 + 1 条词缀 60
+    const needText = (per) => {
+      const need = Math.ceil(reforgeCost / per);
+      return `还差 ${need > 9 ? "9+" : need} 只`;
+    };
+    assert.ok(ashenShort.rawPer > 0 && ashenShort.ashenPer > ashenShort.rawPer, `深层单只金币应随难度档上升：${JSON.stringify(ashenShort)}`);
+    assert.notEqual(
+      needText(ashenShort.rawPer),
+      needText(ashenShort.ashenPer),
+      `测试重铸价必须能区分两档只数口径：${JSON.stringify(ashenShort)}`
+    );
+    assert.match(
+      ashenShort.ashenTitle,
+      new RegExp(needText(ashenShort.ashenPer).replace(/\+/g, "\\+")),
+      `灰烬深层重铸缺口须按 ×1.4 单只金币算（应含 ${needText(ashenShort.ashenPer)}，raw ${needText(ashenShort.rawPer)}）：${ashenShort.ashenTitle}`
+    );
+    assert.ok(
+      !ashenShort.ashenTitle.includes(needText(ashenShort.rawPer)),
+      `灰烬深层不能沿用常规档多报只数：${ashenShort.ashenTitle}`
+    );
+    assert.match(
+      ashenShort.normalTitle,
+      new RegExp(needText(ashenShort.rawPer).replace(/\+/g, "\\+")),
+      `常规档深层缺口仍按原均值（应含 ${needText(ashenShort.rawPer)}）：${ashenShort.normalTitle}`
+    );
+
     // B. 真点单瓶：扣 72，不是 90
     const before = await page.evaluate(() => {
       const state = window.__ONEKNIFE_E2E__.testApi.state();

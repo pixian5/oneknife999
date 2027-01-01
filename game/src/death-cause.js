@@ -9,6 +9,9 @@
 
 import { EQUIPMENT_SLOTS, enhanceQuote, POTION_PRICE, potionPriceFor } from "./config.js";
 import { keyLabel } from "./keybinds.js";
+// 0.11.548：深层难度档金币系数与难度解析统一走 endgame.js，避免和击杀结算各算一套。
+import { clearedMapCount, deepGoldMult, resolveDifficulty } from "./endgame.js";
+import { state } from "./runtime.js";
 
 /**
  * 取出现次数最多的死因。
@@ -220,11 +223,23 @@ export function canAffordPotion(player, price = REVIVE_POTION_PRICE) {
  * @param {{gold?: number}} [player]
  * @returns {string}
  */
-export function mapGoldPerKill(map) {
+export function mapGoldPerKill(map, { floor, tierId } = {}) {
   // 地图的怪表叫 `monsterTypes`（createEntities 也从这里取 baseType）；`monsters` 是实体列表，不在图定义上。
   const list = Array.isArray(map?.monsterTypes) ? map.monsterTypes : [];
   if (!list.length) return 0;
-  const total = list.reduce((sum, monster) => sum + Math.max(0, Number(monster?.gold) || 0), 0);
+  // 0.11.548：深层击杀金币按难度档加成（烬火 ×1.15 / 灰烬 ×1.4，见 main.js 的 tierGold），
+  // 商店与复活提示的「还差 N 只」必须用同一口径，否则深层会稳稳多报一只。
+  // 不在深层（层级 0）时倍率恒为 1；未解锁档位由 resolveDifficulty 回退常规，和进图结算一致。
+  const depth = Math.max(0, Math.floor(Number(floor == null ? map?.abyssFloor : floor) || 0));
+  const resolvedTier = tierId == null
+    ? resolveDifficulty(state?.difficulty, clearedMapCount(state?.mapProgress), state?.abyssBest || 0).id
+    : tierId;
+  const tierGold = deepGoldMult(depth, resolvedTier);
+  const total = list.reduce((sum, monster) => {
+    const base = Math.max(0, Number(monster?.gold) || 0);
+    // 倍率为 1 时保留旧口径（不额外逐只取整）；有倍率时按击杀结算 Math.round(gold * mult) 逐只取整。
+    return sum + (tierGold === 1 ? base : Math.round(base * tierGold));
+  }, 0);
   // 取均值：同图各怪金币差不大（typeIndex 每档只差 1.125），均值最贴近「杀一只大概多少」。
   // 没吃到「猎金」祝福时这是下限，报出来的只数偏保守——宁可比实际多算一只，不让玩家空手跑一趟。
   return Math.max(1, Math.round(total / list.length));
