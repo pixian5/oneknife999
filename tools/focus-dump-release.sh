@@ -16,6 +16,10 @@
 # 同时写进收据 `durationsMs` / `totalMs`，并把每次 PASS 的摘要追加到 `dist/focus-gate-history.jsonl`（本地趋势，进 .gitignore）。
 # 由来：四档门禁约 180–210s，是发布链最重的一步；「再加档位/再加场景前先量清楚现在多慢」不能只靠记忆里的「大概 200 秒」。
 #
+# 0.11.516：四档严格档两路并行（FOCUS_GATE_JOBS，默认 2；=1 退回串行）。
+# 由来：0.11.515 四档 224s、每档 ~55s，剖面里大头是逐场景进场启动与固定等待，2 核上 CPU 大半在等。
+# 两路并行后收据/历史新增 `wallMs`（整段严格档墙钟），`totalMs` 仍是各档耗时之和（口径不变，跨版本可比）。
+#
 # 用法：
 #   bash tools/focus-dump-release.sh                       # 默认四档：1280x800,320x480,844x390,390x844
 #   FOCUS_VIEWPORTS=1280x800,320x480 bash tools/focus-dump-release.sh   # 只跑两档（快速自查）
@@ -81,30 +85,90 @@ IFS=',' read -r -a VP_LIST <<< "$VIEWPORTS"
 AUDIT_FAIL=()
 DUR_PAIRS=()
 TOTAL_MS=0
-for VP in "${VP_LIST[@]}"; do
-  VP="$(printf '%s' "$VP" | tr -d ' ')"
-  [ -z "$VP" ] && continue
-  echo "[focus-release] 严格档 $VP（默认全量场景）"
+# 0.11.516：四档严格档改成可并行（默认 2 路，FOCUS_GATE_JOBS=1 退回旧的逐档串行）。
+# 由来：剖面显示每档 ~55s 里大头是每个场景 ~2.2s 的进场启动 + 固定等待，2 核上单进程时 CPU 大半在等；
+# 每档用不同视口、各自写自己的 dump/归档文件，互不共享状态，可以同时跑。
+# 输出顺序仍按视口原顺序收拢（作业日志写文件、批次结束后按序打印），日志格式与串行时逐字一致。
+JOBS="${FOCUS_GATE_JOBS:-2}"
+case "$JOBS" in ''|*[!0-9]*|0) JOBS=1 ;; esac
+WALL_T0="$(date +%s%N)"
+
+run_strict_job() {
+  local vp="$1"
+  local log="$ROOT/.tmp-logs/focus-release-$vp.log"
+  local res="$ROOT/.tmp-logs/focus-release-$vp.res"
   # 0.11.512：每档严格档耗时（毫秒），进日志 / 收据 / 历史
   T0="$(date +%s%N)"
-  ORDER_STRICT=1 ORDER_VIEWPORT="$VP" ONEKNIFE_URL="http://127.0.0.1:$PORT/?e2e=1" \
-    node tools/focus-audit.cjs --order --archive --dump="$ROOT/.tmp-logs/focus-release-$VP.json"
-  RC=$?
+  ORDER_STRICT=1 ORDER_VIEWPORT="$vp" ONEKNIFE_URL="http://127.0.0.1:$PORT/?e2e=1" \
+    node tools/focus-audit.cjs --order --archive --dump="$ROOT/.tmp-logs/focus-release-$vp.json" >"$log" 2>&1
+  local rc=$?
   T1="$(date +%s%N)"
   VP_MS=$(( (T1 - T0) / 1000000 ))
+  printf '%s %s\n' "$rc" "$VP_MS" >"$res"
+}
+
+collect_strict_job() {
+  local vp="$1"
+  VP="$vp"
+  local log="$ROOT/.tmp-logs/focus-release-$vp.log"
+  local res="$ROOT/.tmp-logs/focus-release-$vp.res"
+  local rc=1 ms=0
+  if [ -f "$res" ]; then
+    read -r rc ms <"$res"
+  fi
+  echo "[focus-release] 严格档 $VP（默认全量场景）"
+  [ -f "$log" ] && cat "$log"
+  VP_MS="$ms"
   TOTAL_MS=$(( TOTAL_MS + VP_MS ))
   DUR_PAIRS+=("$VP=${VP_MS}ms")
   echo "[focus-release] 严格档 $VP 耗时 ${VP_MS}ms"
-  if [ "$RC" != "0" ]; then
-    echo "[focus-release] $VP 严格档没通过（站点/漏站/遮挡等），退出码 $RC"
+  if [ "$rc" != "0" ]; then
+    echo "[focus-release] $VP 严格档没通过（站点/漏站/遮挡等），退出码 $rc"
     AUDIT_FAIL+=("$VP")
   fi
+}
+
+STRICT_BATCH=()
+STRICT_PIDS=()
+flush_strict_batch() {
+  local i
+  for i in "${!STRICT_PIDS[@]}"; do
+    wait "${STRICT_PIDS[$i]}" 2>/dev/null || true
+  done
+  for VP in "${STRICT_BATCH[@]}"; do
+    # collect_strict_job 内部按原变量名 VP/VP_MS 记账，保持 0.11.512 契约里的字面量不变
+    collect_strict_job "$VP"
+  done
+  STRICT_BATCH=()
+  STRICT_PIDS=()
+}
+
+if [ "$JOBS" -gt 1 ]; then
+  echo "[focus-release] 严格档并行 ${JOBS} 路（FOCUS_GATE_JOBS=1 可退回串行）"
+fi
+for VP in "${VP_LIST[@]}"; do
+  VP="$(printf '%s' "$VP" | tr -d ' ')"
+  [ -z "$VP" ] && continue
+  rm -f "$ROOT/.tmp-logs/focus-release-$VP.res"
+  STRICT_BATCH+=("$VP")
+  run_strict_job "$VP" &
+  STRICT_PIDS+=($!)
+  if [ "${#STRICT_BATCH[@]}" -ge "$JOBS" ]; then
+    flush_strict_batch
+  fi
 done
+flush_strict_batch
+
+WALL_T1="$(date +%s%N)"
+WALL_MS=$(( (WALL_T1 - WALL_T0) / 1000000 ))
 
 stop_server
 
 if [ "${#DUR_PAIRS[@]}" -gt 0 ]; then
   echo "[focus-release] 严格档耗时合计 ${TOTAL_MS}ms（${DUR_PAIRS[*]}）"
+fi
+if [ "$JOBS" -gt 1 ]; then
+  echo "[focus-release] 严格档墙钟 ${WALL_MS}ms（并行 ${JOBS} 路）"
 fi
 
 if [ "${#AUDIT_FAIL[@]}" -gt 0 ]; then
@@ -157,7 +221,7 @@ if [ "$GATE_FAIL" = "0" ]; then
   node -e '
     const fs = require("node:fs");
     const path = require("node:path");
-    const [file, version, sha, viewports, baselineRaw, durRaw] = process.argv.slice(1);
+    const [file, version, sha, viewports, baselineRaw, durRaw, wallRaw] = process.argv.slice(1);
     const baselines = {};
     for (const part of String(baselineRaw || "").split(";")) {
       const idx = part.indexOf("=");
@@ -169,15 +233,16 @@ if [ "$GATE_FAIL" = "0" ]; then
       if (idx > 0) durationsMs[part.slice(0, idx)] = parseInt(part.slice(idx + 1), 10) || 0;
     }
     const totalMs = Object.values(durationsMs).reduce((sum, ms) => sum + ms, 0);
+    const wallMs = parseInt(wallRaw, 10) || 0;
     const at = new Date().toISOString();
-    fs.writeFileSync(file, JSON.stringify({ version, artifactSha: sha, viewports, baselines, durationsMs, totalMs, at }, null, 2) + "\n");
+    fs.writeFileSync(file, JSON.stringify({ version, artifactSha: sha, viewports, baselines, durationsMs, totalMs, wallMs, at }, null, 2) + "\n");
     try {
       const history = path.join(path.dirname(file), "focus-gate-history.jsonl");
-      fs.appendFileSync(history, JSON.stringify({ version, sha: String(sha).slice(0, 12), viewports, totalMs, durationsMs, at }) + "\n");
+      fs.appendFileSync(history, JSON.stringify({ version, sha: String(sha).slice(0, 12), viewports, totalMs, wallMs, durationsMs, at }) + "\n");
     } catch (error) {
       // 历史只是趋势记录，写失败不影响门禁结论
     }
-  ' "$RECEIPT" "$(cat "$ROOT/VERSION")" "$ARTIFACT_SHA" "$VIEWPORTS" "$BASELINES" "$DURATIONS"
+  ' "$RECEIPT" "$(cat "$ROOT/VERSION")" "$ARTIFACT_SHA" "$VIEWPORTS" "$BASELINES" "$DURATIONS" "$WALL_MS"
   echo "[focus-release] 收据已写：$RECEIPT（产物 sha ${ARTIFACT_SHA:0:12} · 视口 $VIEWPORTS${BASELINES:+ · 基线 $BASELINES} · 耗时 ${TOTAL_MS}ms）"
   echo "[focus-release] PASS：各视口与上一版相比都没有消失站/新增漏站"
   exit 0

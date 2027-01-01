@@ -117,6 +117,11 @@ function makeAbyssSave() {
 
 function makeSave() {
   const save = JSON.parse(JSON.stringify(require("../saves/mage-100-complete.json")));
+  // 0.11.516：夹具里 1 号技能带 2.5 秒冷却，冷却中的技能键被 renderSkills 置 disabled，不进 DOM 可聚焦集。
+  // 无头页的 dt 只有墙钟 ~0.44 倍，这 2.5 秒冷却实际要 ~7.5 秒才掉完：于是「量到 40 站还是 41 站」
+  // 取决于页面加载快慢（串行 40、2 路并行偶发 41），四档 diff 会凭空冒出「消失站」假红。
+  // 量具只看布局与焦点顺序，夹具冷却清零，站点数固定（hud 1280×800 恒 41 站）。
+  save.player.cooldowns = (save.player.cooldowns || []).map(() => 0);
   save.currentMapId = "ash_outskirts";
   save.abyssFloor = 0;
   save.difficulty = "normal";
@@ -469,9 +474,12 @@ async function closeScenePage(page) {
 //   1) 走的时候只有 5 个技能键，走完 DOM 读成 6 个 → 第 6 站永远漏（实测 320×480「6雷狱」）；
 //   2) 走到一半按钮被换掉，预标 key 丢失、两个兄弟撞同一个补号 → 站点 38 / 去重 37。
 // 这里等「四个会异步长的容器数量连续 400ms 不变」再开始走，把「DOM 还在变」这个变量从测量里摘掉。
+// 0.11.516：把「技能键里 disabled 的个数」也算进签名（配合 makeSave 清零冷却 + waitForHudSettled 里的禁用守卫），
+// 让「有禁用键」也成为一种签名变化，不会在冷却中途被当成已稳定。
 const HUD_SIGNATURE = () =>
   [
     document.querySelectorAll("#skillBar>button.skill-button").length,
+    document.querySelectorAll("#skillBar>button.skill-button:disabled").length,
     document.querySelectorAll("#regionList>button.region-node").length,
     document.querySelectorAll("#equipmentGrid .equipment-slot").length,
     document.querySelectorAll("#inventoryGrid .bag-tools button").length
@@ -484,6 +492,12 @@ async function waitForHudSettled(page) {
         // 传进来的是函数源码：页内重新编译一份，避免依赖外部作用域。
         const signature = new Function(`return (${signatureSource})()`)();
         const state = window.__focusHudSettle || (window.__focusHudSettle = { sig: null, at: 0 });
+        // 0.11.516：只要还有冷却禁用的技能键就继续等——禁用键不进 Tab，此刻采样必然少站。
+        if (document.querySelectorAll("#skillBar>button.skill-button:disabled").length > 0) {
+          state.sig = null;
+          state.at = 0;
+          return false;
+        }
         if (state.sig !== signature) {
           state.sig = signature;
           state.at = Date.now();
@@ -670,7 +684,12 @@ async function openScene(context, scene) {
   await enterGame(page, BASE_URL);
   // 0.11.499：把五点采样函数带进页面（不用 addInitScript —— 同 context 里先注册者生效的老坑）。
   await page.evaluate(`window.__focusCoverSample = ${COVER_SAMPLE.toString()};`);
-  await page.waitForTimeout(500);
+  // 0.11.516：这里原来是一句固定 `waitForTimeout(500)`。0.11.500 加的 waitForHudSettled
+  // （「四个会异步长的容器数量连续 400ms 不变」）被错插进了上面 `scene === "title"` 分支里，
+  // 只在 title 那一档生效——其余 14 个场景从来没用过它。实测 2 路并行跑 hud 场景会量出 41 站
+  // （归档 40 站，「第 6 个技能键刚补上来」的老问题），就是因为这里还在靠固定 500ms 赌时序。
+  // 现在所有场景都走条件等待：签名稳定 400ms 才开走 Tab。
+  await waitForHudSettled(page);
   if (scene === "shop") {
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
@@ -1156,7 +1175,12 @@ async function main() {
         const { survivors, pinned: pinnedCount, demoted } = planArchivePrune(kept, keepRecent, isPinnedArchive, pinVersions);
         for (const item of kept) {
           if (survivors.has(item.file)) continue;
-          require("node:fs").unlinkSync(require("node:path").join(archive, item.file));
+          try {
+            require("node:fs").unlinkSync(require("node:path").join(archive, item.file));
+          } catch (error) {
+            // 0.11.516：四档并行时两个进程可能同时 prune 同一批旧归档，后手会撞 ENOENT——已被别人删掉不算错
+            if (!error || error.code !== "ENOENT") throw error;
+          }
         }
         const pinNote = demoted > 0 ? `，超出钉住预算退钉 ${demoted} 份` : "";
         process.stdout.write(

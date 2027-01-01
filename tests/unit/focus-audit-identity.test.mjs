@@ -197,3 +197,38 @@ test("四档耗时监控：每档耗时进日志 / 收据 durationsMs / 历史 j
   assert.match(script, /focus-gate-history\.jsonl/);
   assert.match(script, /· 耗时 \$\{TOTAL_MS\}ms/);
 });
+
+test("HUD 长齐等待下沉到全部场景，不再只在 title 分支吃灰（0.11.516）", () => {
+  // 0.11.515 排查耗时：0.11.500 加的 waitForHudSettled 被错插进 `scene === "title"` 早退分支，
+  // 其余 14 个场景一直靠固定 waitForTimeout(500) 赌时序——2 路并行跑 hud 就多出 1 站。
+  const titleIdx = src.indexOf('if (scene === "title")');
+  const normalIdx = src.indexOf("await enterGame(page, BASE_URL);");
+  assert.ok(titleIdx > 0 && normalIdx > titleIdx, "解析不到 title 分支 / 非 title 入口");
+  // 非 title 路径：进游戏 → 注入五点采样 → 条件等待 HUD 长齐
+  const normal = src.slice(normalIdx);
+  assert.match(normal, /window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};[\s\S]{0,1800}?await waitForHudSettled\(page\);/);
+  // 旧的固定 500ms 等待不能留在 shop 分支前面
+  assert.equal(/await page\.waitForTimeout\(500\);\s*\n\s*if \(scene === "shop"\)/.test(src), false);
+  // title 分支那次条件等待也还在
+  assert.match(src.slice(titleIdx, normalIdx), /await waitForHudSettled\(page\);/);
+});
+
+test("夹具技能冷却清零 + 禁用键守卫，hud 站点数不随墙钟漂移（0.11.516）", () => {
+  // 夹具 1 号技能带 2.5 秒冷却；无头页 dt 只有墙钟 ~0.44 倍，这 2.5 秒要 ~7.5 秒才掉完，
+  // 冷却中的技能键 disabled 不进 Tab → 串行量 40 站、慢一点/并行量 41 站，四档 diff 会随机冒「消失站」。
+  assert.match(src, /save\.player\.cooldowns = \(save\.player\.cooldowns \|\| \[\]\)\.map\(\(\) => 0\);/);
+  // 签名里带禁用键个数，等待条件里遇到禁用键继续等
+  assert.match(src, /#skillBar>button\.skill-button:disabled/);
+  assert.match(src, /if \(document\.querySelectorAll\("#skillBar>button\.skill-button:disabled"\)\.length > 0\) \{/);
+});
+
+test("四档严格档默认两路并行、收据记 wallMs，归档淘汰撞 ENOENT 不算错（0.11.516）", () => {
+  const script = readFileSync(fileURLToPath(new URL("../../tools/focus-dump-release.sh", import.meta.url)), "utf8");
+  assert.match(script, /JOBS="\$\{FOCUS_GATE_JOBS:-2\}"/);
+  assert.match(script, /run_strict_job "\$VP" &/);
+  assert.match(script, /wait "\$\{STRICT_PIDS\[\$i\]\}"/);
+  assert.match(script, /wallMs/);
+  assert.match(script, /严格档墙钟 \$\{WALL_MS\}ms/);
+  // 并行 prune 同一批旧归档时后手会撞 ENOENT，要吞掉 ENOENT、其它错误照抛
+  assert.match(src, /if \(!error \|\| error\.code !== "ENOENT"\) throw error;/);
+});
