@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-01 23:09（0.11.539 已发布）
+> 更新时间：2027-01-01 23:40（0.11.540 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.539**                                                                         |
-| 发布状态     | **已发布（2027-01-01 23:09 双通道，smoke 3/3、三端 drift 0）** |
-| 上轮发布     | 0.11.538（2027-01-01 22:39 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.539（已完成：腾讯云 `DEPLOY OK v0.11.539 ... gate=reuse sha=5713a8561f99 views=4 baselines=0.11.538→0.11.539`（备份 `/var/backups/yidao-0.11.538-20270101-230912.tar.gz`）+ Instabox 一次成功 `DEPLOY PASS ... files=103 ok=103 fail=0 bootBr=76007 bootMargin=993B gate=reuse sha=5713a8561f99`） |
-| 本轮主题     | 玩家 HUD 缓存签名补全（`render-hud.js` `renderPlayer()` 签名补 `state.currentMapId` / `clearedMapNow` / `state.player.level` / `state.quest.need` / `state.quest.completed` / `state.player.sin`，并把 `clearedMapNow` 计算提前；修切图「普攻期望(本区怪)」不刷新与罪恶胶囊不显示/不红名；扩写 `ui-boss-alert-clear` 伤害对照与罪恶 100/300 断言；不改玩法/数值/存档/键位表/DOM 结构） |
-| 代码提交     | `3b10c652`（0.11.539 玩家面板切图与罪恶值缓存修复；单测 997/997，首屏 76007B 余量 993B；全量 UI 152/152，2 workers 墙钟 764s） |
-| Tag          | `v0.11.539`（本地 + GitCode + GitHub 镜像同名） |
+| 当前版本     | **0.11.540**                                                                         |
+| 发布状态     | **已发布（2027-01-01 23:40 双通道，smoke 3/3、三端 drift 0）** |
+| 上轮发布     | 0.11.539（2027-01-01 23:09 双通道，smoke 3/3、三端 drift 0） |
+| 本轮发布     | 0.11.540（已完成：腾讯云 `DEPLOY OK v0.11.540 ... gate=reuse sha=fb1525b9e414 views=4 baselines=0.11.539→0.11.540`（备份 `/var/backups/yidao-0.11.539-20270101-233918.tar.gz`）+ Instabox 首轮 502 → restore 8/8 后重发成功 `DEPLOY PASS ... files=103 ok=103 fail=0 bootBr=75994 bootMargin=1006B gate=reuse sha=fb1525b9e414`） |
+| 本轮主题     | 背包缓存签名补全（`render-hud-panels.js` `renderInventory()` 签名补 `state.classId` / `state.player.level` / `state.player.gold`；修升级后「装备后三围」预览不刷新与深层金币跨过继承工费后仍写「不可继承：金币不足」；扩写 `ui-inventory-delta` 升级预览与金币 100→900 继承提示断言；不改玩法/数值/存档/键位表/DOM 结构） |
+| 代码提交     | `fa06d53b`（0.11.540 背包预览与强化继承提示缓存签名修复；单测 997/997，首屏 75994B 余量 1006B；全量 UI 152/152，2 workers 墙钟 776s） |
+| Tag          | `v0.11.540`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.539（线上，两通道）** |
+| 线上内容版本 | **0.11.540（线上，两通道）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | `node tools/check-three-end.mjs` drift 0（发布时点 gitcode / github / local 同 `a7b327b8` / VERSION 0.11.539；tag 同名，tags 578） |
-| 首屏预算     | **76,007B / 77,000B**（6 请求 br 合计，0.11.539 本地 build 实测，余量 993B） |
-| 开局三包     | **56,777B br**（3 请求合计，main 37,010B） |
+| 三端一致性   | `node tools/check-three-end.mjs` drift 0（发布时点 gitcode / github / local 同 `fcaa1b34` / VERSION 0.11.540；tag 同名，tags 579） |
+| 首屏预算     | **75,994B / 77,000B**（6 请求 br 合计，0.11.540 本地 build 实测，余量 1,006B） |
+| 开局三包     | **56,764B br**（3 请求合计，main 36,997B） |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
