@@ -299,12 +299,15 @@ export function restoreDamagedBoss(entities, previousEntities) {
 }
 
 // 单件装备对三围的贡献（0.4.0）：攻击按伤害公式的 0.9 系数折算，生命 / 防御与承伤同源。
+// 0.11.547：深层「坚韧 / 铁壁」倍率同样作用在本件贡献上，否则装备面板 / 商店重铸行显示原始值，与 HUD / 背包预览不一致。
 export function equipmentItemStats(item) {
   if (!item) return { attack: 0, hp: 0, defense: 0 };
+  const hpMult = state?.abyssRun?.stats?.maxHpMult || 1;
+  const defenseMult = state?.abyssRun?.stats?.defenseMult || 1;
   return {
     attack: Math.round(effectiveItemPower(item) * 0.9),
-    hp: equipmentHpBonus(item, item.slot),
-    defense: equipmentDefenseBonus(item)
+    hp: Math.round(equipmentHpBonus(item, item.slot) * hpMult),
+    defense: Math.round(equipmentDefenseBonus(item) * defenseMult)
   };
 }
 

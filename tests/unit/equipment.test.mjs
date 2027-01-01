@@ -14,7 +14,7 @@ import {
   PK_RULES
 } from "../../game/src/config.js";
 import { CLASSES } from "../../game/src/class-data.js";
-import { setState, playerDefense, playerMaxHp, previewEquipStats } from "../../game/src/runtime.js";
+import { setState, playerDefense, playerMaxHp, previewEquipStats, equipmentItemStats } from "../../game/src/runtime.js";
 import { rollAffixes } from "../../game/src/drops.js";
 
 // 队列式假随机：按给定顺序返回，用尽后回退 0。
@@ -205,6 +205,31 @@ test("previewEquipStats：深层坚韧/铁壁倍率与 playerMaxHp / playerDefen
   assert.equal(preview.before.defense, Math.round((hero.defense + 15) * 1.3));
   assert.equal(preview.after.defense, preview.before.defense, "换武器不影响已有防御词缀，也要保留铁壁倍率");
   assert.equal(preview.before.defense, playerDefense(), "预览当前防御必须与 playerDefense 一致");
+});
+
+test("equipmentItemStats：深层坚韧/铁壁倍率进入「本件贡献」生命 / 防御（0.11.547）", () => {
+  const armor = {
+    slot: "armor",
+    power: 20,
+    affixes: [
+      { key: "hp", value: 10 },
+      { key: "defense", value: 15 }
+    ]
+  };
+  setState({ classId: "warrior", player: { level: 1, equipment: { armor } } });
+  assert.deepEqual(equipmentItemStats(armor), { attack: 18, hp: EQUIPMENT_SLOTS.armor.hp + 10, defense: 15 });
+  setState({
+    classId: "warrior",
+    player: { level: 1, equipment: { armor } },
+    abyssFloor: 40,
+    abyssRun: { stats: { maxHpMult: 1.36, defenseMult: 1.3 } }
+  });
+  const deep = equipmentItemStats(armor);
+  assert.equal(deep.attack, 18, "锋锐只影响伤害期望，不改名义攻击贡献");
+  assert.equal(deep.hp, Math.round((EQUIPMENT_SLOTS.armor.hp + 10) * 1.36), "坚韧 ×1.36 必须进入本件生命贡献");
+  assert.equal(deep.defense, Math.round(15 * 1.3), "铁壁 ×1.3 必须进入本件防御贡献");
+  setState({ classId: "warrior", player: { level: 1, equipment: { armor } }, abyssFloor: 40, abyssRun: null });
+  assert.deepEqual(equipmentItemStats(armor), { attack: 18, hp: EQUIPMENT_SLOTS.armor.hp + 10, defense: 15 });
 });
 
 test("规则常量与 docs/02/03/05 对齐", () => {

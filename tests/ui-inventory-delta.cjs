@@ -214,7 +214,8 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
           power: 60,
           desc: "测试",
           enhance: 2,
-          setKey: "iron"
+          setKey: "iron",
+          affixes: [{ key: "defense", label: "防御", value: 10 }]
         }
       };
       st.inventory = [
@@ -294,6 +295,49 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
       });
     const plainPreview = await readPreview();
     assert.ok(plainPreview.beforeHp > 0 && plainPreview.afterHp > 0, `没读到深层基础装备预览：${JSON.stringify(plainPreview)}`);
+    // 0.11.547：深层「本件贡献」也要乘坚韧 / 铁壁倍率，并进入装备面板与商店重铸行的缓存签名。
+    const readOwnContribution = () =>
+      phone.evaluate(() => {
+        const el = Array.from(document.querySelectorAll("#equipmentGrid .equipment-slot.filled")).find((node) =>
+          (node.getAttribute("title") || "").includes("铁甲")
+        );
+        const title = el?.getAttribute("title") || "";
+        const match = title.match(/本件贡献：攻击 \+(\d+) · 生命 \+(\d+) · 防御 \+(\d+)/);
+        return {
+          attack: match ? Number(match[1]) : 0,
+          hp: match ? Number(match[2]) : 0,
+          def: match ? Number(match[3]) : 0,
+          title
+        };
+      });
+    const readShopOwn = () =>
+      phone.evaluate(() => {
+        const row = Array.from(document.querySelectorAll("#shopReforge .shop-reforge-row")).find((node) =>
+          (node.textContent || "").includes("铁甲")
+        );
+        const text = row?.textContent || "";
+        const match = text.match(/本件贡献：攻击 \+(\d+) · 生命 \+(\d+) · 防御 \+(\d+)/);
+        return { attack: match ? Number(match[1]) : 0, hp: match ? Number(match[2]) : 0, def: match ? Number(match[3]) : 0, text };
+      });
+    const plainOwn = await readOwnContribution();
+    assert.ok(plainOwn.hp > 0 && plainOwn.def > 0, `没读到深层装备面板本件贡献：${plainOwn.title}`);
+    await phone.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.shopOpen = true;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
+    await phone.waitForFunction(
+      () => (document.querySelector("#shopReforge")?.textContent || "").includes("铁甲"),
+      null,
+      { timeout: 5000 }
+    );
+    const plainShopOwn = await readShopOwn();
+    assert.equal(plainShopOwn.hp, plainOwn.hp, `基础深层商店本件贡献与装备面板不一致：${plainShopOwn.text}`);
+    await phone.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.shopOpen = false;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
     await phone.evaluate(() => {
       const st = window.__ONEKNIFE_E2E__.testApi.state();
       st.abyssRun.stats.maxHpMult = 1.36;
@@ -343,6 +387,51 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
       deepPreview.beforeDef,
       `背包预览当前防御与 HUD 防御不一致：HUD ${deepPreview.defenseStat} / 预览 ${deepPreview.beforeDef}`
     );
+    const expectedOwnHp = Math.round(plainOwn.hp * 1.36);
+    const expectedOwnDef = Math.round(plainOwn.def * 1.3);
+    try {
+      await phone.waitForFunction(
+        ({ expectedOwnHp, expectedOwnDef }) => {
+          const el = Array.from(document.querySelectorAll("#equipmentGrid .equipment-slot.filled")).find((node) =>
+            (node.getAttribute("title") || "").includes("铁甲")
+          );
+          const title = el?.getAttribute("title") || "";
+          const match = title.match(/本件贡献：攻击 \+(\d+) · 生命 \+(\d+) · 防御 \+(\d+)/);
+          return match && Number(match[2]) === expectedOwnHp && Number(match[3]) === expectedOwnDef;
+        },
+        { expectedOwnHp, expectedOwnDef },
+        { timeout: 3000 }
+      );
+    } catch (error) {
+      const actual = await readOwnContribution();
+      throw new Error(`深层坚韧/铁壁倍率后装备面板本件贡献未刷新：期望生命 ${expectedOwnHp} / 防御 ${expectedOwnDef}，实际 ${JSON.stringify(actual)}`);
+    }
+    await phone.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.shopOpen = true;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
+    try {
+      await phone.waitForFunction(
+        ({ expectedOwnHp, expectedOwnDef }) => {
+          const row = Array.from(document.querySelectorAll("#shopReforge .shop-reforge-row")).find((node) =>
+            (node.textContent || "").includes("铁甲")
+          );
+          const match = (row?.textContent || "").match(/本件贡献：攻击 \+(\d+) · 生命 \+(\d+) · 防御 \+(\d+)/);
+          return match && Number(match[2]) === expectedOwnHp && Number(match[3]) === expectedOwnDef;
+        },
+        { expectedOwnHp, expectedOwnDef },
+        { timeout: 3000 }
+      );
+    } catch (error) {
+      const actual = await readShopOwn();
+      throw new Error(`深层坚韧/铁壁倍率后商店本件贡献未刷新：期望生命 ${expectedOwnHp} / 防御 ${expectedOwnDef}，实际 ${JSON.stringify(actual)}`);
+    }
+    await phone.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.shopOpen = false;
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
 
     // F 段：回到百图（abyssFloor=0）时，这三段深层专属信息不该继续冒出来。
     await phone.evaluate(() => {

@@ -319,12 +319,14 @@ function equipIconKey(slot) {
 export function renderEquipment() {
   // 12 部位（docs/03）；点击已穿戴的槽位 = 尝试强化。
   // 签名必须覆盖「本件贡献」展示的所有输入：词缀变化（重铸）也要重建，否则标题一直显示旧数值。
-  const signature = EQUIPMENT_SLOT_KEYS.map((slotKey) => {
+  // 0.11.547：深层「坚韧 / 铁壁」倍率会改变本件生命 / 防御贡献，也必须进签名（同层祝福变化才能即时刷新）。
+  const abyssMultKey = `${state.abyssRun?.stats?.maxHpMult || 1}:${state.abyssRun?.stats?.defenseMult || 1}`;
+  const signature = `${abyssMultKey}|${EQUIPMENT_SLOT_KEYS.map((slotKey) => {
     const item = state.player.equipment?.[slotKey];
     return item
       ? `${item.id}:${item.enhance || 0}:${item.blessing || 0}:${(item.affixes || []).map((affix) => `${affix.key}${affix.value}`).join("&")}`
       : "-";
-  }).join("|");
+  }).join("|")}`;
   if (!panelChanged($("equipmentGrid"), signature)) return;
   setHtml(
     $("equipmentGrid"),
@@ -714,7 +716,8 @@ export function renderShopPanel() {
   if (
     !panelChanged(
       $("shopGoods"),
-      `v6|${gold}|${scrolls}|${marks}|${ownedMarksSlots.join(",")}|${lockSignature}|${equipmentSignature}|${state.currentMapId}|${perKill}|${potions}|${potionCap}`
+      // 0.11.547：商店重铸行的「本件贡献」也受深层坚韧 / 铁壁倍率影响，倍率必须进签名。
+      `v7|${gold}|${scrolls}|${marks}|${ownedMarksSlots.join(",")}|${lockSignature}|${equipmentSignature}|${state.abyssRun?.stats?.maxHpMult || 1}:${state.abyssRun?.stats?.defenseMult || 1}|${state.currentMapId}|${perKill}|${potions}|${potionCap}`
     )
   )
     return;
