@@ -187,6 +187,7 @@ async function expectEscResume(page, label) {
   // G 面板压在商店上：提示必须说「面板开着」（0.11.175 用 coveredPauseReason() 算真实顶层）。
   // 之前 reason 停在 shop，玩家按 K 打开技能面板后被提示「商店开着：按 Esc 或按 F 离店」——
   // 而 F 走 collectDrops 的暂停门，此刻其实会去关店，把面板留在原地。
+  // 0.11.553 起 syncReadPanelPause 把 reason 切到 panel（F/Q 不再穿透面板），关面板后落回 shop 仍暂停。
   await page.evaluate(
     (payload) => {
       const st = window.__ONEKNIFE_E2E__.testApi.state();

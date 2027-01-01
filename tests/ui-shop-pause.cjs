@@ -254,8 +254,6 @@ async function runLandscape(browser) {
   await context.close();
 }
 
-
-
 // D：商店开着时从顶栏切难度——loadMap 会关闭商店，必须同步把 reason="shop" 的暂停交还给当前浮层/解冻。
 // 旧实现只把 state.shopOpen 置 false：关掉难度面板后世界仍停在 paused=true、reason="shop"，
 // 商店卡已经消失且暂停遮罩被 shop 豁免，玩家会看到“没有任何面板却完全走不动”的假死现场。
@@ -267,9 +265,7 @@ async function runDifficultySwitch(browser) {
   await enterGame(page, BASE_URL);
   await waitForDeferredCss(page);
   await enterTown(page);
-  const ids = (await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog()))
-    .map((map) => map.id)
-    .filter((id) => !id.startsWith("abyss"));
+  const ids = (await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog())).map((map) => map.id).filter((id) => !id.startsWith("abyss"));
   await page.evaluate((mainIds) => {
     const api = window.__ONEKNIFE_E2E__;
     const st = api.testApi.state();
@@ -322,12 +318,80 @@ async function runDifficultySwitch(browser) {
   console.log("[shop-pause] D 商店内切难度 OK：商店关闭并回收 shop 暂停，关闭难度面板后世界恢复跑动");
   await context.close();
 }
+
+// E：商店开着再按 K 打开技能面板——面板压在商店上，顶层必须是只读面板而不是商店。
+// 旧实现 syncReadPanelPause 在已暂停时不改 reason，reason 停在 "shop"：
+//   按 Q 会穿透技能面板直接喝药（浪费药水）、按 F 会把面板底下的商店关掉。
+// 现在打开面板时 reason 切到 panel，F / Q 都按面板拒绝；关掉面板后按 coveredPauseReason 落回 shop 仍暂停，
+// 再按 F 才关店解冻。
+async function runPanelOverShop(browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await enterGame(page, BASE_URL);
+  await waitForDeferredCss(page);
+  await enterTown(page);
+  await page.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__.testApi;
+    api.state().player.hp = 100;
+    api.renderAll();
+  });
+  await page.waitForTimeout(150);
+
+  await page.keyboard.press("f");
+  await waitShop(page, true);
+  await page.waitForTimeout(250);
+  const opened = await probe(page);
+  assert.equal(opened.paused, true, "E：开店后世界没暂停");
+
+  await page.keyboard.press("k");
+  await page.waitForFunction(() => !document.getElementById("skillModal").classList.contains("hidden"), null, {
+    timeout: 10000
+  });
+  await page.waitForTimeout(250);
+  const stacked = await probe(page);
+  assert.equal(stacked.shopOpen, true, "E：按 K 不该关掉底下的商店");
+
+  await page.keyboard.press("q");
+  await page.waitForTimeout(250);
+  const afterQ = await probe(page);
+  assert.equal(afterQ.potion, stacked.potion, `E：技能面板压在商店上时按 Q 穿透喝了药（${stacked.potion}→${afterQ.potion}）`);
+  assert.equal(afterQ.paused, true, "E：按 Q 后暂停被意外解除");
+
+  await page.keyboard.press("f");
+  await page.waitForTimeout(300);
+  const afterF = await probe(page);
+  assert.equal(afterF.shopOpen, true, "E：技能面板压在商店上时按 F 把底下的商店关了（面板还开着）");
+  assert.equal(afterF.paused, true, "E：按 F 后暂停被意外解除");
+
+  await page.locator("#skillModal [data-close-modal]").click();
+  await page.waitForFunction(() => document.getElementById("skillModal").classList.contains("hidden"), null, { timeout: 10000 });
+  await page.waitForTimeout(250);
+  const afterPanelClose = await probe(page);
+  assert.equal(afterPanelClose.shopOpen, true, "E：关技能面板后商店应仍在");
+  assert.equal(afterPanelClose.paused, true, "E：关技能面板后商店还开着，世界却解冻了");
+  assert.equal(afterPanelClose.cardVisible, true, "E：关技能面板后商店卡消失了");
+
+  await page.keyboard.press("f");
+  await waitShop(page, false);
+  await page.waitForTimeout(300);
+  const afterShopClose = await probe(page);
+  assert.equal(afterShopClose.paused, false, "E：关店后世界仍暂停");
+  const moved = await holdRight(page);
+  assert.equal(moved.moved, true, "E：关店后按 D 走不动");
+  assert.equal(errors.length, 0, `E：页面报错 ${errors.join(" | ")}`);
+  console.log("[shop-pause] E 技能面板压商店 OK：Q/F 不穿透面板，关面板后仍保持商店暂停，关店后恢复跑动");
+  await context.close();
+}
+
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
   await runDesktop(browser);
   await runPortrait(browser);
   await runLandscape(browser);
   await runDifficultySwitch(browser);
+  await runPanelOverShop(browser);
   await browser.close();
   console.log(JSON.stringify({ ok: true }, null, 2));
 })().catch((error) => {

@@ -116,8 +116,12 @@ function readPanelOpen() {
 function syncReadPanelPause() {
   if (!state) return;
   if (readPanelOpen()) {
-    // 已经是手动/后台暂停时不改 reason，免得关闭弹层把玩家的暂停一起解掉。
+    // 已经是手动/后台/设置暂停时不改 reason，免得关闭弹层把玩家的暂停一起解掉。
+    // 0.11.553：压在商店 / 物品详情条上时要切到 panel——顶层是只读面板，
+    // 若还记着底下的 shop，按 F 会把面板底下的商店关掉、按 Q 会穿透面板直接喝药。
+    // 关闭面板时 setPaused(false) 会按 coveredPauseReason() 落回 shop / sheet，仍保持暂停。
     if (!pauseState.paused) setPaused(true, "panel");
+    else if (pauseState.reason === "shop" || pauseState.reason === "sheet") setPaused(true, "panel");
     return;
   }
   if (pauseState.reason === "panel") setPaused(false);
@@ -304,11 +308,7 @@ export function setupInput() {
     // 0.8.31：职业选择页 / 重置后 state 为空，R/T/F 等游戏动作会直接访问空状态而抛 TypeError。
     // 面板类动作（K 技能面板、B 图鉴、O 设置、M 静音、改键）不依赖 state，仍允许使用。
     const panelOnly =
-      action === "skillUpgrade" ||
-      action === "bestiary" ||
-      action === "settings" ||
-      action === "mute" ||
-      action === "keybind";
+      action === "skillUpgrade" || action === "bestiary" || action === "settings" || action === "mute" || action === "keybind";
     if (!state && !panelOnly) {
       showToast("请先选择职业开始游戏");
       return;
