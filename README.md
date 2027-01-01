@@ -3,7 +3,7 @@
 **目标栏分数血量缓存签名取整修正**。`render-hud.js` 的 `renderTarget()` 签名用 `Math.ceil(target.hp)`，而提示展示用 `Math.round(target.hp)`：血量 6.0 → 5.4 时 ceil 都是 6、签名不变导致 `panelChanged` 早退，目标栏仍停在「6/10 · 距 150 · 超射程 70」，应为「5/10」（旧 0.11.545 实测）。现签名改为同源的 `Math.max(0, Math.round(target.hp))`；`tests/ui-target-hint.cjs` 新增暂停世界固定距离 150 的分数血量回归段（套件仍 152、单测仍 1000）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **1000/1000**、`check` 19/19、首屏 **76,021B / 77,000B（余量 979B，+13B；开局三包 56,725B br，main 36,949B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **wallMs 12,606ms / totalMs 47,414ms**（四档 diff 均**新增 0 / 消失 0 / 位移 0 / 漏站变化 0**，站点保持 **133/130/108/132**）、全量 UI **152/152 全绿（2 workers，墙钟 775s，单条合计 1,435s）**。
 
-**发布**：待发布（文档提交后走腾讯云 + Instabox 双通道并回填）。
+**发布**：已发布（2027-01-02 双通道）——腾讯云 `DEPLOY OK v0.11.546 | http://43.142.248.245/ | gate=reuse sha=64bf27254bd2 views=4 baselines=0.11.545→0.11.546`（首屏 gzip 15,479B，8 关键资源全 200，备份 `/var/backups/yidao-0.11.545-20270102-024051.tar.gz`）；Instabox `DEPLOY PASS version=0.11.546 commit=b6355f10 files=103 ok=103 fail=0 bootBr=76021 bootReqs=6 bootMargin=979B gate=reuse sha=64bf27254bd2`（`dist/boot-history.json` 34 版）。`smoke:online` 3/3，发布时点 `check-three-end` drift 0（三端 `b6355f1`，tags 585，workflow=0）。
 
 [当前开发进度](docs/2027-01-02-0239-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0239-下一步待实现-豆包.md) ·
 [目标栏分数血量缓存签名修正](docs/2027-01-02-0239-目标栏分数血量缓存签名修正-豆包.md) · [文档索引](文档索引.md)
