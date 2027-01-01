@@ -276,12 +276,9 @@ test("门禁终态快路径：eagerUi 仅顺序档启用、等启动收尾再撤
   assert.match(src, /page = await openScene\(context, scene\);\s*\n\s*if \(reusable\) sharedPage = page;\s*\n\s*await freezeGameLoop\(page\);/);
 });
 
-test("顺序档同夹具场景复用基线页：只做浮层回收与动作、逐场景清残状态（0.11.524/0.11.525）", () => {
-  // 11 个同 makeSave 夹具场景共用一张基线页；title / abyss-choice 夹具不同仍各开新页。
-  assert.match(
-    src,
-    /function canReuseBaselinePage\(scene\) \{\s*\n\s*return scene !== "title" && scene !== "abyss-choice";/
-  );
+test("顺序档同夹具场景复用基线页：只做浮层回收与动作、逐场景清残状态（0.11.524/0.11.525/0.11.527）", () => {
+  // 12 个同夹具场景共用一张基线页；只剩 title（无存档职业卡）仍新开页（abyss-choice 见 0.11.527 用例）。
+  assert.match(src, /function canReuseBaselinePage\(scene\) \{\s*\n\s*return scene !== "title";/);
   // 0.11.525：详情条组（item-sheet / pause-sheet）在顺序档也复用基线页，页内借 e2e 测试桥临时塞入同一件长锋。
   assert.match(src, /function isSheetScene\(scene\) \{\s*\n\s*return scene === "item-sheet" \|\| scene === "pause-sheet";/);
   assert.match(src, /async function ensureFocusBlade\(page\)/);
@@ -311,6 +308,23 @@ test("顺序档同夹具场景复用基线页：只做浮层回收与动作、�
   assert.match(src, /if \(reusable\) sharedPage = page;/);
   assert.match(src, /if \(!reusable\) await closeScenePage\(page\);/);
   assert.match(src, /if \(sharedPage\) await closeScenePage\(sharedPage\);/);
+});
+
+test("顺序档 abyss-choice 挪到最后复用基线页并页内切 F5 夹具（0.11.527）", () => {
+  // 0.11.527：abyss-choice 顺序档不再单开 context + 整页启动（约 1.23s/档）；改为执行顺序挪到最后，
+  // 复用共享基线页：载入地图包并 ensureAbyssMap(5) → 写 F5 清层夹具 → loadMap → 生产 checkMapCompletion 置 completed → renderAll。
+  assert.match(src, /async function enterAbyssFixture\(page\)/);
+  assert.match(src, /if \(ORDER_ONLY && scene === "abyss-choice"\) await enterAbyssFixture\(page\);/);
+  assert.match(src, /mapsModule\.ensureAbyssMap\(5\);/);
+  assert.match(src, /api\.testApi\.loadMap\("abyss-F5", 480, 780, true\);/);
+  assert.match(src, /api\.modules\.main\.checkMapCompletion\(\);/);
+  assert.match(src, /api\.testApi\.renderAll\(\);/);
+  // 执行顺序挪到最后（不需要回滚基线地图状态），输出/归档前按原 SCENES 重排，顺序口径不变。
+  assert.match(src, /const EXEC_SCENES =\s*\n\s*ORDER_ONLY && SCENES\.includes\("abyss-choice"\) \? \[\.\.\.SCENES\.filter\(\(scene\) => scene !== "abyss-choice"\), "abyss-choice"\] : SCENES;/);
+  assert.match(src, /for \(const scene of EXEC_SCENES\) \{/);
+  assert.match(src, /if \(ORDER_ONLY\) orders\.sort\(\(a, b\) => SCENES\.indexOf\(a\.scene\) - SCENES\.indexOf\(b\.scene\)\);/);
+  // 单独 --scene=abyss-choice 首场景（无共享基线页）仍保留 ownContext 兜底路径。
+  assert.match(src, /scene === "abyss-choice" \|\| \(!ORDER_ONLY && isSheetScene\(scene\)\)/);
 });
 
 test("title 场景等 main.js 启动完成再装配焦点陷阱，不再固定睡 500ms（0.11.525）", () => {

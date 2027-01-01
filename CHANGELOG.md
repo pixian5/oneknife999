@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.527 — 待发布
+
+- 门禁 `abyss-choice` 复用基线页：顺序档挪到最后执行，页内 `ensureAbyssMap(5)` + `loadMap("abyss-F5")` + 生产 `checkMapCompletion()` + `renderAll()` 触发真实三选一面板，输出前按原 `SCENES` 重排；单档 A/B 6,622 → 5,603ms（−15.4%），四档门禁两次 wall 14,960 / 16,157ms（0.11.526 17,479ms），diff 0/0/0/0，单测 989
+
 ## 0.11.526 — 待发布
 
 - 门禁去固定等待与跳过画布像素轮询：顺序档叠层改条件等待焦点落入目标层；`eagerUi` 顺序档跳画布 `getImageData` 轮询；同机单档 A/B −17.6%，四档门禁 wall 19,138 → 17,479ms（−8.7%），diff 0/0/0/0

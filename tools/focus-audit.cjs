@@ -476,11 +476,14 @@ async function closeScenePage(page) {
 // 这些场景（hud/pause/shop/各叠层/四个顶栏模态）进入游戏后的存档与初始 DOM 完全相同，
 // 只是后续打开不同浮层；以前每个场景都要整页 newPage + enterGame + waitForHudSettled，
 // 单档 15 场景里重复启动 ~7s（四路并行时整页加载/解析还要抢 2 核 CPU）。
-// 复用边界：title（无存档职业卡）、abyss-choice（道士深渊夹具）仍各开新页。
+// 复用边界：只剩 title（无存档职业卡）仍开新页。
 // 0.11.525：item-sheet / pause-sheet 与基线同为 mage 存档，只多一件可装备长锋；
 // 顺序档改为复用基线页并在页内用测试桥临时塞入长锋（退出时移除并 renderAll），不再各开 ownContext 新页。
+// 0.11.527：abyss-choice 顺序档也复用基线页——执行顺序挪到最后（结果仍按原 SCENES 顺序输出），
+// 进入前用 e2e 桥把页内状态切到 F5 深渊清层夹具并触发三选一（与读档首帧同一条 checkMapCompletion 路径），
+// 量完直接关页，不再为它单开 context + 整页启动；截图型 qa:focus 与单独 --scene=abyss-choice 首场景仍走原独立页。
 function canReuseBaselinePage(scene) {
-  return scene !== "title" && scene !== "abyss-choice";
+  return scene !== "title";
 }
 
 function isSheetScene(scene) {
@@ -524,6 +527,41 @@ async function ensureFocusBlade(page) {
     FOCUS_BLADE.name,
     { timeout: 8000 }
   );
+}
+
+// 0.11.527：顺序档把基线页切到 abyss-choice 的 F5 清层夹具（与 makeAbyssSave 同源字段）。
+// 关键：不能只改 state.abyssRun——三选一面板由 renderAbyssBlessings 在 renderAll 后检查
+// 「F5 进度 completed 且 offerFloor != 5」才懒加载；这里调生产 checkMapCompletion() 把 completed 置真，
+// 再 renderAll 触发，路径与真实清层一致，不另造假弹层。
+async function enterAbyssFixture(page) {
+  await page.evaluate(async () => {
+    const api = window.__ONEKNIFE_E2E__;
+    const state = api?.testApi?.state?.();
+    if (!api || !state) throw new Error("顺序档复用页缺少 e2e 测试桥，无法切到深渊三选一夹具");
+    // 首屏地图懒加载：基线页只注册了初始种子图，切深层前先载入地图包并注册 F5（与读档进入深层同一条 ensureAbyssMap）。
+    const mapsModule = await api.maps.load();
+    mapsModule.ensureAbyssMap(5);
+    state.abyssFloor = 5;
+    state.abyssBest = Math.max(5, Number(state.abyssBest) || 0);
+    state.abyssRun = { seed: 6, blessings: [] };
+    state.mapProgress = state.mapProgress || {};
+    state.mapProgress["abyss-F5"] = {
+      kills: 5,
+      need: 5,
+      bossDefeated: true,
+      completed: false,
+      rewardClaimed: true,
+      completionAnnounced: false,
+      resourceClaimed: true,
+      siteClaimed: true,
+      killAnnounced: true,
+      echoEarlyDefeated: false,
+      bossMarksAwarded: true
+    };
+    api.testApi.loadMap("abyss-F5", 480, 780, true);
+    api.modules.main.checkMapCompletion();
+    api.testApi.renderAll();
+  });
 }
 
 async function resetSharedScene(page, { keepBlade = false } = {}) {
@@ -798,6 +836,8 @@ async function openScene(context, scene, reusePage = null) {
     page = reusePage;
     await page.bringToFront();
     await resetSharedScene(page, { keepBlade: isSheetScene(scene) });
+    // 0.11.527：复用页切到深渊夹具（只在顺序档；执行顺序已把它挪到末尾，量完即关页，不污染后续场景）。
+    if (ORDER_ONLY && scene === "abyss-choice") await enterAbyssFixture(page);
   } else {
     // 0.11.489：addInitScript 挂在 context 上，同一 context 里先前场景注册的存档脚本会一起跑，
     // 实测最终生效的是先注册那份（mage 城镇档），深渊档写不进去 → abyss-choice 永远等不到三选一。
@@ -1129,7 +1169,11 @@ async function main() {
   const orders = [];
   // 0.11.524：仅顺序档复用同一张基线页（普通截图型 qa:focus 仍每场景新页，不共享任何状态）。
   let sharedPage = null;
-  for (const scene of SCENES) {
+  // 0.11.527：顺序档把 abyss-choice 挪到最后执行——它会改写基线页的地图/祝福状态，
+  // 放最后就不需要把基线的怪物/地图状态倒回去；输出前按 SCENES 原顺序重排，归档与日志顺序不变。
+  const EXEC_SCENES =
+    ORDER_ONLY && SCENES.includes("abyss-choice") ? [...SCENES.filter((scene) => scene !== "abyss-choice"), "abyss-choice"] : SCENES;
+  for (const scene of EXEC_SCENES) {
     const reusable = ORDER_ONLY && canReuseBaselinePage(scene);
     // 0.11.498：openScene 抛 `SKIP:` 前缀 = 这一档量不到该场景（例如 844×390 背包面板折叠，
     // 没有可见的背包格就长按不出详情条）。跳过 ≠ 判红，但要单独记一条，别让它静默消失。
@@ -1237,6 +1281,8 @@ async function main() {
   }
   if (sharedPage) await closeScenePage(sharedPage);
   await browser.close();
+  // 0.11.527：执行顺序把 abyss-choice 放最后，这里恢复用户/门禁配置的 SCENES 顺序（dump/日志/统计同口径）。
+  if (ORDER_ONLY) orders.sort((a, b) => SCENES.indexOf(a.scene) - SCENES.indexOf(b.scene));
 
   const fails = rows.filter((row) => !row.changed);
   if (!JSON_ONLY) {
