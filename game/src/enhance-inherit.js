@@ -1,4 +1,5 @@
 import { ENHANCE_RULES } from "./config.js";
+import { fmtCount } from "./util.js";
 
 // 强化继承（按部位）：0.11.244 起，装备强化跟「部位」走，换装把等级带过去、收一笔线性工费。
 // 旧实现把强化绑在单件上，+10 以上的装备永远换不掉，深层掉落在真实游戏里等于不存在。
@@ -19,6 +20,6 @@ export function enhanceInheritQuote(previous, next, gold) {
   if (!previous || !next || level <= 0) return { canInherit: false, level: 0, fee: 0, reason: "" };
   if ((Number(next.enhance) || 0) >= level) return { canInherit: false, level: 0, fee: 0, reason: "" };
   const fee = inheritEnhanceFee(level);
-  if ((Number(gold) || 0) < fee) return { canInherit: false, level, fee, reason: `金币不足（继承 +${level} 需要 ${fee}）` };
+  if ((Number(gold) || 0) < fee) return { canInherit: false, level, fee, reason: `金币不足（继承 +${level} 需要 ${fmtCount(fee)}）` };
   return { canInherit: true, level, fee, reason: "" };
 }

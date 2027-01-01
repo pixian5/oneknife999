@@ -1,5 +1,6 @@
 import { AFFIX_POOL, EQUIPMENT_SLOTS } from "./config.js";
 import { MARKS_SET, MARKS_SET_PRICE } from "./marks-set.js";
+import { fmtCount } from "./util.js";
 
 // 《一刀999》城镇杂货商与词缀重铸纯逻辑（0.3.5）。
 // 只描述价格、能否购买 / 重铸与重掷结果，不依赖 DOM 与游戏全局状态；
@@ -75,7 +76,7 @@ export function marksSetItem(slotKey) {
     power: def.power,
     value: Math.round(def.power * 1.6),
     color: "#e7b36b",
-    desc: `绑定 · 首领印记兑换（${MARKS_SET_PRICE} 印记）`,
+    desc: `绑定 · 首领印记兑换（${fmtCount(MARKS_SET_PRICE)} 印记）`,
     setId: MARKS_SET_ID,
     bound: true,
     affixes: (def.affixes || []).map((affix) => ({ ...affix }))
@@ -87,7 +88,7 @@ export function buyMarksSetItem(slotKey, { marks = 0, owned = [] } = {}) {
   if (!item) return { ok: false, item: null, price: 0, reason: "杂货商没有这件过渡装备" };
   if (owned.includes(slotKey)) return { ok: false, item, price: MARKS_SET_PRICE, reason: "该部位已兑换过（绑定装备不可重复购买）" };
   if (marks < MARKS_SET_PRICE)
-    return { ok: false, item, price: MARKS_SET_PRICE, reason: `首领印记不足（需要 ${MARKS_SET_PRICE}，当前 ${marks}）` };
+    return { ok: false, item, price: MARKS_SET_PRICE, reason: `首领印记不足（需要 ${fmtCount(MARKS_SET_PRICE)}，当前 ${fmtCount(marks)}）` };
   return { ok: true, item, price: MARKS_SET_PRICE, reason: "" };
 }
 
@@ -108,7 +109,7 @@ export function buyShopItem(goodId, { gold = 0, potion = 0, potionCap = -1, deep
       reason: `本图最多携带 ${potionCap} 瓶生命药水（已带 ${potion} 瓶，再买进图会被上限削掉）`
     };
   const price = shopPrice(good, { deep });
-  if (gold < price) return { ok: false, good, price, reason: `金币不足（需要 ${price}）` };
+  if (gold < price) return { ok: false, good, price, reason: `金币不足（需要 ${fmtCount(price)}）` };
   return { ok: true, good, price, reason: "" };
 }
 
@@ -130,7 +131,7 @@ export function potionBulkQuote({ gold = 0, potion = 0, potionCap = -1, maxCount
       potionAfter: potion,
       reason: `本图最多携带 ${potionCap} 瓶生命药水（已带 ${potion} 瓶，再买进图会被上限削掉）`
     };
-  if (count === 0) return { ok: false, count: 0, price: 0, potionAfter: potion, reason: `金币不足（每瓶 ${unit}，当前 ${gold}）` };
+  if (count === 0) return { ok: false, count: 0, price: 0, potionAfter: potion, reason: `金币不足（每瓶 ${fmtCount(unit)}，当前 ${fmtCount(gold)}）` };
   return { ok: true, count, price: count * unit, potionAfter: potion + count, reason: "" };
 }
 
@@ -145,8 +146,8 @@ export function reforgeQuote(item, { gold = 0, scrolls = 0, lockIndex = null } =
   let cost = Math.round(REFORGE_RULES.baseGold + REFORGE_RULES.enhanceStep * (item.enhance || 0) + REFORGE_RULES.perAffix * affixCount);
   if (lockActive) cost = Math.round(cost * 1.8);
   if (scrolls < scrollNeeded)
-    return { canReforge: false, reason: `缺少词缀重铸卷 ×${scrollNeeded}（杂货商有售）`, cost, affixCount, scrollNeeded, lockActive };
-  if (gold < cost) return { canReforge: false, reason: `金币不足（需要 ${cost}）`, cost, affixCount, scrollNeeded, lockActive };
+    return { canReforge: false, reason: `缺少词缀重铸卷 ×${fmtCount(scrollNeeded)}（杂货商有售）`, cost, affixCount, scrollNeeded, lockActive };
+  if (gold < cost) return { canReforge: false, reason: `金币不足（需要 ${fmtCount(cost)}）`, cost, affixCount, scrollNeeded, lockActive };
   return { canReforge: true, reason: "", cost, affixCount, scrollNeeded, lockActive };
 }
 

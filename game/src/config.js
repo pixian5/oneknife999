@@ -1,6 +1,8 @@
 // 《一刀999》静态配置：职业、怪物资料、掉落池与运行环境标记。
 // 只包含数据与纯函数，不依赖游戏运行时状态。
 
+import { fmtCount } from "./util.js";
+
 // 0.10.25 冷启动分段：config 是 main.js 的第一个静态依赖，这里代表「首个业务 JS 开始执行」。
 if (typeof performance !== "undefined" && performance.mark) performance.mark("boot:first-js");
 
@@ -166,7 +168,7 @@ export function enhanceQuote(item, playerGold, inventory) {
   const materialNeeded = target >= ENHANCE_RULES.materialFromLevel ? 1 : 0;
   const hasMaterial = !materialNeeded || (inventory || []).some((entry) => entry.slot === "material");
   const rate = item.blessing >= 100 ? 1 : tier.rate;
-  if (playerGold < cost) return { canEnhance: false, reason: `金币不足（需要 ${cost}）`, cost, materialNeeded, rate };
+  if (playerGold < cost) return { canEnhance: false, reason: `金币不足（需要 ${fmtCount(cost)}）`, cost, materialNeeded, rate };
   if (!hasMaterial) return { canEnhance: false, reason: "+8 起需要 1 件材料类物品", cost, materialNeeded, rate };
   return { canEnhance: true, reason: "", cost, materialNeeded, rate };
 }

@@ -4,6 +4,7 @@ import { BASIC_MATERIAL, SKILL_UPGRADE, enhanceQuote, effectiveItemPower, ENHANC
 import { stackMaterial, equipmentSlotCount, salvageReward } from "./drops.js";
 import { buyShopItem, potionBulkQuote, reforgeQuote, reforgeAffix, buyMarksSetItem, MARKS_SET_ID } from "./shop.js";
 import { scaleAbyssAffixValue } from "./endgame.js";
+import { fmtCount } from "./util.js";
 
 // 每次调用把当前 state 与 main 注入的依赖绑定到模块级临时变量，避免 7 个函数重复解构。
 let state, nearTown, showToast, renderAll, logDebug, logInfo, logWarn, log, persistGame, sfx, textAt, floatYAbovePlayer, activeHero;
@@ -111,7 +112,7 @@ export function buyMarksGood(ctx, slotKey) {
   state.player.marks = Math.max(0, (state.player.marks || 0) - purchase.price);
   state.inventory = [...(state.inventory || []), purchase.item];
   logInfo("shop", "marksExchange", { slot: slotKey, item: purchase.item.name, price: purchase.price, marksLeft: state.player.marks });
-  log(`<b>首领印记兑换</b>：${purchase.item.name} 已入背包（-${purchase.price} 印记）。`, "loot");
+  log(`<b>首领印记兑换</b>：${purchase.item.name} 已入背包（-${fmtCount(purchase.price)} 印记）。`, "loot");
   showToast(`已兑换 ${purchase.item.name}`);
   persistGame();
   renderAll();
@@ -142,8 +143,8 @@ function buyPotionBulk(ctx) {
   const capText = cap >= 0 ? `本图 ${state.player.potion}/${cap} 瓶` : `共 ${state.player.potion} 瓶`;
   logInfo("shop", "buyBulk", { count: quote.count, price: quote.price, deep, potion: state.player.potion, goldLeft: state.player.gold });
   sfx.pickup();
-  log(`杂货商：一次买满 <b>生命药水 ×${quote.count}</b>，花费 ${quote.price} 金币${deep ? "（深层 8 折）" : ""}（${capText}）。`, "loot");
-  showToast(`生命药水 +${quote.count}（${capText}），剩余金币 ${state.player.gold}`);
+  log(`杂货商：一次买满 <b>生命药水 ×${quote.count}</b>，花费 ${fmtCount(quote.price)} 金币${deep ? "（深层 8 折）" : ""}（${capText}）。`, "loot");
+  showToast(`生命药水 +${quote.count}（${capText}），剩余金币 ${fmtCount(state.player.gold)}`);
   persistGame();
   renderAll();
 }
@@ -185,19 +186,19 @@ export function buyGoods(ctx, goodId) {
   }
   const owned =
     good.effect === "potion"
-      ? `生命药水 ×${state.player.potion}`
+      ? `生命药水 ×${fmtCount(state.player.potion)}`
       : good.effect === "scroll"
-        ? `词缀重铸卷 ×${state.player.reforgeScroll || 0}`
-        : `黑铁矿石 ×${(state.inventory || []).find((entry) => entry.slot === "material" && entry.name === BASIC_MATERIAL.name)?.count || 1}`;
+        ? `词缀重铸卷 ×${fmtCount(state.player.reforgeScroll || 0)}`
+        : `黑铁矿石 ×${fmtCount((state.inventory || []).find((entry) => entry.slot === "material" && entry.name === BASIC_MATERIAL.name)?.count || 1)}`;
   logInfo("shop", "buy", { goodId, good: good.name, price: purchase.price, owned, goldLeft: state.player.gold });
   sfx.pickup();
-  log(`杂货商：花费 ${purchase.price} 金币购买 <b>${good.name}</b>，当前${owned}。`, "loot");
+  log(`杂货商：花费 ${fmtCount(purchase.price)} 金币购买 <b>${good.name}</b>，当前${owned}。`, "loot");
   // 0.11.422：有携带上限的图里，买完就报「已带 N/M 瓶」，玩家不用再开背包数瓶子。
   const cap = Number.isFinite(state.potionCap) ? state.potionCap : -1;
   const bought =
     good.effect === "potion" && cap >= 0
-      ? `${good.name} 已购买（本图 ${state.player.potion}/${cap} 瓶），剩余金币 ${state.player.gold}`
-      : `${good.name} 已购买，剩余金币 ${state.player.gold}`;
+      ? `${good.name} 已购买（本图 ${state.player.potion}/${cap} 瓶），剩余金币 ${fmtCount(state.player.gold)}`
+      : `${good.name} 已购买，剩余金币 ${fmtCount(state.player.gold)}`;
   showToast(bought);
   persistGame();
   renderAll();
@@ -262,7 +263,7 @@ export function reforgeEquipped(ctx, slotKey) {
     goldLeft: state.player.gold
   });
   log(
-    `词缀重铸：<b style="color:${item.color}">${item.name}</b> ${transition}，消耗 ${quote.cost} 金币与 ${quote.scrollNeeded} 张词缀重铸卷。`,
+    `词缀重铸：<b style="color:${item.color}">${item.name}</b> ${transition}，消耗 ${fmtCount(quote.cost)} 金币与 ${fmtCount(quote.scrollNeeded)} 张词缀重铸卷。`,
     "loot"
   );
   showToast(`${item.name} 重铸完成：${transition}`);
@@ -461,8 +462,8 @@ export function salvageWeakItems(ctx) {
   }
   logInfo("equipment", "salvageWeak", { count: targets.length, ids: targets.map((item) => item.id), gold });
   sfx.salvage();
-  log(`一键拆解 <b>${targets.length}</b> 件更弱的装备：返还 ${materials} 黑铁矿石与 ${gold} 金币。`, "loot");
-  showToast(`${targets.length} 件更弱的装备已拆解，+${materials} 黑铁矿石 · +${gold} 金币`);
+  log(`一键拆解 <b>${targets.length}</b> 件更弱的装备：返还 ${fmtCount(materials)} 黑铁矿石与 ${fmtCount(gold)} 金币。`, "loot");
+  showToast(`${targets.length} 件更弱的装备已拆解，+${fmtCount(materials)} 黑铁矿石 · +${fmtCount(gold)} 金币`);
   persistGame();
   renderAll();
 }
@@ -494,8 +495,8 @@ export function salvageItem(ctx, itemId) {
     materials: rewards.filter((reward) => reward.kind !== "gold").map((reward) => reward.name)
   });
   sfx.salvage();
-  log(`拆解 <b style="color:${item.color}">${item.name}</b>：返还 1 黑铁矿石与 ${gold} 金币。`, "loot");
-  showToast(`${item.name} 已拆解，获得基础材料与 ${gold} 金币`);
+  log(`拆解 <b style="color:${item.color}">${item.name}</b>：返还 1 黑铁矿石与 ${fmtCount(gold)} 金币。`, "loot");
+  showToast(`${item.name} 已拆解，获得基础材料与 ${fmtCount(gold)} 金币`);
   persistGame();
   renderAll();
 }

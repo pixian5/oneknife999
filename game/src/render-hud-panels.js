@@ -477,7 +477,7 @@ export function renderInventory() {
       const inheritHint =
         inheritQuote && inheritQuote.level > 0
           ? inheritQuote.canInherit
-            ? `\n强化 +${inheritQuote.level} 继承（工费 ${inheritQuote.fee} 金）`
+            ? `\n强化 +${inheritQuote.level} 继承（工费 ${fmtCount(inheritQuote.fee)} 金）`
             : `\n强化 +${inheritQuote.level} 不可继承：${inheritQuote.reason}`
           : "";
       // 0.11.245 深层档位：深层掉落的基础战力按层数放大（F311 已 ×1.34），但玩家看不到这层含义，
@@ -559,13 +559,13 @@ export function renderShopPanel() {
       ? "该部位已兑换：绑定装备不可重复购买"
       : affordable
         ? ""
-        : `还差 ${need} 枚印记 · 首领每次 +${BOSS_MARKS_GAIN}（约再打 ${bossCount} 个首领）`;
+        : `还差 ${fmtCount(need)} 枚印记 · 首领每次 +${fmtCount(BOSS_MARKS_GAIN)}（约再打 ${bossCount} 个首领）`;
     // 0.11.314：800 印记是全局最贵的一笔支出，而这里只写「战力 210」——玩家没法判断
     // 「换掉身上这把到底涨多少」。差值口径与背包格内 ±N 完全一致（effectiveItemPower 相减，空位按 0）。
     const current = state.player.equipment?.[def.slot];
     const diff = def.power - (current ? effectiveItemPower(current) : 0);
     const cmp = !current ? " · 该部位空着" : diff > 0 ? ` · 比当前 +${diff}` : diff < 0 ? ` · 比当前 −${-diff}` : " · 与当前同级";
-    return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}${cmp}</small></div><button class="link-button" data-buy-marks="${def.slot}" aria-label="${owned ? `已兑换 ${def.name}` : `${def.name} · ${MARKS_SET_PRICE} 印记`}" ${affordable ? "" : "disabled"}${marksTitle ? ` title="${marksTitle}"` : ""}>${owned ? "已兑换" : `${MARKS_SET_PRICE} 印记`}</button></div>`;
+    return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(def.slot)}.webp" alt=""><div class="shop-good-info"><strong>${def.name}</strong><small>绑定过渡橙装 · ${EQUIPMENT_SLOTS[def.slot].label} · 战力 ${def.power}${cmp}</small></div><button class="link-button" data-buy-marks="${def.slot}" aria-label="${owned ? `已兑换 ${def.name}` : `${def.name} · ${fmtCount(MARKS_SET_PRICE)} 印记`}" ${affordable ? "" : "disabled"}${marksTitle ? ` title="${marksTitle}"` : ""}>${owned ? "已兑换" : `${fmtCount(MARKS_SET_PRICE)} 印记`}</button></div>`;
   }).join("");
   // 0.11.421：药水行要按「本图携带上限」显示已满态，所以 potion / potionCap 进缓存签名。
   const potionCap = Number.isFinite(state.potionCap) ? state.potionCap : -1;
@@ -585,7 +585,7 @@ export function renderShopPanel() {
     [
       ...SHOP_GOODS.map((good) => {
         const price = shopPrice(good, { deep: deepShop });
-        const deepNote = deepShop && good.effect === "potion" ? ` · 深层军需 ${DEEP_POTION_PRICE}（城镇 ${good.price}）` : "";
+        const deepNote = deepShop && good.effect === "potion" ? ` · 深层军需 ${fmtCount(DEEP_POTION_PRICE)}（城镇 ${fmtCount(good.price)}）` : "";
         // 0.11.421：药水在本图带满时直接变灰（点了也只是提示上限），免得玩家以为还能买。
         const full = good.effect === "potion" && potionFull;
         const affordable = gold >= price && !full;
@@ -605,7 +605,7 @@ export function renderShopPanel() {
           good.effect === "potion"
             ? `<button class="link-button" data-buy-full="potion" ${bulk.ok ? "" : "disabled"}${bulk.ok ? "" : ` title="${full ? `本图最多携带 ${potionCap} 瓶` : "金币不足"}"`}>${bulk.ok ? `买满 ${bulk.count} 瓶` : "买不动"}</button>`
             : "";
-        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}${deepNote}${capNote}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" aria-label="${good.name} · ${full ? "已带满" : `${price} 金币`}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${full ? "已带满" : `${price} 金币`}</button>${bulkButton}</div>`;
+        return `<div class="shop-good${affordable ? "" : " unaffordable"}"><img class="shop-good-ico" src="assets/goods-${icon}.webp" alt=""><div class="shop-good-info"><strong>${good.name}</strong><small>${good.desc}${deepNote}${capNote}${short ? ` · ${short}` : ""}</small></div><button class="link-button" data-buy="${good.id}" aria-label="${good.name} · ${full ? "已带满" : `${fmtCount(price)} 金币`}" ${affordable ? "" : "disabled"}${short ? ` title="${short}"` : ""}>${full ? "已带满" : `${fmtCount(price)} 金币`}</button>${bulkButton}</div>`;
       }),
       marksRows
     ].join("")
@@ -632,7 +632,7 @@ export function renderShopPanel() {
     const owned = equipmentItemStats(item);
     // 重铸行同时给出「本件贡献」，让玩家知道这条词缀值多少，再决定是否花卷重掷。
     // 融合：装备图标用美术线贴图（equip-{slot}.webp），词缀锁定芯片保留 0.4.2 逻辑（≥2 条可锁 1 条、报价 ×1.8）。
-    return `<div class="shop-reforge-row${pulse === slotKey ? " pulse" : ""}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(slotKey)}.webp" alt=""><div class="shop-good-info"><strong>${EQUIPMENT_SLOTS[slotKey].label}：${item.name}${item.enhance ? ` +${item.enhance}` : ""}</strong><small>词缀 ${item.affixes?.length || 0} 条 · ${affixChips.join(" ") || "无词缀"}<br>本件贡献：攻击 +${owned.attack} · 生命 +${owned.hp} · 防御 +${owned.defense}</small></div><button class="link-button" data-reforge="${slotKey}" ${quote.canReforge ? "" : "disabled"} title="${quote.canReforge ? `消耗 ${quote.cost} 金币 + ${quote.scrollNeeded} 张词缀重铸卷${lockActive ? "（已锁定 ×1.8）" : ""}` : `${quote.reason}${reforgeShort ? ` · ${reforgeShort}` : ""}`}">重铸 ${quote.cost} 金${lockActive ? " 🔒" : ""}</button></div>`;
+    return `<div class="shop-reforge-row${pulse === slotKey ? " pulse" : ""}"><img class="shop-good-ico" src="assets/equip-${equipIconKey(slotKey)}.webp" alt=""><div class="shop-good-info"><strong>${EQUIPMENT_SLOTS[slotKey].label}：${item.name}${item.enhance ? ` +${item.enhance}` : ""}</strong><small>词缀 ${item.affixes?.length || 0} 条 · ${affixChips.join(" ") || "无词缀"}<br>本件贡献：攻击 +${owned.attack} · 生命 +${owned.hp} · 防御 +${owned.defense}</small></div><button class="link-button" data-reforge="${slotKey}" ${quote.canReforge ? "" : "disabled"} title="${quote.canReforge ? `消耗 ${fmtCount(quote.cost)} 金币 + ${fmtCount(quote.scrollNeeded)} 张词缀重铸卷${lockActive ? "（已锁定 ×1.8）" : ""}` : `${quote.reason}${reforgeShort ? ` · ${reforgeShort}` : ""}`}">重铸 ${fmtCount(quote.cost)} 金${lockActive ? " 🔒" : ""}</button></div>`;
   }).join("");
   setHtml($("shopReforge"), rows || `<p class="shop-empty">没有穿戴装备可重铸：先拾取并穿戴一件装备。</p>`);
 }
