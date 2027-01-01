@@ -19,16 +19,16 @@
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
 | 当前版本     | **0.11.545**                                                                         |
-| 发布状态     | **待发布（文档提交后走双通道）** |
+| 发布状态     | **已发布（2027-01-02 双通道，smoke 3/3，三端 drift 0）** |
 | 上轮发布     | 0.11.544（2027-01-02 双通道，smoke 3/3、三端 drift 0） |
-| 本轮发布     | 0.11.545（待发布：文档提交后执行腾讯云 + Instabox 双通道并回填） |
+| 本轮发布     | 0.11.545（腾讯云 DEPLOY OK 备份 `/var/backups/yidao-0.11.544-20270102-021523.tar.gz`；Instabox 首轮 502 → restore 8/8 → 重发 DEPLOY PASS commit `b9e6028c` 103/103，boot-history 33 版；smoke 3/3） |
 | 本轮主题     | 深层首次进层药水价单源：`main.js` 首次进层提示由写死「（72 金币/瓶，城镇 90）」改为导入 `POTION_PRICE` 并使用 `${fmtCount(DEEP_POTION_PRICE)}` / `${fmtCount(POTION_PRICE)}`（显示逐字不变）；`tests/unit/currency-shop-display.test.mjs` 新增源码守卫（单测 999→1000、套件仍 152）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
 | 代码提交     | `1b8669f1`（0.11.545 深层首次进层药水价单源；单测 1000/1000，首屏 76008B 余量 992B；全量 UI 152/152，2 workers 墙钟 765s） |
 | Tag          | `v0.11.545`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.544（线上；0.11.545 待发布）** |
+| 线上内容版本 | **0.11.545（腾讯云 + Instabox 均已发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | `node tools/check-three-end.mjs` 待发布后核验（代码 `1b8669f1` / tag `v0.11.545` 已推 gitcode / github） |
+| 三端一致性   | 发布时点 `b9e6028` drift 0（tags 584，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
 | 首屏预算     | **76,008B / 77,000B**（6 请求 br 合计，0.11.545 本地 build 实测，余量 992B） |
 | 开局三包     | **56,735B br**（3 请求合计，main 36,959B） |
 

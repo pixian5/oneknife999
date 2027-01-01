@@ -3,7 +3,7 @@
 **深层首次进层提示药水价改走常量单源**。`main.js` 首次进层一次性提示此前仍写死「（72 金币/瓶，城镇 90）」，0.11.542 才把药水价统一到 `config.js` 的 `POTION_PRICE` / `DEEP_POTION_PRICE`，这里漏改（当前数值正确，调价后会与商店 / 结算脱钩）。现导入 `POTION_PRICE` 并改为 `${fmtCount(DEEP_POTION_PRICE)} 金币/瓶，城镇 ${fmtCount(POTION_PRICE)}`，显示文案逐字不变；`tests/unit/currency-shop-display.test.mjs` 新增源码守卫（单测 999→1000、套件仍 152）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **1000/1000**、`check` 19/19、首屏 **76,008B / 77,000B（余量 992B，-149B；开局三包 56,735B br，main 36,959B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **wallMs 12,955ms / totalMs 48,899ms**（四档 diff 均**新增 0 / 消失 0 / 位移 0 / 漏站变化 0**，站点保持 **133/130/108/132**）、全量 UI **152/152 全绿（2 workers，墙钟 765s，单条合计 1,420s）**。
 
-**发布**：待发布（文档提交后走腾讯云 + Instabox 双通道并回填）。
+**发布**：已发布（2027-01-02 双通道）——腾讯云 `DEPLOY OK v0.11.545 | http://43.142.248.245/ | gate=reuse sha=7518830ccb8d views=4 baselines=0.11.544→0.11.545`（首屏 gzip 15,479B，8 关键资源全 200，备份 `/var/backups/yidao-0.11.544-20270102-021523.tar.gz`）；Instabox 首轮 502 → restore 8/8 → 重发 `DEPLOY PASS version=0.11.545 commit=b9e6028c files=103 ok=103 fail=0 bootBr=76008 bootReqs=6 bootMargin=992B`（`dist/boot-history.json` 33 版）。`smoke:online` 3/3，发布时点 `check-three-end` drift 0（三端 `b9e6028`，tags 584，workflow=0）。
 
 [当前开发进度](docs/2027-01-02-0213-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0213-下一步待实现-豆包.md) ·
 [深层首次进层药水价单源](docs/2027-01-02-0213-深层首次进层药水价单源-豆包.md) · [文档索引](文档索引.md)
