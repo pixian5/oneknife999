@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.539 — 待发布
+
+- 修复玩家 HUD 缓存签名漏地图 / 任务 / 罪恶 / 等级输入：`render-hud.js` 的 `renderPlayer()` 签名此前缺 `state.currentMapId`、`clearedMapNow`、`state.player.level`、`state.quest.need`、`state.quest.completed`、`state.player.sin`，切到另一张通关进度签名相同的图（`stage_011 → stage_012` 都归零）时早退、`#damageEstimate`「普攻期望(本区怪)」停在旧图（旧 0.11.538 实测仍 853，正确 850）；击杀白名武者只改罪恶值时 `#sinPill` 也一直隐藏 / 不红名（旧构建单独跑罪恶断言实测隐藏）。现把 6 项补入签名并把 `clearedMapNow` 计算提前；扩写 `tests/ui-boss-alert-clear.cjs`：两张图进度同时归零后断言切图伤害等于「改 exp 强制重建」的正确值，并断言 `sin=100`「罪恶 100」非红、`sin=300`「红名 · 罪恶 300」带 `red`（套件仍 152、单测仍 997）；旧构建复现日志 `.tmp-logs/repro-player-panel-map-sin-0.11.538.log`；单测 997/997、`check` 19/19、首屏 76,007B 余量 993B（+18B；开局三包 56,777B br，main 37,010B）、四档门禁首跑 diff 全 0（站点 133/130/108/132，收据 wall 12,505ms / total 47,047ms / sha 5713a8561f99，历史 49 行）、全量 UI 152/152（2 workers，墙钟 764s，单条合计 1,409s）
+
 ## 0.11.538 — 待发布
 
 - 修复切图后首领情报文本停在旧首领的缓存早退：`render-hud-panels.js` 的 `renderBoss()` 缓存签名长期只有 存活/血量%/阶段，切到另一张同样满血阶段 1 的首领图时 `panelChanged` 早退（立绘已换、`#bossAlertText` 的名字与「阶段 1/N」停在上一张图）；签名补入 `map.id`、`boss.name`、`map.boss?.phases || 1`，阶段总数提为局部 `phases` 并复用到输出；扩写 `tests/ui-boss-alert-clear.cjs` 新增切图回归（`stage_011` → `stage_012`，等 `maps.ready` 与 `dataset.hudPanels === "1"`，断言「苍月前哨领主」→「苍月荒径领主」，再 `reseedAndReload` 回 `abyss-F2` 保留原深层清层收起断言；套件仍 152、单测仍 997）；旧 0.11.537 构建复现失败（`.tmp-logs/repro-boss-alert-map-switch-0.11.537.log`）；单测 997/997、`check` 19/19、首屏 75,989B 余量 1,011B（开局三包 56,770B br）、四档门禁复跑 diff 全 0（站点 133/130/108/132，收据 wall 11,884ms / total 45,265ms / sha 338af553210f）、全量 UI 152/152（2 workers，墙钟 778s，单条合计 1,442s）

@@ -56,7 +56,10 @@ function abyssSave() {
   try {
     // 0.11.538 回归：首领情报卡缓存签名原先只有 存活/血量%/阶段，缺 boss.name 与阶段总数。
     // 切到另一张同样满血阶段 1 的首领图时 panelChanged 早退，立绘换了、名字和阶段却停在旧图。
-    await gotoWithSave(page, BASE_URL, SAVE_KEY, stageSave("stage_011"));
+    const stage011Save = stageSave("stage_011");
+    // 两张图的通关进度都归零，切图时 quest 签名不变，才能单独测到 currentMapId 缺失
+    delete stage011Save.mapProgress.stage_012;
+    await gotoWithSave(page, BASE_URL, SAVE_KEY, stage011Save);
     await page.waitForFunction(
       () =>
         window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "stage_011" &&
@@ -66,30 +69,58 @@ function abyssSave() {
     await page.waitForTimeout(180);
     const stageSwitch = await page.evaluate(async () => {
       const api = window.__ONEKNIFE_E2E__;
+      const runtime = api.modules.runtime;
       const read = () => {
-        const runtime = api.modules.runtime;
         const boss = runtime.state.entities.find((entity) => entity.boss);
+        const sinPill = document.querySelector("#sinPill");
         return {
           mapId: runtime.state.currentMapId,
           bossName: boss?.name || "",
           phases: runtime.activeMap().boss?.phases || 0,
           text: document.querySelector("#bossAlertText")?.textContent || "",
-          hidden: document.querySelector("#bossAlert")?.classList.contains("hidden")
+          hidden: document.querySelector("#bossAlert")?.classList.contains("hidden"),
+          damage: document.querySelector("#damageEstimate")?.textContent || "",
+          sinHidden: sinPill?.classList.contains("hidden"),
+          sinText: sinPill?.textContent || "",
+          sinRed: sinPill?.classList.contains("red")
         };
       };
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
       api.testApi.renderAll();
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await frame();
       const first = read();
       api.testApi.loadMap("stage_012", 240, 705, true);
       api.testApi.renderAll();
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await frame();
       const second = read();
-      return { first, second };
+      // 0.11.539 回归：玩家面板缓存签名缺 currentMapId / quest.need / sin；
+      // 切到另一张通关签名相同的图时「普攻期望(本区怪)」停在旧图，罪恶值变化也不刷罪恶胶囊。
+      runtime.state.player.sin = 100;
+      api.testApi.renderAll();
+      await frame();
+      const sin100 = read();
+      runtime.state.player.sin = 300;
+      api.testApi.renderAll();
+      await frame();
+      const sin300 = read();
+      // 改一个已在签名内的值强制重建，作为本图伤害期望的正确对照
+      runtime.state.player.exp += 1;
+      api.testApi.renderAll();
+      await frame();
+      const refreshed = read();
+      return { first, second, sin100, sin300, refreshed };
     });
     assert.match(stageSwitch.first.text, new RegExp(`${stageSwitch.first.bossName} · 100% 生命 · 阶段 1/${stageSwitch.first.phases}`), `stage_011 首领情报未显示本图首领：${stageSwitch.first.text}`);
     assert.equal(stageSwitch.second.mapId, "stage_012");
     assert.notEqual(stageSwitch.second.bossName, stageSwitch.first.bossName);
     assert.match(stageSwitch.second.text, new RegExp(`${stageSwitch.second.bossName} · 100% 生命 · 阶段 1/${stageSwitch.second.phases}`), `切图后首领情报仍停在旧首领：${stageSwitch.second.text}`);
+    assert.notEqual(stageSwitch.first.damage, stageSwitch.refreshed.damage, `两张图的普攻期望应不同，才测得到切图刷新：${stageSwitch.first.damage}`);
+    assert.equal(stageSwitch.second.damage, stageSwitch.refreshed.damage, `切图后「普攻期望(本区怪)」没刷新：${stageSwitch.second.damage} / 正确 ${stageSwitch.refreshed.damage}`);
+    assert.equal(stageSwitch.sin100.sinHidden, false, "罪恶值变为 100 后罪恶胶囊仍隐藏");
+    assert.match(stageSwitch.sin100.sinText, /罪恶 100/, `罪恶胶囊文案未刷新：${stageSwitch.sin100.sinText}`);
+    assert.equal(stageSwitch.sin100.sinRed, false, "罪恶 100 不应显示红名样式");
+    assert.match(stageSwitch.sin300.sinText, /红名 · 罪恶 300/, `红名胶囊文案未刷新：${stageSwitch.sin300.sinText}`);
+    assert.equal(stageSwitch.sin300.sinRed, true, "罪恶 300 应显示红名样式");
 
     await reseedAndReload(page, SAVE_KEY, abyssSave());
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId === "abyss-F2");
@@ -134,7 +165,7 @@ function abyssSave() {
     assert.equal(after.hidden, true, "深层清层后首领情报卡仍然显示");
     assert.ok(!after.text.includes("秒后刷新"), `清层后仍显示重生倒计时：${after.text}`);
     assert.deepEqual(errors, [], "首领情报卡清层测试期间页面异常");
-    process.stdout.write(`UI boss alert clear: PASS（切图首领名同步；连打破复原 ${result.attempts} 次）\n`);
+    process.stdout.write(`UI boss alert clear: PASS（切图首领名/本区怪伤害/罪恶胶囊同步；连打破复原 ${result.attempts} 次）\n`);
   } finally {
     await context.close();
     await browser.close();

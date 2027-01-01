@@ -255,8 +255,17 @@ export function renderPlayer() {
   const hpMax = playerMaxHp();
   const hpNow = Math.max(0, Math.min(hpMax, Math.ceil(state.player.hp)));
   const defenseStat = playerDefense();
+  // 0.11.189：终局条与「通关 x/100」是地图派生的，不能挂在玩家数值签名后面。
+  // 0.11.539：玩家面板里「普攻期望(本区怪)」「本关最高 Lv.」与罪恶胶囊都依赖地图 / 任务 / 罪恶值，
+  // 此前签名缺 currentMapId / quest.need / quest.completed / player.level / player.sin / clearedMapNow：
+  // 切到另一张通关进度相同的图时，本区怪伤害期望会停在上一张图；击杀白名武者只改 sin，
+  // 罪恶胶囊也不会出现 / 变红，直到别的数值恰好变化才补刷。
+  const clearedMapNow = clearedMapCount(state.mapProgress);
   const signature = [
     state.classId,
+    state.currentMapId,
+    clearedMapNow,
+    state.player.level,
     power,
     attackStat,
     hpNow,
@@ -275,12 +284,11 @@ export function renderPlayer() {
     state.player.skillPoints || 0,
     (state.player.skillLevels || []).join(","),
     state.quest.kills,
-    state.quest.bossDefeated
+    state.quest.need,
+    state.quest.completed,
+    state.quest.bossDefeated,
+    state.player.sin || 0
   ].join("|");
-  // 0.11.189：终局条与「通关 x/100」是地图派生的，不能挂在玩家数值签名后面。
-  // 玩家站着不动时下面会提前 return，地图懒包到位后这两行会永远停在旧文案
-  // （线上实测：图鉴段一直「载入中」，旧缓存时代则一直是「0/4」）。
-  const clearedMapNow = clearedMapCount(state.mapProgress);
   renderEndgameLine(clearedMapNow);
   setText(
     $("statsLine"),
