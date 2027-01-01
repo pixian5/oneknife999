@@ -182,7 +182,7 @@
               <b>Ⅱ</b><span>暂停</span>
             </button>
             <!-- 0.11.61：触屏补「F 交互」键，调 collectDrops()，与按 F 同链路。 -->
-            <button class="canvas-interact" id="interactBtn" type="button" title="交互（等同 F 键）"><b>F</b><span>交互</span></button>
+            <button class="canvas-interact" id="interactBtn" type="button" title="交互（快捷键 F）"><b>F</b><span>交互</span></button>
             <div class="boss-alert" id="bossAlert">
               <img class="boss-portrait" id="bossPortrait" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="首领立绘" />
               <span class="boss-pulse"></span>
@@ -540,7 +540,7 @@
         }
         // 0.10.65：点击后才用的 chunk 与主包并行；render/monster 不再串行。
         var criticalChunks = /* __ONEKNIFE_CRITICAL_CHUNKS__ */ ["chunks/class-warrior.js","chunks/class-mage.js","chunks/class-taoist.js","chunks/render.js"];
-        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render-hud-CRoKZE2i.js","chunks/render-hud-panels.js","chunks/shop-ui.js","chunks/render-ground-extras-BDI3EPYR.js"];
+        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render-hud-BleP2OVW.js","chunks/render-hud-panels.js","chunks/shop-ui.js","chunks/render-ground-extras-BDI3EPYR.js"];
         var supportsPreload = !!(
           document.createElement("link").relList &&
           document.createElement("link").relList.supports &&

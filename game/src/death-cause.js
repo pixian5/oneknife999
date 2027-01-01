@@ -8,6 +8,7 @@
 // 所以 chapter-banner 与 render-hud-panels 共用本模块不会把任何字节带回首屏。
 
 import { EQUIPMENT_SLOTS, enhanceQuote } from "./config.js";
+import { keyLabel } from "./keybinds.js";
 
 /**
  * 取出现次数最多的死因。
@@ -227,7 +228,7 @@ export function mapGoldPerKill(map) {
 }
 
 export function reviveExitText(player) {
-  return canAffordPotion(player) ? "按 F 买药" : "打怪攒药钱";
+  return canAffordPotion(player) ? `按 ${keyLabel("pickup")} 买药` : "打怪攒药钱";
 }
 
 /**

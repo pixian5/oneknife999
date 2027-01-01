@@ -8,6 +8,7 @@ import { logDebug } from "./logger.js";
 import { hazardTelegraph, hazardFadeIn, hazardRingProgress, MIN_HAZARD_ALPHA } from "./hazard-telegraph.js";
 import { state, moveTarget, activeMap, activeHero, mapProgress, playerMaxHp, isForwardExit, fx } from "./runtime.js";
 import { COMBO_RULES, resolveGuideTarget } from "./feedback.js";
+import { keyLabel } from "./keybinds.js";
 
 // 《一刀999》渲染层：Canvas 世界绘制、右侧 HUD 的 DOM 渲染与屏幕反馈。
 
@@ -2109,8 +2110,8 @@ export function objectiveView() {
   if (rule.abyss && abyssFloor && progress.completed)
     return {
       step: "步骤 3 / 3",
-      title: `深入第 ${abyssFloor + 1} 层（卡/按T）`,
-      text: `第 ${abyssFloor} 层目标已完成；本层怪物不再重生，点卡或按 T 继续深入。`,
+      title: `深入第 ${abyssFloor + 1} 层（卡/按${keyLabel("travel")}）`,
+      text: `第 ${abyssFloor} 层目标已完成；本层怪物不再重生，点卡或按 ${keyLabel("travel")} 继续深入。`,
       complete: true
     };
   if (progress.completed && !rule.next)

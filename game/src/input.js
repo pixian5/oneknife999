@@ -24,7 +24,7 @@ import {
 } from "./render-lazy.js";
 import { $, distance, fmtCount } from "./util.js";
 import { isMuted, toggleMute, unlockAudio } from "./audio.js";
-import { loadKeybinds, actionForKey, setKeybind, resetKeybinds } from "./keybinds.js";
+import { loadKeybinds, actionForKey, setKeybind, resetKeybinds, keyLabel } from "./keybinds.js";
 import { logThrottled } from "./logger.js";
 import { loadMaps, mapsLoaded } from "./maps-store.js";
 // 0.8.43：装备格改为两段式强化确认，需要报价与部位中文名。
@@ -96,11 +96,13 @@ const PAUSE_HINTS = {
   background: "切到后台时已暂停：按 Esc 或点「已暂停」继续",
   settings: "键位设置开着：按 Esc 或点「关闭」回到战斗",
   panel: "面板开着：按 Esc 或点面板上的「关闭」收起继续",
-  shop: "商店开着：按 Esc 或按 F（点「关闭」）离店继续",
+  shop: () => `商店开着：按 Esc 或按 ${keyLabel("pickup")}（点「关闭」）离店继续`,
   sheet: "物品详情开着：按 Esc 或点「关闭」收起继续"
 };
 function pauseHintFor(reason) {
-  return PAUSE_HINTS[reason] || "现在不能操作：先关掉打开的窗口（Esc）";
+  const hint = PAUSE_HINTS[reason];
+  if (typeof hint === "function") return hint();
+  return hint || "现在不能操作：先关掉打开的窗口（Esc）";
 }
 // 0.11.45：技能升级 / 怪物图鉴是“只读弹层”——打开时玩家看列表不能操作角色，
 // 按 0.8.45 设置面板的同一口径，打开即暂停、关闭再恢复。否则手机上翻技能列表会被怪贴脸打死。

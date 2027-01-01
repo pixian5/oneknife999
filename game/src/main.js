@@ -313,7 +313,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.533";
+const CURRENT_APP_VERSION = "0.11.534";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -628,7 +628,7 @@ function maybeStage7WeaponGuarantee(map) {
   if (affixes.length) item.affixes = affixes;
   state.drops.push(item);
   log(
-    `<b>第7关武器保底</b>：武器战力低于 ${STAGE7_WEAPON_GUARANTEE}，营地已放置 <b style="color:${item.color}">${item.name}</b>，按 F 拾取。`,
+    `<b>第7关武器保底</b>：武器战力低于 ${STAGE7_WEAPON_GUARANTEE}，营地已放置 <b style="color:${item.color}">${item.name}</b>，按 ${keyLabel("pickup")} 拾取。`,
     "loot"
   );
   showToast("第7关武器保底：营地已放置一把本图武器");
@@ -1865,14 +1865,14 @@ export function checkMapCompletion() {
         // 0.8.90：深层清完 5 只后，第六个营位的巡逻杂兵不再参与回响战。
         // 必须放在 abyss 分支内——深层在这里就 return，放普通图分支永远不会执行。
         clearAbyssApproachTrash();
-        log(`本层清剿完成：点目标卡或按 T 深入下一层，或挑战守门者${rule.boss}。`, "loot");
+        log(`本层清剿完成：点目标卡或按 ${keyLabel("travel")} 深入下一层，或挑战守门者${rule.boss}。`, "loot");
       }
     }
     progress.completed = progress.kills >= progress.need && progress.bossDefeated;
     if (progress.completed && !progress.completionAnnounced) {
       progress.completionAnnounced = true;
       const floor = Math.max(0, Number(state.abyssFloor) || 0);
-      log(`<b>深层第 ${floor} 层清层</b>：本层已锁定，怪物不再重生；点目标卡或按 T 深入下一层。`, "loot");
+      log(`<b>深层第 ${floor} 层清层</b>：本层已锁定，怪物不再重生；点目标卡或按 ${keyLabel("travel")} 深入下一层。`, "loot");
       // 0.11.268：清层计时——累计本趟已清层数与耗时，里程碑处报「本轮/层均」，让深入节奏可见。
       const ps = Number(state.player.playSeconds) || 0;
       const p = state.player;
@@ -2031,7 +2031,7 @@ export function spawnDrop(source, roll = 0, forceEquipment = false) {
   // 战力差才是玩家真正要的答案（背包格里的 ±N 必须捡起来才看得到）。
   const powerTag = isEquipmentDrop(item) ? dropPowerCompare(item, state.player.equipment?.[item.slot]) : "";
   log(
-    `${source.name} 掉落 <b style="color:${item.color}">${item.name}</b>${tier}${affixTag}${powerTag}，${isEquipmentDrop(item) ? "按 F 拾取" : "走近自动拾取"}。`,
+    `${source.name} 掉落 <b style="color:${item.color}">${item.name}</b>${tier}${affixTag}${powerTag}，${isEquipmentDrop(item) ? `按 ${keyLabel("pickup")} 拾取` : "走近自动拾取"}。`,
     "loot"
   );
 }
@@ -2079,7 +2079,7 @@ function autoPickupPass() {
   }
   sfx.pickup();
   logInfo("drop", "autoPickup", { count: nearby.length, items: nearby.map((drop) => drop.name) });
-  log(`自动拾取 ${nearby.length} 件消耗品 / 材料 / 货币（装备仍需按 F）。`, "loot");
+  log(`自动拾取 ${nearby.length} 件消耗品 / 材料 / 货币（装备仍需按 ${keyLabel("pickup")}）。`, "loot");
   advanceGuide(99);
   persistGame();
   renderPlayer();
@@ -2095,8 +2095,8 @@ export function advanceGuide(nextStep) {
   if (!step || step >= 99 || step !== expected) return;
   state.player.guideStep = nextStep;
   const texts = {
-    2: "第一步完成。第二步：靠近怪物按 X 普攻（或点击怪物锁定），击败 1 只。",
-    3: "战斗完成。第三步：靠近掉落光柱拾取（消耗品自动拾取，装备按 F）。",
+    2: `第一步完成。第二步：靠近怪物按 ${keyLabel("attack")} 普攻（或点击怪物锁定），击败 1 只。`,
+    3: `战斗完成。第三步：靠近掉落光柱拾取（消耗品自动拾取，装备按 ${keyLabel("pickup")}）。`,
     99: "引导完成：清剿普通怪并击败区域首领，前进出口即开启。"
   };
   // 0.11.37：横屏矮视口由顶部引导条同步步骤，不再弹重复 Toast。
@@ -2146,7 +2146,7 @@ export function collectDrops() {
     // 0.8.57：篝火是「停留被动恢复」，按 F 原本没有任何反馈；补一条明确提示。
     // 不改变恢复规则，只让玩家知道不需要按键，避免误以为篝火坏了。
     if (nearRestPoint()) {
-      showToast("篝火：停留即可恢复生命与符力，无需按 F");
+      showToast(`篝火：停留即可恢复生命与符力，无需按 ${keyLabel("pickup")}`);
       return;
     }
     // 0.8.7：拾取失败的现场（附近掉落数、背包格数、是否在城镇）写日志，
@@ -3931,7 +3931,7 @@ export function usePotion() {
   if (!state || state.player.potion <= 0) {
     // 0.11.413：深层每层都有自己的补给点（nearTown 对补给点同样成立），只报「用完」等于把玩家
     // 留在「只能硬撑到回城」的误判里；深层就地点明去哪补，一步就能走到。
-    showToast((state?.abyssFloor || 0) > 0 ? "生命药水已用完：回本层补给点找杂货商（F）" : "生命药水已用完");
+    showToast((state?.abyssFloor || 0) > 0 ? `生命药水已用完：回本层补给点找杂货商（${keyLabel("pickup")}）` : "生命药水已用完");
     return;
   }
   // 0.6.0 P0 药水封锁（名册封锁）：被封锁期间不能喝药。
@@ -4052,7 +4052,7 @@ function maybeRemindSupply() {
     showToast(`药水只剩 ${potions} 瓶，已到本图上限 ${cap} 瓶：靠祝福与走位撑到下一层再补`);
     return;
   }
-  showToast(`药水只剩 ${potions} 瓶：站进补给点按 F 补货（90 金币/瓶）`);
+  showToast(`药水只剩 ${potions} 瓶：站进补给点按 ${keyLabel("pickup")} 补货（90 金币/瓶）`);
 }
 
 export function enterAbyss() {
@@ -4119,7 +4119,7 @@ export function enterAbyss() {
   const bossFloor = isAbyssBossFloor(floor);
   // 0.11.241：进层时把「越深越肥」写明（品质档数 + 战力系数），否则玩家看不到深层的回报。
   const gain = `品质 +${abyssQualityBonus(floor)} 档 · 战力 +${Math.round((abyssDropPowerMult(floor) - 1) * 100)}%`;
-  log(`<b>深层第 ${floor} 层</b>：${map.name}，${gain}。${bossFloor ? "首领层，击败后深入。" : "清完后点目标卡或按 T 深入。"}`, "warn");
+  log(`<b>深层第 ${floor} 层</b>：${map.name}，${gain}。${bossFloor ? "首领层，击败后深入。" : `清完后点目标卡或按 ${keyLabel("travel")} 深入。`}`, "warn");
   // 0.11.327：T 深入走的是静默 loadMap（不播地图名 toast），所以这条「深层第 N 层」是玩家唯一的层号反馈，
   // 必须保留——冷启动/换图进深层时才由 loadMap 那条入场 toast 承担。
   // 0.11.328：若本层入场被削瓶（烬火档深层 3 瓶上限），把原因拼在后面——否则玩家只看到药水无声消失。
@@ -4131,7 +4131,7 @@ export function enterAbyss() {
   // 与 CLEAR_FLAG 同套路：读不到 storage（隐私模式）就当看过，宁可少弹不要每帧重试。
   if (!readDeepSupplySeen()) {
     writeDeepSupplySeen();
-    showToast("深层补给点：站进去按 F 开杂货商补药（72 金币/瓶，城镇 90）");
+    showToast(`深层补给点：站进去按 ${keyLabel("pickup")} 开杂货商补药（72 金币/瓶，城镇 90）`);
   }
   persistGame();
   renderAll();
@@ -4229,7 +4229,7 @@ function loadShopUi() {
           shopUiRetrySeq += 1;
           return loadShopUi().then(() => {
             hideLoadRetryBanner();
-            showToast("界面已恢复：再按 F 开店");
+            showToast(`界面已恢复：再按 ${keyLabel("pickup")} 开店`);
           });
         });
         throw error;

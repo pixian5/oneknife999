@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.534 — 待发布
+
+- 改键后全量可见按键提示同步：`input.js` 的商店暂停退路提示支持函数型并接入 `keyLabel("pickup")`（`pauseHintFor()` 支持动态提示）；`render-hud.js` 的目标 / 深层 / 主线卡片、世界事件、`#targetHint`、`#interactBtn` title 与 `<b>` 键帽改用 `keyLabel()`；`render-hud-panels.js` 的商店三处提示、深层任务链与六份引导文案改用 `keyLabel()` / `{attack}` `{pickup}` 占位符并在 `guideTextFor()` 时替换；`main.js` 保底 / 深层日志 / 掉落与自动拾取 / 新手引导 / 篝火 / 药水与杂货商提示，以及 `death-cause.js` 复活退出文案、`render.js` 目标兜底、`abyss-region.js` / `clear-announce.js` / `campaign-clear-panel.js` / `maps.js` 口述出口提示全部随键位动态更新；`index.html` 交互按钮静态 title 统一为「交互（快捷键 F）」；新增 `tests/ui-keybind-hints.cjs`（改绑 G/V/Y/E 后验证 15 处可见提示与旧键 F 不再开店，套件 151→152），`keybinds.test.mjs` 新增复活退出文案同步用例（单测 996→997），`drop-log-affix-tag.test.mjs` 匹配动态模板；四档门禁 diff 新增 0 / 消失 0 / 位移 0 / 漏站 0（133/130/108/132），收据 wall 11,064ms、total 41,348ms；单测 997，首屏 76,038B 余量 962B，全量 UI 152/152
+
 ## 0.11.533 — 待发布
 
 - 暂停快捷键与悬停提示修正：`DEFAULT_KEYBINDS` 新增 `pause:"p"`，`KEYBIND_ACTIONS` 追加「暂停 / 继续」（键位面板 14→15 行）；旧 14 键存档缺字段自动补默认，P 被老玩家占用时新动作走候补键让位；暂停态放行 P 恢复、深层三选一守卫扩到 pause、设置 / 图鉴等只读面板盖着时只提示退路不越层解冻、商店 / 物品详情交给 `togglePause()` 先收层再恢复；`#pauseBtn.title` 从「暂停（Esc）」改为随改键同步「暂停 / 继续（快捷键 …）」；单测新增迁移 / 冲突用例、新增 `test:ui:pause-shortcut`（套件 150→151），`ui-panel-shortcuts` 更新为 15 行；四档门禁 diff 新增 2（settings / shop-settings 各 +1 行 P 改键按钮）/ 消失 0 / 位移 0 / 漏站 0，收据 wall 11,189ms、total 42,630ms；单测 996，首屏 75,804B 余量 1,196B，全量 UI 151/151

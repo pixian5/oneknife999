@@ -9,9 +9,11 @@ import {
   sanitizeKeybinds,
   actionForKey,
   keybinds,
+  keyLabel,
   setKeybind,
   resetKeybinds
 } from "../../game/src/keybinds.js";
+import { reviveExitText } from "../../game/src/death-cause.js";
 
 test("默认键位：普攻为 X，紧邻技能键 1-6", () => {
   assert.equal(DEFAULT_KEYBINDS.attack, "x");
@@ -115,4 +117,19 @@ test("setKeybind / actionForKey：改键后反向查表立即生效，恢复默�
   resetKeybinds();
   assert.equal(keybinds.attack, "x");
   assert.equal(actionForKey("1"), "skill1");
+});
+
+test("0.11.534 改键后复活出口提示同步：拾取改绑 G 后「按 F 买药」变「按 G 买药」", () => {
+  resetKeybinds();
+  try {
+    assert.equal(keyLabel("pickup"), "F");
+    assert.equal(reviveExitText({ gold: 200 }), "按 F 买药");
+    assert.equal(setKeybind("pickup", "g").ok, true);
+    assert.equal(keyLabel("pickup"), "G");
+    assert.equal(reviveExitText({ gold: 200 }), "按 G 买药");
+    assert.equal(reviveExitText({ gold: 0 }), "打怪攒药钱", "买不起药时仍不该催玩家按键");
+  } finally {
+    resetKeybinds();
+  }
+  assert.equal(reviveExitText({ gold: 200 }), "按 F 买药", "恢复默认后提示回到 F");
 });

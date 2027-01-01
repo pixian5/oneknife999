@@ -217,7 +217,7 @@ export function renderTarget() {
     // 0.11.271：尽头层清完只写「内容尽头」，不再写「深入第 331 层」。
     setText(
       $("targetHint"),
-      Number(map.abyssFloor) >= ABYSS_OPEN_MAX_FLOOR ? `F${ABYSS_OPEN_MAX_FLOOR} 内容尽头（无下一层）` : `深入第 ${nextFloor} 层（卡/按T）`
+      Number(map.abyssFloor) >= ABYSS_OPEN_MAX_FLOOR ? `F${ABYSS_OPEN_MAX_FLOOR} 内容尽头（无下一层）` : `深入第 ${nextFloor} 层（卡/按${keyLabel("travel")}）`
     );
     setStyle($("targetHint"), "color", "var(--teal)");
   } else if (target) {
@@ -228,7 +228,7 @@ export function renderTarget() {
     );
     setStyle($("targetHint"), "color", wardActive ? "#e7b36b" : inRange ? "var(--muted)" : "#e08a72");
   } else {
-    setText($("targetHint"), "靠近怪物后按 X 攻击");
+    setText($("targetHint"), `靠近怪物后按 ${keyLabel("attack")} 攻击`);
     setStyle($("targetHint"), "color", "var(--muted)");
   }
 }
@@ -414,8 +414,8 @@ export function objectiveView() {
       title: `深入第 ${abyssFloor + 1} 层`,
       text:
         abyssFloor % 10 === 0
-          ? `第 ${abyssFloor} 层里程碑已达成；怪物不再重生，点目标卡或按 T 继续深入。`
-          : `第 ${abyssFloor} 层目标已完成；怪物不再重生，点目标卡或按 T 继续深入。`,
+          ? `第 ${abyssFloor} 层里程碑已达成；怪物不再重生，点目标卡或按 ${keyLabel("travel")} 继续深入。`
+          : `第 ${abyssFloor} 层目标已完成；怪物不再重生，点目标卡或按 ${keyLabel("travel")} 继续深入。`,
       complete: true
     };
   if (progress.completed && !rule.next)
@@ -424,7 +424,7 @@ export function objectiveView() {
     return {
       step: "步骤 3 / 3",
       title: `前往${rule.exit}`,
-      text: `点卡片上的「前往出口」（或按 T），进入下一关 ${MAPS[rule.next].name}。`,
+      text: `点卡片上的「前往出口」（或按 ${keyLabel("travel")}），进入下一关 ${MAPS[rule.next].name}。`,
       complete: true
     };
   if (progress.kills < progress.need)
@@ -483,7 +483,7 @@ function renderMapObjective() {
     ? `F${ABYSS_OPEN_MAX_FLOOR} · 内容尽头（无下一层）`
     : abyssFloor % 10 === 0 && !progress.bossDefeated
       ? `击败回响后深入第 ${abyssFloor + 1} 层`
-      : `深入第 ${abyssFloor + 1} 层（卡/按T）`;
+      : `深入第 ${abyssFloor + 1} 层（卡/按${keyLabel("travel")}）`;
   const exitCheck = rule.next
     ? { cls: progress.completed ? "current" : "", mark: progress.completed ? "→" : "○", label: rule.exit }
     : isAbyss
@@ -512,7 +512,7 @@ function renderMapObjective() {
       ? `${map.story.objective}；${
           atAbyssEnd
             ? `清剿 ${progress.need} 只普通怪并击破回响即本层完成。${ABYSS_END_TEXT}`
-            : `清剿 ${progress.need} 只普通怪并击破回响后，点目标卡或按 T 深入第 ${abyssFloor + 1} 层。`
+            : `清剿 ${progress.need} 只普通怪并击破回响后，点目标卡或按 ${keyLabel("travel")} 深入第 ${abyssFloor + 1} 层。`
         }`
       : rule.next
         ? `${map.story.objective}；完成清怪与首领目标后进入${MAPS[rule.next].name}。`
@@ -586,7 +586,7 @@ function renderMapHeader() {
       abyssFloor >= ABYSS_OPEN_MAX_FLOOR
         ? `<span class="world-event locked"><i class="gold"></i> F${ABYSS_OPEN_MAX_FLOOR} · 内容尽头（目前最后一层）</span>`
         : `<span class="world-event ${progress.completed ? "ready" : "locked"}"><i class="gold"></i> ${
-            progress.completed ? "卡/按T 深入" : "本层进行中 · 完成目标后卡/按T 深入"
+            progress.completed ? `卡/按${keyLabel("travel")} 深入` : `本层进行中 · 完成目标后卡/按${keyLabel("travel")} 深入`
           }第 ${abyssFloor + 1} 层</span>`
     );
   else if (!rule.next && progress.completed)
@@ -600,10 +600,16 @@ function renderMapHeader() {
   const site = (map.tacticalPoints || []).find((point) => point.kind === "site");
   if (site)
     dynamics.push(
-      '<span class="world-event"><i class="gold"></i> ' + (progress.siteClaimed ? site.name + "已激活" : "F " + site.name) + "</span>"
+      '<span class="world-event"><i class="gold"></i> ' +
+        (progress.siteClaimed ? site.name + "已激活" : `${keyLabel("pickup")} ${site.name}`) +
+        "</span>"
     );
   const cacheHint =
-    cache && progress.resourceClaimed ? "秘藏已搜空" : cache?.route === "branch" ? "可选支路 · F 搜寻秘藏补给箱" : "F 搜寻秘藏补给箱";
+    cache && progress.resourceClaimed
+      ? "秘藏已搜空"
+      : cache?.route === "branch"
+        ? `可选支路 · ${keyLabel("pickup")} 搜寻秘藏补给箱`
+        : `${keyLabel("pickup")} 搜寻秘藏补给箱`;
   dynamics.push(`<span class="world-event"><i class="gold"></i> ${restCount} 处篝火 · ${cacheHint}</span>`);
   if (map.routePlan) {
     const plan = map.routePlan;
@@ -895,4 +901,12 @@ export function renderHud(options = {}) {
   $("settingsBtn").title = `键位设置（快捷键 ${keyLabel("settings")}）`;
   // 0.11.533：暂停键悬停提示与可改键动作同步（原来静态写「暂停（Esc）」但 Esc 实际只恢复不暂停）。
   $("pauseBtn").title = `暂停 / 继续（快捷键 ${keyLabel("pause")}）`;
+  // 0.11.534：画布左下交互键的键帽与悬停提示也要跟随「拾取 / 交互」改键，不能固定写 F。
+  const interactPickupKey = keyLabel("pickup");
+  const interactBtn = $("interactBtn");
+  if (interactBtn) {
+    interactBtn.title = `交互（快捷键 ${interactPickupKey}）`;
+    const keyCap = interactBtn.querySelector("b");
+    if (keyCap) setText(keyCap, interactPickupKey);
+  }
 }

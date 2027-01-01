@@ -4,6 +4,7 @@
 // 这里只做纯文案拼装：状态变更（发奖励、弹章末横幅、灰烬抽取）仍留在 main.js，
 // 所以即使懒包加载失败（离线首访），玩家也只是看不到这几行日志，不会丢奖励。
 import { fmtCount } from "./util.js";
+import { keyLabel } from "./keybinds.js";
 
 export function announceMapClear({ mapName, reveal, exitText, nextName, gold, marks, log, showToast }) {
   log(`<b>剧情揭示</b>：${reveal}`, "loot");
@@ -15,5 +16,5 @@ export function announceMapClear({ mapName, reveal, exitText, nextName, gold, ma
   log("<b>百图征途完成</b>：100 张地图与 100 名区域首领全部通关。", "loot");
   showToast("恭喜通关：一刀999 百图征途完成");
   // 0.6.0 P2 无尽深层解锁提示（真正的进入由 enterAbyss 负责，按 T 或点击出口）。
-  log("无尽深层已解锁：在最终关按 <b>T</b>（或进入东侧出口）可深入下一层，层数越高怪物越强、掉落越好。", "loot");
+  log(`无尽深层已解锁：在最终关按 <b>${keyLabel("travel")}</b>（或进入东侧出口）可深入下一层，层数越高怪物越强、掉落越好。`, "loot");
 }

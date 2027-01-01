@@ -5,6 +5,7 @@
 import { ABYSS_OPEN_MAX_FLOOR, abyssGrowthText, abyssResumeFloor } from "./endgame.js";
 // 0.11.323：离开深层要报清空几张祝福。runtime.state 已在首屏，lazy 只多加一个 import，首屏 0 字节。
 import { state } from "./runtime.js";
+import { keyLabel } from "./keybinds.js";
 
 // 离开深层会丢什么：本趟祝福张数（`abyssRun` 只在深层内存在）。卡片面板选完卡也会调这个刷新，
 // 否则站在已清层上，区域导航的签名没变不会重绘，玩家看到的是选卡前的旧张数。
@@ -22,8 +23,8 @@ export function paintAbyssRegion(listEl, tipEl, floor, best, map, progress) {
     : floor % 10 === 0 && !bossDefeated
       ? "击败本层回响后解锁"
       : completed
-        ? "卡/按T 深入"
-        : "完成目标后卡/按T";
+        ? `卡/按${keyLabel("travel")} 深入`
+        : `完成目标后卡/按${keyLabel("travel")}`;
   if (tipEl) tipEl.textContent = `第 ${floor} 层 / 最深 ${best} 层`;
   listEl.innerHTML = [
     `<div class="region-node current" aria-current="true">

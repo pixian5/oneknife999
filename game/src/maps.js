@@ -14,6 +14,7 @@ import {
   pathTurnCount
 } from "./maps-core.js";
 import { MAPS, MAP_ORDER, MAP_CLEAR_RULES } from "./maps-store.js";
+import { keyLabel } from "./keybinds.js";
 
 // 0.10.27：这些纯函数/常量搬到 maps-core.js，首屏模块可直接引用；
 // 这里继续 re-export，保持单测与旧脚本的 import 路径不变。
@@ -1029,7 +1030,10 @@ export function ensureAbyssMap(floor) {
     kills: 5,
     boss: map.boss.name,
     next: null,
-    exit: "无出口（按 T 深入）",
+    // 0.11.534：动态读取当前「前往出口」键位，改键后深层无出口提示同步。
+    get exit() {
+      return `无出口（按 ${keyLabel("travel")} 深入）`;
+    },
     stageNumber: 100 + f,
     mapsPerLevel: 4,
     abyss: true

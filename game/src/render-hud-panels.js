@@ -409,7 +409,7 @@ export function renderQuestChain() {
           abyssFloor >= ABYSS_OPEN_MAX_FLOOR
             ? "已到 F330 内容尽头"
             : progress.completed
-              ? `卡/按T 深入第 ${abyssFloor + 1} 层`
+              ? `卡/按${keyLabel("travel")} 深入第 ${abyssFloor + 1} 层`
               : "完成本层目标后开启下一层"
         }</div>
       </div>
@@ -615,7 +615,11 @@ export function renderShopPanel() {
   // 0.11.297：买不起时告诉玩家「还差几只怪」，与本图单只金币同源（`mapGoldPerKill` 读 `map.monsterTypes`）。
   // 与复活提示共用 `goldShortfall`，价格按各自商品算；拿不到金币口径（图未加载）时整句不出现。
   const perKill = mapGoldPerKill(activeMap());
-  setText($("shopTip"), `金币 ${fmtCount(gold)} · 词缀重铸卷 ×${fmtCount(scrolls)} · 首领印记 ${fmtCount(marks)}（按 F 关闭）`);
+  const pickupKey = keyLabel("pickup");
+  setText($("shopTip"), `金币 ${fmtCount(gold)} · 词缀重铸卷 ×${fmtCount(scrolls)} · 首领印记 ${fmtCount(marks)}（按 ${pickupKey} 关闭）`);
+  // 0.11.534：关闭按钮与提示同键位，改键后不再写死 F。
+  const shopCloseBtn = $("shopClose");
+  if (shopCloseBtn) shopCloseBtn.title = `关闭面板（${pickupKey}）`;
   // 0.11.174：商店浮层里直接喝药（世界已暂停，喝药不会推进时间）。只在有药时可点，
   // 「生命值已满」由 usePotion 自己提示，这里不重复判血量，免得与 main 的 maxHp 口径打架。
   const potionBtn = $("shopPotionBtn");
@@ -626,7 +630,7 @@ export function renderShopPanel() {
     // 没药时优先说「还差几只」——「先在下方购买」对买不起的玩家是句空话（按钮就在那儿，但他点不动）。
     const potionShort = potions > 0 ? "" : goldShortfall({ gold }, perKill, 90);
     potionBtn.title =
-      potions > 0 ? "立即喝一瓶生命药水（Q）" : potionShort ? `没有药了：${potionShort}（先打怪）` : "没有生命药水了，先在下方购买";
+      potions > 0 ? `立即喝一瓶生命药水（${keyLabel("potion")}）` : potionShort ? `没有药了：${potionShort}（先打怪）` : "没有生命药水了，先在下方购买";
   }
   // 签名包含金币、卷轴与已穿戴装备的词缀状态：任一变化都重建商品 / 重铸列表。
   // 0.8.7：重铸后的 2 秒高亮不再进签名——此前它每帧都变，导致高亮期内整个重铸列表每帧重建，
@@ -963,17 +967,19 @@ export function renderTravelConfirm(pending = null) {
 }
 
 // 0.4.3 新手引导横幅：三步状态 + 文案；完成或旧档隐藏。
+// 0.11.534：引导文案里的可改键动作统一写 {attack} / {pickup} 占位符，
+// 由 fillKeyHints 在真正渲染时替换；否则模块加载后改键，引导条仍停留在旧键名。
 const GUIDE_TEXTS = {
   1: "第一步：WASD / 方向键 / 摇杆 移动，走出营地一段距离",
-  2: "第二步：靠近怪物按 X 普攻（或点击怪物锁定），击败 1 只",
-  3: "第三步：靠近掉落光柱拾取（消耗品自动拾取，装备按 F）"
+  2: "第二步：靠近怪物按 {attack} 普攻（或点击怪物锁定），击败 1 只",
+  3: "第三步：靠近掉落光柱拾取（消耗品自动拾取，装备按 {pickup}）"
 };
 // 0.11.36：手机横屏矮视口画布只有约 122px 高，完整文案会折成两行占掉近半画布。
 // 只在该视口改用单行短文案；竖屏/桌面继续保留完整操作说明。
 const GUIDE_TEXTS_LANDSCAPE = {
   1: "移动：WASD / 摇杆，走出营地",
-  2: "靠近怪物，按 X 普攻击败 1 只",
-  3: "靠近光柱，按 F 拾取装备"
+  2: "靠近怪物，按 {attack} 普攻击败 1 只",
+  3: "靠近光柱，按 {pickup} 拾取装备"
 };
 // 0.11.68：手机/平板没有键盘，引导条却在教「WASD / 方向键」。粗指针（触摸）设备改用
 // 指针操作口径：拖摇杆、点「普攻」、点画布左下「F 交互」。横屏矮视口仍用单行短版。
@@ -981,12 +987,12 @@ const TOUCH_GUIDE_QUERY = "(hover: none) and (pointer: coarse)";
 const GUIDE_TEXTS_TOUCH = {
   1: "第一步：拖动左下摇杆，走出营地一段距离",
   2: "第二步：靠近怪物点「普攻」锁定，击败 1 只",
-  3: "第三步：靠近光柱点「F 交互」拾取装备"
+  3: "第三步：靠近光柱点「{pickup} 交互」拾取装备"
 };
 const GUIDE_TEXTS_TOUCH_LANDSCAPE = {
   1: "移动：拖动左下摇杆，走出营地",
   2: "靠近怪物，点普攻击败 1 只",
-  3: "靠近光柱，点「F 交互」拾取装备"
+  3: "靠近光柱，点「{pickup} 交互」拾取装备"
 };
 // 与 game.css / main.js 同一条查询，见 tests/unit/compact-landscape-query.test.mjs 的逐字契约。
 const LANDSCAPE_GUIDE_QUERY = "(max-width:1000px) and (max-height:520px) and (orientation:landscape)";
@@ -999,21 +1005,27 @@ const LANDSCAPE_GUIDE_QUERY = "(max-width:1000px) and (max-height:520px) and (or
 const NARROW_PORTRAIT_QUERY = "(max-width:760px) and (orientation:portrait)";
 const GUIDE_TEXTS_NARROW = {
   1: "走出营地一段距离",
-  2: "靠近怪物按 X 击败 1 只",
-  3: "靠近光柱按 F 拾取装备"
+  2: "靠近怪物按 {attack} 击败 1 只",
+  3: "靠近光柱按 {pickup} 拾取装备"
 };
 const GUIDE_TEXTS_TOUCH_NARROW = {
   1: "拖摇杆走出营地",
   2: "点「普攻」击败 1 只",
-  3: "点「F 交互」拾取装备"
+  3: "点「{pickup} 交互」拾取装备"
 };
+
+function fillKeyHints(text) {
+  return text.replace(/\{(attack|pickup)\}/g, (_, action) => keyLabel(action));
+}
 
 function guideTextFor(step) {
   const media = typeof window !== "undefined" ? window.matchMedia : null;
   const touch = Boolean(media?.(TOUCH_GUIDE_QUERY).matches);
-  if (media?.(LANDSCAPE_GUIDE_QUERY).matches) return (touch ? GUIDE_TEXTS_TOUCH_LANDSCAPE : GUIDE_TEXTS_LANDSCAPE)[step];
-  if (media?.(NARROW_PORTRAIT_QUERY).matches) return (touch ? GUIDE_TEXTS_TOUCH_NARROW : GUIDE_TEXTS_NARROW)[step];
-  return (touch ? GUIDE_TEXTS_TOUCH : GUIDE_TEXTS)[step];
+  let text;
+  if (media?.(LANDSCAPE_GUIDE_QUERY).matches) text = (touch ? GUIDE_TEXTS_TOUCH_LANDSCAPE : GUIDE_TEXTS_LANDSCAPE)[step];
+  else if (media?.(NARROW_PORTRAIT_QUERY).matches) text = (touch ? GUIDE_TEXTS_TOUCH_NARROW : GUIDE_TEXTS_NARROW)[step];
+  else text = (touch ? GUIDE_TEXTS_TOUCH : GUIDE_TEXTS)[step];
+  return text ? fillKeyHints(text) : text;
 }
 
 export function renderGuide() {
