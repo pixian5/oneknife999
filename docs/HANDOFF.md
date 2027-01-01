@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 05:39（0.11.551 已发布）
+> 更新时间：2027-01-02 06:08（0.11.552 已提交，待发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.551**                                                                         |
-| 发布状态     | **已发布（2027-01-02 双通道，05:39；smoke 3/3，三端 drift 0）** |
-| 上轮发布     | 0.11.550（2027-01-02 双通道，smoke 3/3、三端 drift 0；腾讯云备份 `/var/backups/yidao-0.11.549-20270102-045523.tar.gz`，Instabox boot-history 38 版） |
-| 本轮发布     | 0.11.551（腾讯云 DEPLOY OK 备份 `/var/backups/yidao-0.11.550-20270102-053400.tar.gz`；Instabox 首轮 502 → restore 8/8 → 重发 DEPLOY PASS commit `ca51b00c` 103/103，boot-history 39 版；smoke 3/3） |
-| 本轮主题     | 目标栏与怪物铭牌血量取整统一：`renderTarget()` 签名与展示从 0.11.546 的 `Math.round` 统一回 `Math.max(0, Math.ceil(target.hp))`（与头顶铭牌 / 悬停面板 / 玩家 HUD 同源，存活不显示 0）；`ui-target-hint.cjs` 分数血量段拦截 Canvas `fillText` 抓铭牌文本并断言 5.4 血时目标栏 `6/10` 与铭牌 `6 / 10` 一致（套件仍 152、单测仍 1003）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
-| 代码提交     | `6d7df175`（0.11.551 统一目标栏与怪物铭牌血量取整口径；单测 1003/1003，首屏 76108B 余量 892B；全量 UI 152/152，2 workers 墙钟 845s，零 flaky） |
-| Tag          | `v0.11.551`（本地 + GitCode + GitHub 镜像同名） |
+| 当前版本     | **0.11.552**                                                                         |
+| 发布状态     | **待双通道发布（代码提交 8d6d6455 + tag v0.11.552 已推双远端；文档预发布态）** |
+| 上轮发布     | 0.11.551（2027-01-02 双通道，smoke 3/3、三端 drift 0；腾讯云备份 `/var/backups/yidao-0.11.550-20270102-053400.tar.gz`，Instabox 首轮 502→restore 8/8→重发 103/103，boot-history 39 版） |
+| 本轮发布     | 0.11.552（待腾讯云 + Instabox 双通道发布后回填） |
+| 本轮主题     | 商店切难度暂停失步 + 药水回复文案同源：`loadMap()` 关店后回收 `reason="shop"` 暂停（`setPaused(false)` 按当前浮层重新认领）；`shop-ui.js` `buyGoods`/`buyPotionBulk` 非城镇分支补 `syncShopPause()`、`closeShop()` 不再因 `shopOpen=false` 早退；`endgame.js` 导出 `POTION_HEAL_BASE` 与 `potionHealPercent`，`usePotion()`/商店药水行/灰烬 toast 同源（深层 34% / 灰烬战士道士 7% / 法师 22%），`shopGoods` 签名升 v8 纳入 `potionHealPct`；`tests/ui-shop-pause.cjs` 新增 D 段（开店→切烬火→关难度面板→恢复跑动），`tests/ui-deep-potion-price.cjs` 断言深层 34% / 灰烬道士 7%；单测 1003→1006、套件仍 152；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
+| 代码提交     | `8d6d6455`（0.11.552 修复商店切难度暂停失步与药水回复文案同源；单测 1006/1006，首屏 76076B 余量 924B；全量 UI 152/152，2 workers 墙钟 842s，零 flaky） |
+| Tag          | `v0.11.552`（本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.551（腾讯云 + Instabox 均已发布）** |
+| 线上内容版本 | **0.11.551（腾讯云 + Instabox；0.11.552 待发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | 发布时点 `ca51b00` drift 0（tags 590，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
-| 首屏预算     | **76,108B / 77,000B**（6 请求 br 合计，0.11.551 本地 build 实测，余量 892B） |
-| 开局三包     | **56,806B br**（3 请求合计，main 36,968B） |
+| 三端一致性   | 上一版发布时点 `ca51b00` drift 0（tags 590，workflow=0）；0.11.552 待发布并回填后复跑 `node tools/check-three-end.mjs` |
+| 首屏预算     | **76,076B / 77,000B**（6 请求 br 合计，0.11.552 本地 build 实测，余量 924B） |
+| 开局三包     | **56,806B br**（3 请求合计，main 36,981B + vendor 17,782B + start 2,043B） |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
