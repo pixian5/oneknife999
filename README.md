@@ -1,3 +1,13 @@
+### 0.11.551 当前开发进度（2027-01-02 05:31）
+
+**目标栏与怪物铭牌血量取整统一**。0.11.546 为修缓存签名早退把 `renderTarget()` 改成了 `Math.round(target.hp)`，但 `render.js` 的头顶铭牌（`nameplateSignature` / `paintNameplate`）、怪物悬停面板、玩家 HUD 全部用 `Math.ceil`；同一只怪 `maxHp=10`、`hp=5.4` 时头顶铭牌显示 `6 / 10`，目标栏却显示 `5/10`，且 6.0→5.4 时铭牌缓存签名 `ceil` 不变也不会重建。现目标栏签名与展示都统一回 `Math.max(0, Math.ceil(target.hp))`（存活单位不显示 0，`ceil` 跨整数即重绘）。`tests/ui-target-hint.cjs` 分数血量段改为拦截 Canvas `fillText` 抓铭牌文本，断言 hp=5.4 时目标栏 `6/10` 且与铭牌一致（套件仍 152、单测仍 1003）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1003/1003**、`check` 19/19、首屏 **76,108B / 77,000B（余量 892B，+10B；开局三包 56,806B br，main 36,968B）**、`test:ui:focus-cover-sample` PASS、定向 `--only=hint` 4/4 PASS、四档门禁 **首跑 diff 全 0（wallMs 17,055ms / totalMs 64,520ms，站点保持 133/130/108/132）**、全量 UI **152/152 全绿（2 workers，墙钟 845s，单条合计 1,568s，零 flaky）**。
+
+**发布**：待发布（代码提交 `6d7df175`、tag `v0.11.551` 已推双远端；腾讯云 + Instabox 双通道待执行回填）。
+
+[当前开发进度](docs/2027-01-02-0531-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0531-下一步待实现-豆包.md) ·
+[目标栏与怪物铭牌血量取整统一](docs/2027-01-02-0531-目标栏与怪物铭牌血量取整统一-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.550 当前开发进度（2027-01-02 04:53）
 
 **深层选卡最大生命二次取整修正**。`abyss-blessing-panel.js` 的 `offer()` 旧实现用已取整旧上限乘除新旧倍率反推新上限（`round(beforeMaxHp × 新倍率 / 旧倍率)`），与 `runtime.js` 的 `playerMaxHp()` 真值 `round(基础生命 × maxHpMult)` 会差 1：法师 Lv.41 无装备基础生命 828，坚韧×1 上限 927，选第 2 层坚韧（1.12→1.24）真值 1027、旧式得 1026，满血选卡后当前血停在 1026 并立即存档写 1026/1026（旧 0.11.549 构建复现 `.tmp-logs/repro-tough2-maxhp-0.11.549.log`）。现 `offer()` 前后都直接调 `playerMaxHp()` 真值（与 `main.js` `refreshAbyssRunStats()` 同源），`beforeHp > 0` 时按上限涨幅补当前血，死亡态不借选卡复活。`tests/ui-abyss-choice.cjs` 新增场景 7（断言内存 `hp/maxHp` 与即时存档 `saveHp/saveMaxHp` 均为 1027；套件仍 152、单测仍 1003）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
