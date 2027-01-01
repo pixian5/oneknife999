@@ -207,7 +207,7 @@ test("HUD 长齐等待下沉到全部非 title 场景，title 不再空等懒包
   assert.ok(titleIdx > 0 && normalIdx > titleIdx, "解析不到 title 分支 / 非 title 入口");
   // 非 title 路径：进游戏（跳过固定 200ms 尾缓冲）→ 注入五点采样 → 条件等待 HUD 长齐
   const normal = src.slice(normalIdx);
-  assert.match(normal, /await enterGame\(page, BASE_URL, \{ tailWait: 0 \}\);/);
+  assert.match(normal, /await enterGame\(page, BASE_URL, \{ tailWait: 0, eagerUi: ORDER_ONLY \}\);/);
   assert.match(normal, /window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};[\s\S]{0,1800}?await waitForHudSettled\(page\);/);
   // 旧的固定 500ms 等待不能留在 shop 分支前面
   assert.equal(/await page\.waitForTimeout\(500\);\s*\n\s*if \(scene === "shop"\)/.test(src), false);
@@ -225,10 +225,11 @@ test("门禁提速的可等待信号：hudPanels 标记、装饰图补水、开�
   assert.match(src, /!document\.querySelector\("img\[data-ui-src\], img\[data-status-src\]"\)/);
   // 新页先置前，键盘焦点稳定留在文档内
   assert.match(src, /const page = await saveContext\.newPage\(\);[\s\S]{0,220}await page\.bringToFront\(\);/);
-  // 稳定窗从 400ms 收到 250ms（HUD 签名 5 段拼接保持不变）
-  assert.match(src, /return Date\.now\(\) - state\.at >= 250;/);
+  // 稳定窗 0.11.522 由 400ms 收到 250ms；0.11.523 起顺序档改读 HUD_STABLE_MS（100ms / 截图档 250ms）
+  assert.match(src, /return Date\.now\(\) - state\.at >= minStableMs;/);
+  assert.match(src, /const HUD_STABLE_MS = ORDER_ONLY \? 100 : 250;/);
   // enterGame 默认仍保留 200ms 尾缓冲，仅门禁显式传 tailWait: 0
-  assert.match(entry, /async function enterGame\(page, baseUrl, \{ tailWait = 200 \} = \{\}\)/);
+  assert.match(entry, /async function enterGame\(page, baseUrl, \{ tailWait = 200, eagerUi = false \} = \{\}\)/);
   assert.match(entry, /if \(tailWait > 0\) await page\.waitForTimeout\(tailWait\);/);
 });
 
@@ -251,4 +252,26 @@ test("四档严格档默认四路并行、收据记 wallMs，归档淘汰撞 ENO
   assert.match(script, /严格档墙钟 \$\{WALL_MS\}ms/);
   // 并行 prune 同一批旧归档时后手会撞 ENOENT，要吞掉 ENOENT、其它错误照抛
   assert.match(src, /if \(!error \|\| error\.code !== "ENOENT"\) throw error;/);
+});
+
+test("门禁终态快路径：eagerUi 仅顺序档启用、等启动收尾再撤揭示、提前补水、稳定窗分档与冻结 rAF（0.11.523）", () => {
+  const entry = readFileSync(fileURLToPath(new URL("../../tests/game-entry.cjs", import.meta.url)), "utf8");
+  // eagerUi 默认 false：普通 149 条 UI 与截图型 qa:focus 仍走真实启动时序（800ms 揭示 / 700ms 补水）
+  assert.match(entry, /async function enterGame\(page, baseUrl, \{ tailWait = 200, eagerUi = false \} = \{\}\)/);
+  // 只允许顺序档显式开启
+  assert.match(src, /await enterGame\(page, BASE_URL, \{ tailWait: 0, eagerUi: ORDER_ONLY \}\);/);
+  // 等启动流程收尾（__oneknifeGameBooted）再撤首屏门闩，避免读档/选职业二次 releaseClassPending 又等满 800ms
+  assert.match(entry, /if \(eagerUi\) \{[\s\S]{0,1600}window\.__oneknifeGameBooted === true[\s\S]{0,300}classList\.remove\("class-pending", "class-revealing"\)/);
+  // 提前等非关键 CSS 生效，并按 hydrateImages 同口径消费两批装饰图属性（只改 img）
+  assert.match(entry, /await ensureDeferredCss\(page\);/);
+  assert.match(entry, /for \(const attr of \["data-status-src", "data-ui-src"\]\)/);
+  assert.match(entry, /img\.src = img\.getAttribute\(attr\);[\s\S]{0,80}img\.removeAttribute\(attr\);/);
+  // 稳定窗分档：顺序档 100ms、普通截图档 250ms；参数从外部传入页内等待函数
+  assert.match(src, /const HUD_STABLE_MS = ORDER_ONLY \? 100 : 250;/);
+  assert.match(src, /return Date\.now\(\) - state\.at >= minStableMs;/);
+  assert.match(src, /\{ signatureSource: HUD_SIGNATURE\.toString\(\), minStableMs: HUD_STABLE_MS \}/);
+  // 顺序档冻结游戏 rAF，避免四路并行时绘制抢 CPU；漏站重走时新页重新冻结
+  assert.match(src, /const freezeGameLoop = \(target\) =>[\s\S]{0,160}window\.requestAnimationFrame = \(\) => 0;/);
+  assert.match(src, /await freezeGameLoop\(page\);/);
+  assert.match(src, /page = await openScene\(context, scene\);\s*\n\s*await freezeGameLoop\(page\);/);
 });

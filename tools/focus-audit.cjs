@@ -29,6 +29,9 @@ const SHOW_ALL = process.argv.includes("--all");
 const ORDER_ONLY = process.argv.includes("--order");
 // 0.11.474：`ORDER_STRICT=1` 才判红（同容器逆向 > 0 即失败）；默认仍只报告。
 const ORDER_STRICT = process.env.ORDER_STRICT === "1";
+// 0.11.523：顺序档（门禁）已提前消费装饰图补水，稳定窗可收紧到 100ms；普通截图型 qa:focus
+// 仍保留 250ms，避免图片解码与首次布局变化落进失焦/聚焦两张截图的间隔造成假通过。
+const HUD_STABLE_MS = ORDER_ONLY ? 100 : 250;
 // 逐站打印 Tab 序列，用来回答「这一下 Tab 到底跳到哪」。
 const ORDER_VERBOSE = process.env.ORDER_VERBOSE === "1";
 // 0.11.497：逐站清单落盘。给了这个参数才写文件，平时不多产生文件。
@@ -487,10 +490,21 @@ const HUD_SIGNATURE = () =>
   ].join("/");
 
 async function waitForHudSettled(page) {
-  // 0.11.522：HUD 面板懒包加载完成后打 dataset.hudPanels=1，先等就绪再留 250ms 稳定窗；
-  // 面板在进门等 class-revealing 的 800ms 里早已加载完，旧版固定 400ms 稳定窗每次白等 ~150ms。
-  // 不压到 120ms：四路并行下 320×480 曾出现 Tab 末尾掉 body 的竞态（单跑不复现）。
+  // 0.11.522：HUD 面板懒包加载完成后打 dataset.hudPanels=1，先等就绪再留稳定窗。
+  // 0.11.523：顺序档在稳定窗后即冻结 rAF 并在空档期只读 DOM，稳定窗收到 100ms（四档多轮 diff 0）；
+  // 普通截图型 qa:focus 仍用 250ms，防止图片加载/布局变化被误判成焦点指示变化。
   await page.waitForFunction(() => document.documentElement.dataset.hudPanels === "1", null, { timeout: 8000 }).catch(() => {});
+  // 0.11.523：HUD 懒包到位后可能又补进新的 data-ui-src / data-status-src 图标，这里按 hydrateImages 的同一手法
+  // 立刻消费掉占位属性，不再等首帧后 700ms 定时器；只改 img 的 src 属性，不动任何可聚焦元素。
+  await page.evaluate(() => {
+    for (const attr of ["data-status-src", "data-ui-src"]) {
+      for (const img of document.querySelectorAll(`img[${attr}]`)) {
+        if (img.hasAttribute("src")) continue;
+        img.src = img.getAttribute(attr);
+        img.removeAttribute(attr);
+      }
+    }
+  });
   // 0.11.522：首帧后 700ms 的装饰图补水（hydrateDecor，给顶栏/动作条按钮补 <img src>）也会改 DOM；
   // 四路并行下若 Tab 正撞上补水完成，曾出现末站之后多一拍 @body 的偶发差。等补水属性全部消费掉再开始量。
   await page
@@ -502,7 +516,7 @@ async function waitForHudSettled(page) {
     .catch(() => {});
   await page
     .waitForFunction(
-      (signatureSource) => {
+      ({ signatureSource, minStableMs }) => {
         // 传进来的是函数源码：页内重新编译一份，避免依赖外部作用域。
         const signature = new Function(`return (${signatureSource})()`)();
         const state = window.__focusHudSettle || (window.__focusHudSettle = { sig: null, at: 0 });
@@ -517,9 +531,9 @@ async function waitForHudSettled(page) {
           state.at = Date.now();
           return false;
         }
-        return Date.now() - state.at >= 250;
+        return Date.now() - state.at >= minStableMs;
       },
-      HUD_SIGNATURE.toString(),
+      { signatureSource: HUD_SIGNATURE.toString(), minStableMs: HUD_STABLE_MS },
       { timeout: 10000 }
     )
     .catch(() => {});
@@ -697,7 +711,7 @@ async function openScene(context, scene) {
     },
     { key: SAVE_KEY, save }
   );
-  await enterGame(page, BASE_URL, { tailWait: 0 });
+  await enterGame(page, BASE_URL, { tailWait: 0, eagerUi: ORDER_ONLY });
   // 0.11.499：把五点采样函数带进页面（不用 addInitScript —— 同 context 里先注册者生效的老坑）。
   await page.evaluate(`window.__focusCoverSample = ${COVER_SAMPLE.toString()};`);
   // 0.11.516：这里原来是一句固定 `waitForTimeout(500)`。0.11.500 加的 waitForHudSettled
@@ -991,11 +1005,18 @@ async function main() {
       // 2 核并行跑时，某一次 Tab 可能正好落在浮层收放/重排的中间态，于是有一站被跳过、报成漏站——
       // 实测同一棵 DOM 单独跑是 0 漏站，并行跑偶发 1 站。漏站是严格判据，假红会把发布卡住，
       // 所以「有漏站就重开场景再走一遍」：两次取漏站更少的那份，仍漏才算真缺陷（走两遍还漏）。
+      // 0.11.523：顺序档只看 DOM 焦点顺序，不截图；冻结游戏 rAF 循环，避免四路并行时绘制抢占 CPU。
+      const freezeGameLoop = (target) =>
+        target.evaluate(() => {
+          window.requestAnimationFrame = () => 0;
+        });
+      await freezeGameLoop(page);
       let best = null;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         if (attempt > 0) {
           await closeScenePage(page);
           page = await openScene(context, scene);
+          await freezeGameLoop(page);
           await page.evaluate(() => document.body.focus?.());
           await page.keyboard.press("Tab");
           await page.keyboard.press("Shift+Tab");

@@ -44,7 +44,7 @@ function preflightServer(baseUrl) {
 
 // 0.8.76：macOS Chrome 偶发首屏不落 DOM / 职业卡不可交互。
 // 统一入口只重试「加载页面 + 选职业」，不吞任何业务断言。
-async function enterGame(page, baseUrl, { tailWait = 200 } = {}) {
+async function enterGame(page, baseUrl, { tailWait = 200, eagerUi = false } = {}) {
   await preflightServer(baseUrl);
   let lastError = null;
   const pageErrors = [];
@@ -71,6 +71,29 @@ async function enterGame(page, baseUrl, { tailWait = 200 } = {}) {
       });
       if (needClass) await page.evaluate(() => document.querySelector('[data-class="warrior"]')?.click());
       await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.player), { timeout: 30000 });
+      if (eagerUi) {
+        // 0.11.523：焦点门禁量的是稳定终态，不测 800ms 职业揭示动画与首帧后 700ms 的延迟补水时序。
+        // 只对显式传 eagerUi 的门禁放开：先撤掉首屏门闩让侧栏按终态布局，再提前等非关键 CSS 生效、
+        // 按与 hydrateImages 相同的方式消费掉装饰图占位属性（只改 img，不碰任何可聚焦控件）。
+        // 普通 UI 用例仍走下方原有等待，保持真实启动时序不被绕过。
+        // 读档分支在 setState 与 releaseClassPending 之间有异步刷新（如深渊祝福），快照可读时启动流程
+        // 可能还没跑完；若此时抢先撤 class-revealing，稍后 chooseClass/loadGame 会再次加回来又等满 800ms。
+        // 等 __oneknifeGameBooted 置真（启动流程收尾）后再一次性撤掉首屏门闩。
+        await page.waitForFunction(() => window.__oneknifeGameBooted === true, { timeout: 30000 });
+        await page.evaluate(() => {
+          document.body.classList.remove("class-pending", "class-revealing");
+        });
+        await ensureDeferredCss(page);
+        await page.evaluate(() => {
+          for (const attr of ["data-status-src", "data-ui-src"]) {
+            for (const img of document.querySelectorAll(`img[${attr}]`)) {
+              if (img.hasAttribute("src")) continue;
+              img.src = img.getAttribute(attr);
+              img.removeAttribute(attr);
+            }
+          }
+        });
+      }
       // 0.10.35：手机首屏把侧栏/动作条拆到首帧之后再显示，进入游戏不再等于 DOM 已全部展开。
       // 统一等到「首帧门闩解除 + 画布已有真实尺寸」，避免各测试用固定 50/150ms 猜启动时间。
       await page.waitForFunction(
