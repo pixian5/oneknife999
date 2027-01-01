@@ -759,7 +759,12 @@ export function renderShopPanel() {
     // 0.11.299：重铸是三个花金点里最贵的（基础价 + 强化步 + 词缀数，锁定再 ×1.8），
     // 但 0.11.297 只给商品行补了「还差 N 只」，这里点不动时仍只说「金币不足」。
     // 只在**缺钱**时补（缺卷轴时先解决卷轴，报只数会把玩家引去打怪）；有钱但缺卷轴 → 空串。
-    const reforgeShort = !quote.canReforge && quote.cost > gold ? goldShortfall({ gold }, perKill, quote.cost) : "";
+    // 0.11.544：必须同时确认卷轴够用再报只数——reforgeQuote 先判卷轴后判金币，
+    // 既缺卷又缺钱时 reason 是缺卷，旧条件只看金币会拼成「缺卷轴 · 还差 N 只（先打怪）」。
+    const reforgeShort =
+      !quote.canReforge && scrolls >= quote.scrollNeeded && quote.cost > gold
+        ? goldShortfall({ gold }, perKill, quote.cost)
+        : "";
     // 0.4.2 词缀锁定（P1-4）：≥2 条词缀时可点击芯片锁定 1 条，锁定后重铸不重掷它、报价 ×1.8。
     const affixChips = (item.affixes || []).map((affix, affixIndex) => {
       const locked = lockActive && lockIndex === affixIndex;

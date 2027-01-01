@@ -202,6 +202,29 @@ const expectShort = (price, gold, per) => {
     );
     const noScroll = await page.evaluate(() => document.querySelector("#shopReforge [data-reforge]")?.getAttribute("title") || "");
     assert.ok(!/还差/.test(noScroll), `缺卷轴时不该报只数（打怪不出卷）：${noScroll}`);
+    // 既缺卷轴又缺钱（0.11.544）：仍必须先解决卷轴，不能同时拼「还差 N 只（先打怪）」。
+    await page.evaluate(() => {
+      const api = window.__ONEKNIFE_E2E__.testApi;
+      api.state().player.gold = 30;
+      api.state().player.reforgeScroll = 0;
+      api.renderAll();
+    });
+    await page.waitForFunction(
+      () => {
+        const tip = document.querySelector("#shopTip")?.textContent || "";
+        return tip.includes("金币 30") && tip.includes("词缀重铸卷 ×0");
+      },
+      null,
+      { timeout: 15000 }
+    );
+    const bothShort = await page.evaluate(() => {
+      const btn = document.querySelector("#shopReforge [data-reforge]");
+      return { text: btn?.textContent || "", disabled: Boolean(btn?.disabled), title: btn?.getAttribute("title") || "" };
+    });
+    assert.ok(bothShort.disabled, `缺卷又缺钱时按钮应 disabled：${JSON.stringify(bothShort)}`);
+    assert.match(bothShort.title, /缺少词缀重铸卷/, `既缺卷又缺钱时 title 应先说缺卷轴：${bothShort.title}`);
+    assert.ok(!/还差/.test(bothShort.title), `既缺卷又缺钱时不该把玩家引去打怪凑金币：${bothShort.title}`);
+    assert.ok(!/先打怪/.test(bothShort.title), `既缺卷又缺钱时 title 不该出现先打怪：${bothShort.title}`);
 
     // E. 印记兑换行（0.11.300）：800 印记对玩家是天文数字，此前 disabled 且零解释——
     //    既不知道还差几枚，也不知道印记从哪来。现在 title 把缺口翻成「约再打 N 个首领」。
