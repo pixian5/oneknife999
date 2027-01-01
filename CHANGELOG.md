@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.531 — 待发布
+
+- 门禁 CDP 直驱与懒包预载：顺序档 Tab 改 CDP `Input.dispatchKeyEvent` 直驱（`keyUp` 与 `Runtime.evaluate` 并行），场景首尾快照合并、`resetSharedScene`/`ensureFocusBlade` 合并 evaluate，title 页提前 `modulepreload` HUD 面板懒包，条件等待改顺序档 4/8ms 短轮询；新增 `prepareLongPressSlot` 等侧栏 `content-visibility:auto` 展开命中点落回背包格再长按，修 320×480 偶发长按落空（单档 12/12 PASS）；四档 dump 与 0.11.530 除 `at` 外全等，修后正式门禁两次 10,922 / 11,085ms（total 41,245 / 41,612ms，0.11.530 12,013/45,029ms，−7.7%/−7.6%），diff 0/0/0/0，单测 994，首屏 75,596B 余量 1,404B
+
 ## 0.11.530 — 待发布
 
 - 门禁条件长按与页内助手一次装配：`ensureOrderHelpers` 按页一次注入 `COVER_SAMPLE/TAB_STEP/MARK_FOCUSABLES/DOM_DISABLED_KEYS/HUD_SIGNATURE`；两处固定 700ms 长按改真实 `mouse.down` → 等 `#itemSheet display:flex` → `mouse.up`（保留生产 480ms 长按阈值）；HUD 占位图消费合并等待并缓存签名函数；顺序档 `force:true` 真鼠标点击并去重复可见等待（截图型原路径不变）；单档 A/B 4,789/4,893→4,246/4,122ms（−13.6%），四档 dump 全等；正式门禁两次 12,215 / 12,013ms（total 45,901 / 45,029ms，0.11.529 12,520/46,707ms）、diff 0/0/0/0，单测 993，首屏 75,639B 余量 1,361B

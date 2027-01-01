@@ -1,3 +1,11 @@
+### 0.11.531 当前开发进度（2027-01-01 18:21）
+
+**门禁 CDP 直驱与懒包预载**。只改顺序档焦点门禁量具与契约测试，不改生产玩法/数值/加载架构：顺序档 Tab 改 CDP `Input.dispatchKeyEvent` 直驱（`keyUp` 与 `Runtime.evaluate` 并行）、场景首尾各合并为一次页内快照、`resetSharedScene`/`ensureFocusBlade` 合并 evaluate、title 页提前 `modulepreload` HUD 面板懒包、条件等待改顺序档 4/8ms 短轮询；新增 `prepareLongPressSlot` 等侧栏 `content-visibility:auto` 展开后命中点落回背包格再长按，修 320×480 偶发长按落空（单档 12/12 PASS）。
+四档 dump 与 0.11.530 除 `at` 外全等、diff **0/0/0/0**；修后正式四档门禁两次 **wallMs 10,922 / 11,085ms、totalMs 41,245 / 41,612ms**（0.11.530 收据 12,013 / 45,029ms，最终 **−7.7% / −7.6%**）；首屏 **75,596B / 77,000B（余量 1,404B）**；单测 **993 → 994**、`check` 19/19、`test:ui:focus-cover-sample` PASS、全量 UI **149/149 全绿（2 workers，墙钟 767s）**；发布结果待回填。
+
+[当前开发进度](docs/2027-01-01-1821-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-01-1821-下一步待实现-豆包.md) ·
+[门禁 CDP 直驱与懒包预载](docs/2027-01-01-1821-门禁CDP直驱与懒包预载-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.530 当前开发进度（2027-01-01 17:40）
 
 **门禁条件长按与页内助手一次装配**。只改顺序档焦点门禁量具与契约测试，不改生产玩法/数值/加载架构：`ensureOrderHelpers(page)` 一页一次装配 `COVER_SAMPLE / TAB_STEP / MARK_FOCUSABLES / DOM_DISABLED_KEYS / HUD_SIGNATURE`；两处固定 700ms 长按改真实 `mouse.down()` → 等 `#itemSheet` `display:flex` → `mouse.up()`（仍完整按住过生产 480ms 阈值）；HUD 占位图消费合并等待并缓存签名函数；顺序档开浮层 `force:true` 真鼠标点击并去掉与 `settleFocusTrap` 重复的可见等待；截图型 `qa:focus` 原路径不变。
