@@ -3,7 +3,7 @@
 **深层祝福「本件贡献」倍率与缓存签名修正**。`runtime.js` 的 `equipmentItemStats()` 此前返回原始生命 / 防御，0.11.543 只让背包总预览与 HUD 乘深层 `maxHpMult` / `defenseMult`，装备格 title 与商店重铸行的「本件贡献」仍显示未乘倍率的旧值；且 `renderEquipment()` / `renderShopPanel()` 的签名都不含深层倍率，同层拿到祝福后不刷新。现 `equipmentItemStats()` 乘倍率并取整（攻击不变，锋锐只影响伤害期望），`renderEquipment()` 签名加 `abyssMultKey`，`shopGoods` 签名升 `v7` 并纳入两项倍率；`tests/unit/equipment.test.mjs` 新增 1 条用例（单测 1000→1001；旧 0.11.546 构建复现红灯），`tests/ui-inventory-delta.cjs` 补深层装备面板 / 商店重铸行本件贡献刷新断言（套件仍 152）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
 单测 **1001/1001**、`check` 19/19、首屏 **76,103B / 77,000B（余量 897B，+82B；开局三包 56,807B br，main 36,969B）**、`test:ui:focus-cover-sample` PASS、四档门禁 **复跑 diff 全 0（wallMs 12,431ms / totalMs 46,559ms，站点保持 133/130/108/132；首跑 390×844 偶发多 1 个 `@body` 临时站，脚本判 PASS）**、全量 UI **152/152 全绿（2 workers，墙钟 776s，单条合计 1,434s）**。
 
-**发布**：待双通道发布（代码提交 `8726b1b8`，tag `v0.11.547`）。
+**发布**：已发布（2027-01-02 双通道）——腾讯云 `DEPLOY OK v0.11.547 | http://43.142.248.245/ | gate=reuse sha=b60f4ae36227 views=4 baselines=0.11.546→0.11.547`（首屏 gzip 15,479B，8 关键资源全 200，备份 `/var/backups/yidao-0.11.546-20270102-030643.tar.gz`）；Instabox `DEPLOY PASS version=0.11.547 commit=670f223e files=103 ok=103 fail=0 bootBr=76103 bootReqs=6 bootMargin=897B`（`dist/boot-history.json` 35 版）。`smoke:online` 3/3，发布时点 `check-three-end` drift 0（三端 `670f223`，tags 586，workflow=0）。
 
 [当前开发进度](docs/2027-01-02-0304-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0304-下一步待实现-豆包.md) ·
 [深层本件贡献倍率同源](docs/2027-01-02-0304-深层本件贡献倍率同源-豆包.md) · [文档索引](文档索引.md)
