@@ -314,19 +314,21 @@ export function setupInput() {
     // 0.11.171：商店打开的暂停（reason=shop）必须放行「交互」——F 是玩家默认的关店键，
     // 拦住它就等于把人锁在店里。其余动作照旧拒绝。
     const shopEscape = pauseState.paused && pauseState.reason === "shop" && action === "pickup";
+    // 0.11.533：暂停快捷键（默认 P）在暂停中也要放行，用来恢复；其余动作仍按暂停守卫拒绝。
+    const pauseKey = action === "pause";
     // 0.11.174：商店开着时额外放行「喝药」——浮层里买了药就能就地喝一瓶，
     // 不用关店再开店；其余暂停层（手动 / 设置 / 面板 / 详情条 / 后台）仍拒绝喝药。
     const shopPotionEscape = pauseState.paused && pauseState.reason === "shop" && action === "potion";
-    // 0.8.45 暂停期间只允许开面板/静音/改键；攻击、技能、药水、拾取、传送全部拒绝。
-    if (pauseState.paused && !panelOnly && !shopEscape && !shopPotionEscape) {
+    // 0.8.45 暂停期间只允许开面板/静音/改键/暂停继续；攻击、技能、药水、拾取、传送全部拒绝。
+    if (pauseState.paused && !panelOnly && !shopEscape && !shopPotionEscape && !pauseKey) {
       // 0.11.175：reason 可能停在下面那一层（例如商店开着再按 K 打开技能面板），
       // 提示要按「现在真正盖住画面的那一层」说，否则会教玩家去按一个用不上的键。
       showToast(pauseHintFor(coveredPauseReason() || pauseState.reason));
       return;
     }
-    // 0.11.532：深层三选一没有退路（面板无关闭键、Esc 被捕获），此时按 B / O 不能把图鉴或设置叠上来；
+    // 0.11.532：深层三选一没有退路（面板无关闭键、Esc 被捕获），此时按 B / O / 暂停键不能把图鉴、设置或暂停盖上；
     // 尤其设置入口会接管暂停 reason，关闭时可能把祝福面板留在画面上却解冻世界。与 T 等动作同一句提示。
-    if ((action === "bestiary" || action === "settings") && coveredPauseReason() === "blessing") {
+    if ((action === "bestiary" || action === "settings" || action === "pause") && coveredPauseReason() === "blessing") {
       showToast(pauseHintFor("blessing"));
       return;
     }
@@ -341,6 +343,16 @@ export function setupInput() {
     }
     if (action === "bestiary") toggleBestiaryPanel();
     if (action === "settings") toggleSettingsPanel();
+    // 0.11.533：暂停 / 继续与画布暂停键同口径：商店 / 物品详情开着时等同关闭，
+    // 设置或只读面板开着时只提示该层退路（不越层解冻），干净战斗态才真正切换暂停。
+    if (action === "pause") {
+      const covered = coveredPauseReason();
+      if (covered && covered !== "shop" && covered !== "sheet") {
+        showToast(pauseHintFor(covered));
+        return;
+      }
+      togglePause();
+    }
     if (action === "travel") runTravelAction();
     if (/^skill[1-6]$/.test(action)) castSkill(Number(action.slice(5)) - 1);
   });

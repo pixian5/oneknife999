@@ -178,7 +178,7 @@
               <!-- 0.11.62：出口只能按 T 触发，触屏补一个可点的「前往出口」。 -->
               <button class="objective-travel hidden" id="travelBtn" type="button">前往出口 ▶</button>
             </div>
-            <button class="canvas-pause" id="pauseBtn" type="button" title="暂停（Esc）" aria-pressed="false">
+            <button class="canvas-pause" id="pauseBtn" type="button" title="暂停 / 继续（快捷键 P）" aria-pressed="false">
               <b>Ⅱ</b><span>暂停</span>
             </button>
             <!-- 0.11.61：触屏补「F 交互」键，调 collectDrops()，与按 F 同链路。 -->
@@ -540,7 +540,7 @@
         }
         // 0.10.65：点击后才用的 chunk 与主包并行；render/monster 不再串行。
         var criticalChunks = /* __ONEKNIFE_CRITICAL_CHUNKS__ */ ["chunks/class-warrior.js","chunks/class-mage.js","chunks/class-taoist.js","chunks/render.js"];
-        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render-hud-CQdCIl2v.js","chunks/render-hud-panels.js","chunks/shop-ui.js","chunks/render-ground-extras-BDI3EPYR.js"];
+        var prefetchChunks = /* __ONEKNIFE_PREFETCH_CHUNKS__ */ ["chunks/render-hud-CRoKZE2i.js","chunks/render-hud-panels.js","chunks/shop-ui.js","chunks/render-ground-extras-BDI3EPYR.js"];
         var supportsPreload = !!(
           document.createElement("link").relList &&
           document.createElement("link").relList.supports &&

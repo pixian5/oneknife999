@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.533 — 待发布
+
+- 暂停快捷键与悬停提示修正：`DEFAULT_KEYBINDS` 新增 `pause:"p"`，`KEYBIND_ACTIONS` 追加「暂停 / 继续」（键位面板 14→15 行）；旧 14 键存档缺字段自动补默认，P 被老玩家占用时新动作走候补键让位；暂停态放行 P 恢复、深层三选一守卫扩到 pause、设置 / 图鉴等只读面板盖着时只提示退路不越层解冻、商店 / 物品详情交给 `togglePause()` 先收层再恢复；`#pauseBtn.title` 从「暂停（Esc）」改为随改键同步「暂停 / 继续（快捷键 …）」；单测新增迁移 / 冲突用例、新增 `test:ui:pause-shortcut`（套件 150→151），`ui-panel-shortcuts` 更新为 15 行；四档门禁 diff 新增 2（settings / shop-settings 各 +1 行 P 改键按钮）/ 消失 0 / 位移 0 / 漏站 0，收据 wall 11,189ms、total 42,630ms；单测 996，首屏 75,804B 余量 1,196B，全量 UI 151/151
+
 ## 0.11.532 — 待发布
 
 - 图鉴 / 设置快捷键：`DEFAULT_KEYBINDS` 新增 `bestiary:"b"` / `settings:"o"`，`KEYBIND_ACTIONS` 追加「怪物图鉴」「设置面板」（键位面板 12→14 行）；旧 12 键存档缺字段自动补默认，B 被老玩家占用时新动作走候补键不重复；`input.js` 抽出 `toggleBestiaryPanel()` / `toggleSettingsPanel()` 与 `#bestiaryBtn` / `#settingsBtn` 共用，`panelOnly` 纳入两动作，深层三选一暂停中按 B/O 被拒并提示先选祝福（避免设置接管暂停 reason 后关设置解冻世界）；`render-hud.js` 按钮 `title` 随改键同步、`index.html` 默认文案标 B/O；单测新增迁移/冲突用例、新增 `test:ui:panel-shortcuts`（6 组断言，套件 149→150）；四档门禁 diff 新增 4（settings / shop-settings 各 +2 行 B/O 改键按钮）/ 消失 0 / 位移 0 / 漏站 0，收据 wall 10,977ms、total 41,264ms；单测 995，首屏 75,681B 余量 1,319B，全量 UI 150/150

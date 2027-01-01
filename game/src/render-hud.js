@@ -893,4 +893,6 @@ export function renderHud(options = {}) {
   // 0.11.532：图鉴 / 设置也已接入可改键动作，悬停提示随键位同步（首屏静态 title 写默认 B / O）。
   $("bestiaryBtn").title = `怪物图鉴（快捷键 ${keyLabel("bestiary")}）`;
   $("settingsBtn").title = `键位设置（快捷键 ${keyLabel("settings")}）`;
+  // 0.11.533：暂停键悬停提示与可改键动作同步（原来静态写「暂停（Esc）」但 Esc 实际只恢复不暂停）。
+  $("pauseBtn").title = `暂停 / 继续（快捷键 ${keyLabel("pause")}）`;
 }

@@ -123,15 +123,17 @@ const waitTitle = (page, selector, needle, label) =>
     await page.keyboard.press("o");
     await waitModal(page, "settingsModal", true, "游戏内按 O");
     await waitPaused(page, true, "O 开设置");
-    await page.waitForFunction(() => document.querySelectorAll("#keybindList .keybind-row").length >= 14, null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll("#keybindList .keybind-row").length >= 15, null, { timeout: 8000 });
     const rows = await page.evaluate(() => ({
       count: document.querySelectorAll("#keybindList .keybind-row").length,
       bestiary: document.querySelector('[data-keybind-action="bestiary"]')?.textContent?.trim() || "",
-      settings: document.querySelector('[data-keybind-action="settings"]')?.textContent?.trim() || ""
+      settings: document.querySelector('[data-keybind-action="settings"]')?.textContent?.trim() || "",
+      pause: document.querySelector('[data-keybind-action="pause"]')?.textContent?.trim() || ""
     }));
-    assert.equal(rows.count, 14, `键位表应有 14 行动作（原 12 + 图鉴 + 设置），实际 ${rows.count}`);
+    assert.equal(rows.count, 15, `键位表应有 15 行动作（原 12 + 图鉴 + 设置 + 暂停），实际 ${rows.count}`);
     assert.equal(rows.bestiary, "B", `图鉴默认键应为 B，实际 ${rows.bestiary}`);
     assert.equal(rows.settings, "O", `设置默认键应为 O，实际 ${rows.settings}`);
+    assert.equal(rows.pause, "P", `暂停默认键应为 P，实际 ${rows.pause}`);
     await page.keyboard.press("o");
     await waitModal(page, "settingsModal", false, "游戏内再按 O");
     await waitPaused(page, false, "关闭设置");

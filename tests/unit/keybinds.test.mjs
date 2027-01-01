@@ -84,6 +84,26 @@ test("0.11.532 快捷键：图鉴 B / 设置 O 默认可改键，旧存档缺字
   assert.equal(validateKeybindChange(DEFAULT_KEYBINDS, "settings", "b").ok, false);
 });
 
+test("0.11.533 暂停快捷键：默认 P 可改键，旧存档缺字段补 P 且不抢已有键", () => {
+  assert.equal(DEFAULT_KEYBINDS.pause, "p");
+  assert.ok(KEYBIND_ACTIONS.some((entry) => entry.id === "pause" && entry.label === "暂停 / 继续"));
+  // 旧版保存的键位没有 pause：读取后自动补默认 P，而不是 undefined。
+  const legacy = { ...DEFAULT_KEYBINDS };
+  delete legacy.pause;
+  const migrated = sanitizeKeybinds(legacy);
+  assert.equal(migrated.pause, "p");
+  // 老玩家已把 P 绑给别的动作时，暂停自动让位到未占用候补键，不能出现重复绑定。
+  const oldPlayer = { ...legacy, attack: "p" };
+  const conflicted = sanitizeKeybinds(oldPlayer);
+  assert.equal(conflicted.attack, "p", "既有自定义键保留");
+  assert.notEqual(conflicted.pause, "p", "新动作不得抢占已有键");
+  assert.equal(new Set(Object.values(conflicted)).size, KEYBIND_ACTIONS.length, "规范化后不应存在重复绑定");
+  assert.equal(validateKeybindChange(DEFAULT_KEYBINDS, "pause", "x").ok, false, "已被普攻占用的 X 应拒绝");
+  assert.equal(validateKeybindChange(DEFAULT_KEYBINDS, "pause", "escape").ok, false, "Esc 保留键应拒绝");
+  resetKeybinds();
+  assert.equal(actionForKey("p"), "pause", "默认 P 查表到 pause");
+});
+
 test("setKeybind / actionForKey：改键后反向查表立即生效，恢复默认可还原", () => {
   resetKeybinds();
   assert.equal(actionForKey("x"), "attack");
