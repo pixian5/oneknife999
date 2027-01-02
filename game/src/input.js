@@ -120,13 +120,46 @@ function syncReadPanelPause() {
     // 0.11.553：压在商店 / 物品详情条上时要切到 panel——顶层是只读面板，
     // 若还记着底下的 shop，按 F 会把面板底下的商店关掉、按 Q 会穿透面板直接喝药。
     // 关闭面板时 setPaused(false) 会按 coveredPauseReason() 落回 shop / sheet，仍保持暂停。
+    // 0.11.556：从设置切到只读面板（设置已先收起）时同样要把 reason 从 settings 接管到 panel，
+    // 否则关闭面板后没人认领这次暂停，玩家会卡在世界不动。
     if (!pauseState.paused) setPaused(true, "panel");
-    else if (pauseState.reason === "shop" || pauseState.reason === "sheet") setPaused(true, "panel");
+    else if (pauseState.reason === "shop" || pauseState.reason === "sheet" || pauseState.reason === "settings") setPaused(true, "panel");
     return;
   }
   if (pauseState.reason === "panel") setPaused(false);
 }
 // 从 main.js 拆出：与 main 的循环引用只发生在事件回调里（函数声明提升后绑定安全）。
+
+function closeReadPanels(exceptId = "") {
+  for (const id of READ_PANEL_IDS) {
+    if (id !== exceptId) $(id).classList.add("hidden");
+  }
+}
+
+function hideSettingsForPanel() {
+  const settings = $("settingsModal");
+  if (!settings || settings.classList.contains("hidden")) return;
+  keybindCapture.action = null;
+  settings.classList.add("hidden");
+  renderKeybindPanel();
+}
+
+// 0.11.556：技能 / 图鉴 / 难度三个只读面板与设置互斥，同一时刻台前只保留最上面那一个。
+// 旧实现各自 toggle：图鉴开着按 K，技能面板开在背后被图鉴盖住（画面毫无反应），关掉图鉴后
+// 技能面板突然露出来；设置开着按 B 也会在背后叠图鉴，按 O 关设置后反而停在「图鉴 + 暂停」。
+// 现在按另一个面板的快捷键 / 按钮即直接切过去；设置开着时按 K / B 也先收起设置再切面板。
+function toggleReadPanel(id) {
+  const modal = $(id);
+  if (!modal) return;
+  const willOpen = modal.classList.contains("hidden");
+  if (willOpen) {
+    hideSettingsForPanel();
+    closeReadPanels(id);
+  }
+  modal.classList.toggle("hidden");
+  syncReadPanelPause();
+  renderAll();
+}
 
 // 0.11.532：图鉴 / 设置原先只有顶栏按钮入口，现在补上可改键快捷键（默认 B / O）。
 // 按钮点击与快捷键共用这两个开关函数，保证两条入口的暂停、关店、懒面板刷新逻辑完全一致。
@@ -134,9 +167,7 @@ function toggleBestiaryPanel() {
   // 0.11.187：图鉴要的是全部 100 张图的分组；地图还没懒加载完时主动催一次，
   // 不要让玩家盯着「载入中…」等启动定时器（默认 2.5 秒后才开始）。
   if (!mapsLoaded()) loadMaps().catch(() => {});
-  $("bestiaryModal").classList.toggle("hidden");
-  syncReadPanelPause();
-  renderAll();
+  toggleReadPanel("bestiaryModal");
 }
 
 function toggleSettingsPanel() {
@@ -145,9 +176,10 @@ function toggleSettingsPanel() {
   // 于是「设置开着」时提示写商店、喝药放行也照旧生效——玩家会以为是设置页在纵容。
   // 打开设置就先把店收掉（closeShop 自己会解冻），随后由设置自己接管 reason。
   if (state?.shopOpen) closeShop();
-  $("skillModal").classList.add("hidden");
-  // 0.11.45：先收掉技能面板造成的暂停，再让设置面板自己接管暂停 reason，
-  // 否则“技能面板暂停中→点设置”会保留 reason=panel，关设置后 sync 把玩家直接解暂停。
+  // 0.11.556：技能 / 图鉴 / 难度三个只读面板全部先收起（原来只收技能，图鉴 / 难度会留在设置背后）。
+  closeReadPanels();
+  // 0.11.45：先收掉只读面板造成的暂停，再让设置面板自己接管暂停 reason，
+  // 否则“面板暂停中→点设置”会保留 reason=panel，关设置后 sync 把玩家直接解暂停。
   syncReadPanelPause();
   $("settingsModal").classList.toggle("hidden");
   // 0.8.45：打开设置即暂停，避免玩家看键位/存档时被怪打死；关闭设置再恢复。
@@ -344,11 +376,7 @@ export function setupInput() {
     if (action === "potion") usePotion();
     if (action === "pickup") collectDrops();
     if (action === "ultimate") oneMoment();
-    if (action === "skillUpgrade") {
-      $("skillModal").classList.toggle("hidden");
-      syncReadPanelPause();
-      renderAll();
-    }
+    if (action === "skillUpgrade") toggleReadPanel("skillModal");
     if (action === "bestiary") toggleBestiaryPanel();
     if (action === "settings") toggleSettingsPanel();
     // 0.11.533：暂停 / 继续与画布暂停键同口径：商店 / 物品详情开着时等同关闭，
@@ -597,18 +625,10 @@ export function setupInput() {
       if (source) $(source).click();
     });
   });
-  $("skillBtn").addEventListener("click", () => {
-    $("skillModal").classList.toggle("hidden");
-    syncReadPanelPause();
-    renderAll();
-  });
+  $("skillBtn").addEventListener("click", () => toggleReadPanel("skillModal"));
   // 键位设置弹窗：点击动作进入捕获态，下一次按键即绑定（Esc 取消，校验失败保持捕获）。
   // 0.11.178：难度按钮改成开面板（三档状态 + 缺口文案一次看全），不再盲点轮转。
-  $("difficultyBtn").addEventListener("click", () => {
-    $("difficultyModal").classList.toggle("hidden");
-    syncReadPanelPause();
-    renderAll();
-  });
+  $("difficultyBtn").addEventListener("click", () => toggleReadPanel("difficultyModal"));
   $("difficultyModal").addEventListener("click", (event) => {
     if (event.target.closest("[data-close-difficulty]")) {
       $("difficultyModal").classList.add("hidden");
