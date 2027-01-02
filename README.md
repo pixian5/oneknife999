@@ -1,3 +1,13 @@
+### 0.11.564 当前开发进度（2027-01-02 13:44）
+
+**重置清档后引导条与首领情报卡残留职业选择页**。桌面端（≥761px）`body.class-pending` 不隐藏 `.game-layout`，`state=null` 后主循环 update/renderHud 直接早退，画布叠加提示 `#guideBanner` / `#bossAlert` 不再重绘也不会自己收起；职业弹窗 0.9 透明度且 `backdrop-filter:none`，1280×800 实测旧 0.11.563 引导条 `2/3 第二步：靠近怪物按 X 普攻…` 压在职业卡区域（y486–524 vs 职业卡 y297–637），首领情报卡「裂碑领主 · 100% 生命 · 阶段 1/2」仍透在左上（41,97 239×66）。现 `endRun()` 在 `#shopCard` 后补 `$("guideBanner")?.classList.add("hidden")` 与 `$("bossAlert")?.classList.add("hidden")`；扩写 `tests/ui-reset-confirm.cjs` 新增 E 段 `runDesktopResidualHud()`（1280×800 清档 → 两块提示 hidden + computed display:none → 重选战士开局恢复显示且引导条回到 `1/3`），旧 0.11.563 红灯于 E2、0.11.564 E 段全 PASS（套件仍 157，单测仍 1006）；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,315B / 77,000B（余量 685B；开局三包 56,985B br，main 37,160B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-reset-confirm` 主场景 + E 段全 PASS、四档门禁 **PASS（wallMs 13,360ms / totalMs 51,286ms，收据 sha `cd1b1828ad0f`，历史 80 行；1280×800/320×480/844×390 比 0.11.563，390×844 对齐干净 0.11.562 基线，四档站点 133/130/108/132 diff 全 0）**、全量 UI **157/157 全绿（2 workers，墙钟 875s，单条合计 1,630s，零 flaky）**。
+
+**发布**：待双通道发布后回填。
+
+[当前开发进度](docs/2027-01-02-1344-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1344-下一步待实现-豆包.md) ·
+[重置清档后引导条与首领情报卡残留职业选择页](docs/2027-01-02-1344-重置清档后引导条与首领情报卡残留职业选择页-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.563 当前开发进度（2027-01-02 13:07）
 
 **商店开着时重置清档，旧 `#shopCard` 商店面板残留职业选择页**。`endRun()` 拆局清理清单漏了 `#shopCard`，而 `renderShopPanel()` 在 `state=null` 时直接 `return` 不会自己隐藏；桌面端 `body.class-pending` 只在窄屏隐藏侧栏，旧商店卡（`display:block`，宽 328px）隔着 0.9 透明度的 `#classModal`（z-index 10）整列「城镇杂货商 / 药水 / 买满药水 / 重铸 / 关闭」仍清晰可读。现 `endRun()` 显式 `$("shopCard")?.classList.add("hidden")`；扩写 `tests/ui-shop-pause.cjs` 新增 F 段 `runResetWithShop()`（真实开店 → 顶栏两段重置 → 断言旧商店卡收起 / 职业选择页可见 / 暂停清空 / 存档清空 → 真实点战士开局旧商店卡不复活），旧 0.11.562 红灯于 F2、0.11.563 A–F 全 PASS（套件仍 157，单测仍 1006）；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
