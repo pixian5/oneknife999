@@ -141,6 +141,60 @@ async function runScenario(browser, guideStep, label) {
   }
 }
 
+async function runConfirmDismissScenario(browser) {
+  // 0.11.560：低等级进高压图会弹「仍要进入」确认层。此前 confirmTravel() 只切图、不收层，
+  // 遮罩会永久留在新地图上挡住整屏点击（取消与 Esc 也因 pendingTravel 已空而无反应）。
+  // 旧用例的 travelOnce() 在 mapChanged 时提前 return，从未真正走过确认按钮；这里单独播种到
+  // 第 31 关（下一关推荐 Lv.21）并保持低等级，强制走确认层并断言点击后必须收起。
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__, null, { timeout: 30000 });
+    await page.locator('[data-class="warrior"]').click();
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
+    const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
+    const current = catalog[30];
+    const next = catalog[31];
+    const save = await readSave(page);
+    assert.ok(save, "选职业后应有存档");
+
+    save.currentMapId = current.id;
+    save.stageNumber = current.stageNumber;
+    save.player.level = 1;
+    save.player.visitedMaps = { [current.id]: true };
+    save.mapProgress = {
+      [current.id]: { need: current.need, kills: current.need, bossDefeated: true, completed: true, rewardClaimed: false }
+    };
+    await page.evaluate(([key, payload]) => localStorage.setItem(key, JSON.stringify(payload)), [SAVE_KEY, save]);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__ && window.__ONEKNIFE_E2E__.snapshot(), null, { timeout: 30000 });
+    await page.waitForFunction(() => document.documentElement.dataset.hudPanels === "1", null, { timeout: 15000 });
+    await waitForDeferredCss(page);
+    assert.equal((await snapshot(page)).currentMapId, current.id, "造档后应停在第 31 关");
+
+    await page.keyboard.press("t");
+    const confirm = page.locator("[data-travel-ok]");
+    await confirm.waitFor({ state: "visible", timeout: 5000 });
+    assert.equal((await snapshot(page)).travelPrompt, next.id, "低等级跨图应进入确认态");
+    await confirm.click();
+    await page.waitForFunction((previousMapId) => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId !== previousMapId, current.id, {
+      timeout: 5000
+    });
+    const after = await snapshot(page);
+    assert.equal(after.currentMapId, next.id, "确认后应切到下一张地图");
+    assert.equal(after.travelPrompt, null, "确认后待确认出口应清空");
+    await page.locator("#travelConfirm").waitFor({ state: "hidden", timeout: 3000 });
+    assert.deepEqual(errors, [], "确认跨图页面异常");
+    console.log(`PASS travel-confirm-dismiss ${current.id} -> ${next.id}`);
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -148,6 +202,8 @@ async function runScenario(browser, guideStep, label) {
     await runScenario(browser, 99, "guideStep=99 老档");
     // T-05：新档（引导进行中）——防止再次被 advanceGuide(99) 的落盘掩盖
     await runScenario(browser, 1, "guideStep=1 新档");
+    // 0.11.560：强制走低等级确认层，锁住「确认后确认层必须收起」
+    await runConfirmDismissScenario(browser);
   } finally {
     await browser.close();
   }
