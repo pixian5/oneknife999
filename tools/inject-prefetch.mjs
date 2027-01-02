@@ -46,7 +46,10 @@ const wanted = [
   // 它只在进图第一次 paintGroundLayer 时才被 import ⇒ 未预热的首个访客会看到「首帧缺引导线 / 战区装饰」，
   // 等一次往返 + 一次地面层重建才补上。预取后 import 立即 resolve，重建落在 1–2 帧内，视觉无感。
   // 注意：它必须留在首屏 6 请求预算之外（只走 idle modulepreload），否则等于没搬出首屏。
-  pick("ground-extras", /^chunks\/render-ground-extras-[^/]+\.js$/)
+  pick("ground-extras", /^chunks\/render-ground-extras-[^/]+\.js$/),
+  // 0.11.572：虚拟摇杆懒包（joystick）也进 idle 预取，首次按住摇杆前已预热，不丢第一下拖拽；
+  // 固定名 chunks/joystick.js 与 SW 预缓存同名，且同样不计入首屏 6 请求预算。
+  pick("joystick", /^chunks\/joystick\.js$/)
 ];
 
 const html = readFileSync(INDEX, "utf8");

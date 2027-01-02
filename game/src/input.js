@@ -1,7 +1,6 @@
 import {
   state,
   keys,
-  joystick,
   pointer,
   setMoveTarget,
   primaryExit,
@@ -230,53 +229,8 @@ function entityClickHit(point, entity) {
   return Math.hypot(point.x - entity.x, point.y - clampedY) < entity.radius + 32;
 }
 
-// 虚拟摇杆：Pointer Events 同时支持触屏与鼠标；超出半径按比例夹紧，抬手 / 取消立即归零。
-// 摇杆只写入 runtime 的 joystick 状态，实际移动仍在 movePlayer 中统一处理。
-function setupJoystick() {
-  const pad = $("joystickPad");
-  const knob = $("joystickKnob");
-  const deadZone = 0.15; // 死区：偏移比例小于该值视为静止，避免手指微抖导致角色漂移
-  let activePointerId = null;
-  const apply = (event) => {
-    const rect = pad.getBoundingClientRect();
-    const limit = rect.width / 2;
-    let dx = event.clientX - (rect.left + rect.width / 2);
-    let dy = event.clientY - (rect.top + rect.height / 2);
-    const length = Math.hypot(dx, dy);
-    if (length > limit) {
-      dx = (dx / length) * limit;
-      dy = (dy / length) * limit;
-    }
-    const x = dx / limit;
-    const y = dy / limit;
-    joystick.x = Math.abs(x) < deadZone ? 0 : x;
-    joystick.y = Math.abs(y) < deadZone ? 0 : y;
-    joystick.active = true;
-    knob.style.transform = `translate(${Math.round(dx)}px, ${Math.round(dy)}px)`;
-    pad.classList.add("active");
-  };
-  const release = (event) => {
-    if (event.pointerId !== activePointerId) return;
-    activePointerId = null;
-    joystick.x = 0;
-    joystick.y = 0;
-    joystick.active = false;
-    knob.style.transform = "translate(0, 0)";
-    pad.classList.remove("active");
-  };
-  pad.addEventListener("pointerdown", (event) => {
-    if (activePointerId !== null) return;
-    activePointerId = event.pointerId;
-    pad.setPointerCapture(event.pointerId);
-    apply(event);
-    event.preventDefault();
-  });
-  pad.addEventListener("pointermove", (event) => {
-    if (event.pointerId === activePointerId) apply(event);
-  });
-  pad.addEventListener("pointerup", release);
-  pad.addEventListener("pointercancel", release);
-}
+// 0.11.572：虚拟摇杆 setupJoystick 已迁到懒包 joystick.js（见 setupInput 末尾动态 import），
+// 它只在触屏/鼠标拖动摇杆时用到，不再占首屏 main 包字节。
 
 function refreshMuteLabel() {
   // 0.11.398：原来直接写 textContent，会把按钮里的 <img class="btn-ico">（音效图标）一起抹掉，
@@ -759,7 +713,24 @@ export function setupInput() {
   $("inventoryHint").addEventListener("click", () =>
     showToast("背包装备会影响战力，锁定只防误操作，不提供死亡保护（长按背包格查看详情 / 拆解）")
   );
-  setupJoystick();
+  // 0.11.572：摇杆逻辑走懒包 chunks/joystick.js，首屏不下载；标题 idle 会低频预取预热，
+  // 这里只在玩家首次按住 #joystickPad 时 import，模块就绪后绑定（若这次按下仍未抬手则回放初始事件）。
+  // 加载失败保持无摇杆（键鼠 / 点击移动仍可用），不打断整局初始化；离线壳已预缓存该固定名 chunk。
+  const joystickPad = $("joystickPad");
+  let joystickArmed = false;
+  const armJoystick = (event) => {
+    if (joystickArmed) return;
+    joystickArmed = true;
+    joystickPad.removeEventListener("pointerdown", armJoystick);
+    let released = false;
+    const cancel = (e) => {
+      if (e.pointerId === event.pointerId) released = true;
+    };
+    window.addEventListener("pointerup", cancel, { once: true });
+    window.addEventListener("pointercancel", cancel, { once: true });
+    void import("./joystick.js").then((module) => module.setupJoystick(released ? null : event)).catch(() => {});
+  };
+  joystickPad.addEventListener("pointerdown", armJoystick);
   // 背包格长按计时（0.11.164）：长按 480ms 弹出底部物品详情条。
   // 之所以不继续放大格内控件：手机上格子只有 27px（320 档），塞不进 44px 的触摸目标。
   const LONG_PRESS_MS = 480;
