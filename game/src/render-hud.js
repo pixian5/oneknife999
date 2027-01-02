@@ -721,8 +721,19 @@ function renderRegion() {
     ].join("|");
     if (!panelChanged($("regionList"), signature)) return;
     // 0.11.317：三段文案 + 「离开深层」入口整段在懒包里（首屏余量告急，见 tools/check-boot-budget.mjs）。
+    const listEl = $("regionList");
+    const tipEl = document.querySelector(".region-tip");
     void import("./abyss-region.js")
-      .then((m) => m.paintAbyssRegion($("regionList"), document.querySelector(".region-tip"), abyssFloor, best, map, progress))
+      .then((m) => {
+        // 0.11.555：动态 import 返回前可能已经离开深层/切换地图，过期回调不能再把深层导航盖回主线节点。
+        if (String(state.currentMapId || "") !== map.id) return;
+        m.paintAbyssRegion(listEl, tipEl, abyssFloor, best, map, progress);
+        // 0.11.555：paintAbyssRegion 直接写 innerHTML / textContent，绕过 setHtml / setText 的缓存；
+        // 必须同步作废两处缓存，否则离开深层回到同一张主线图且进度未变时，主线分支的缓存对比
+        // 会误判「没变」直接早退，DOM 残留深层三格与深层层号提示（0.11.555 实测现场）。
+        htmlCache.delete(listEl);
+        if (tipEl) textCache.delete(tipEl);
+      })
       .catch(console.error);
     return;
   }
@@ -787,7 +798,12 @@ function renderRegion() {
   // 实测：99/100 的存档带 abyssBest=27 时点进去只会弹「需通关百图后解锁」。
   if (state.abyssBest && clearedMapCount(state.mapProgress) >= 100) {
     void import("./abyss-region.js")
-      .then((m) => m.prependAbyssEntry($("regionList"), state.abyssBest, state.mapProgress))
+      .then((m) => {
+        m.prependAbyssEntry($("regionList"), state.abyssBest, state.mapProgress);
+        // 0.11.555：prependAbyssEntry 直接 insertAdjacentHTML，同样绕过了 htmlCache；
+        // 作废缓存，避免 DOM 已有「继续深层」而缓存仍记着纯主线 HTML、后续误判「没变」不重绘。
+        htmlCache.delete($("regionList"));
+      })
       .catch(console.error);
   }
 }
