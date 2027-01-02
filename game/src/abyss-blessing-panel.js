@@ -87,6 +87,8 @@ export async function offer(state, floorOverride = 0) {
     // 玩家站在已清层上不会再触发重绘，不刷就会一直显示选卡前的旧数字。
     void import("./abyss-region.js")
       .then((m) => {
+        // 0.11.558：懒包加载期间若已离开深层/重置新档/进入新行程，旧行程的祝福张数不能写进当前离开格。
+        if (state?.abyssRun !== run) return;
         const cell = document.querySelector("[data-abyss-leave] .region-progress");
         if (cell) cell.textContent = m.abyssLeaveLossText(run.blessings);
       })

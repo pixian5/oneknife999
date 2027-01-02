@@ -317,7 +317,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.557";
+const CURRENT_APP_VERSION = "0.11.558";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -1864,6 +1864,8 @@ export function defeat(target) {
 }
 
 export function checkMapCompletion() {
+  // 0.11.558：清层/通关会异步加载懒包写日志、弹横幅；等待期间可能重置新档，落笔前必须复核仍是同一份状态。
+  const s = state;
   const map = activeMap();
   const rule = MAP_CLEAR_RULES[map.id];
   const progress = mapProgress();
@@ -1897,6 +1899,7 @@ export function checkMapCompletion() {
       if ((p.abyssFloors || 0) >= 5)
         void import("./abyss-pace.js")
           .then((m) => {
+            if (state !== s) return;
             const rec = m.recordAbyssPace(p);
             if (rec?.prev) m.notifyPaceRecord(rec, log);
           })
@@ -1905,8 +1908,9 @@ export function checkMapCompletion() {
       // 0.11.275：文案拼装下沉懒包（顺带把 spanText/paceText 移出主包），主包只传数据与回调。
       if (floor > 0 && floor % 10 === 0)
         void import("./abyss-pace.js")
-          .then((m) =>
-            m.announceAbyssMilestone({
+          .then((m) => {
+            if (state !== s) return;
+            return m.announceAbyssMilestone({
               player: p,
               floor,
               ps,
@@ -1915,8 +1919,8 @@ export function checkMapCompletion() {
               deaths: state.diagnostics?.deaths,
               log,
               toast: showToast
-            })
-          )
+            });
+          })
           .catch(console.error);
       // 首领死亡时可能仍有召唤物 / 远处小怪 / 毒池；清层后统一收尾。
       clearAbyssResiduals();
@@ -1954,21 +1958,23 @@ export function checkMapCompletion() {
   // 0.11.269：同时弹一条非阻塞横幅（日志只留 8 条，记不住章末），带本章击杀/死亡增量。
   if (done % 10 === 0)
     void import("./chapter-end.js")
-      .then((module) =>
-        module.announceChapterEnd({
+      .then((module) => {
+        if (state !== s) return;
+        return module.announceChapterEnd({
           player: state.player,
           done,
           title: map.story.chapterTitle,
           log,
           causes: state.diagnostics?.deaths || []
-        })
-      )
+        });
+      })
       .catch(console.error);
   // 0.11.294：剧情揭示 / 通关指引 / 百图征途完成 / 深层解锁四条文案每张图只跑一次，
   // 下沉懒包 clear-announce.js 回收首屏字节。奖励与横幅已在此前同步发完，懒包只负责文案。
   void import("./clear-announce.js")
-    .then((module) =>
-      module.announceMapClear({
+    .then((module) => {
+      if (state !== s) return;
+      return module.announceMapClear({
         mapName: map.name,
         reveal: map.story.reveal,
         exitText: rule.exit,
@@ -1977,8 +1983,8 @@ export function checkMapCompletion() {
         marks: QUEST_REWARD.marks,
         log,
         showToast
-      })
-    )
+      });
+    })
     .catch(console.error);
   return true;
 }
@@ -2766,15 +2772,20 @@ export function die() {
   // 而复活提示只说死因，玩家只看到药水无声变少。这里把削瓶结论拼进复活提示，与进层/读档同口径。
   // 注：import() 解析至少跨一个宏任务，`then` 里读到的 lastPotionCap 已是下面 loadMap 写下的本层上限。
   const cutNote = () => (lastPotionCap ? `限带 ${lastPotionCap} 瓶（带 ${lastPotionCut} → ${lastPotionCap}）` : "");
+  // 0.11.558：复活提示懒包加载期间若重置新档，旧死亡的 toast 不能再弹进新档。
+  const s = state;
   void import("./death-cause.js")
     .then((m) => {
+      if (state !== s) return;
       const note = cutNote();
       // 削瓶结论要占字数，先扣掉它再决定死因建议能写多长（横屏 toast 会被省略号裁尾）。
       const budget = m.REVIVE_TIP_MAX - head.length - 3 - (note ? note.length + 3 : 0);
       const tip = m.reviveTip(state.diagnostics.deaths, state.player, state.inventory, budget, activeMap());
       revive([tip, note].filter(Boolean).join(" · "));
     })
-    .catch(() => revive(cutNote()));
+    .catch(() => {
+      if (state === s) revive(cutNote());
+    });
   loadMap(mapId, safeSpawn.x, safeSpawn.y, true, true);
   // loadMap 第 5 参 keepBossHp=true（合并自远程 0.4.2 分支）：同图复活保留首领已损失生命。
   // 场景重置完成后回填爆装掉落：装备不会被 autoPickupPass 自动拾取，玩家需跑尸按 F 捡回。
@@ -4165,13 +4176,21 @@ export function leaveAbyss() {
   if (!floor) return;
   // 0.11.325：本趟行程必须在下面置空之前抓下来——回顾卡要报「叠了哪些祝福」。
   const run = state.abyssRun;
+  // 0.11.558：回顾卡按懒包异步弹窗；加载期间若已进入新行程（abyssRun 非空）或重置新档，旧卡不能再盖上来。
+  const s = state;
+  const best = state.abyssBest || 0;
   const back = MAPS[state.abyssReturnMapId] ? state.abyssReturnMapId : MAP_ORDER[MAP_ORDER.length - 1];
   const target = MAPS[back] || MAPS[MAP_ORDER[0]];
   state.abyssFloor = 0;
   state.abyssRun = null;
-  logInfo("abyss", "leave", { floor, best: state.abyssBest || 0, to: target.id });
-  log(`<b>已离开深层</b>：F${floor} 的本趟祝福清空，最深纪录 F${state.abyssBest || 0} 保留。`, "warn");
-  void import("./abyss-run-recap.js").then((m) => m.showAbyssRunRecap({ run, floor, best: state.abyssBest || 0 })).catch(console.error);
+  logInfo("abyss", "leave", { floor, best, to: target.id });
+  log(`<b>已离开深层</b>：F${floor} 的本趟祝福清空，最深纪录 F${best} 保留。`, "warn");
+  void import("./abyss-run-recap.js")
+    .then((m) => {
+      if (state !== s || state.abyssRun) return;
+      return m.showAbyssRunRecap({ run, floor, best });
+    })
+    .catch(console.error);
   const spawn = { x: target.townRect.x + target.townRect.w / 2, y: target.townRect.y + target.townRect.h / 2 };
   loadMap(target.id, spawn.x, spawn.y, true);
   persistGame();
