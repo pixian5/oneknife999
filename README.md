@@ -1,3 +1,13 @@
+### 0.11.560 当前开发进度（2027-01-02 11:04）
+
+**低等级跨图确认层确认后未收起阻断新图**。低等级跨图弹出的全屏 `#travelConfirm` 点「仍要进入」后，`confirmTravel()` 只调 `doTravel()`；`doTravel()` 先清 `pendingTravel` 再切图落盘，却没关确认层，导致遮罩留在新地图上挡死整屏点击，取消 / Esc 也因 `pendingTravel` 已空而无反应，只能刷新恢复；`endRun()` 拆局清理也漏了 `travelConfirm` 与 `pendingTravel`。现 `confirmTravel()` 在 `doTravel()` 前调用 `renderTravelConfirm(null)` 收起确认层，`endRun()` 补清 `travelConfirm` 与 `pendingTravel = null`（拆局浮层口径五个→六个）。扩写 `tests/ui-travel-persist.cjs` 新增 `runConfirmDismissScenario()`（第 31 关已完成 + 低等级按 T 强制弹确认层，点「仍要进入」后断言切到 `stage_032`、`travelPrompt` 清空、`#travelConfirm` hidden；旧 0.11.559 红灯、0.11.560 全 PASS），并把它注册为 `test:ui:travel-confirm` 纳入全量套件（此前是未进 `package.json` 的孤儿用例；套件 156 → 157、单测仍 1006）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,306B / 77,000B（余量 694B；开局三包 56,976B br，main 37,151B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-travel-confirm`（3 场景）与 `ui-reset-confirm` / `ui-travel` 共 3 条 PASS、四档门禁 **首跑 diff 全 0（wallMs 12,864ms / totalMs 48,288ms，站点保持 133/130/108/132，收据 sha `bc107c10b500`，历史 75 行）**、全量 UI **157/157 全绿（2 workers，墙钟 872s，单条合计 1,621s，零 flaky）**。
+
+**发布**：待本轮双通道发布完成后回填提交、tag、部署收据与三端一致性结果。
+
+[当前开发进度](docs/2027-01-02-1104-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1104-下一步待实现-豆包.md) ·
+[低等级跨图确认层确认后未收起阻断新图](docs/2027-01-02-1104-换图确认层确认后未收起阻断新图-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.559 当前开发进度（2027-01-02 10:27）
 
 **章末横幅重置残留与二级懒包回调守卫**。`chapter-end.js` 内部还有二级懒包 `import("./chapter-banner.js")`：若 `chapter-end` 已加载完、仅 `chapter-banner` chunk 仍在路上，玩家重置并选新档后，旧回调会把「第1章 · 灰烬边境 完成…」横幅弹进新档；且横幅节点由懒包自建并展示 3.6 秒，重置新档后旧字幕继续压在新档 / 职业选择页上。现 `chapter-end.js` 从 `runtime.js` 导入 `state`，触发前捕获 `owner = state`，`.then` 开头 `if (!owner || state !== owner) return;` 再 `module.show(...)`（`!owner` 同时兜住无 state 的纯函数单测）；`main.js` `endRun()` 在 `setState(null)` 后派发 `oneknife:run-reset`，`chapter-banner.js` 模块顶层（`typeof window !== "undefined"` 保护 Node 单测）监听并调用 `hide()` 清计时器、`opacity` 置 0。扩写 `tests/ui-lazy-main-callbacks.cjs`（`test:ui:lazy-main-callbacks`，追加 F / G 两段，支持 `ONEKNIFE_LAZY_MAIN_ONLY=F,G`；旧 0.11.558 双红、0.11.559 全 PASS；套件仍 156、单测仍 1006）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
