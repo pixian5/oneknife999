@@ -1,3 +1,13 @@
+### 0.11.569 当前开发进度（2027-01-02 18:37）
+
+**详情条打开或手动暂停时区域导航深层入口绕过暂停守卫**。`#regionList` 的 `[data-abyss-enter]`（继续深层）与 `[data-abyss-leave]`（离开深层）点击代理直接调 `enterAbyss()` / `leaveAbyss()` 换图，不经过 keydown 暂停守卫；桌面常驻侧栏在画布外、详情条（底部 123px）与暂停遮罩都盖不到，1280×800 实测详情条开着（`paused=true`、reason=`sheet`）点「继续深层」`pine_forest → abyss-F28`、`abyssBest 27→28` 且 `#itemSheet` 仍 `flex`、`sheetName` 仍「灰烬试刃 +3」、`body.sheet-open` 保留；手动暂停点「继续深层」同样直接换图，深层 F12 手动暂停点「离开深层」可进入两段确认。现 `game/src/input.js` 的 `#regionList` 点击代理在两处入口前统一走 `denyPausedAction()`（被拒时 toast 给出退路、`[data-abyss-leave]` 不进入确认态），未暂停时行为不变；新增 `tests/ui-pause-region-nav.cjs` 注册 `test:ui:pause-region-nav`（UI 套件 157→158、单测仍 1006），A 段详情条打开拒「继续深层」+ 关条后恢复可用、B 段手动暂停 / 详情条打开拒「离开深层」+ 关条后两段式恢复可用，全 PASS；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、`check:doc-links` PASS、首屏 **76,382B / 77,000B（余量 618B，-17B，高于 600B 预警线 PASS；开局三包 57,029B br：main 37,225B + vendor 17,761B + start 2,043B；菜单 12,627B br）**、`test:ui:focus-cover-sample` PASS、定向 `ui-pause-region-nav` / `ui-abyss-reenter` / `ui-abyss-leave` / `ui-abyss-choice` / `ui-pause` / `ui-pause-esc` / `ui-region-return` / `ui-item-sheet` 全 PASS、四档门禁 **PASS（wallMs 13,194ms / totalMs 49,196ms，收据 sha `616d44f77ed7`，历史 85 行；四档站点 133/130/108/132 diff 全 0，基线均 0.11.568 → 0.11.569）**、全量 UI **158/158 全绿**（2 workers，墙钟 854s，单条耗时合计 1,596s，零 flaky；`.tmp-logs/ui0.11.569.log`）。
+
+**发布**：待双通道发布后回填。
+
+[当前开发进度](docs/2027-01-02-1837-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1837-下一步待实现-豆包.md) ·
+[区域导航深层入口绕过暂停守卫](docs/2027-01-02-1837-区域导航深层入口绕过暂停守卫-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.568 当前开发进度（2027-01-02 18:13）
 
 **手动暂停/后台暂停中打开设置再关闭会误解冻世界**。`game/src/input.js` 的 `toggleSettingsPanel()` 打开设置时原来无条件 `setPaused(true, "settings")`，把手动暂停 `manual` / 切后台自动暂停 `background` 的 reason 覆盖成 `settings`；关闭设置（`[data-close-settings]` 或 `O` 快捷键 toggle）时按 `pauseState.reason === "settings"` 调 `setPaused(false)` 直接把世界解冻，违反「谁暂停谁恢复」不变量。现改为只有打开前本就未暂停（`!pauseState.paused`）才由设置接管暂停，已在 `manual` / `background` 暂停时保留原 reason；关闭分支只在 `reason === "settings"` 时解冻（关闭按钮分支原本就只恢复 `settings`）；进入暂停段前商店 / 只读面板 / 详情条已由 `closeSheetForPanel()` / `closeReadPanels()` / `syncReadPanelPause()` 归还或转交暂停，`Esc` 仍为全局「继续」契约。另将 `tools/build-bundles.mjs` 的 terser `compress` 增 `unsafe_arrows: true` + `inline: 1`（审计全仓无 `this` / `.prototype` / 业务构造器依赖，契约单测补动态 `this` / `arguments` 运行等价冒烟），首屏余量从 428B（WARN）拉回 601B（PASS）；扩写 `tests/ui-pause.cjs` 两段回归（手动暂停按钮 / `o` 快捷键关设置、模拟 `visibilitychange` 后台暂停开 / 关设置），套件仍 157、单测仍 1006；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。

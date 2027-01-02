@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 18:13（0.11.568 已发布）
+> 更新时间：2027-01-02 18:37（0.11.569 待发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 当前版本 | **0.11.568** |
-| 发布状态 | **已发布（2027-01-02 双通道，18:20；smoke 3/3，三端 drift 0）** |
-| 上轮发布 | 0.11.567（2027-01-02 双通道，17:15；smoke 3/3，三端 drift 0；腾讯云首次即过 `DEPLOY OK v0.11.567`，`gate=reuse sha=1ccb5ec45e21`，备份 `/var/backups/yidao-0.11.566-20270102-171507.tar.gz`；Instabox 首轮 502→restore 8/8→重发 `DEPLOY PASS commit=4b3ecf74` 103/103，boot-history 55 版） |
-| 本轮发布 | 0.11.568（腾讯云首次即过：`DEPLOY OK v0.11.568`，http://43.142.248.245/，`gate=reuse sha=3937d5b2a742`，views=4，baselines 全 `0.11.567→0.11.568`，备份 `/var/backups/yidao-0.11.567-20270102-181820.tar.gz`；Instabox 首轮即过 `DEPLOY PASS commit=55fb6dce`，files=103 ok=103，boot-history 56 版；smoke 3/3） |
-| 本轮主题 | 手动暂停 `manual` / 切后台自动暂停 `background` 时打开设置再关闭会误解冻世界：`input.js` `toggleSettingsPanel()` 打开设置原无条件 `setPaused(true, "settings")` 覆盖既有 reason，关闭设置按 `reason === "settings"` 解冻；现改为只有打开前未暂停（`!pauseState.paused`）才由设置接管，已在暂停时保留原 reason，关闭分支只在 `reason === "settings"` 时解冻；同轮 `tools/build-bundles.mjs` terser `compress` 增 `unsafe_arrows: true` + `inline: 1`（契约单测同步 + 动态 this/arguments 冒烟），首屏 76,572B→76,399B 余量 601B PASS；扩写 `tests/ui-pause.cjs` 两段回归（套件 157、单测 1006）；不改玩法/数值/存档格式/键位表/DOM 结构 |
-| 代码提交 | `e9afb4da`（主修复 + 压缩参数 + 契约单测 + 扩写 `ui-pause.cjs` + 构建 + CHANGELOG）+ `55fb6dce`（文档预发布）+ 文档回填提交（仅文档）；单测 1006/1006，首屏 76399B 余量 601B（PASS）；全量 UI 157/157（2 workers 墙钟 854s / 合计 1,596s，零 flaky） |
-| Tag | `v0.11.568`（→ `e9afb4da`，本地 + GitCode + GitHub 镜像同名） |
+| 当前版本 | **0.11.569** |
+| 发布状态 | **待双通道发布（文档预发布中；代码提交 `88a517cf`）** |
+| 上轮发布 | 0.11.568（2027-01-02 双通道，18:20；smoke 3/3，三端 drift 0；腾讯云首次即过 `DEPLOY OK v0.11.568`，`gate=reuse sha=3937d5b2a742`，备份 `/var/backups/yidao-0.11.567-20270102-181820.tar.gz`；Instabox 首轮即过 `DEPLOY PASS commit=55fb6dce` 103/103，boot-history 56 版；单测 1006/1006、全量 UI 157/157） |
+| 本轮发布 | 0.11.569（待回填：腾讯云 / Instabox 部署、smoke、三端） |
+| 本轮主题 | 详情条打开或手动暂停时桌面侧栏「区域导航」深层入口绕过暂停守卫：`input.js` `#regionList` 点击代理的 `[data-abyss-enter]`（继续深层）/ `[data-abyss-leave]`（离开深层）直接调 `enterAbyss()` / `leaveAbyss()` 换图，桌面 1280×800 实测详情条打开（`paused=true` reason=`sheet`）点「继续深层」`pine_forest→abyss-F28` 且 `#itemSheet` 仍 `flex`、`sheetName` 保留；现两处入口前统一 `denyPausedAction()`（被拒不进两段确认态，toast 给退路）；新增 `tests/ui-pause-region-nav.cjs` 注册 `test:ui:pause-region-nav`（UI 套件 158、单测 1006）；不改玩法/数值/存档格式/键位表/DOM 结构 |
+| 代码提交 | `88a517cf`（主修复 + 新增 `tests/ui-pause-region-nav.cjs` 与 `package.json` 注册 + 构建 + CHANGELOG）+ 文档预发布提交（待回填）+ 文档回填提交（待回填）；单测 1006/1006，首屏 76382B 余量 618B（PASS）；全量 UI 158/158（2 workers 墙钟 854s / 合计 1,596s，零 flaky） |
+| Tag | `v0.11.569`（→ `88a517cf`，本地 + GitCode + GitHub 镜像同名，待推） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.568（腾讯云 + Instabox 均已发布）** |
+| 线上内容版本 | **0.11.569（待腾讯云 + Instabox 发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
-| 三端一致性 | 发布时点 `55fb6dc` drift 0（tags 607，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
-| 首屏预算 | **76,399B / 77,000B**（6 请求 br 合计，0.11.568 本地 build 实测，余量 601B，高于 600B 预警线 PASS，硬下限 200B PASS） |
-| 开局三包 | **57,046B br**（3 请求合计，main 37,242B + vendor 17,761B + start 2,043B） |
+| 三端一致性 | 待发布后回填（`node tools/check-three-end.mjs`） |
+| 首屏预算 | **76,382B / 77,000B**（6 请求 br 合计，0.11.569 本地 build 实测，余量 618B，高于 600B 预警线 PASS，硬下限 200B PASS） |
+| 开局三包 | **57,029B br**（3 请求合计，main 37,225B + vendor 17,761B + start 2,043B） |
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
 凡动过 `game/assets/monster-full-*.webp` 或 `game/assets/boss-full-*.webp`，发布前必须各跑一次并**看完所有页**：
@@ -132,6 +132,7 @@ npm run sprites:sheet -- --family boss   # 首领 11 只   → dist/sprite-sheet
 - **规则三：开关入口不要散写。** 目前 `K`、`#skillBtn`、`#skillModal [data-close-modal]`、`#bestiaryBtn`、`#bestiaryModal [data-close-bestiary]`、`Esc`、`#settingsBtn` 七处都是「改 hidden → `syncReadPanelPause()` → `renderAll()`」。
 - **规则四：`panel` 恢复不弹「继续游戏」Toast**（高频开关，Toast 会盖住刚点的按钮）；手动/后台恢复仍弹。
 - 回归用例：`tests/ui-pause.cjs`（`npm run test:ui:pause`）已覆盖五条路径 + 1.2 秒世界冻结断言。改暂停逻辑后必须跑它，别的用例都不碰这条链。
+- **0.11.569：区域导航深层入口也走暂停守卫。** `#regionList` 的 `[data-abyss-leave]` / `[data-abyss-enter]` 是直接换图的按钮（`leaveAbyss()` / `enterAbyss()`），桌面常驻侧栏在画布外可点；点击代理在转发前统一 `if (denyPausedAction()) return;`，被拒不进入两段确认态，未暂停保持原行为。新增回归 `tests/ui-pause-region-nav.cjs`。
 - **0.11.568：设置只在未暂停时接管 reason。** `toggleSettingsPanel()` 打开分支改为 `if (!pauseState.paused) setPaused(true, "settings")`——手动 `manual` / 后台 `background` 暂停中打开设置不会覆盖原 reason，关闭设置仍只在 `reason === "settings"` 时解冻（与 `panel` 规则一同口径）；只读面板 / 详情条 / 商店已在前面关闭并归还暂停。
 
 ## 6. 关键路径
