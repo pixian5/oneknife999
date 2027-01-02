@@ -1,3 +1,13 @@
+### 0.11.563 当前开发进度（2027-01-02 13:07）
+
+**商店开着时重置清档，旧 `#shopCard` 商店面板残留职业选择页**。`endRun()` 拆局清理清单漏了 `#shopCard`，而 `renderShopPanel()` 在 `state=null` 时直接 `return` 不会自己隐藏；桌面端 `body.class-pending` 只在窄屏隐藏侧栏，旧商店卡（`display:block`，宽 328px）隔着 0.9 透明度的 `#classModal`（z-index 10）整列「城镇杂货商 / 药水 / 买满药水 / 重铸 / 关闭」仍清晰可读。现 `endRun()` 显式 `$("shopCard")?.classList.add("hidden")`；扩写 `tests/ui-shop-pause.cjs` 新增 F 段 `runResetWithShop()`（真实开店 → 顶栏两段重置 → 断言旧商店卡收起 / 职业选择页可见 / 暂停清空 / 存档清空 → 真实点战士开局旧商店卡不复活），旧 0.11.562 红灯于 F2、0.11.563 A–F 全 PASS（套件仍 157，单测仍 1006）；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,269B / 77,000B（余量 731B；开局三包 56,939B br，main 37,114B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-shop-pause` A–F 全 PASS、四档门禁 **PASS（wallMs 13,294ms / totalMs 50,598ms，收据 sha `b04999575f00`，历史 79 行；1280×800/320×480/844×390 diff 0，390×844 hud 多 1 个 `@body` 末站哨兵站，新增 0 / 消失 0 / 漏站变化 0）**、全量 UI **157/157 全绿（2 workers，墙钟 843s，单条合计 1,573s，零 flaky）**。
+
+**发布**：待回填。
+
+[当前开发进度](docs/2027-01-02-1307-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1307-下一步待实现-豆包.md) ·
+[商店开着时重置清档旧商店卡残留职业选择页](docs/2027-01-02-1307-商店开着时重置清档旧商店卡残留职业选择页-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.562 当前开发进度（2027-01-02 12:29）
 
 **重置后三类懒包庆典 / 回顾卡残留职业选择页**。`#campaignClear`（百图通关卡）、`#abyssApex`（F330 深渊尽头卡）、`#abyssRunRecap`（深层回顾卡）三个懒包自建浮层都是 `z-index: 60`、不暂停、只靠 12 秒自动隐藏，且都没监听 `oneknife:run-reset`；它们挡住鼠标但没拦键盘 Tab，玩家可聚焦被遮住的顶栏「重置」并两段确认清档，旧 `endRun()` 清完存档回职业选择页后，旧卡仍压在选职业页上最长 12 秒。现三个懒包模块顶层统一监听 `oneknife:run-reset` 调 `hide()` 清计时器并移除节点；扩写 `tests/ui-campaign-clear.cjs`（E 段）、`tests/ui-abyss-apex.cjs`（⑤ 段）、`tests/ui-abyss-leave.cjs`（E8–E12 段）用真实 Tab + 两次 Enter 重置覆盖，旧 0.11.561 三条全红、0.11.562 全 PASS（套件仍 157，单测仍 1006）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
