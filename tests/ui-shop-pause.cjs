@@ -385,6 +385,67 @@ async function runPanelOverShop(browser) {
   await context.close();
 }
 
+// F（0.11.563）：商店开着时点顶栏「重置」两段确认清档——旧 `endRun()` 只清模态名单与暂停，
+// 没把 `#shopCard` 收起；`renderShopPanel()` 在 state=null 时直接 return，旧商店卡就一直留在职业选择页背后
+// （1280×800 实测旧 0.11.562：`#shopCard` 仍 `display:block`、宽 328px，隔着 0.9 透明度的职业弹窗仍能读到
+// 「城镇杂货商 / 买满药水 / 重铸」整列内容）。现 `endRun()` 拆局清单补隐藏 `#shopCard`。
+async function runResetWithShop(browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await enterGame(page, BASE_URL);
+  await waitForDeferredCss(page);
+  await enterTown(page);
+
+  await page.keyboard.press("f");
+  await waitShop(page, true);
+  await page.waitForTimeout(250);
+  const opened = await probe(page);
+  assert.equal(opened.paused, true, "F：开店后世界没暂停（用例前提不成立）");
+
+  await page.locator("#resetBtn").click();
+  await page.waitForFunction(() => document.querySelector("#resetBtn")?.classList.contains("confirming"), null, {
+    timeout: 4000
+  });
+  await page.locator("#resetBtn").click();
+  await page.waitForFunction(() => document.body.classList.contains("class-pending"), null, { timeout: 5000 });
+  await page.waitForTimeout(400);
+  const afterReset = await page.evaluate(() => {
+    const card = document.getElementById("shopCard");
+    return {
+      cardHidden: card.classList.contains("hidden"),
+      cardDisplay: getComputedStyle(card).display,
+      classHidden: document.getElementById("classModal").classList.contains("hidden"),
+      paused: document.body.classList.contains("paused"),
+      save: localStorage.getItem("oneknife999-prototype-save-v4") || ""
+    };
+  });
+  assert.equal(afterReset.classHidden, false, "F1 清档后应回到职业选择页");
+  assert.equal(afterReset.cardHidden, true, "F2 商店开着时清档，旧商店卡必须立刻收起，不能留在职业选择页背后");
+  assert.equal(afterReset.cardDisplay, "none", `F3 旧商店卡应 computed display=none，实际 ${afterReset.cardDisplay}`);
+  assert.equal(afterReset.paused, false, "F4 清档回职业选择页后不能残留暂停态");
+  assert.equal(afterReset.save, "", "F5 两段确认清档后存档应清空");
+
+  await page.locator('[data-class="warrior"]').click();
+  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.player), null, { timeout: 20000 });
+  await page.waitForTimeout(250);
+  const afterStart = await page.evaluate(() => {
+    const card = document.getElementById("shopCard");
+    return {
+      cardHidden: card.classList.contains("hidden"),
+      cardDisplay: getComputedStyle(card).display,
+      shopOpen: Boolean(window.__ONEKNIFE_E2E__.testApi.state()?.shopOpen)
+    };
+  });
+  assert.equal(afterStart.shopOpen, false, "F6 新开档商店应为关");
+  assert.equal(afterStart.cardHidden, true, "F7 新开档后旧商店卡不能复活");
+  assert.equal(afterStart.cardDisplay, "none", `F8 新开档后旧商店卡仍可见：${afterStart.cardDisplay}`);
+  assert.equal(errors.length, 0, `F：页面报错 ${errors.join(" | ")}`);
+  console.log("[shop-pause] F 商店内重置清档 OK：旧商店卡立刻收起，职业选择页与新开档均不残留");
+  await context.close();
+}
+
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
   await runDesktop(browser);
@@ -392,6 +453,7 @@ async function runPanelOverShop(browser) {
   await runLandscape(browser);
   await runDifficultySwitch(browser);
   await runPanelOverShop(browser);
+  await runResetWithShop(browser);
   await browser.close();
   console.log(JSON.stringify({ ok: true }, null, 2));
 })().catch((error) => {
