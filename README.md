@@ -1,3 +1,13 @@
+### 0.11.571 当前开发进度（2027-01-02 20:12）
+
+**商店重铸后已打开详情条的比较与三围不刷新**。城镇开店（`paused=true` reason=`shop`）时桌面常驻侧栏 `.side-panel` 仍在画布外可滚可点，长按背包装备可叠开物品详情条（暂停 reason 提升为 `sheet`，`state.shopOpen` 仍 true）；侧栏内部滚到重铸区后 `[data-reforge="weapon"]` 真实可被 `elementFromPoint` 命中（1280×800 矩形 `1162,603 74×44`，在详情条 `top≈677.5` 上方）。旧 0.11.570 里 `#shopCard` 点击代理由 `reforgeEquipped(...)` 直接吞掉懒包 Promise——点击重铸后金币 `50000→49760`、卷轴 `9→8`、武器词缀「攻击+5 / 生命+10」→「生命+12 / 生命+10」，但详情条 `sheetMeta` 仍「有效战力 150（比当前穿戴 +50）」、`sheetDesc` 仍是旧三围。现 `game/src/input.js` 提取共用 `refreshOpenItemSheet()`（条不处于 `display=flex` 或 `sheetItem()` 不在背包则直接返回，不复活死条；否则按最新状态与 `sheetSlotNote` 重绘），`handleEquipEnhance` 的 `enhanceItem(slot)?.then` 与 `#shopCard` 的 `reforgeEquipped(slot)?.then` 统一调用；修复后条上 `sheetMeta` 从「+45」变「+50」、`sheetDesc` 从「攻击 132→172 · 生命 378→368 · 防御 22」变「攻击 127→172 · 生命 378→368 · 防御 23→22」，且与关条重开逐字一致；关条后仍 `paused=true`（商店接管暂停），按 F 关店才解冻。新增 `tests/ui-shop-sheet-reforge.cjs` 注册 `test:ui:shop-sheet-reforge`（UI 套件 158→159、单测仍 1006），A–E 全 PASS；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、`check:doc-links` PASS、首屏 **76,496B / 77,000B（余量 504B，+14B，低于 600B 预警线 WARN，硬下限 200B PASS；开局三包 57,143B br：main 37,339B + vendor 17,761B + start 2,043B；菜单 12,627B br）**、定向 `ui-shop-sheet-reforge` / `ui-salvage-weak-sheet`（A–E）/ `ui-item-sheet` / `ui-shop-pause` / `ui-reforge-lock-touch` / `ui-pause-region-nav` 全 PASS、四档门禁 **PASS（wallMs 13,370ms / totalMs 50,676ms，收据 sha `41699fac7a65`，历史 87 行；四档站点 133/130/108/132 diff 全 0，基线均 0.11.570 → 0.11.571）**、全量 UI **159/159 全绿**（2 workers，墙钟 869s，单条耗时合计 1,626s，零 flaky；`.tmp-logs/ui0.11.571.log`）。
+
+**发布**：待回填。
+
+[当前开发进度](docs/2027-01-02-2012-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-2012-下一步待实现-豆包.md) ·
+[商店重铸刷新详情条](docs/2027-01-02-2012-商店重铸刷新详情条-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.570 当前开发进度（2027-01-02 19:11）
 
 **详情条打开时侧栏单件拆解留死条与强化后数值陈旧**。桌面 1280×800 实测：物品详情条打开（`paused=true` reason=`sheet`）时，常驻侧栏 `.side-panel`（`overflow-y:auto`）在画布外、详情条与暂停遮罩都盖不到背包格内「拆」与装备格强化。旧 0.11.569 里 `handleGridSalvage` 的 0.11.307 只给批量「拆弱」补了 `closeItemSheet()`，单件 `salvageItem()` 没先收条——两次点格内「拆」后金币 `50000→50030`、黑铁矿石 `3→4`、装备「灰烬试刃 +3」消失，但 `#itemSheet` 仍 `display:flex`、`sheetName` 仍是旧名、`body.sheet-open=true`、`paused=true`（死面板）；同轮实测 `handleEquipEnhance` 只调懒包异步 `enhanceItem(slot)` 不重绘详情条——强化武器扣 105 金币并升到 `+1` 后，条里仍显示「比当前穿戴 −89」「攻击 909→829」。现 `game/src/input.js` 的 `handleGridSalvage` 两分支统一 `closeItemSheet()` 后再拆，`handleEquipEnhance` 在 `enhanceItem(slot)?.then` 落地后若条仍 `display:flex` 且条目仍在背包则用记录的 `sheetSlotNote` 调 `openItemSheet` 重绘（修复后探针：单件拆后 `sheet="none" paused=false`；强化后条刷新为「−106」「攻击 924→829」且保持 `paused=true`）。扩写 `tests/ui-salvage-weak-sheet.cjs` 新增 D 段（单件拆收条 / 解冻 / 材料金币到账 D1–D9）与 E 段（强化刷新与关条重开逐字一致 E1–E8），套件仍 158、单测仍 1006；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。

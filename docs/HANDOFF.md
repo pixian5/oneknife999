@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 19:34（0.11.570 已发布）
+> 更新时间：2027-01-02 20:12（0.11.571 待发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 当前版本 | **0.11.570** |
-| 发布状态 | **已发布（2027-01-02 双通道，19:34；smoke 3/3，三端 drift 0）** |
-| 上轮发布 | 0.11.569（2027-01-02 双通道，18:56；smoke 3/3，三端 drift 0；腾讯云首次即过 `DEPLOY OK v0.11.569`，`gate=reuse sha=616d44f77ed7`，备份 `/var/backups/yidao-0.11.568-20270102-185511.tar.gz`；Instabox 首轮 502→restore 8/8→重发 `DEPLOY PASS commit=1c4b619d` 103/103，boot-history 57 版；单测 1006/1006、全量 UI 158/158） |
-| 本轮发布 | 0.11.570（腾讯云首次即过：`DEPLOY OK v0.11.570`，http://43.142.248.245/，`gate=reuse sha=1b2b9f98d9ea`，views=4，baselines 全 `0.11.569→0.11.570`，备份 `/var/backups/yidao-0.11.569-20270102-193009.tar.gz`；Instabox 首轮即过 `DEPLOY PASS commit=83b3ae7a`，files=103 ok=103，boot-history 58 版；smoke 3/3） |
-| 本轮主题 | 详情条打开时桌面常驻侧栏单件『拆』留死条 / 强化已穿戴装备后详情条数值陈旧：`input.js` `handleGridSalvage` 0.11.307 只给批量拆弱补 `closeItemSheet()`，单件 `salvageItem()` 漏收条，1280×800 实测格内两次「拆」后装备消失但 `#itemSheet` 仍 `flex`/旧名/`body.sheet-open`/`paused=true`；同轮实测强化武器扣 105 金币升 `+1` 后条里仍「−89 / 攻击 909→829」。现两分支统一先 `closeItemSheet()` 再按 `salvageWeak` 分派，`handleEquipEnhance` 在 `enhanceItem(slot)?.then` 落地后按同条目与 `sheetSlotNote` 重绘；扩写 `tests/ui-salvage-weak-sheet.cjs` D 段（D1–D9）/ E 段（E1–E8），套件仍 158、单测仍 1006；不改玩法/数值/存档格式/键位表/DOM 结构 |
-| 代码提交 | `82ebfbe4`（主修复 + `tests/ui-salvage-weak-sheet.cjs` 扩写 + 构建 + CHANGELOG）+ `83b3ae7a`（文档预发布）+ 文档回填提交（仅文档）；单测 1006/1006，首屏 76482B 余量 518B（WARN，硬下限 200B PASS）；全量 UI 158/158（2 workers 墙钟 856s / 合计 1,600s，零 flaky） |
-| Tag | `v0.11.570`（→ `82ebfbe4`，本地 + GitCode + GitHub 镜像同名） |
+| 当前版本 | **0.11.571** |
+| 发布状态 | **待发布（2027-01-02 20:12 预发布；单测 1006/1006、全量 UI 159/159、四档门禁 PASS）** |
+| 上轮发布 | 0.11.570（2027-01-02 双通道，19:34；smoke 3/3，三端 drift 0；腾讯云首次即过 `DEPLOY OK v0.11.570`，`gate=reuse sha=1b2b9f98d9ea`，备份 `/var/backups/yidao-0.11.569-20270102-193009.tar.gz`；Instabox 首轮即过 `DEPLOY PASS commit=83b3ae7a` 103/103，boot-history 58 版；单测 1006/1006、全量 UI 158/158） |
+| 本轮发布 | 待回填 |
+| 本轮主题 | 商店开着时桌面侧栏长按背包叠开详情条，再滚到重铸按钮重铸已穿戴武器后详情条比较与三围预览不刷新：旧 `#shopCard` 点击代理由 `reforgeEquipped` 吞掉懒包 Promise，重铸扣 240 金 / 1 卷并改词缀后 `sheetMeta/sheetDesc` 仍停在重铸前旧数；现 `input.js` 提取共用 `refreshOpenItemSheet()`（非 `display=flex` 或条目不在背包直接返回），`enhanceItem(slot)?.then` 与 `reforgeEquipped(slot)?.then` 统一调用；新增 `tests/ui-shop-sheet-reforge.cjs` 注册 `test:ui:shop-sheet-reforge`（套件 158→159、单测仍 1006），A 开店 / B 叠开条 / C 重铸真实命中与数值 / D 条刷新且与重开一致 / E 关条仍暂停、关店解冻全 PASS；不改玩法/数值/存档格式/键位表/DOM 结构 |
+| 代码提交 | `6aa52ea5`（主修复 + `tests/ui-shop-sheet-reforge.cjs` 新增 + 构建 + CHANGELOG）+ 文档预发布（待回填）+ 文档回填（仅文档，待回填）；单测 1006/1006，首屏 76496B 余量 504B（WARN，硬下限 200B PASS）；全量 UI 159/159（2 workers 墙钟 869s / 合计 1,626s，零 flaky） |
+| Tag | `v0.11.571`（→ `6aa52ea5`，本地 + GitCode + GitHub 镜像同名；待打 tag 推送） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.570（腾讯云 + Instabox 均已发布）** |
+| 线上内容版本 | 待回填 |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
-| 三端一致性 | 发布时点 `83b3ae7a` drift 0（tags 609，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
-| 首屏预算 | **76,482B / 77,000B**（6 请求 br 合计，0.11.570 本地 build 实测，余量 518B，低于 600B 预警线 WARN，硬下限 200B PASS） |
-| 开局三包 | **57,129B br**（3 请求合计，main 37,325B + vendor 17,761B + start 2,043B） |
+| 三端一致性 | 待回填 |
+| 首屏预算 | **76,496B / 77,000B**（6 请求 br 合计，0.11.571 本地 build 实测，余量 504B，低于 600B 预警线 WARN，硬下限 200B PASS） |
+| 开局三包 | **57,143B br**（3 请求合计，main 37,339B + vendor 17,761B + start 2,043B） |
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
 凡动过 `game/assets/monster-full-*.webp` 或 `game/assets/boss-full-*.webp`，发布前必须各跑一次并**看完所有页**：
@@ -132,6 +132,7 @@ npm run sprites:sheet -- --family boss   # 首领 11 只   → dist/sprite-sheet
 - **规则三：开关入口不要散写。** 目前 `K`、`#skillBtn`、`#skillModal [data-close-modal]`、`#bestiaryBtn`、`#bestiaryModal [data-close-bestiary]`、`Esc`、`#settingsBtn` 七处都是「改 hidden → `syncReadPanelPause()` → `renderAll()`」。
 - **规则四：`panel` 恢复不弹「继续游戏」Toast**（高频开关，Toast 会盖住刚点的按钮）；手动/后台恢复仍弹。
 - 回归用例：`tests/ui-pause.cjs`（`npm run test:ui:pause`）已覆盖五条路径 + 1.2 秒世界冻结断言。改暂停逻辑后必须跑它，别的用例都不碰这条链。
+- **0.11.571：商店重铸与强化共用详情条刷新。** `input.js` 提取 `refreshOpenItemSheet()`（条非 `display=flex` 或 `sheetItem()` 不在背包直接返回，不复活死条；否则按最新状态与 `sheetSlotNote` 重绘），`handleEquipEnhance` 的 `enhanceItem(slot)?.then` 与 `#shopCard` 的 `reforgeEquipped(slot)?.then` 统一复用；商店开着叠开详情条时关条经 `coveredPauseReason()` 落回 `shop` 暂停，按 F 关店才解冻。新增 `tests/ui-shop-sheet-reforge.cjs`。
 - **0.11.570：侧栏单件拆解先收条 + 强化后重绘详情条。** `handleGridSalvage` 的 `onConfirm` 两分支统一先 `closeItemSheet()` 再按 `button.dataset.salvageWeak` 分派 `salvageWeakItems()` / `salvageItem(id)`；`openItemSheet` 记录 `sheetSlotNote`（`closeItemSheet` 清空），`handleEquipEnhance` 在 `enhanceItem(slot)?.then` 落地后若 `itemSheet?.style.display === "flex"` 且 `sheetItem()` 仍在背包就 `openItemSheet(item, sheetSlotNote)` 重绘（暂停 reason 仍 `sheet`）。扩写 `tests/ui-salvage-weak-sheet.cjs` D/E 段。
 - **0.11.569：区域导航深层入口也走暂停守卫。** `#regionList` 的 `[data-abyss-leave]` / `[data-abyss-enter]` 是直接换图的按钮（`leaveAbyss()` / `enterAbyss()`），桌面常驻侧栏在画布外可点；点击代理在转发前统一 `if (denyPausedAction()) return;`，被拒不进入两段确认态，未暂停保持原行为。新增回归 `tests/ui-pause-region-nav.cjs`。
 - **0.11.568：设置只在未暂停时接管 reason。** `toggleSettingsPanel()` 打开分支改为 `if (!pauseState.paused) setPaused(true, "settings")`——手动 `manual` / 后台 `background` 暂停中打开设置不会覆盖原 reason，关闭设置仍只在 `reason === "settings"` 时解冻（与 `panel` 规则一同口径）；只读面板 / 详情条 / 商店已在前面关闭并归还暂停。
