@@ -207,9 +207,12 @@ function toggleSettingsPanel() {
   syncReadPanelPause();
   $("settingsModal").classList.toggle("hidden");
   // 0.8.45：打开设置即暂停，避免玩家看键位/存档时被怪打死；关闭设置再恢复。
+  // 0.11.568：若打开前已是手动 / 后台暂停，设置不接管 reason（谁暂停谁恢复），否则关设置会误解冻；
+  // 商店 / 只读面板 / 详情条已在上面关掉并把暂停交还，只有本来就未暂停时才由设置接管暂停。
   if (state) {
-    if (!$("settingsModal").classList.contains("hidden")) setPaused(true, "settings");
-    else if (pauseState.reason === "settings") setPaused(false);
+    if (!$("settingsModal").classList.contains("hidden")) {
+      if (!pauseState.paused) setPaused(true, "settings");
+    } else if (pauseState.reason === "settings") setPaused(false);
   }
   refreshViewZoomButtons();
   renderKeybindPanel();

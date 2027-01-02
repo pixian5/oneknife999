@@ -140,6 +140,50 @@ const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
     await page.locator("#pauseOverlay").click();
     await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === false, { timeout: 5000 });
 
+    // 0.11.568：手动暂停中开设置再关，设置只能回收自己接管的暂停，不能替玩家继续。
+    await page.locator("#pauseBtn").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === true, { timeout: 5000 });
+    await page.locator("#settingsBtn").click();
+    await page.locator("#settingsModal").waitFor({ state: "visible", timeout: 5000 });
+    assert.equal(await pausedNow(), true, "手动暂停中打开设置不应解除暂停");
+    await page.locator("[data-close-settings]").click();
+    await page.locator("#settingsModal").waitFor({ state: "hidden", timeout: 5000 });
+    await page.waitForTimeout(120);
+    assert.equal(await pausedNow(), true, "手动暂停中关设置把手动暂停解掉了");
+    assert.equal(await page.locator("#pauseOverlay").isVisible(), true, "关设置后手动暂停遮罩应重新露出");
+    // 用设置快捷键（O）关闭同一面板，走 toggle 分支也必须保持原暂停。
+    await page.locator("#settingsBtn").click();
+    await page.locator("#settingsModal").waitFor({ state: "visible", timeout: 5000 });
+    await page.keyboard.press("o");
+    await page.locator("#settingsModal").waitFor({ state: "hidden", timeout: 5000 });
+    await page.waitForTimeout(120);
+    assert.equal(await pausedNow(), true, "手动暂停中按 O 关了设置，不应解冻世界");
+    assert.equal(await page.locator("#pauseOverlay").isVisible(), true, "按 O 关设置后手动暂停遮罩应重新露出");
+    await page.locator("#pauseOverlay").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === false, { timeout: 5000 });
+
+    // 切后台自动暂停（reason=background）同样不能被设置面板接管后误解冻。
+    await page.evaluate(() => {
+      let hidden = true;
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.__knifeTestHidden = (value) => {
+        hidden = value;
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+    });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === true, { timeout: 5000 });
+    await page.evaluate(() => window.__knifeTestHidden(false));
+    await page.locator("#settingsBtn").click();
+    await page.locator("#settingsModal").waitFor({ state: "visible", timeout: 5000 });
+    await page.locator("[data-close-settings]").click();
+    await page.locator("#settingsModal").waitFor({ state: "hidden", timeout: 5000 });
+    await page.waitForTimeout(120);
+    assert.equal(await pausedNow(), true, "后台自动暂停中关设置把世界解冻了");
+    assert.equal(await page.locator("#pauseOverlay").isVisible(), true, "后台暂停遮罩不应被设置关掉");
+    await page.locator("#pauseOverlay").click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.meta().paused === false, { timeout: 5000 });
+
     assert.deepEqual(errors, [], "暂停测试期间页面异常");
     process.stdout.write("UI pause + view zoom: PASS\n");
   } finally {

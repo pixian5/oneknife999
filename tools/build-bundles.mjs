@@ -68,7 +68,11 @@ const bundle = await rollup({
       // 试过但在当前产物上更胖、已回退：hoist_vars（76096B）、quote_style 3（76140B）、
       // semicolons:false（76161B）——brotli 对语句重排敏感，后续勿凭直觉再加。
       // 契约见 tests/unit/terser-output-contract.test.mjs。
-      compress: { passes: 3, drop_debugger: true, pure_getters: true, hoist_funs: true },
+      // 0.11.568：首屏余量再次贴线后，审计全仓无 `this` / `.prototype` / 业务构造器依赖，
+      // 打开 unsafe_arrows（只把不依赖 this/arguments 的普通 function 收成箭头函数）腾出约 200B br；
+      // 若以后新增依赖动态 this / function.prototype 的代码，必须同步跑 terser-output-contract 单测。
+      // inline:1 只内联最简单的调用点，避免多份调用展开后重复代码压胖 br（0.11.568 实测比默认 3 更小）。
+      compress: { passes: 3, drop_debugger: true, pure_getters: true, hoist_funs: true, unsafe_arrows: true, inline: 1 },
       mangle: { toplevel: true },
       ecma: 2020,
       module: true,
