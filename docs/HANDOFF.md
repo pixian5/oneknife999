@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 13:57（0.11.564 已发布）
+> 更新时间：2027-01-02 14:55（0.11.565 本地验证完成，待发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 当前版本     | **0.11.564** |
-| 发布状态     | **已发布（2027-01-02 双通道，13:57；smoke 3/3，三端 drift 0）** |
-| 上轮发布     | 0.11.563（2027-01-02 双通道，13:24；smoke 3/3，三端 drift 0；腾讯云首次即过 `DEPLOY OK v0.11.563`、`gate=reuse sha=b04999575f00`，备份 `/var/backups/yidao-0.11.562-20270102-131228.tar.gz`；Instabox 首轮即过 `DEPLOY PASS commit=934b885c` 103/103，boot-history 51 版） |
-| 本轮发布     | 0.11.564（腾讯云首次即过：`DEPLOY OK v0.11.564`，http://43.142.248.245/，`gate=reuse sha=cd1b1828ad0f`，views=4，baselines=1280x800/320x480/844x390 `0.11.563→0.11.564`、390x844 `0.11.562→0.11.564`，备份 `/var/backups/yidao-0.11.563-20270102-135016.tar.gz`；Instabox 首轮 502→restore checks=8 passed=8→重发 `DEPLOY PASS commit=2e4e8048`，files=103 ok=103，boot-history 52 版；smoke 3/3） |
-| 本轮主题     | 重置清档回职业选择页后旧局引导条 `#guideBanner` 与首领情报卡 `#bossAlert` 残留画布：桌面端 ≥761px `body.class-pending` 不隐藏 `.game-layout`、`backdrop-filter:none` 且 `state=null` 后主循环早退，旧引导条 `2/3第二步…` 压在职业卡区域（y486–524 vs 职业卡 y297–637）、首领卡「裂碑领主」透在左上（41,97 239×66）；现 `endRun()` 显式 `$("guideBanner")?.classList.add("hidden")` 与 `$("bossAlert")?.classList.add("hidden")`；扩写 `tests/ui-reset-confirm.cjs` E 段 `runDesktopResidualHud()` 1280×800 清档+重开新档恢复（旧 0.11.563 红灯 E2、0.11.564 全 PASS；套件仍 157、单测仍 1006）；不改玩法/数值/存档格式/键位表/DOM 结构 |
-| 代码提交     | `7502cf60`（主修复 + 构建 + CHANGELOG + 扩写 `ui-reset-confirm.cjs` E 段）+ `2e4e8048`（文档预发布）+ 文档回填提交（仅文档）；单测 1006/1006，首屏 76315B 余量 685B；全量 UI 157/157（2 workers 墙钟 875s / 合计 1,630s，零 flaky） |
-| Tag          | `v0.11.564`（→ `7502cf60`，本地 + GitCode + GitHub 镜像同名） |
+| 当前版本 | **0.11.565** |
+| 发布状态 | **本地验证完成，待双通道发布（2027-01-02 14:55；代码提交 4b1bd0bc）** |
+| 上轮发布 | 0.11.564（2027-01-02 双通道，13:57；smoke 3/3，三端 drift 0；腾讯云首次即过 `DEPLOY OK v0.11.564`，`gate=reuse sha=cd1b1828ad0f`，备份 `/var/backups/yidao-0.11.563-20270102-135016.tar.gz`；Instabox 首轮 502→restore 8/8→重发 `DEPLOY PASS commit=2e4e8048` 103/103，boot-history 52 版） |
+| 本轮发布 | 0.11.565（待发布） |
+| 本轮主题 | 低等级跨图确认层 `#travelConfirm`（`aria-modal="true"`、z-index 15、全屏遮罩）打开时世界未暂停、焦点与面板快捷键穿透：旧 0.11.564 探针 1280×800 实测 `paused=false`、焦点 `BODY`，按住 D 400ms 角色 `x 480 → 512.7`（+33）、Tab 跑到顶栏 `skillBtn`、按 O 打开 `settingsModal`；现 `tryTravel()` 调 `setPaused(true, "travel")`，`confirmTravel()` / `cancelTravel()` 收层 `setPaused(false)`，`PAUSE_OVERLAY_SUPPRESSED_REASONS` / `coveredPauseReason()` 识别 `travel`，`MODAL_IDS` 加入 `travelConfirm`，`input.js` 面板快捷键在 `blessing` / `travel` 下统一拦截，`render-hud.js` 收层立即 hidden 并在懒包失败时亮出预置确认层；扩写 `tests/ui-travel-persist.cjs` 第 4 场景覆盖暂停 / 焦点 / 按键穿透 / 取消与确认（旧 0.11.564 红灯于「世界必须暂停」、0.11.565 四条全 PASS；套件仍 157、单测仍 1006）；不改玩法/数值/存档格式/键位表/DOM 结构 |
+| 代码提交 | `4b1bd0bc`（主修复 + 构建 + CHANGELOG + 扩写 `ui-travel-persist.cjs` 第 4 场景）+ 文档预发布提交 + 文档回填提交（仅文档）；单测 1006/1006，首屏 76459B 余量 541B（WARN，硬下限 200B PASS）；全量 UI 157/157（2 workers 墙钟 1,366s / 合计 2,574s，零 flaky） |
+| Tag | `v0.11.565`（→ `4b1bd0bc`，待创建并推 GitCode + GitHub） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| 线上内容版本 | **0.11.564（腾讯云 + Instabox 均已发布）** |
+| 线上内容版本 | **0.11.564（腾讯云 + Instabox 均已发布，待升级 0.11.565）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| 三端一致性   | 发布时点 `2e4e804` drift 0（tags 603，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
-| 首屏预算     | **76,315B / 77,000B**（6 请求 br 合计，0.11.564 本地 build 实测，余量 685B） |
-| 开局三包     | **56,985B br**（3 请求合计，main 37,160B + vendor 17,782B + start 2,043B） |
+| 三端一致性 | 待发布后回填（当前本地 HEAD 4b1bd0bc，线上仍 0.11.564） |
+| 首屏预算 | **76,459B / 77,000B**（6 请求 br 合计，0.11.565 本地 build 实测，余量 541B，低于 600B 预警线 WARN，硬下限 200B PASS） |
+| 开局三包 | **57,063B br**（3 请求合计，main 37,238B + vendor 17,782B + start 2,043B） |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 

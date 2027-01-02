@@ -1,3 +1,13 @@
+### 0.11.565 当前开发进度（2027-01-02 14:54）
+
+**换图确认层打开未暂停与焦点穿透**。低等级跨图确认层 `#travelConfirm`（`aria-modal="true"`、z-index 15、全屏遮罩）打开时 `tryTravel()` 未暂停世界、`modal-focus.js` 的 `MODAL_IDS` 不含它、`input.js` 的面板快捷键守卫只拦祝福三选一；1280×800 实测旧 0.11.564 按 T 弹确认层时 `meta.paused=false`、焦点 `BODY`，按住 D 400ms 角色 `x 480 → 512.7`（+33）、Tab 跑到顶栏 `skillBtn`、按 O 打开 `settingsModal`。现 `tryTravel()` 调 `setPaused(true, "travel")`，`confirmTravel()` / `cancelTravel()` 收层 `setPaused(false)`，`PAUSE_OVERLAY_SUPPRESSED_REASONS` / `coveredPauseReason()` 识别 `travel`，`MODAL_IDS` 加 `travelConfirm`，`bestiary / settings / pause / skillUpgrade` 在 `blessing` / `travel` 下统一拦截，懒包失败时亮出预置确认层；扩写 `tests/ui-travel-persist.cjs` 第 4 场景（暂停 / 焦点 / 按键穿透 / 取消与确认），旧 0.11.564 红灯于「世界必须暂停」、0.11.565 四条全 PASS（套件仍 157，单测仍 1006）；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,459B / 77,000B（余量 541B，WARN；开局三包 57,063B br，main 37,238B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-travel-confirm` 四条全 PASS + 扣包探针（失败时确认层仍可见可重试）、四档门禁 **PASS（wallMs 22,943ms / totalMs 87,377ms，收据 sha `14f1f36f0cf9`，历史 81 行；四档站点 133/130/108/132 diff 全 0，基线均 0.11.564 → 0.11.565）**、全量 UI **157/157 全绿（2 workers，墙钟 1,366s，单条合计 2,574s，零 flaky）**。
+
+**发布**：待双通道发布后回填。
+
+[当前开发进度](docs/2027-01-02-1454-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1454-下一步待实现-豆包.md) ·
+[换图确认层打开未暂停与焦点穿透](docs/2027-01-02-1454-换图确认层打开未暂停与焦点穿透-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.564 当前开发进度（2027-01-02 13:44）
 
 **重置清档后引导条与首领情报卡残留职业选择页**。桌面端（≥761px）`body.class-pending` 不隐藏 `.game-layout`，`state=null` 后主循环 update/renderHud 直接早退，画布叠加提示 `#guideBanner` / `#bossAlert` 不再重绘也不会自己收起；职业弹窗 0.9 透明度且 `backdrop-filter:none`，1280×800 实测旧 0.11.563 引导条 `2/3 第二步：靠近怪物按 X 普攻…` 压在职业卡区域（y486–524 vs 职业卡 y297–637），首领情报卡「裂碑领主 · 100% 生命 · 阶段 1/2」仍透在左上（41,97 239×66）。现 `endRun()` 在 `#shopCard` 后补 `$("guideBanner")?.classList.add("hidden")` 与 `$("bossAlert")?.classList.add("hidden")`；扩写 `tests/ui-reset-confirm.cjs` 新增 E 段 `runDesktopResidualHud()`（1280×800 清档 → 两块提示 hidden + computed display:none → 重选战士开局恢复显示且引导条回到 `1/3`），旧 0.11.563 红灯于 E2、0.11.564 E 段全 PASS（套件仍 157，单测仍 1006）；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
