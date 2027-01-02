@@ -1,3 +1,13 @@
+### 0.11.562 当前开发进度（2027-01-02 12:29）
+
+**重置后三类懒包庆典 / 回顾卡残留职业选择页**。`#campaignClear`（百图通关卡）、`#abyssApex`（F330 深渊尽头卡）、`#abyssRunRecap`（深层回顾卡）三个懒包自建浮层都是 `z-index: 60`、不暂停、只靠 12 秒自动隐藏，且都没监听 `oneknife:run-reset`；它们挡住鼠标但没拦键盘 Tab，玩家可聚焦被遮住的顶栏「重置」并两段确认清档，旧 `endRun()` 清完存档回职业选择页后，旧卡仍压在选职业页上最长 12 秒。现三个懒包模块顶层统一监听 `oneknife:run-reset` 调 `hide()` 清计时器并移除节点；扩写 `tests/ui-campaign-clear.cjs`（E 段）、`tests/ui-abyss-apex.cjs`（⑤ 段）、`tests/ui-abyss-leave.cjs`（E8–E12 段）用真实 Tab + 两次 Enter 重置覆盖，旧 0.11.561 三条全红、0.11.562 全 PASS（套件仍 157，单测仍 1006）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,360B / 77,000B（余量 640B；开局三包 57,030B br，main 37,205B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向三条回归全 PASS、四档门禁 **首跑 diff 全 0（wallMs 12,851ms / totalMs 47,897ms，站点保持 133/130/108/132，收据 sha `c6d299cc9207`，历史 77 行）**、全量 UI **157/157 全绿（2 workers，墙钟 885s，单条合计 1,657s，零 flaky）**。
+
+**发布**：待回填。
+
+[当前开发进度](docs/2027-01-02-1229-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1229-下一步待实现-豆包.md) ·
+[重置后三类懒包庆典回顾卡残留职业选择页](docs/2027-01-02-1229-重置后三类懒包庆典回顾卡残留职业选择页-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.561 当前开发进度（2027-01-02 11:39）
 
 **物品详情条重置后残留职业选择页**。`#itemSheet` 用 inline `display: flex` 控制显隐（z-index 26，高于职业选择弹窗 z-index 10）；详情条开着时点顶栏「重置」两段确认后，旧 `endRun()` 只摘了 `body.sheet-open`，没把 `#itemSheet` 的 inline `display` 置 `none`、没清 `bottom` / `--sheet-h` 与输入层闭包里的 `sheetItemId` / 拆解确认态，旧装备详情条仍留在职业选择页上并保持可交互。现 `input.js` 监听已有的 `oneknife:run-reset` 拆局广播调用 `closeItemSheet()` 走完整关闭流程；扩写 `tests/ui-item-sheet.cjs` 增加 F 段（长按开条 → 顶栏两段确认重置 → 断言存档清空、职业选择页可见、详情条 computed `display="none"`、inline `bottom="0px"`、`body.sheet-open` 移除、`--sheet-h` 为空、无 pageerror → 点职业卡正常开局且旧条不复活），旧 0.11.560 红灯、0.11.561 A–F 全 PASS（套件仍 157，单测仍 1006）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
