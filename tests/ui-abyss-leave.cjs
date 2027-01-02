@@ -129,6 +129,38 @@ function abyssSave(blessings = []) {
     assert.match(recap.tip, /继续深层/, `E6 要指出去哪继续：${recap.tip}`);
     assert.match(recap.tip, /F27 起的未完层/, `E7 最深 F27 未通关时继续落点应是 F27：${recap.tip}`);
 
+    // E8-E11（0.11.562）：回顾卡 z-index 60 也没拦键盘 Tab；清档回选职业页后旧回顾卡必须同步收起。
+    let recapResetFocused = false;
+    for (let index = 0; index < 50; index += 1) {
+      const id = await page.evaluate(() => document.activeElement?.id || "");
+      if (id === "resetBtn") {
+        recapResetFocused = true;
+        break;
+      }
+      await page.keyboard.press("Tab");
+    }
+    assert.equal(recapResetFocused, true, "E8 键盘 Tab 应能到达被回顾卡遮住的顶栏重置按钮");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.querySelector("#resetBtn")?.classList.contains("confirming"), null, {
+      timeout: 4000
+    });
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.body.classList.contains("class-pending"), null, { timeout: 5000 });
+    const recapAfterReset = await page.evaluate(
+      (key) => ({
+        card: Boolean(document.getElementById("abyssRunRecap")),
+        classHidden: document.querySelector("#classModal")?.classList.contains("hidden"),
+        saveLen: (localStorage.getItem(key) || "").length
+      }),
+      SAVE_KEY
+    );
+    assert.equal(recapAfterReset.card, false, "E9 清档回选职业页后，旧本趟回顾卡必须立刻收起");
+    assert.equal(recapAfterReset.classHidden, false, "E10 清档后应能看到选职业页");
+    assert.equal(recapAfterReset.saveLen, 0, "E11 两段确认后存档应清空");
+    await page.evaluate(() => document.querySelector('[data-class="warrior"]')?.click());
+    await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.player), null, { timeout: 20000 });
+    assert.equal(await page.evaluate(() => Boolean(document.getElementById("abyssRunRecap"))), false, "E12 新开档后旧回顾卡不能复活");
+
     // F 段（0.11.549）：最深那层已经通关时，回顾卡必须写下一层 F28；
     // 旧文案固定写「F27 起的未完层」，玩家点主线「继续深层」却落到 F28，回顾与实际落点对不上。
     const doneSeed = abyssSave([{ id: "tough", stacks: 1 }]);
@@ -209,7 +241,7 @@ function abyssSave(blessings = []) {
     await capContext.close();
 
     assert.deepEqual(errors, [], `页面不应报错：${errors.join("; ")}`);
-    console.log("PASS ui-abyss-leave A1-A3 B1-B3 C1-C7 D1-D2 E1-E7 F1-F3 G1-G4");
+    console.log("PASS ui-abyss-leave A1-A3 B1-B3 C1-C7 D1-D2 E1-E12 F1-F3 G1-G4");
   } finally {
     await browser.close();
   }

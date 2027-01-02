@@ -83,6 +83,10 @@ function hide() {
   overlay = null;
 }
 
+// 0.11.562：卡片 z-index 60 盖住顶栏且不拦键盘 Tab，玩家仍可聚焦被遮住的「重置」清档；
+// 清档回选职业页时必须立刻收起旧通关卡（与章末横幅一致走主包拆局广播），不能残留到 12 秒自动隐藏。
+if (typeof window !== "undefined") window.addEventListener("oneknife:run-reset", hide);
+
 // 金币动辄 24 万，不加千分位很难一眼读出量级（不引 Intl，避免多一份 locale 数据）。
 const group = (value) => String(Math.max(0, Math.round(Number(value) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 

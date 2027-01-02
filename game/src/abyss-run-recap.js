@@ -116,6 +116,9 @@ function hide() {
   overlay = null;
 }
 
+// 0.11.562：本趟回顾卡同样盖住顶栏且不拦键盘 Tab；清档回选职业页时立刻收起旧卡。
+if (typeof window !== "undefined") window.addEventListener("oneknife:run-reset", hide);
+
 // 由 main.js 的 leaveAbyss() 调用：run 是刚被清空的那趟行程（必须在置空前抓下来）。
 export function showAbyssRunRecap({ run = null, floor = 0, best = 0 } = {}) {
   const el = ensureOverlay();

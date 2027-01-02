@@ -105,6 +105,9 @@ function hide() {
   overlay = null;
 }
 
+// 0.11.562：深渊尽头卡同样盖住顶栏且不拦键盘 Tab；清档回选职业页时立刻收起旧卡。
+if (typeof window !== "undefined") window.addEventListener("oneknife:run-reset", hide);
+
 // 0.11.276：本趟小结文案。抽成纯函数便于单测，DOM 侧只负责塞进 #abyssApexRun。
 // 口径：层均 <3 层不报（样本太短）；死因只在「本趟深层死亡 ≥2 次」且能取到原因时报。
 export function runSummary(state) {

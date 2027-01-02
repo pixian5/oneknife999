@@ -6,12 +6,13 @@
 //   B. 卡片带真实字段：难度/职业副标题、最终等级、击杀、死亡、金币、印记、最深深层（用存档里的 abyssBest 校验）；
 //   C. 点「继续」能关掉，不留残影；
 //   D. 刷新（此时存档已是 100 张全通）不再重复弹——跃迁检测而不是「当前是 100 就弹」。
+//   E. 0.11.562 起：庆典卡盖住顶栏但键盘 Tab 仍可聚焦「重置」；清档回职业选择页后旧卡必须立刻收起。
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
-const { gotoWithSave } = require("./seed-save.cjs");
+const { gotoWithSave, reseedAndReload } = require("./seed-save.cjs");
 
 const BASE_URL = process.env.ONEKNIFE_URL || "http://127.0.0.1:4174/?e2e=1";
 const SAVE_KEY = "oneknife999-prototype-save-v4";
@@ -104,8 +105,56 @@ const panelState = (page) =>
     const again = await panelState(page);
     assert.equal(again.exists, false, "已全通的存档刷新后不应再弹庆典");
 
+    // E. 0.11.562：庆典卡 z-index 60 盖住顶栏，但没拦键盘 Tab；玩家可聚焦被遮住的「重置」并两段清档。
+    // 旧实现只清档回职业页，不收起卡片，旧通关卡会继续盖在选职业页上最长 12 秒。
+    // 同页重播：先清掉「本轮庆典已看过」标记，否则直接重播第 100 关会被一次性标记抑制。
+    await page.evaluate(() => localStorage.clear());
+    await reseedAndReload(page, SAVE_KEY, stage100Save());
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.testApi?.state?.()?.player, null, { timeout: 25000 });
+    await page.waitForFunction(
+      () => {
+        const st = window.__ONEKNIFE_E2E__.testApi.state();
+        return st.currentMapId === "stage_100" && st.entities.some((entity) => entity.alive && !entity.boss);
+      },
+      null,
+      { timeout: 25000 }
+    );
+    const resetDone = await finishStage100(page);
+    assert.ok(resetDone.ok, `重置回归前应能再次通关：${resetDone.reason || ""}`);
+    await page.waitForFunction(() => document.getElementById("campaignClear"), null, { timeout: 15000 });
+    let resetFocused = false;
+    for (let index = 0; index < 50; index += 1) {
+      const id = await page.evaluate(() => document.activeElement?.id || "");
+      if (id === "resetBtn") {
+        resetFocused = true;
+        break;
+      }
+      await page.keyboard.press("Tab");
+    }
+    assert.equal(resetFocused, true, "键盘 Tab 应能到达被庆典卡遮住的顶栏重置按钮");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.querySelector("#resetBtn")?.classList.contains("confirming"), null, {
+      timeout: 4000
+    });
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.body.classList.contains("class-pending"), null, { timeout: 5000 });
+    const afterReset = await page.evaluate(
+      (key) => ({
+        card: Boolean(document.getElementById("campaignClear")),
+        classHidden: document.querySelector("#classModal")?.classList.contains("hidden"),
+        saveLen: (localStorage.getItem(key) || "").length
+      }),
+      SAVE_KEY
+    );
+    assert.equal(afterReset.card, false, "E1 清档回选职业页后，旧百图庆典卡必须立刻收起，不能遮挡新档选职业");
+    assert.equal(afterReset.classHidden, false, "E2 清档后应能看到选职业页");
+    assert.equal(afterReset.saveLen, 0, "E3 两段确认后存档应清空");
+    await page.evaluate(() => document.querySelector('[data-class="warrior"]')?.click());
+    await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.player), null, { timeout: 20000 });
+    assert.equal(await page.evaluate(() => Boolean(document.getElementById("campaignClear"))), false, "E4 新开档后旧庆典卡不能复活");
+
     assert.deepEqual(errors, [], `页面不应抛错：${errors.join(" ; ")}`);
-    console.log("UI OK | campaign clear | 通关弹卡 + 字段真实 + 可关闭 + 刷新不重弹");
+    console.log("UI OK | campaign clear | 通关弹卡 + 字段真实 + 可关闭 + 刷新不重弹 + 重置收起");
   } finally {
     await context.close();
     await browser.close();

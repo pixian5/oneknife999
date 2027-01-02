@@ -144,6 +144,47 @@ async function main() {
         await context.close();
       }
     }
+    // ⑤ 0.11.562：深渊尽头卡同样盖住顶栏、只靠 12 秒自动收；键盘 Tab 到被遮住的「重置」清档后，
+    // 旧卡不能继续盖在新档选职业页上。
+    {
+      const { context, page, errors } = await bootCase(browser, apexSave());
+      try {
+        await page.waitForSelector("#abyssApex", { timeout: 20000 });
+        let resetFocused = false;
+        for (let index = 0; index < 50; index += 1) {
+          const id = await page.evaluate(() => document.activeElement?.id || "");
+          if (id === "resetBtn") {
+            resetFocused = true;
+            break;
+          }
+          await page.keyboard.press("Tab");
+        }
+        assert.equal(resetFocused, true, "键盘 Tab 应能到达被深渊尽头卡遮住的顶栏重置按钮");
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => document.querySelector("#resetBtn")?.classList.contains("confirming"), null, {
+          timeout: 4000
+        });
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => document.body.classList.contains("class-pending"), null, { timeout: 5000 });
+        const afterReset = await page.evaluate(
+          (key) => ({
+            card: Boolean(document.getElementById("abyssApex")),
+            classHidden: document.querySelector("#classModal")?.classList.contains("hidden"),
+            saveLen: (localStorage.getItem(key) || "").length
+          }),
+          SAVE_KEY
+        );
+        assert.equal(afterReset.card, false, "E1 清档回选职业页后，旧深渊尽头卡必须立刻收起");
+        assert.equal(afterReset.classHidden, false, "E2 清档后应能看到选职业页");
+        assert.equal(afterReset.saveLen, 0, "E3 两段确认后存档应清空");
+        await page.evaluate(() => document.querySelector('[data-class="warrior"]')?.click());
+        await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.player), null, { timeout: 20000 });
+        assert.equal(await page.evaluate(() => Boolean(document.getElementById("abyssApex"))), false, "E4 新开档后旧深渊尽头卡不能复活");
+        assert.equal(errors.length, 0, `页面报错：${errors.join(" | ")}`);
+      } finally {
+        await context.close();
+      }
+    }
     console.log("ui-abyss-apex: PASS");
   } finally {
     await browser.close();
