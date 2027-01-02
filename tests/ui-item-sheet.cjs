@@ -459,6 +459,107 @@ const inventoryState = (page) =>
   console.log(`[item-sheet] E OK：横屏详情条打开时提示条高度 ${Math.round(landToast.height)}px（top=${Math.round(landToast.top)}）`);
   await landCtx.close();
 
+  // G. 0.11.567：详情条打开时画布上的「前往出口 / 交互」也必须走暂停守卫。
+  // 旧实现两个按钮直接调 runTravelAction()/collectDrops()：点「前往出口」会绕过暂停直接换图，
+  // 把旧详情条和 sheet 暂停一起残留到新地图；点「交互」则在暂停门里静默返回，没有任何反馈。
+  const doorCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const doorPage = await doorCtx.newPage();
+  const doorErrors = [];
+  doorPage.on("pageerror", (error) => doorErrors.push(error.message));
+  await enterGame(doorPage, BASE_URL);
+  await waitForDeferredCss(doorPage);
+  await doorPage.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
+  await doorPage.waitForFunction(() => window.__ONEKNIFE_E2E__.maps.ready === true, null, { timeout: 5000 });
+  await doorPage.evaluate(SEED);
+  const doorBefore = await doorPage.evaluate(() => {
+    const api = window.__ONEKNIFE_E2E__;
+    const st = api.testApi.state();
+    const progress = api.modules.runtime.mapProgress();
+    progress.kills = progress.need;
+    progress.bossDefeated = true;
+    progress.completed = true;
+    st.player.level = Math.max(st.player.level, 12);
+    st.drops = [
+      {
+        id: "e2e-sheet-drop",
+        x: st.player.x,
+        y: st.player.y,
+        color: "#78b6ec",
+        item: { name: "掉落试刃", slot: "weapon", kind: "equipment", quality: "blue", color: "#78b6ec", desc: "e2e", affixes: [] }
+      }
+    ];
+    api.testApi.renderAll();
+    return { mapId: st.currentMapId, drops: st.drops.length };
+  });
+  await doorPage.waitForFunction(() => document.querySelector("[data-item-index]"), null, { timeout: 10000 });
+  await pressFor(doorPage, ".inventory-slot:not(.empty)", 700, true);
+  assert.equal((await sheetState(doorPage)).display, "flex", "G：详情条没有打开");
+  const doorHit = await doorPage.evaluate(() => {
+    const btn = document.getElementById("travelBtn");
+    const box = btn.getBoundingClientRect();
+    return {
+      hidden: btn.classList.contains("hidden"),
+      hit: Boolean(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest?.("#travelBtn"))
+    };
+  });
+  assert.equal(doorHit.hidden, false, "G：完成态没有露出前往出口按钮");
+  assert.equal(doorHit.hit, true, "G：详情条打开时前往出口按钮被盖住，穿透用例前提不成立");
+  await doorPage.locator("#travelBtn").click();
+  await doorPage.waitForTimeout(250);
+  const doorAfterTravel = await doorPage.evaluate(() => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    const toast = document.getElementById("toast");
+    return {
+      mapId: st.currentMapId,
+      sheet: getComputedStyle(document.getElementById("itemSheet")).display,
+      paused: window.__ONEKNIFE_E2E__.meta().paused,
+      confirmHidden: document.getElementById("travelConfirm").classList.contains("hidden"),
+      toast: toast.textContent,
+      toastShown: toast.classList.contains("show")
+    };
+  });
+  assert.equal(doorAfterTravel.mapId, doorBefore.mapId, "G：详情条打开时点「前往出口」仍然直接换图了");
+  assert.equal(doorAfterTravel.sheet, "flex", "G：被拒的换图把详情条收掉了");
+  assert.equal(doorAfterTravel.paused, true, "G：详情条打开时世界不该恢复跑动");
+  assert.equal(doorAfterTravel.confirmHidden, true, "G：暂停中不该在详情条后面开换图确认层");
+  assert.match(doorAfterTravel.toast, /物品详情/, `G：前往出口被拒的提示没说明详情条退路，实际「${doorAfterTravel.toast}」`);
+  assert.equal(doorAfterTravel.toastShown, true, "G：前往出口被拒的提示没有立即显示");
+
+  await doorPage.locator("#interactBtn").click();
+  await doorPage.waitForTimeout(250);
+  const doorAfterInteract = await doorPage.evaluate(() => {
+    const st = window.__ONEKNIFE_E2E__.testApi.state();
+    const toast = document.getElementById("toast");
+    return {
+      drops: st.drops.length,
+      sheet: getComputedStyle(document.getElementById("itemSheet")).display,
+      paused: window.__ONEKNIFE_E2E__.meta().paused,
+      toast: toast.textContent,
+      toastShown: toast.classList.contains("show")
+    };
+  });
+  assert.equal(doorAfterInteract.drops, doorBefore.drops, "G：详情条打开时点「交互」仍然拾取了掉落");
+  assert.equal(doorAfterInteract.sheet, "flex", "G：被拒的交互把详情条收掉了");
+  assert.equal(doorAfterInteract.paused, true, "G：被拒的交互后世界不该恢复跑动");
+  assert.match(doorAfterInteract.toast, /物品详情/, `G：交互被拒的提示没说明详情条退路，实际「${doorAfterInteract.toast}」`);
+  assert.equal(doorAfterInteract.toastShown, true, "G：交互被拒的提示没有立即显示");
+
+  await doorPage.locator("#itemSheetClose").click();
+  await doorPage.waitForFunction(() => window.__ONEKNIFE_E2E__.meta().paused === false, null, { timeout: 5000 });
+  await doorPage.locator("#travelBtn").click();
+  await doorPage.waitForFunction((prev) => window.__ONEKNIFE_E2E__.testApi.state().currentMapId !== prev, doorBefore.mapId, {
+    timeout: 5000
+  });
+  const doorResumed = await doorPage.evaluate(() => ({
+    sheet: getComputedStyle(document.getElementById("itemSheet")).display,
+    paused: window.__ONEKNIFE_E2E__.meta().paused
+  }));
+  assert.equal(doorResumed.sheet, "none", "G：关条后换图时详情条状态异常");
+  assert.equal(doorResumed.paused, false, "G：关条后前往出口换图后世界仍暂停");
+  assert.equal(doorErrors.length, 0, `G 页面报错：${doorErrors.join(" | ")}`);
+  console.log("[item-sheet] G OK：详情条打开时「前往出口 / 交互」均按暂停守卫拒绝并提示退路，条与暂停保留；关条后前往出口恢复可用");
+  await doorCtx.close();
+
   await browser.close();
   console.log(JSON.stringify({ ok: true, geo, afterLong, materialSheet, wideSheet, landToast }, null, 2));
 })().catch((error) => {

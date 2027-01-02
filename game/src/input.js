@@ -67,6 +67,10 @@ import {
 // 0.11.62：「前往出口」按钮与 T 键共用这一段。0.8.55 起出口不再自动触发，
 // 触屏端没有 T 就成了「打完一关永远出不去」，目标卡完成态的按钮走同一套判断。
 function runTravelAction() {
+  // 0.11.567：画布直连按钮（前往出口 / 交互）不是键盘动作，走不到 keydown 的暂停守卫；
+  // 暂停中必须先按顶层暂停原因拒绝并给出退路，否则详情条打开时点「前往出口」会直接换图、
+  // 把旧详情条和 sheet 暂停一起带到新地图；商店打开时也会绕过暂停直接离店换图。
+  if (denyPausedAction()) return;
   // 0.8.31：深层模式下 T 必须进入下一层。此前先判普通出口，而复用的主线地图几乎都有出口，
   // 导致按 T 回到主线下一图、abyssFloor 不变但深层倍率仍在，流程与难度错位。
   if ((state.abyssFloor || 0) > 0) {
@@ -105,6 +109,14 @@ function pauseHintFor(reason) {
   const hint = PAUSE_HINTS[reason];
   if (typeof hint === "function") return hint();
   return hint || "现在不能操作：先关掉打开的窗口（Esc）";
+}
+// 0.11.567：画布按钮与键盘动作共用同一套暂停拒绝口径；商店浮层下仅「交互」保留关店语义。
+function denyPausedAction(allowShop = false) {
+  if (!pauseState.paused) return false;
+  const cover = coveredPauseReason() || pauseState.reason;
+  if (allowShop && cover === "shop") return false;
+  showToast(pauseHintFor(cover), true);
+  return true;
 }
 // 0.11.45：技能升级 / 怪物图鉴是“只读弹层”——打开时玩家看列表不能操作角色，
 // 按 0.8.45 设置面板的同一口径，打开即暂停、关闭再恢复。否则手机上翻技能列表会被怪贴脸打死。
@@ -969,7 +981,11 @@ export function setupInput() {
   // 0.11.62：目标卡完成态的「前往出口」，触屏端换图的唯一入口。
   $("travelBtn").addEventListener("click", runTravelAction);
   // 0.11.61：画布左下的「F 交互」按钮——手机没有键盘，这是拾取 / 宝箱 / 传送门 / 商店的唯一触摸入口。
-  $("interactBtn").addEventListener("click", collectDrops);
+  // 0.11.567：暂停中与键盘 F 同口径提示顶层退路（商店浮层保留点交互=关店）。
+  $("interactBtn").addEventListener("click", () => {
+    if (denyPausedAction(true)) return;
+    collectDrops();
+  });
   $("shopCard").addEventListener("click", (event) => {
     // 0.11.426：一次买满（data-buy-full 与 data-buy 是两套属性，必须先判 bulk）。
     if (event.target.closest("[data-buy-full]")) return buyGoods("potion-bulk");
