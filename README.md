@@ -1,3 +1,13 @@
+### 0.11.559 当前开发进度（2027-01-02 10:27）
+
+**章末横幅重置残留与二级懒包回调守卫**。`chapter-end.js` 内部还有二级懒包 `import("./chapter-banner.js")`：若 `chapter-end` 已加载完、仅 `chapter-banner` chunk 仍在路上，玩家重置并选新档后，旧回调会把「第1章 · 灰烬边境 完成…」横幅弹进新档；且横幅节点由懒包自建并展示 3.6 秒，重置新档后旧字幕继续压在新档 / 职业选择页上。现 `chapter-end.js` 从 `runtime.js` 导入 `state`，触发前捕获 `owner = state`，`.then` 开头 `if (!owner || state !== owner) return;` 再 `module.show(...)`（`!owner` 同时兜住无 state 的纯函数单测）；`main.js` `endRun()` 在 `setState(null)` 后派发 `oneknife:run-reset`，`chapter-banner.js` 模块顶层（`typeof window !== "undefined"` 保护 Node 单测）监听并调用 `hide()` 清计时器、`opacity` 置 0。扩写 `tests/ui-lazy-main-callbacks.cjs`（`test:ui:lazy-main-callbacks`，追加 F / G 两段，支持 `ONEKNIFE_LAZY_MAIN_ONLY=F,G`；旧 0.11.558 双红、0.11.559 全 PASS；套件仍 156、单测仍 1006）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,251B / 77,000B（余量 749B；开局三包 56,921B br，main 37,096B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-lazy-main-callbacks`（A2–A4 / B2–B3 / C1–C7 / D2–D5 / E2–E5 / F1–F5 / G1–G4）与 `ui-lazy-callback-guards` / `ui-pace-summary` / `ui-class-entry` / `ui-travel` 共 5 条 PASS、四档门禁 **首跑 diff 全 0（wallMs 12,711ms / totalMs 48,079ms，站点保持 133/130/108/132，收据 sha `2a719892826d`，历史 74 行）**、全量 UI **156/156 全绿（2 workers，墙钟 874s，单条合计 1,631s，零 flaky）**。
+
+**发布**：待双通道发布（代码提交 `223eaa1e`；双通道发布后回填收据）。
+
+[当前开发进度](docs/2027-01-02-1027-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1027-下一步待实现-豆包.md) ·
+[章末横幅重置残留与二级懒包回调守卫](docs/2027-01-02-1027-章末横幅重置残留与二级懒包回调守卫-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.558 当前开发进度（2027-01-02 09:50）
 
 **主包懒包异步回调当前态守卫收尾**。`main.js` 剩余 4 组动态 import 回调（`leaveAbyss` 回顾卡、`checkMapCompletion` 深层清层进度 / 里程碑 / 主线章末 / 通关播报、`reviveAfterDeath` 复活提示）与 `abyss-blessing-panel.js` 选卡后刷新离开格回写，原先在懒包加载完成后直接写日志 / 弹 toast / 弹回顾卡 / 改当前离开格；等待加载期间重置新档或重进深层新行程后，旧回调会污染新档状态。现捕获触发时的 `state` 身份（回顾卡另判 `abyssRun`、离开格另判 `state?.abyssRun !== run`），`.then` / `.catch` 开头复核不一致直接 return，回顾卡并用捕获的 `best`。新增 `tests/ui-lazy-main-callbacks.cjs`（`test:ui:lazy-main-callbacks`，A–E 五段，`page.route` 扣住带 hash 懒包 chunk，旧 0.11.557 五段全红、0.11.558 全 PASS；支持 `ONEKNIFE_LAZY_MAIN_ONLY`）覆盖全过程（单测仍 1006，套件 155 → 156）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
