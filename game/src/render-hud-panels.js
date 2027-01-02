@@ -748,10 +748,7 @@ export function renderShopPanel() {
         const affordable = gold >= price && !full;
         // 0.4.8 商品用美术图标（material 商品对应黑铁矿石图）
         const icon = good.id === "material" ? "ore" : good.id;
-        const goodDesc =
-          good.effect === "potion"
-            ? `使用后恢复 ${potionHealPct}% 最大生命；城镇与危险区均可补给`
-            : good.desc;
+        const goodDesc = good.effect === "potion" ? `使用后恢复 ${potionHealPct}% 最大生命；城镇与危险区均可补给` : good.desc;
         // 0.11.422：上限存在时一直显示「已带 N/M 瓶」，让玩家买第一瓶就知道还剩几格；
         // 只在带满那一帧才说，等于让玩家先白点一次才知道上限存在。
         const capNote = potionCap >= 0 ? (full ? ` · 本图已带满 ${potionCap} 瓶` : ` · 本图已带 ${potions}/${potionCap} 瓶`) : "";
@@ -783,9 +780,7 @@ export function renderShopPanel() {
     // 0.11.544：必须同时确认卷轴够用再报只数——reforgeQuote 先判卷轴后判金币，
     // 既缺卷又缺钱时 reason 是缺卷，旧条件只看金币会拼成「缺卷轴 · 还差 N 只（先打怪）」。
     const reforgeShort =
-      !quote.canReforge && scrolls >= quote.scrollNeeded && quote.cost > gold
-        ? goldShortfall({ gold }, perKill, quote.cost)
-        : "";
+      !quote.canReforge && scrolls >= quote.scrollNeeded && quote.cost > gold ? goldShortfall({ gold }, perKill, quote.cost) : "";
     // 0.4.2 词缀锁定（P1-4）：≥2 条词缀时可点击芯片锁定 1 条，锁定后重铸不重掷它、报价 ×1.8。
     const affixChips = (item.affixes || []).map((affix, affixIndex) => {
       const locked = lockActive && lockIndex === affixIndex;

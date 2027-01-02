@@ -75,7 +75,7 @@ test("render-hud-panels：商店价格 / 印记 / 重铸 / 继承工费统一 fm
     "还差 ${fmtCount(need)} 枚印记 · 首领每次 +${fmtCount(BOSS_MARKS_GAIN)}",
     "${fmtCount(MARKS_SET_PRICE)} 印记",
     "深层军需 ${fmtCount(DEEP_POTION_PRICE)}（城镇 ${fmtCount(good.price)}）",
-    "aria-label=\"${good.name} · ${full ? \"已带满\" : `${fmtCount(price)} 金币`}\"",
+    'aria-label="${good.name} · ${full ? "已带满" : `${fmtCount(price)} 金币`}"',
     "重铸 ${fmtCount(quote.cost)} 金",
     "消耗 ${fmtCount(quote.cost)} 金币 + ${fmtCount(quote.scrollNeeded)} 张词缀重铸卷"
   ]) {
@@ -162,8 +162,14 @@ test("shop-ui 购买：剩余金币与已有数量带千分位（12345 → 12,25
   const out = { logs: [], toasts: [] };
   buyGoods(makeCtx(state, out), "potion");
   assert.equal(state.player.gold, 12255);
-  assert.ok(out.logs.some((line) => line.includes("花费 90 金币购买") && line.includes("生命药水 ×1,000")), out.logs.join("\n"));
-  assert.ok(out.toasts.some((text) => text.includes("剩余金币 12,255")), out.toasts.join("\n"));
+  assert.ok(
+    out.logs.some((line) => line.includes("花费 90 金币购买") && line.includes("生命药水 ×1,000")),
+    out.logs.join("\n")
+  );
+  assert.ok(
+    out.toasts.some((text) => text.includes("剩余金币 12,255")),
+    out.toasts.join("\n")
+  );
 });
 
 test("shop-ui 重铸：日志里的 1,728 金币与同屏 shopTip 同口径", () => {
@@ -192,7 +198,10 @@ test("shop-ui 重铸：日志里的 1,728 金币与同屏 shopTip 同口径", ()
   const out = { logs: [], toasts: [] };
   reforgeEquipped(makeCtx(state, out), "weapon");
   assert.equal(state.player.gold, 3000 - 1728);
-  assert.ok(out.logs.some((line) => line.includes("消耗 1,728 金币与 1 张词缀重铸卷")), out.logs.join("\n"));
+  assert.ok(
+    out.logs.some((line) => line.includes("消耗 1,728 金币与 1 张词缀重铸卷")),
+    out.logs.join("\n")
+  );
 });
 
 test("shop-ui 拆解：返还 2,500 金币在日志与 toast 都带千分位", () => {
@@ -206,25 +215,26 @@ test("shop-ui 拆解：返还 2,500 金币在日志与 toast 都带千分位", (
   const out = { logs: [], toasts: [] };
   salvageItem(makeCtx(state, out), "w2");
   assert.equal(state.player.gold, 2600);
-  assert.ok(out.logs.some((line) => line.includes("返还 1 黑铁矿石与 2,500 金币")), out.logs.join("\n"));
-  assert.ok(out.toasts.some((text) => text.includes("获得基础材料与 2,500 金币")), out.toasts.join("\n"));
+  assert.ok(
+    out.logs.some((line) => line.includes("返还 1 黑铁矿石与 2,500 金币")),
+    out.logs.join("\n")
+  );
+  assert.ok(
+    out.toasts.some((text) => text.includes("获得基础材料与 2,500 金币")),
+    out.toasts.join("\n")
+  );
 });
 
 test("main：深层补给点首次提示药水价走 DEEP_POTION_PRICE / POTION_PRICE，不再写死 72/90", () => {
   assert.match(MAIN, /\bPOTION_PRICE,/, "main.js 应从 config.js 导入 POTION_PRICE");
   assert.ok(
     MAIN.includes(
-      "深层补给点：站进去按 ${keyLabel(\"pickup\")} 开杂货商补药（${fmtCount(DEEP_POTION_PRICE)} 金币/瓶，城镇 ${fmtCount(POTION_PRICE)}）"
+      '深层补给点：站进去按 ${keyLabel("pickup")} 开杂货商补药（${fmtCount(DEEP_POTION_PRICE)} 金币/瓶，城镇 ${fmtCount(POTION_PRICE)}）'
     ),
     "main.js 深层首次进层提示应使用 fmtCount(DEEP_POTION_PRICE) / fmtCount(POTION_PRICE)"
   );
-  assert.equal(
-    /开杂货商补药（72 金币\/瓶，城镇 90）/.test(MAIN),
-    false,
-    "main.js 深层首次进层提示仍写死 72/90 药水价"
-  );
+  assert.equal(/开杂货商补药（72 金币\/瓶，城镇 90）/.test(MAIN), false, "main.js 深层首次进层提示仍写死 72/90 药水价");
 });
-
 
 test("shop-ui 非城镇防御分支：单买/买满被拒关店后必须回收 shop 暂停", () => {
   for (const goodId of ["potion", "potion-bulk"]) {

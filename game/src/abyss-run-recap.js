@@ -32,11 +32,9 @@ export function blessingLine(blessings) {
 export function recapTip(best = 0, progress = null) {
   const deepest = Math.max(0, Math.floor(Number(best) || 0));
   const resume = abyssResumeFloor(deepest, progress);
-  if (resume > ABYSS_OPEN_MAX_FLOOR)
-    return `祝福已清空；已到 F${ABYSS_OPEN_MAX_FLOOR} 内容尽头，暂无更深的层可继续。`;
+  if (resume > ABYSS_OPEN_MAX_FLOOR) return `祝福已清空；已到 F${ABYSS_OPEN_MAX_FLOOR} 内容尽头，暂无更深的层可继续。`;
   if (!deepest) return "祝福已清空；想继续就从主线区域导航点「继续深层」，会从 F1 开始。";
-  if (resume > deepest)
-    return `祝福已清空；想继续就从主线区域导航点「继续深层」，会从 F${resume} 接着打下一层。`;
+  if (resume > deepest) return `祝福已清空；想继续就从主线区域导航点「继续深层」，会从 F${resume} 接着打下一层。`;
   return `祝福已清空；想继续就从主线区域导航点「继续深层」，会接着打 F${resume} 起的未完层。`;
 }
 

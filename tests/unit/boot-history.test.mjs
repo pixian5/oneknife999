@@ -21,11 +21,7 @@ function makeTmp() {
 
 function writeBudget(dir, overrides = {}) {
   const file = join(dir, "boot-budget.json");
-  writeFileSync(
-    file,
-    JSON.stringify({ limitBytes: 77000, warnMarginBytes: 600, minMarginBytes: 200, ...overrides }),
-    "utf8"
-  );
+  writeFileSync(file, JSON.stringify({ limitBytes: 77000, warnMarginBytes: 600, minMarginBytes: 200, ...overrides }), "utf8");
   return file;
 }
 
@@ -175,5 +171,8 @@ test("部署脚本契约：Instabox 部署调 boot-history 并把 BOOT_FIELDS �
     "DEPLOY PASS 行没带 BOOT_FIELDS"
   );
   // 调用的行号必须排在 DEPLOY PASS 之前（否则字段还没算出来）
-  assert.ok(script.indexOf("node tools/boot-history.mjs record") < script.indexOf("DEPLOY PASS version="), "boot-history 必须在 PASS 行之前");
+  assert.ok(
+    script.indexOf("node tools/boot-history.mjs record") < script.indexOf("DEPLOY PASS version="),
+    "boot-history 必须在 PASS 行之前"
+  );
 });

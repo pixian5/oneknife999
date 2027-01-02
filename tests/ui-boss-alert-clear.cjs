@@ -110,12 +110,28 @@ function abyssSave() {
       const refreshed = read();
       return { first, second, sin100, sin300, refreshed };
     });
-    assert.match(stageSwitch.first.text, new RegExp(`${stageSwitch.first.bossName} · 100% 生命 · 阶段 1/${stageSwitch.first.phases}`), `stage_011 首领情报未显示本图首领：${stageSwitch.first.text}`);
+    assert.match(
+      stageSwitch.first.text,
+      new RegExp(`${stageSwitch.first.bossName} · 100% 生命 · 阶段 1/${stageSwitch.first.phases}`),
+      `stage_011 首领情报未显示本图首领：${stageSwitch.first.text}`
+    );
     assert.equal(stageSwitch.second.mapId, "stage_012");
     assert.notEqual(stageSwitch.second.bossName, stageSwitch.first.bossName);
-    assert.match(stageSwitch.second.text, new RegExp(`${stageSwitch.second.bossName} · 100% 生命 · 阶段 1/${stageSwitch.second.phases}`), `切图后首领情报仍停在旧首领：${stageSwitch.second.text}`);
-    assert.notEqual(stageSwitch.first.damage, stageSwitch.refreshed.damage, `两张图的普攻期望应不同，才测得到切图刷新：${stageSwitch.first.damage}`);
-    assert.equal(stageSwitch.second.damage, stageSwitch.refreshed.damage, `切图后「普攻期望(本区怪)」没刷新：${stageSwitch.second.damage} / 正确 ${stageSwitch.refreshed.damage}`);
+    assert.match(
+      stageSwitch.second.text,
+      new RegExp(`${stageSwitch.second.bossName} · 100% 生命 · 阶段 1/${stageSwitch.second.phases}`),
+      `切图后首领情报仍停在旧首领：${stageSwitch.second.text}`
+    );
+    assert.notEqual(
+      stageSwitch.first.damage,
+      stageSwitch.refreshed.damage,
+      `两张图的普攻期望应不同，才测得到切图刷新：${stageSwitch.first.damage}`
+    );
+    assert.equal(
+      stageSwitch.second.damage,
+      stageSwitch.refreshed.damage,
+      `切图后「普攻期望(本区怪)」没刷新：${stageSwitch.second.damage} / 正确 ${stageSwitch.refreshed.damage}`
+    );
     assert.equal(stageSwitch.sin100.sinHidden, false, "罪恶值变为 100 后罪恶胶囊仍隐藏");
     assert.match(stageSwitch.sin100.sinText, /罪恶 100/, `罪恶胶囊文案未刷新：${stageSwitch.sin100.sinText}`);
     assert.equal(stageSwitch.sin100.sinRed, false, "罪恶 100 不应显示红名样式");

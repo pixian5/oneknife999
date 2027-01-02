@@ -46,7 +46,16 @@ test("逃逸量具：Tab 跑出模态即判红，但只对真模态生效（0.11
   // 逃逸只在开屏焦点落在「焦点陷阱真管的那几个容器」里时才成立。
   // 商店卡 #shopCard、侧栏、顶栏、动作条都不是模态——把它们算进逃逸会让 shop 场景假红 8 站。
   assert.match(tool, /const ORDER_TRAP_SCOPES = new Set\(\[/);
-  for (const id of ["classModal", "bestiaryModal", "settingsModal", "skillModal", "difficultyModal", "abyssBlessingModal", "pauseOverlay", "itemSheet"]) {
+  for (const id of [
+    "classModal",
+    "bestiaryModal",
+    "settingsModal",
+    "skillModal",
+    "difficultyModal",
+    "abyssBlessingModal",
+    "pauseOverlay",
+    "itemSheet"
+  ]) {
     assert.ok(tool.includes(`"${id}"`), `${id} 必须在陷阱作用域白名单里`);
   }
   assert.match(tool, /const trapped = scope && ORDER_TRAP_SCOPES\.has\(scope\)/);

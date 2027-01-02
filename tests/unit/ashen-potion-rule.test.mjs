@@ -58,7 +58,6 @@ test("规则不能写回难度档 desc（640×360 面板已顶满，再加一句
   assert.doesNotMatch(tier("ashen").desc, /药水/, "灰烬 desc 里不该再出现药水规则，改用进图 toast + 日志告知");
 });
 
-
 test("potionHealPercent：药水说明/进图提示的回复百分比与实际 healMult 同源", () => {
   assert.equal(POTION_HEAL_BASE, 0.32);
   assert.equal(potionHealPercent(1), 32);
@@ -68,5 +67,9 @@ test("potionHealPercent：药水说明/进图提示的回复百分比与实际 h
   assert.equal(potionHealPercent(undefined), 32, "缺省倍率按基础 32%");
   assert.match(main, /potionHealPercent\(potionRule\.healMult\)/, "灰烬进图提示必须使用同源百分比");
   assert.doesNotMatch(main, /每瓶回复减半/, "灰烬后段已不是减半（法师 70% / 其他 23%），不能再写减半");
-  assert.match(readFileSync(new URL("../../game/src/render-hud-panels.js", import.meta.url), "utf8"), /potionHealPercent\(/, "商店药水说明必须使用同源百分比");
+  assert.match(
+    readFileSync(new URL("../../game/src/render-hud-panels.js", import.meta.url), "utf8"),
+    /potionHealPercent\(/,
+    "商店药水说明必须使用同源百分比"
+  );
 });

@@ -231,9 +231,8 @@ export function mapGoldPerKill(map, { floor, tierId } = {}) {
   // 商店与复活提示的「还差 N 只」必须用同一口径，否则深层会稳稳多报一只。
   // 不在深层（层级 0）时倍率恒为 1；未解锁档位由 resolveDifficulty 回退常规，和进图结算一致。
   const depth = Math.max(0, Math.floor(Number(floor == null ? map?.abyssFloor : floor) || 0));
-  const resolvedTier = tierId == null
-    ? resolveDifficulty(state?.difficulty, clearedMapCount(state?.mapProgress), state?.abyssBest || 0).id
-    : tierId;
+  const resolvedTier =
+    tierId == null ? resolveDifficulty(state?.difficulty, clearedMapCount(state?.mapProgress), state?.abyssBest || 0).id : tierId;
   const tierGold = deepGoldMult(depth, resolvedTier);
   const total = list.reduce((sum, monster) => {
     const base = Math.max(0, Number(monster?.gold) || 0);

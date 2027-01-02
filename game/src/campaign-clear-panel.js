@@ -53,8 +53,7 @@ function ensureOverlay() {
   const tip = document.createElement("p");
   tip.setAttribute("id", "campaignClearTip");
   tip.style.cssText = "margin:0 0 16px;color:#c9bda8;font-size:13px;";
-  tip.innerHTML =
-    `战役已全部结束。按 <b style="color:#f4d9a6">${keyLabel("travel")}</b>（或走进东侧出口）可深入<b style="color:#f4d9a6">无尽深层</b>：层数越高怪物越强、掉落越好，每 10 层一次里程碑。`;
+  tip.innerHTML = `战役已全部结束。按 <b style="color:#f4d9a6">${keyLabel("travel")}</b>（或走进东侧出口）可深入<b style="color:#f4d9a6">无尽深层</b>：层数越高怪物越强、掉落越好，每 10 层一次里程碑。`;
 
   const close = document.createElement("button");
   close.setAttribute("id", "campaignClearClose");

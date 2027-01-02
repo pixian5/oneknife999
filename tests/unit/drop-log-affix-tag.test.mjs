@@ -23,7 +23,7 @@ test("掉落日志把词缀标记接在档位标记之后、拾取提示之前",
   const affixAt = text.indexOf("${affixTag}");
   // 0.11.534：拾取提示改为读取当前键位（默认 F 仍渲染为「按 F 拾取」），源码不再写死字母 F。
   const pickAt = text.indexOf('按 ${keyLabel("pickup")} 拾取');
-  assert.ok(pickAt >= 0, "找不到动态拾取提示（keyLabel(\"pickup\")）");
+  assert.ok(pickAt >= 0, '找不到动态拾取提示（keyLabel("pickup")）');
   assert.ok(tierAt >= 0 && affixAt > tierAt, "词缀标记要排在档位标记之后");
   assert.ok(pickAt > affixAt, "词缀标记要排在拾取提示之前");
 });

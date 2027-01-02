@@ -71,7 +71,11 @@ const sheetState = (page) =>
     await ensureDeferredCss(page);
     await page.evaluate(seed);
 
-    await longPress(page, page.locator("#inventoryGrid .inventory-slot").first(), () => document.querySelector("#itemSheet")?.style.display === "flex");
+    await longPress(
+      page,
+      page.locator("#inventoryGrid .inventory-slot").first(),
+      () => document.querySelector("#itemSheet")?.style.display === "flex"
+    );
     await page.waitForFunction(() => document.querySelector("#itemSheet")?.style.display === "flex", null, { timeout: 15000 });
     // 长按会压制 700ms 的网格点击，等过去再点工具行按钮。
     await page.waitForTimeout(800);
@@ -112,7 +116,11 @@ const sheetState = (page) =>
       ];
       window.__ONEKNIFE_E2E__.testApi.renderAll();
     });
-    await longPress(page, page.locator("#inventoryGrid .inventory-slot").first(), () => document.querySelector("#itemSheet")?.style.display === "flex");
+    await longPress(
+      page,
+      page.locator("#inventoryGrid .inventory-slot").first(),
+      () => document.querySelector("#itemSheet")?.style.display === "flex"
+    );
     await page.waitForFunction(() => document.querySelector("#itemSheet")?.style.display === "flex", null, { timeout: 15000 });
     await page.waitForTimeout(800);
     await page.locator("#inventoryGrid .salvage-weak").click();

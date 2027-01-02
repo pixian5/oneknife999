@@ -92,8 +92,12 @@ function isVersionString(value) {
 
 // 版本号按数值段比较（0.11.10 > 0.11.9，不能按字符串比）；解析不出数字的段按 0
 function cmpVersion(a, b) {
-  const pa = String(a || "").split(".").map((seg) => Number(seg) || 0);
-  const pb = String(b || "").split(".").map((seg) => Number(seg) || 0);
+  const pa = String(a || "")
+    .split(".")
+    .map((seg) => Number(seg) || 0);
+  const pb = String(b || "")
+    .split(".")
+    .map((seg) => Number(seg) || 0);
   for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
     const diff = (pa[i] || 0) - (pb[i] || 0);
     if (diff !== 0) return diff > 0 ? 1 : -1;
@@ -121,15 +125,11 @@ function main() {
     process.exit(1);
   }
   if (pair && pair.missing) {
-    process.stdout.write(
-      `!! 当前版本 ${pair.missing.current} 在 ${ARCHIVE}/ 里还没有任何 ${pair.viewport} 归档 —— 无从比对，判不通过\n`
-    );
+    process.stdout.write(`!! 当前版本 ${pair.missing.current} 在 ${ARCHIVE}/ 里还没有任何 ${pair.viewport} 归档 —— 无从比对，判不通过\n`);
     process.exit(1);
   }
   if (pair && pair.firstArchive !== undefined) {
-    process.stdout.write(
-      `[diff] ${pair.viewport} 只有 ${pair.firstArchive} 份归档（首次归档），跳过跨版本比对\nBASELINE 首档\n`
-    );
+    process.stdout.write(`[diff] ${pair.viewport} 只有 ${pair.firstArchive} 份归档（首次归档），跳过跨版本比对\nBASELINE 首档\n`);
     process.exit(0);
   }
   const A = loadDump(pair.a);
@@ -182,7 +182,9 @@ function main() {
       const dy = Math.abs((tabB.top || 0) - (tabA.top || 0));
       const dx = Math.abs((tabB.left || 0) - (tabA.left || 0));
       if (dy > MOVE_THRESHOLD || dx > MOVE_THRESHOLD) {
-        moves.push(`${tabB.path}「${(tabB.label || "").trim()}」：(${tabA.left},${tabA.top}) → (${tabB.left},${tabB.top}) 位移 ${Math.max(dx, dy)}px`);
+        moves.push(
+          `${tabB.path}「${(tabB.label || "").trim()}」：(${tabA.left},${tabA.top}) → (${tabB.left},${tabB.top}) 位移 ${Math.max(dx, dy)}px`
+        );
       }
     }
     const missedAdds = [...b.missed].filter((key) => !a.missed.has(key));

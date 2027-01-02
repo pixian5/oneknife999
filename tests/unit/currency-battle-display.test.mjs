@@ -50,13 +50,7 @@ test("任务链渲染已下沉到懒包 render-hud-panels.js，首屏通过 requ
   assert.equal(/function renderQuestChain\s*\(/.test(HUD), false, "render-hud.js 不应再包含任务链渲染实现");
   assert.ok(HUD.includes('requestPanel("renderQuestChain")'), "renderHud 必须通过 requestPanel 懒加载任务链");
   assert.ok(PANELS.includes("export function renderQuestChain()"), "懒包必须导出 renderQuestChain");
-  for (const token of [
-    "objectiveView",
-    "questStatus",
-    "chapterStats",
-    "campaignGrowth",
-    "QUEST_REWARD"
-  ]) {
+  for (const token of ["objectiveView", "questStatus", "chapterStats", "campaignGrowth", "QUEST_REWARD"]) {
     assert.ok(PANELS.includes(token), `懒包任务链缺少依赖：${token}`);
   }
 });

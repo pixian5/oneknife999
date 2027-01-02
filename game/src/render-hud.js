@@ -14,16 +14,7 @@ const QUEST_REWARD_MARKS_TEXT = fmtCount(QUEST_REWARD.marks);
 import { keyLabel } from "./keybinds.js";
 import { computeDamage } from "./combat.js";
 import { SKILL_RULES } from "./skills.js";
-import {
-  state,
-  activeMap,
-  activeHero,
-  mapProgress,
-  playerMaxHp,
-  playerDefense,
-  setBonuses,
-  isForwardExit
-} from "./runtime.js";
+import { state, activeMap, activeHero, mapProgress, playerMaxHp, playerDefense, setBonuses, isForwardExit } from "./runtime.js";
 
 // 0.11.270：深层尽头文案只留一份——目标卡与右侧任务面板共用，避免同一段长句在包里出现两次。
 // 0.11.317：这句压缩了约 50B——首屏余量只剩两百多字节，长尾说明按「能删的字删掉、信息不丢」重写。
@@ -224,7 +215,9 @@ export function renderTarget() {
     // 0.11.271：尽头层清完只写「内容尽头」，不再写「深入第 331 层」。
     setText(
       $("targetHint"),
-      Number(map.abyssFloor) >= ABYSS_OPEN_MAX_FLOOR ? `F${ABYSS_OPEN_MAX_FLOOR} 内容尽头（无下一层）` : `深入第 ${nextFloor} 层（卡/按${keyLabel("travel")}）`
+      Number(map.abyssFloor) >= ABYSS_OPEN_MAX_FLOOR
+        ? `F${ABYSS_OPEN_MAX_FLOOR} 内容尽头（无下一层）`
+        : `深入第 ${nextFloor} 层（卡/按${keyLabel("travel")}）`
     );
     setStyle($("targetHint"), "color", "var(--teal)");
   } else if (target) {

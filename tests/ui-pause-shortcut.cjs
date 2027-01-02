@@ -126,9 +126,15 @@ const waitTitle = (page, selector, needle, label) =>
     await page.keyboard.press("o");
     await waitModal(page, "settingsModal", true, "改键前按 O");
     await page.locator('[data-keybind-action="pause"]').click();
-    await page.waitForFunction(() => (document.querySelector('[data-keybind-action="pause"]')?.textContent || "").includes("任意键"), null, { timeout: 4000 });
+    await page.waitForFunction(
+      () => (document.querySelector('[data-keybind-action="pause"]')?.textContent || "").includes("任意键"),
+      null,
+      { timeout: 4000 }
+    );
     await page.keyboard.press("u");
-    await page.waitForFunction(() => (document.querySelector('[data-keybind-action="pause"]')?.textContent || "").trim() === "U", null, { timeout: 4000 });
+    await page.waitForFunction(() => (document.querySelector('[data-keybind-action="pause"]')?.textContent || "").trim() === "U", null, {
+      timeout: 4000
+    });
     await waitTitle(page, "#pauseBtn", "快捷键 U", "暂停键 title 同步");
     await page.keyboard.press("Escape");
     await waitModal(page, "settingsModal", false, "改键后 Esc 关设置");

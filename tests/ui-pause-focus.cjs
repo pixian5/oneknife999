@@ -557,8 +557,15 @@ async function shopTabScope(browser) {
   const inActions = stops.filter((stop) => stop.inActions);
   assert.equal(inActions.length, 0, `商店开着时 Tab 落进了动作条死站：${inActions.map((s) => s.label).join("/")}`);
   const outside = stops.filter((stop) => !stop.inShop && !stop.inTop);
-  assert.deepEqual(outside.map((stop) => stop.label), [], "商店开着时 Tab 跑出了「商店卡 + 顶栏」作用域");
-  assert.ok(stops.some((stop) => stop.inShop), "Tab 一站都没进商店卡");
+  assert.deepEqual(
+    outside.map((stop) => stop.label),
+    [],
+    "商店开着时 Tab 跑出了「商店卡 + 顶栏」作用域"
+  );
+  assert.ok(
+    stops.some((stop) => stop.inShop),
+    "Tab 一站都没进商店卡"
+  );
   assert.ok(shopStillOpen, "量 Tab 的过程中商店被关了");
   assert.ok(paused, "商店开着却没有暂停（0.11.171 契约）");
   return { stops: stops.length, shops: stops.filter((stop) => stop.inShop).length, top: stops.filter((stop) => stop.inTop).length };
@@ -690,18 +697,12 @@ async function shopTopbarReachable(browser) {
   );
   // 卡片必须真的从顶栏下沿开始，否则「没被盖住」可能只是按钮恰好压在卡片边缘之外。
   for (const row of rows) {
-    assert.ok(
-      row.cardTop >= row.topbarH,
-      `${row.viewport} 商店卡 top=${row.cardTop} 没有从顶栏下沿（${row.topbarH}）开始`
-    );
+    assert.ok(row.cardTop >= row.topbarH, `${row.viewport} 商店卡 top=${row.cardTop} 没有从顶栏下沿（${row.topbarH}）开始`);
   }
   // 0.11.496：卡片必须从地图栏下沿开始。地图栏里停靠着「当前在打什么 + 8/8」——
   // 844×390 实测卡片 44 起、停靠卡 42–56，标题与三项进度整条被盖（商店一开就看不到目标进度）。
   for (const row of rows) {
-    assert.ok(
-      row.cardTop >= row.headerBottom,
-      `${row.viewport} 商店卡 top=${row.cardTop} 没有越过地图栏下沿（${row.headerBottom}）`
-    );
+    assert.ok(row.cardTop >= row.headerBottom, `${row.viewport} 商店卡 top=${row.cardTop} 没有越过地图栏下沿（${row.headerBottom}）`);
   }
   // 只对「停靠态」判：停靠的目标卡搬进了地图栏（画布外），它必须一直可见；
   // 竖屏未停靠时目标卡还在画布里，而竖屏商店卡本来就是盖住画布的整块面板（390×844 实测 83–693），
@@ -748,14 +749,12 @@ async function main() {
   console.log(
     `PASS 商店认领：面板叠在商店上（焦点进面板 ${shopHandoff.layered.focusInside}）· 关面板后仍按商店暂停 ${shopHandoff.afterClose.paused}、商店 ${shopHandoff.afterClose.shopOpen}`
   );
-  console.log(
-    `PASS 商店 Tab 作用域：${shopScope.stops} 站 = 商店卡 ${shopScope.shops} + 顶栏 ${shopScope.top}，动作条 0 站、越界 0 站`
-  );
+  console.log(`PASS 商店 Tab 作用域：${shopScope.stops} 站 = 商店卡 ${shopScope.shops} + 顶栏 ${shopScope.top}，动作条 0 站、越界 0 站`);
   console.log(`PASS 商店滚动保可见：320×480 下商店卡 ${shopReveal.stops} 站全部落在滚动容器可视区内`);
-  console.log(`PASS 商店叠面板层级：320×480 商店卡不再压住浮层（「${layering.panel}」中心可点、关掉后商店仍在）；只剩商店时「${layering.shopHit}」照旧在最上层`);
   console.log(
-    `PASS 商店里顶栏可点、不压能力条、不盖地图栏：${topbarReach}，5 个顶栏按钮中心全部命中自身，地图栏目标进度 0 遮挡`
+    `PASS 商店叠面板层级：320×480 商店卡不再压住浮层（「${layering.panel}」中心可点、关掉后商店仍在）；只剩商店时「${layering.shopHit}」照旧在最上层`
   );
+  console.log(`PASS 商店里顶栏可点、不压能力条、不盖地图栏：${topbarReach}，5 个顶栏按钮中心全部命中自身，地图栏目标进度 0 遮挡`);
   console.log(`PASS 暂停分层：后台暂停中重置同样收干净；暂停中开技能面板点暗区/关面板都不解冻（Esc 才恢复）`);
 }
 

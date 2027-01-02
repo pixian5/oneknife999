@@ -326,11 +326,9 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
       st.shopOpen = true;
       window.__ONEKNIFE_E2E__.testApi.renderAll();
     });
-    await phone.waitForFunction(
-      () => (document.querySelector("#shopReforge")?.textContent || "").includes("铁甲"),
-      null,
-      { timeout: 5000 }
-    );
+    await phone.waitForFunction(() => (document.querySelector("#shopReforge")?.textContent || "").includes("铁甲"), null, {
+      timeout: 5000
+    });
     const plainShopOwn = await readShopOwn();
     assert.equal(plainShopOwn.hp, plainOwn.hp, `基础深层商店本件贡献与装备面板不一致：${plainShopOwn.text}`);
     await phone.evaluate(() => {
@@ -404,7 +402,9 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
       );
     } catch (error) {
       const actual = await readOwnContribution();
-      throw new Error(`深层坚韧/铁壁倍率后装备面板本件贡献未刷新：期望生命 ${expectedOwnHp} / 防御 ${expectedOwnDef}，实际 ${JSON.stringify(actual)}`);
+      throw new Error(
+        `深层坚韧/铁壁倍率后装备面板本件贡献未刷新：期望生命 ${expectedOwnHp} / 防御 ${expectedOwnDef}，实际 ${JSON.stringify(actual)}`
+      );
     }
     await phone.evaluate(() => {
       const st = window.__ONEKNIFE_E2E__.testApi.state();
@@ -425,7 +425,9 @@ const overlaps = (a, b) => Boolean(a && b) && !(a.right <= b.left || b.right <= 
       );
     } catch (error) {
       const actual = await readShopOwn();
-      throw new Error(`深层坚韧/铁壁倍率后商店本件贡献未刷新：期望生命 ${expectedOwnHp} / 防御 ${expectedOwnDef}，实际 ${JSON.stringify(actual)}`);
+      throw new Error(
+        `深层坚韧/铁壁倍率后商店本件贡献未刷新：期望生命 ${expectedOwnHp} / 防御 ${expectedOwnDef}，实际 ${JSON.stringify(actual)}`
+      );
     }
     await phone.evaluate(() => {
       const st = window.__ONEKNIFE_E2E__.testApi.state();

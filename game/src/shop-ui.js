@@ -147,7 +147,10 @@ function buyPotionBulk(ctx) {
   const capText = cap >= 0 ? `本图 ${state.player.potion}/${cap} 瓶` : `共 ${state.player.potion} 瓶`;
   logInfo("shop", "buyBulk", { count: quote.count, price: quote.price, deep, potion: state.player.potion, goldLeft: state.player.gold });
   sfx.pickup();
-  log(`杂货商：一次买满 <b>生命药水 ×${quote.count}</b>，花费 ${fmtCount(quote.price)} 金币${deep ? "（深层 8 折）" : ""}（${capText}）。`, "loot");
+  log(
+    `杂货商：一次买满 <b>生命药水 ×${quote.count}</b>，花费 ${fmtCount(quote.price)} 金币${deep ? "（深层 8 折）" : ""}（${capText}）。`,
+    "loot"
+  );
   showToast(`生命药水 +${quote.count}（${capText}），剩余金币 ${fmtCount(state.player.gold)}`);
   persistGame();
   renderAll();

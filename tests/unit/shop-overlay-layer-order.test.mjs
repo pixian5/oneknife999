@@ -63,10 +63,7 @@ test("商店卡顶部 sticky 标题条只在卡片内部叠层，不得被抬到
   assert.ok(shopHeading.length > 0, "没找到商店卡 sticky 标题条的 z-index");
   const modalZ = Math.max(...modal.map((row) => row.value));
   for (const row of shopHeading) {
-    assert.ok(
-      row.value <= 3,
-      `商店卡标题条 z-index ${row.value} 太高了：它只需盖住卡片里的商品行，抬到浮层级会重新制造遮挡`
-    );
+    assert.ok(row.value <= 3, `商店卡标题条 z-index ${row.value} 太高了：它只需盖住卡片里的商品行，抬到浮层级会重新制造遮挡`);
     assert.ok(row.value < modalZ, "商店卡标题条 z-index 不应接近模态浮层");
   }
 });

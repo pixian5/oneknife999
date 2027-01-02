@@ -52,5 +52,12 @@ test("首屏压缩旋钮：同组选项压缩后行为与源码一致", async ()
     return JSON.stringify([box.__knife({ a: { b: 3 } }, 5), box.__knife(null, null), box.__knife({ a: { b: 0 } }, 0)]);
   };
   assert.equal(run(out.code), run(code));
-  assert.equal(run(out.code), JSON.stringify([[3, 10, "fallback"], [9, 8, "fallback"], [0, 0, "fallback"]]));
+  assert.equal(
+    run(out.code),
+    JSON.stringify([
+      [3, 10, "fallback"],
+      [9, 8, "fallback"],
+      [0, 0, "fallback"]
+    ])
+  );
 });

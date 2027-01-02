@@ -50,7 +50,11 @@ test("详情条两条叠层场景进了默认场景集，四档视口都有严�
   assert.equal(new Set(DEFAULT_SCENES).size, 15, "默认场景集不能有重复项");
   assert.ok(DEFAULT_SCENES.includes("item-sheet"), "默认场景集必须包含 item-sheet");
   assert.ok(DEFAULT_SCENES.includes("pause-sheet"), "默认场景集必须包含 pause-sheet");
-  assert.equal(DEFAULT_SCENES[DEFAULT_SCENES.indexOf("item-sheet") + 1], "pause-sheet", "pause-sheet 紧随 item-sheet（两条详情条叠层挨着）");
+  assert.equal(
+    DEFAULT_SCENES[DEFAULT_SCENES.indexOf("item-sheet") + 1],
+    "pause-sheet",
+    "pause-sheet 紧随 item-sheet（两条详情条叠层挨着）"
+  );
   // 没传 --scene 时用的就是 DEFAULT_SCENES，别又退回一份内联字面量
   assert.match(src, /const SCENES = SCENE_ARG[\s\S]*?: DEFAULT_SCENES;/);
   // 0.11.525：顺序档两条详情条场景改走共享基线页 + 页内临时塞长锋；仅截图型 qa:focus 与 abyss-choice 单开 context。
@@ -132,7 +136,10 @@ test("发布门禁接在两条部署通道上（有消失站/新增漏站就中�
   assert.equal(pkg.scripts?.["qa:release-gate"], "bash tools/focus-dump-release.sh");
   const tencent = readFileSync(fileURLToPath(new URL("../../tools/deploy-tencent.sh", import.meta.url)), "utf8");
   const instabox = readFileSync(fileURLToPath(new URL("../../tools/deploy-instabox.sh", import.meta.url)), "utf8");
-  for (const [name, script] of [["腾讯云", tencent], ["Instabox", instabox]]) {
+  for (const [name, script] of [
+    ["腾讯云", tencent],
+    ["Instabox", instabox]
+  ]) {
     assert.match(script, /SKIP_FOCUS_GATE/, `${name}通道缺少门禁开关`);
     assert.match(script, /focus-dump-release\.sh/, `${name}通道没接发布门禁`);
     // 门禁失败必须中止发布（die / exit 1），不能只打印一句警告就继续发
@@ -265,7 +272,10 @@ test("门禁终态快路径：eagerUi 仅顺序档启用、等启动收尾再撤
   // 只允许顺序档显式开启
   assert.match(src, /await enterGame\(page, BASE_URL, \{ tailWait: 0, eagerUi: ORDER_ONLY \}\);/);
   // 等启动流程收尾（__oneknifeGameBooted）再撤首屏门闩，避免读档/选职业二次 releaseClassPending 又等满 800ms
-  assert.match(entry, /if \(eagerUi\) \{[\s\S]{0,1600}window\.__oneknifeGameBooted === true[\s\S]{0,300}classList\.remove\("class-pending", "class-revealing"\)/);
+  assert.match(
+    entry,
+    /if \(eagerUi\) \{[\s\S]{0,1600}window\.__oneknifeGameBooted === true[\s\S]{0,300}classList\.remove\("class-pending", "class-revealing"\)/
+  );
   // 提前等非关键 CSS 生效，并按 hydrateImages 同口径消费两批装饰图属性（只改 img）
   assert.match(entry, /await ensureDeferredCss\(page\);/);
   assert.match(entry, /for \(const attr of \["data-status-src", "data-ui-src"\]\)/);
@@ -275,7 +285,10 @@ test("门禁终态快路径：eagerUi 仅顺序档启用、等启动收尾再撤
   assert.match(src, /return Date\.now\(\) - state\.at >= minStableMs;/);
   assert.match(src, /\{ signatureSource: HUD_SIGNATURE\.toString\(\), minStableMs: HUD_STABLE_MS \}/);
   // 顺序档冻结游戏 rAF，避免四路并行时绘制抢 CPU；漏站重走时新页重新冻结
-  assert.match(src, /const freezeGameLoop = \(target\) =>[\s\S]{0,260}window\.__focusOriginalRaf[\s\S]{0,120}window\.requestAnimationFrame = \(\) => 0;/);
+  assert.match(
+    src,
+    /const freezeGameLoop = \(target\) =>[\s\S]{0,260}window\.__focusOriginalRaf[\s\S]{0,120}window\.requestAnimationFrame = \(\) => 0;/
+  );
   assert.match(src, /await freezeGameLoop\(page\);/);
   assert.match(
     src,
@@ -293,15 +306,24 @@ test("顺序档同夹具场景复用基线页：只做浮层回收与动作、�
   assert.match(src, /state\.inventory = \[blade, \.\.\.\(state\.inventory \|\| \[\]\)\.filter\(\(item\) => item\.id !== blade\.id\)\];/);
   assert.match(src, /if \(ORDER_ONLY && isSheetScene\(scene\)\) await ensureFocusBlade\(page\);/);
   // 截图型 qa:focus 仍逐场景新页 + 存档夹具塞长锋，不碰页内注入。
-  assert.match(src, /if \(!ORDER_ONLY && isSheetScene\(scene\)\) \{[\s\S]{0,220}save\.inventory = \[FOCUS_BLADE, \.\.\.\(save\.inventory \|\| \[\]\)\];/);
+  assert.match(
+    src,
+    /if \(!ORDER_ONLY && isSheetScene\(scene\)\) \{[\s\S]{0,220}save\.inventory = \[FOCUS_BLADE, \.\.\.\(save\.inventory \|\| \[\]\)\];/
+  );
   // 仅顺序档启用；截图型 qa:focus 仍逐场景新页，避免共享任何状态。
   assert.match(src, /const reusable = ORDER_ONLY && canReuseBaselinePage\(scene\);/);
   assert.match(src, /page = await openScene\(context, scene, reusable \? sharedPage : null\);/);
   // 复用页入口：先置前（中间可能穿插 abyss-choice 新页抢焦点），还原冻结 rAF，按真实 Escape 路径关层。
-  assert.match(src, /if \(reusePage\) \{[\s\S]{0,240}await page\.bringToFront\(\);[\s\S]{0,120}await resetSharedScene\(page, \{ keepBlade: isSheetScene\(scene\) \}\);/);
+  assert.match(
+    src,
+    /if \(reusePage\) \{[\s\S]{0,240}await page\.bringToFront\(\);[\s\S]{0,120}await resetSharedScene\(page, \{ keepBlade: isSheetScene\(scene\) \}\);/
+  );
   // 离开详情条组后把临时长锋摘掉并重渲染，后续模态场景回到干净基线；详情条组内保留。
   assert.match(src, /async function resetSharedScene\(page, \{ keepBlade = false \} = \{\}\)/);
-  assert.match(src, /if \(keepBladeFlag\) return;[\s\S]{0,300}state\.inventory = state\.inventory\.filter\(\(item\) => item\.id !== bladeId\);[\s\S]{0,80}api\.renderAll\(\);/);
+  assert.match(
+    src,
+    /if \(keepBladeFlag\) return;[\s\S]{0,300}state\.inventory = state\.inventory\.filter\(\(item\) => item\.id !== bladeId\);[\s\S]{0,80}api\.renderAll\(\);/
+  );
   assert.match(src, /if \(window\.__focusOriginalRaf\) window\.requestAnimationFrame = window\.__focusOriginalRaf;/);
   assert.match(src, /if \(state\.hasOpenLayer\) await page\.keyboard\.press\("Escape"\);/);
   assert.match(src, /!paused[\s\S]{0,160}timeout: 8000, polling: 4/);
@@ -327,7 +349,10 @@ test("顺序档 abyss-choice 挪到最后复用基线页并页内切 F5 夹具�
   assert.match(src, /api\.modules\.main\.checkMapCompletion\(\);/);
   assert.match(src, /api\.testApi\.renderAll\(\);/);
   // 执行顺序挪到最后（不需要回滚基线地图状态），输出/归档前按原 SCENES 重排，顺序口径不变。
-  assert.match(src, /const EXEC_SCENES =\s*\n\s*ORDER_ONLY && SCENES\.includes\("abyss-choice"\) \? \[\.\.\.SCENES\.filter\(\(scene\) => scene !== "abyss-choice"\), "abyss-choice"\] : SCENES;/);
+  assert.match(
+    src,
+    /const EXEC_SCENES =\s*\n\s*ORDER_ONLY && SCENES\.includes\("abyss-choice"\) \? \[\.\.\.SCENES\.filter\(\(scene\) => scene !== "abyss-choice"\), "abyss-choice"\] : SCENES;/
+  );
   assert.match(src, /for \(const scene of EXEC_SCENES\) \{/);
   assert.match(src, /if \(ORDER_ONLY\) orders\.sort\(\(a, b\) => SCENES\.indexOf\(a\.scene\) - SCENES\.indexOf\(b\.scene\)\);/);
   // 单独 --scene=abyss-choice 首场景（无共享基线页）仍保留 ownContext 兜底路径。
@@ -356,14 +381,7 @@ test("顺序档跳过画布像素轮询与叠层固定等待，改等焦点真�
     /async function settleFocusTrap\(page, selector, \{ display = null, fallbackMs = 80 \} = \{\}\) \{[\s\S]{0,220}if \(!ORDER_ONLY\) \{[\s\S]{0,80}await page\.waitForTimeout\(fallbackMs\);\s*return;/
   );
   assert.match(src, /return Boolean\(document\.activeElement && el\.contains\(document\.activeElement\)\);/);
-  for (const selector of [
-    "#pauseOverlay",
-    "#abyssBlessingModal",
-    "#settingsModal",
-    "#bestiaryModal",
-    "#skillModal",
-    "#itemSheet"
-  ]) {
+  for (const selector of ["#pauseOverlay", "#abyssBlessingModal", "#settingsModal", "#bestiaryModal", "#skillModal", "#itemSheet"]) {
     assert.ok(src.includes(`settleFocusTrap(page, "${selector}"`), `缺少 ${selector} 的焦点条件等待`);
   }
   assert.match(src, /settleFocusTrap\(page, "#itemSheet", \{ display: "flex", fallbackMs: 60 \}\);/);
@@ -382,7 +400,11 @@ test("顺序档跳过画布像素轮询与叠层固定等待，改等焦点真�
   // 等 #itemSheet 真正 display:flex 就松手（两处），去掉阈值之后的空耗时间。
   assert.equal((src.match(/await page\.waitForTimeout\(700\);/g) || []).length, 0);
   assert.equal(
-    (src.match(/await page\.mouse\.down\(\);[\s\S]{0,260}?document\.getElementById\("itemSheet"\)\?\.style\.display === "flex"[\s\S]{0,120}?await page\.mouse\.up\(\);/g) || []).length,
+    (
+      src.match(
+        /await page\.mouse\.down\(\);[\s\S]{0,260}?document\.getElementById\("itemSheet"\)\?\.style\.display === "flex"[\s\S]{0,120}?await page\.mouse\.up\(\);/g
+      ) || []
+    ).length,
     2
   );
   assert.equal((src.match(/^      await page\.waitForTimeout\(80\);$/gm) || []).length, 2);
@@ -410,12 +432,21 @@ test("title 页内读档转基线页：重启主循环、拨回聚焦起点、�
   assert.match(src, /document\.body\.classList\.remove\("class-pending", "class-revealing"\);/);
   // 0.11.530：五点采样与其余页内助手统一在 title 分支/新开页的 ensureOrderHelpers 里装配，
   // 读档转基线不再单塞一次 COVER_SAMPLE。
-  assert.match(src, /async function ensureOrderHelpers\(page\) \{[\s\S]{0,800}?window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};/);
+  assert.match(
+    src,
+    /async function ensureOrderHelpers\(page\) \{[\s\S]{0,800}?window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};/
+  );
   assert.equal(/await page\.evaluate\(`window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};`\);/.test(src), false);
-  assert.match(src, /link\.dataset\.deferredCss = "1";\s*\n\s*link\.href = "game-deferred\.css\?v=e2e";\s*\n\s*document\.head\.appendChild\(link\);/);
-  assert.match(src, /await waitForHudSettled\(page\);\s*\n\s*await waitForDeferredCss\(page\);/);;
+  assert.match(
+    src,
+    /link\.dataset\.deferredCss = "1";\s*\n\s*link\.href = "game-deferred\.css\?v=e2e";\s*\n\s*document\.head\.appendChild\(link\);/
+  );
+  assert.match(src, /await waitForHudSettled\(page\);\s*\n\s*await waitForDeferredCss\(page\);/);
   // 仅顺序档 title 且「后面还有可复用场景」才转；失败只 warn 并关页，让下一场景按原逻辑新开基线页。
-  assert.match(src, /const laterReusable =\s*\n\s*ORDER_ONLY && scene === "title" && !sharedPage && EXEC_SCENES\.slice\(EXEC_SCENES\.indexOf\(scene\) \+ 1\)\.some\(\(item\) => canReuseBaselinePage\(item\)\);/);
+  assert.match(
+    src,
+    /const laterReusable =\s*\n\s*ORDER_ONLY && scene === "title" && !sharedPage && EXEC_SCENES\.slice\(EXEC_SCENES\.indexOf\(scene\) \+ 1\)\.some\(\(item\) => canReuseBaselinePage\(item\)\);/
+  );
   assert.match(src, /await enterBaselineFixture\(page\);\s*\n\s*sharedPage = page;/);
   assert.match(src, /title 页内读档转基线失败，回退新开基线页/);
   assert.match(src, /await closeScenePage\(page\);/);
@@ -432,9 +463,15 @@ test("顺序档开店等 shop-ui 两帧 scrollIntoView 落完再冻结 rAF，消
   // #shopSidebar 滚动位置时有时无，#shopPotionBtn 99px vs 646px，diff 位移 1~6 站导致 ORDER 失败。
   assert.match(src, /async function openShopCard\(page\) \{/);
   assert.match(src, /await page\.keyboard\.press\("KeyF"\);/);
-  assert.match(src, /await page\.waitForFunction\(\(\) => !document\.getElementById\("shopCard"\)\?\.classList\.contains\("hidden"\), null, \{ timeout: 8000, polling: ORDER_ONLY \? 4 : "raf" \}\);/);
+  assert.match(
+    src,
+    /await page\.waitForFunction\(\(\) => !document\.getElementById\("shopCard"\)\?\.classList\.contains\("hidden"\), null, \{ timeout: 8000, polling: ORDER_ONLY \? 4 : "raf" \}\);/
+  );
   // 顺序档在 visible 后必须排两帧 rAF 等滚动回调落完（第一帧套第二帧，与 shop-ui 的嵌套 rAF 同序）。
-  assert.match(src, /if \(ORDER_ONLY\) \{\s*\n\s*await page\.evaluate\(\s*\n\s*\(\) =>\s*\n\s*new Promise\(\(resolve\) => \{\s*\n\s*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => resolve\(\)\)\);/);
+  assert.match(
+    src,
+    /if \(ORDER_ONLY\) \{\s*\n\s*await page\.evaluate\(\s*\n\s*\(\) =>\s*\n\s*new Promise\(\(resolve\) => \{\s*\n\s*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => resolve\(\)\)\);/
+  );
   // 四个开店场景（shop / shop-skill / shop-settings / shop-bestiary）统一走 openShopCard，不允许漏改回直接 KeyF。
   assert.equal((src.match(/await openShopCard\(page\);/g) || []).length, 4);
   assert.equal((src.match(/await page\.keyboard\.press\("KeyF"\);/g) || []).length, 1);
@@ -444,7 +481,10 @@ test("顺序档开店等 shop-ui 两帧 scrollIntoView 落完再冻结 rAF，消
 test("顺序档门禁再提速：停动效、TAB_STEP 预注入、读档前同步准备合并（0.11.529）", () => {
   // 0.11.529：顺序档只量静态 DOM 焦点顺序/几何，先停掉生产 CSS 动画/过渡/平滑滚动；
   // 否则无头软件光栅下即使主循环冻结，图片/盒阴影/背景动画仍持续烧 CPU（实测单档省约 1.3s CPU、四档墙钟约 2.3s）。
-  assert.match(src, /const ORDER_MOTION_CSS = "\*,\*::before,\*::after\{animation:none!important;transition:none!important;scroll-behavior:auto!important\}"/);
+  assert.match(
+    src,
+    /const ORDER_MOTION_CSS = "\*,\*::before,\*::after\{animation:none!important;transition:none!important;scroll-behavior:auto!important\}"/
+  );
   assert.match(src, /if \(ORDER_ONLY\) await disableOrderMotion\(page\);/);
   assert.match(src, /await page\.addStyleTag\(\{ content: ORDER_MOTION_CSS \}\);/);
   assert.match(src, /if \(page\.__focusMotionOff\) return;/);
@@ -454,20 +494,32 @@ test("顺序档门禁再提速：停动效、TAB_STEP 预注入、读档前同�
   // 0.11.530：TAB_STEP 及 MARK_FOCUSABLES / DOM_DISABLED_KEYS / COVER_SAMPLE / HUD_SIGNATURE
   // 整页一次装配（ensureOrderHelpers），之后逐站与逐场景只传短表达式调用页内函数；原实现每站/每场景
   // 都把整段函数源码重新序列化、在页内重新编译。
-  assert.match(src, /async function ensureOrderHelpers\(page\) \{[\s\S]{0,900}?window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};[\s\S]{0,900}?window\.__focusTabStep = \$\{TAB_STEP\.toString\(\)\};[\s\S]{0,900}?window\.__focusMarkFocusables = \$\{MARK_FOCUSABLES\.toString\(\)\};[\s\S]{0,900}?window\.__focusDomDisabledKeys = \$\{DOM_DISABLED_KEYS\.toString\(\)\};[\s\S]{0,900}?window\.__focusHudSignature = \$\{HUD_SIGNATURE\.toString\(\)\};/);
+  assert.match(
+    src,
+    /async function ensureOrderHelpers\(page\) \{[\s\S]{0,900}?window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};[\s\S]{0,900}?window\.__focusTabStep = \$\{TAB_STEP\.toString\(\)\};[\s\S]{0,900}?window\.__focusMarkFocusables = \$\{MARK_FOCUSABLES\.toString\(\)\};[\s\S]{0,900}?window\.__focusDomDisabledKeys = \$\{DOM_DISABLED_KEYS\.toString\(\)\};[\s\S]{0,900}?window\.__focusHudSignature = \$\{HUD_SIGNATURE\.toString\(\)\};/
+  );
   assert.match(src, /if \(!ORDER_ONLY \|\| page\.__focusOrderHelpersInstalled\) return;/);
   // 0.11.531：逐站读取改走 CDP Runtime.evaluate（与 Tab keydown 同一协议会话），不再每站 page.evaluate。
   assert.match(src, /expression: "window\.__focusTabStep\(\)",\s*\n\s*returnByValue: true/);
   assert.equal(/const step = await page\.evaluate\(TAB_STEP\);/.test(src), false);
   assert.match(src, /window\.__focusMarkFocusables\(\);/);
   // 0.11.531：开场景首站/走前不可达/初始定 key 合并进 snapshotOrderStart。
-  assert.match(src, /async function snapshotOrderStart\(page\) \{[\s\S]{0,500}?const openFocus = window\.__focusTabStep\(\);[\s\S]{0,120}?const disabledKeys = window\.__focusDomDisabledKeys\(\);[\s\S]{0,120}?window\.__focusMarkFocusables\(\);/);
+  assert.match(
+    src,
+    /async function snapshotOrderStart\(page\) \{[\s\S]{0,500}?const openFocus = window\.__focusTabStep\(\);[\s\S]{0,120}?const disabledKeys = window\.__focusDomDisabledKeys\(\);[\s\S]{0,120}?window\.__focusMarkFocusables\(\);/
+  );
   assert.match(src, /const disabledBefore = new Set\(start\.disabledKeys\);/);
 
   // 读档前的还原 rAF / 写存档 / 重启主循环 / 焦点归零合并为一次 page.evaluate（原为四次往返）。
-  assert.match(src, /const api = window\.__ONEKNIFE_E2E__;[\s\S]{0,900}api\.modules\.main\.restartFrame\(\);[\s\S]{0,900}localStorage\.setItem\(key, JSON\.stringify\(save\)\);[\s\S]{0,900}document\.body\.removeAttribute\("tabindex"\);/);
+  assert.match(
+    src,
+    /const api = window\.__ONEKNIFE_E2E__;[\s\S]{0,900}api\.modules\.main\.restartFrame\(\);[\s\S]{0,900}localStorage\.setItem\(key, JSON\.stringify\(save\)\);[\s\S]{0,900}document\.body\.removeAttribute\("tabindex"\);/
+  );
   // 转换后立即再冻结主循环，后续复用场景 reset/打开/长按不再逐帧画世界。
-  assert.match(src, /await enterBaselineFixture\(page\);\s*\n\s*sharedPage = page;\s*\n\s*\/\/ 转换时重启的主循环[\s\S]{0,120}await freezeGameLoop\(page\);/);
+  assert.match(
+    src,
+    /await enterBaselineFixture\(page\);\s*\n\s*sharedPage = page;\s*\n\s*\/\/ 转换时重启的主循环[\s\S]{0,120}await freezeGameLoop\(page\);/
+  );
 });
 
 test("顺序档门禁再提速：页内助手一次装配、条件长按、去重复可见等待（0.11.530）", () => {
@@ -477,21 +529,36 @@ test("顺序档门禁再提速：页内助手一次装配、条件长按、去�
   assert.match(src, /async function ensureOrderHelpers\(page\) \{/);
   assert.match(src, /if \(ORDER_ONLY\) await ensureOrderHelpers\(page\);\s*\n\s*return page;/);
   assert.match(src, /if \(ORDER_ONLY\) await ensureOrderHelpers\(page\);\s*\n\s*\/\/ 0\.11\.516：这里原来是一句固定/);
-  assert.match(src, /async function recordTabOrder\(page, \{ premarked = false \} = \{\}\) \{\s*\n\s*const steps = \[\];[\s\S]{0,400}?await ensureOrderHelpers\(page\);/);
+  assert.match(
+    src,
+    /async function recordTabOrder\(page, \{ premarked = false \} = \{\}\) \{\s*\n\s*const steps = \[\];[\s\S]{0,400}?await ensureOrderHelpers\(page\);/
+  );
   // 读档转基线不再单独塞 COVER_SAMPLE（原先卡在读档关键路径上）。
   assert.equal(/await page\.evaluate\(`window\.__focusCoverSample = \$\{COVER_SAMPLE\.toString\(\)\};`\);/.test(src), false);
 
   // HUD 稳定窗：占位图消费 + 确认清空合并为同一次 waitForFunction；签名函数用页内预注入版，不再每 tick new Function 重编译。
-  assert.match(src, /for \(const attr of \["data-status-src", "data-ui-src"\]\) \{[\s\S]{0,500}?return !document\.querySelector\("img\[data-ui-src\], img\[data-status-src\]"\);/);
+  assert.match(
+    src,
+    /for \(const attr of \["data-status-src", "data-ui-src"\]\) \{[\s\S]{0,500}?return !document\.querySelector\("img\[data-ui-src\], img\[data-status-src\]"\);/
+  );
   assert.equal(/await page\.evaluate\(\(\) => \{\s*\n\s*for \(const attr of \["data-status-src", "data-ui-src"\]\)/.test(src), false);
-  assert.match(src, /const signature = window\.__focusHudSignature \? window\.__focusHudSignature\(\) : new Function\(`return \(\$\{signatureSource\}\)\(\)`\)\(\);/);
+  assert.match(
+    src,
+    /const signature = window\.__focusHudSignature \? window\.__focusHudSignature\(\) : new Function\(`return \(\$\{signatureSource\}\)\(\)`\)\(\);/
+  );
 
   // 开浮层点击：顺序档用 force:true 跳过 Playwright 可操作性稳定帧（仍发真实鼠标事件），截图型保持默认。
-  assert.match(src, /async function clickLayerButton\(page, selector\) \{\s*\n\s*if \(ORDER_ONLY\) await page\.click\(selector, \{ force: true \}\);\s*\n\s*else await page\.click\(selector\);/);
+  assert.match(
+    src,
+    /async function clickLayerButton\(page, selector\) \{\s*\n\s*if \(ORDER_ONLY\) await page\.click\(selector, \{ force: true \}\);\s*\n\s*else await page\.click\(selector\);/
+  );
   assert.equal((src.match(/await clickLayerButton\(page, /g) || []).length, 6);
   // settleFocusTrap 已同时等「浮层可见 + 焦点入层」，顺序档不再先单等一次可见（截图型保留）。
   assert.equal((src.match(/if \(!ORDER_ONLY\) await page\.waitForFunction/g) || []).length >= 8, true);
-  assert.match(src, /if \(!ORDER_ONLY\) await page\.waitForFunction\(\(\) => !document\.getElementById\("pauseOverlay"\)\?\.classList\.contains\("hidden"\), null, \{ timeout: 8000 \}\);\s*\n\s*await settleFocusTrap\(page, "#pauseOverlay", \{ fallbackMs: 80 \}\);/);
+  assert.match(
+    src,
+    /if \(!ORDER_ONLY\) await page\.waitForFunction\(\(\) => !document\.getElementById\("pauseOverlay"\)\?\.classList\.contains\("hidden"\), null, \{ timeout: 8000 \}\);\s*\n\s*await settleFocusTrap\(page, "#pauseOverlay", \{ fallbackMs: 80 \}\);/
+  );
 });
 
 test("顺序档门禁再提速：CDP 直驱 Tab、页内快照合并、HUD 懒包预载与短轮询（0.11.531）", () => {
@@ -501,12 +568,21 @@ test("顺序档门禁再提速：CDP 直驱 Tab、页内快照合并、HUD 懒�
   assert.match(src, /link\.rel = "modulepreload";[\s\S]{0,80}link\.href = href;[\s\S]{0,80}document\.head\.appendChild\(link\);/);
   assert.match(src, /if \(ORDER_ONLY && HUD_PANEL_PRELOAD\) \{/);
   assert.match(src, /async function ensureFocusCdp\(page\) \{[\s\S]{0,160}newCDPSession\(page\)/);
-  assert.match(src, /async function pressTabCdp\(cdp, modifiers = 0\) \{[\s\S]{0,200}Input\.dispatchKeyEvent[\s\S]{0,200}Input\.dispatchKeyEvent/);
+  assert.match(
+    src,
+    /async function pressTabCdp\(cdp, modifiers = 0\) \{[\s\S]{0,200}Input\.dispatchKeyEvent[\s\S]{0,200}Input\.dispatchKeyEvent/
+  );
   assert.match(src, /await pressTabCdp\(cdp, 0\);\s*\n\s*await pressTabCdp\(cdp, 8\);/);
-  assert.match(src, /if \(!ORDER_ONLY\) \{\s*\n\s*await page\.keyboard\.press\("Tab"\);\s*\n\s*await page\.keyboard\.press\("Shift\+Tab"\);/);
+  assert.match(
+    src,
+    /if \(!ORDER_ONLY\) \{\s*\n\s*await page\.keyboard\.press\("Tab"\);\s*\n\s*await page\.keyboard\.press\("Shift\+Tab"\);/
+  );
   // recordTabOrder：CDP 逐站 Tab，先等 rawKeyDown 生效，keyUp 与 Runtime.evaluate 同发只等等价结果。
   assert.match(src, /await cdp\.send\("Input\.dispatchKeyEvent", tabKeyEvent\("rawKeyDown"\)\);/);
-  assert.match(src, /const upP = cdp\.send\("Input\.dispatchKeyEvent", tabKeyEvent\("keyUp"\)\);[\s\S]{0,260}?await cdp\.send\("Runtime\.evaluate", \{[\s\S]{0,160}?await upP;/);
+  assert.match(
+    src,
+    /const upP = cdp\.send\("Input\.dispatchKeyEvent", tabKeyEvent\("keyUp"\)\);[\s\S]{0,260}?await cdp\.send\("Runtime\.evaluate", \{[\s\S]{0,160}?await upP;/
+  );
   // 场景首尾各合并成一次页内快照（原每场景 6 次往返），premarked 避免重复 MARK_FOCUSABLES。
   assert.match(src, /async function snapshotOrderStart\(page\) \{/);
   assert.match(src, /async function snapshotOrderEnd\(page\) \{/);
@@ -515,19 +591,32 @@ test("顺序档门禁再提速：CDP 直驱 Tab、页内快照合并、HUD 懒�
   // resetSharedScene：还原 rAF 与开层检测合并；滚动归零 + 清 seen + 摘长锋合并；无开层/未暂停时跳过等待。
   assert.match(src, /const state = await page\.evaluate\(\(\) => \{[\s\S]{0,600}?hasOpenLayer[\s\S]{0,900}?const paused = Boolean/);
   assert.match(src, /if \(state\.hasOpenLayer \|\| state\.paused\) \{/);
-  assert.match(src, /window\.scrollTo\(0, 0\);\s*\n\s*for \(const el of document\.querySelectorAll\("\*"\)\) \{[\s\S]{0,600}?delete el\.__focusAuditSeen;[\s\S]{0,400}?if \(keepBladeFlag\) return;/);
+  assert.match(
+    src,
+    /window\.scrollTo\(0, 0\);\s*\n\s*for \(const el of document\.querySelectorAll\("\*"\)\) \{[\s\S]{0,600}?delete el\.__focusAuditSeen;[\s\S]{0,400}?if \(keepBladeFlag\) return;/
+  );
   // ensureFocusBlade 单次 evaluate 幂等塞入。
   assert.match(src, /const inserted = await page\.evaluate\(\(blade\) => \{/);
   assert.match(src, /if \(state\.inventory\?\.some\(\(item\) => item\.id === blade\.id\)\) return false;/);
   // 短轮询只对顺序档生效；截图型保留原 polling/稳定窗口径。
   assert.match(src, /dataset\.hudPanels === "1", null, \{ timeout: 8000, polling: ORDER_ONLY \? 4 : "raf" \}/);
-  assert.match(src, /\{ signatureSource: HUD_SIGNATURE\.toString\(\), minStableMs: HUD_STABLE_MS \},\s*\n\s*\{ timeout: 10000, polling: ORDER_ONLY \? 4 : "raf" \}/);
+  assert.match(
+    src,
+    /\{ signatureSource: HUD_SIGNATURE\.toString\(\), minStableMs: HUD_STABLE_MS \},\s*\n\s*\{ timeout: 10000, polling: ORDER_ONLY \? 4 : "raf" \}/
+  );
   assert.equal(
-    (src.match(/document\.getElementById\("itemSheet"\)\?\.style\.display === "flex", null, \{ timeout: 3000, polling: ORDER_ONLY \? 4 : "raf" \}\)\.catch/g) || []).length,
+    (
+      src.match(
+        /document\.getElementById\("itemSheet"\)\?\.style\.display === "flex", null, \{ timeout: 3000, polling: ORDER_ONLY \? 4 : "raf" \}\)\.catch/g
+      ) || []
+    ).length,
     2
   );
   // 0.11.531：长按前等 content-visibility:auto 展开后的命中点落回背包格，消除 320×480 偶发长按落空。
   assert.match(src, /async function prepareLongPressSlot\(page, slot\) \{/);
-  assert.match(src, /const hit = document\.elementFromPoint\(rect\.x \+ rect\.width \/ 2, rect\.y \+ rect\.height \/ 2\);\s*\n\s*return Boolean\(hit && \(hit === el \|\| el\.contains\(hit\)\)\);/);
+  assert.match(
+    src,
+    /const hit = document\.elementFromPoint\(rect\.x \+ rect\.width \/ 2, rect\.y \+ rect\.height \/ 2\);\s*\n\s*return Boolean\(hit && \(hit === el \|\| el\.contains\(hit\)\)\);/
+  );
   assert.equal((src.match(/await prepareLongPressSlot\(page, /g) || []).length, 2);
 });

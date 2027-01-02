@@ -74,7 +74,9 @@ const waitTitle = (page, selector, needle, label) =>
     const titleErrors = [];
     titlePage.on("pageerror", (error) => titleErrors.push(error.message));
     await titlePage.goto(BASE_URL, { waitUntil: "load", timeout: 20000 });
-    await titlePage.waitForFunction(() => window.__oneknifeGameBooted === true && Boolean(window.__ONEKNIFE_E2E__), null, { timeout: 30000 });
+    await titlePage.waitForFunction(() => window.__oneknifeGameBooted === true && Boolean(window.__ONEKNIFE_E2E__), null, {
+      timeout: 30000
+    });
     await titlePage.keyboard.press("b");
     await waitModal(titlePage, "bestiaryModal", true, "title 按 B");
     await titlePage.keyboard.press("b");

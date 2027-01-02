@@ -15,7 +15,10 @@ const read = (rel) => readFileSync(fileURLToPath(new URL(`../../${rel}`, import.
 test("QUEST_REWARD 冻结且有上界：正整数字段，金币 ≤ 100000、印记 ≤ 10000", () => {
   assert.equal(Object.isFrozen(QUEST_REWARD), true, "QUEST_REWARD 必须是冻结常量，防止运行期被改写");
   assert.ok(Number.isInteger(QUEST_REWARD.gold) && QUEST_REWARD.gold > 0 && QUEST_REWARD.gold <= 100000, `金币越界：${QUEST_REWARD.gold}`);
-  assert.ok(Number.isInteger(QUEST_REWARD.marks) && QUEST_REWARD.marks > 0 && QUEST_REWARD.marks <= 10000, `印记越界：${QUEST_REWARD.marks}`);
+  assert.ok(
+    Number.isInteger(QUEST_REWARD.marks) && QUEST_REWARD.marks > 0 && QUEST_REWARD.marks <= 10000,
+    `印记越界：${QUEST_REWARD.marks}`
+  );
   assert.throws(() => {
     QUEST_REWARD.gold = 999999;
   }, TypeError);

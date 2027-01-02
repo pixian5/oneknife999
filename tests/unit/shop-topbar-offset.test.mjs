@@ -48,11 +48,7 @@ test("两种 fixed 商店卡的 top 基于 --topbar-h、bottom 基于 --actionba
     // 0.11.495：横向形态原先 bottom: 8px，844×390 实测卡片底 382 / 能力条顶 318，压掉 7 个按钮 64px。
     const bottom = /(?:^|;)\s*bottom:\s*([^;]+);/.exec(body);
     assert.ok(bottom, "商店卡 fixed 块没有 bottom 声明");
-    assert.match(
-      bottom[1],
-      /var\(--actionbar-h/,
-      `商店卡 bottom 写死了（${bottom[1].trim()}），横屏会压住能力条`
-    );
+    assert.match(bottom[1], /var\(--actionbar-h/, `商店卡 bottom 写死了（${bottom[1].trim()}），横屏会压住能力条`);
   }
 });
 

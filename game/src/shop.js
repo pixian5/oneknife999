@@ -88,7 +88,12 @@ export function buyMarksSetItem(slotKey, { marks = 0, owned = [] } = {}) {
   if (!item) return { ok: false, item: null, price: 0, reason: "杂货商没有这件过渡装备" };
   if (owned.includes(slotKey)) return { ok: false, item, price: MARKS_SET_PRICE, reason: "该部位已兑换过（绑定装备不可重复购买）" };
   if (marks < MARKS_SET_PRICE)
-    return { ok: false, item, price: MARKS_SET_PRICE, reason: `首领印记不足（需要 ${fmtCount(MARKS_SET_PRICE)}，当前 ${fmtCount(marks)}）` };
+    return {
+      ok: false,
+      item,
+      price: MARKS_SET_PRICE,
+      reason: `首领印记不足（需要 ${fmtCount(MARKS_SET_PRICE)}，当前 ${fmtCount(marks)}）`
+    };
   return { ok: true, item, price: MARKS_SET_PRICE, reason: "" };
 }
 
@@ -131,7 +136,8 @@ export function potionBulkQuote({ gold = 0, potion = 0, potionCap = -1, maxCount
       potionAfter: potion,
       reason: `本图最多携带 ${potionCap} 瓶生命药水（已带 ${potion} 瓶，再买进图会被上限削掉）`
     };
-  if (count === 0) return { ok: false, count: 0, price: 0, potionAfter: potion, reason: `金币不足（每瓶 ${fmtCount(unit)}，当前 ${fmtCount(gold)}）` };
+  if (count === 0)
+    return { ok: false, count: 0, price: 0, potionAfter: potion, reason: `金币不足（每瓶 ${fmtCount(unit)}，当前 ${fmtCount(gold)}）` };
   return { ok: true, count, price: count * unit, potionAfter: potion + count, reason: "" };
 }
 
@@ -146,7 +152,14 @@ export function reforgeQuote(item, { gold = 0, scrolls = 0, lockIndex = null } =
   let cost = Math.round(REFORGE_RULES.baseGold + REFORGE_RULES.enhanceStep * (item.enhance || 0) + REFORGE_RULES.perAffix * affixCount);
   if (lockActive) cost = Math.round(cost * 1.8);
   if (scrolls < scrollNeeded)
-    return { canReforge: false, reason: `缺少词缀重铸卷 ×${fmtCount(scrollNeeded)}（杂货商有售）`, cost, affixCount, scrollNeeded, lockActive };
+    return {
+      canReforge: false,
+      reason: `缺少词缀重铸卷 ×${fmtCount(scrollNeeded)}（杂货商有售）`,
+      cost,
+      affixCount,
+      scrollNeeded,
+      lockActive
+    };
   if (gold < cost) return { canReforge: false, reason: `金币不足（需要 ${fmtCount(cost)}）`, cost, affixCount, scrollNeeded, lockActive };
   return { canReforge: true, reason: "", cost, affixCount, scrollNeeded, lockActive };
 }

@@ -219,11 +219,7 @@ test("新鲜度守卫：当前版本归档已落盘时正常比最新两份", ()
 
 test("新鲜度守卫：当前版本在该视口一份归档都没有时判不通过（不是「首次归档」放行）", () => {
   const base = dump({ viewport: "1280x800", tabs: [{ path: "#a", key: "a", label: "甲", top: 1, left: 1 }] });
-  const { status, out } = runArchive(
-    [["0.11.507-1280x800.json", base]],
-    ["--viewport=320x480"],
-    "0.11.507"
-  );
+  const { status, out } = runArchive([["0.11.507-1280x800.json", base]], ["--viewport=320x480"], "0.11.507");
   assert.equal(status, 1, out);
   assert.match(out, /还没有任何 320x480 归档/, out);
   assert.match(out, /判不通过/, out);

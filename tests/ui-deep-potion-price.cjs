@@ -158,12 +158,7 @@ function potionRowText(page) {
         ? Math.max(1, Math.round(list.reduce((sum, m) => sum + Math.max(0, Number(m?.gold) || 0), 0) / list.length))
         : 0;
       const ashenPer = list.length
-        ? Math.max(
-            1,
-            Math.round(
-              list.reduce((sum, m) => sum + Math.round(Math.max(0, Number(m?.gold) || 0) * 1.4), 0) / list.length
-            )
-          )
+        ? Math.max(1, Math.round(list.reduce((sum, m) => sum + Math.round(Math.max(0, Number(m?.gold) || 0) * 1.4), 0) / list.length))
         : 0;
       const oldWeapon = st.player.equipment?.weapon;
       const oldScroll = st.player.reforgeScroll;
@@ -197,7 +192,10 @@ function potionRowText(page) {
       const need = Math.ceil(reforgeCost / per);
       return `还差 ${need > 9 ? "9+" : need} 只`;
     };
-    assert.ok(ashenShort.rawPer > 0 && ashenShort.ashenPer > ashenShort.rawPer, `深层单只金币应随难度档上升：${JSON.stringify(ashenShort)}`);
+    assert.ok(
+      ashenShort.rawPer > 0 && ashenShort.ashenPer > ashenShort.rawPer,
+      `深层单只金币应随难度档上升：${JSON.stringify(ashenShort)}`
+    );
     assert.notEqual(
       needText(ashenShort.rawPer),
       needText(ashenShort.ashenPer),
@@ -208,10 +206,7 @@ function potionRowText(page) {
       new RegExp(needText(ashenShort.ashenPer).replace(/\+/g, "\\+")),
       `灰烬深层重铸缺口须按 ×1.4 单只金币算（应含 ${needText(ashenShort.ashenPer)}，raw ${needText(ashenShort.rawPer)}）：${ashenShort.ashenTitle}`
     );
-    assert.ok(
-      !ashenShort.ashenTitle.includes(needText(ashenShort.rawPer)),
-      `灰烬深层不能沿用常规档多报只数：${ashenShort.ashenTitle}`
-    );
+    assert.ok(!ashenShort.ashenTitle.includes(needText(ashenShort.rawPer)), `灰烬深层不能沿用常规档多报只数：${ashenShort.ashenTitle}`);
     assert.match(
       ashenShort.normalTitle,
       new RegExp(needText(ashenShort.rawPer).replace(/\+/g, "\\+")),

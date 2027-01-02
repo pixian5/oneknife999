@@ -80,10 +80,14 @@ async function pressFor(page, selector, holdMs, expectSheet = false) {
       return;
     }
     const shown = await page
-      .waitForFunction(() => {
-        const sheet = document.getElementById("itemSheet");
-        return sheet && getComputedStyle(sheet).display !== "none";
-      }, null, { timeout: 6000 })
+      .waitForFunction(
+        () => {
+          const sheet = document.getElementById("itemSheet");
+          return sheet && getComputedStyle(sheet).display !== "none";
+        },
+        null,
+        { timeout: 6000 }
+      )
       .then(() => true)
       .catch(() => false);
     if (shown) return;

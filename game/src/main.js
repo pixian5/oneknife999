@@ -810,7 +810,9 @@ export function loadMap(mapId, spawnX, spawnY, silent, keepBossHp = false) {
     } else if (!silent)
       // 0.11.434：主线灰烬后段此前只报上限，不说被削了几瓶——与深层同一处伤口，统一带「带 9 → 4」。
       // 0.11.552：回复提示不再写死「减半」，由 potionHealPercent 按当前职业 healMult 计算（法师 22% / 其他 7%）。
-      showToast(`灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（带 ${state.player.potion} → ${potionRule.cap}，第 51 关起每瓶回复 ${potionHealPercent(potionRule.healMult)}%）`);
+      showToast(
+        `灰烬后段：本关入场限带 ${potionRule.cap} 瓶药水（带 ${state.player.potion} → ${potionRule.cap}，第 51 关起每瓶回复 ${potionHealPercent(potionRule.healMult)}%）`
+      );
     state.player.potion = potionRule.cap;
   }
   // 0.11.453：深层死亡复活补给 2 瓶。
@@ -4129,7 +4131,10 @@ export function enterAbyss() {
   const bossFloor = isAbyssBossFloor(floor);
   // 0.11.241：进层时把「越深越肥」写明（品质档数 + 战力系数），否则玩家看不到深层的回报。
   const gain = `品质 +${abyssQualityBonus(floor)} 档 · 战力 +${Math.round((abyssDropPowerMult(floor) - 1) * 100)}%`;
-  log(`<b>深层第 ${floor} 层</b>：${map.name}，${gain}。${bossFloor ? "首领层，击败后深入。" : `清完后点目标卡或按 ${keyLabel("travel")} 深入。`}`, "warn");
+  log(
+    `<b>深层第 ${floor} 层</b>：${map.name}，${gain}。${bossFloor ? "首领层，击败后深入。" : `清完后点目标卡或按 ${keyLabel("travel")} 深入。`}`,
+    "warn"
+  );
   // 0.11.327：T 深入走的是静默 loadMap（不播地图名 toast），所以这条「深层第 N 层」是玩家唯一的层号反馈，
   // 必须保留——冷启动/换图进深层时才由 loadMap 那条入场 toast 承担。
   // 0.11.328：若本层入场被削瓶（烬火档深层 3 瓶上限），把原因拼在后面——否则玩家只看到药水无声消失。

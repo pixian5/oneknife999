@@ -115,26 +115,32 @@ async function rebind(page, action, key, expectedLabel) {
     await waitPaused(page, false, "关设置恢复");
 
     // ① 画布交互键键帽 / title 与底部操作提示都换成新键。
-    await page.waitForFunction(() => (document.querySelector("#interactBtn b")?.textContent || "").trim() === "G", null, { timeout: 4000 }).catch(() => {
-      throw new Error("拾取改绑 G 后 #interactBtn 键帽没有变成 G");
-    });
+    await page
+      .waitForFunction(() => (document.querySelector("#interactBtn b")?.textContent || "").trim() === "G", null, { timeout: 4000 })
+      .catch(() => {
+        throw new Error("拾取改绑 G 后 #interactBtn 键帽没有变成 G");
+      });
     const interactTitle = await page.locator("#interactBtn").getAttribute("title");
     assert.match(interactTitle, /快捷键 G/, `交互键 title 没同步 G，实际「${interactTitle}」`);
-    await page.waitForFunction(() => {
-      const text = document.querySelector("#combatHint")?.textContent || "";
-      return text.includes("V 普攻") && text.includes("G 拾取") && text.includes("Y 换图");
-    }, null, { timeout: 4000 }).catch(async () => {
-      throw new Error(`底部操作提示没同步新键：${await page.locator("#combatHint").textContent()}`);
-    });
+    await page
+      .waitForFunction(
+        () => {
+          const text = document.querySelector("#combatHint")?.textContent || "";
+          return text.includes("V 普攻") && text.includes("G 拾取") && text.includes("Y 换图");
+        },
+        null,
+        { timeout: 4000 }
+      )
+      .catch(async () => {
+        throw new Error(`底部操作提示没同步新键：${await page.locator("#combatHint").textContent()}`);
+      });
     // ①b 0.11.535：写入 panelChanged 缓存的 HUD 区块也必须随改键刷新，不能停在旧键。
     await page
       .waitForFunction(
         () => {
           const text = (selector) => document.querySelector(selector)?.textContent || "";
           return (
-            text("#potionKey").trim() === "E" &&
-            text("#targetHint").includes("按 V") &&
-            text("#mapDynamics").includes("G 搜寻秘藏补给箱")
+            text("#potionKey").trim() === "E" && text("#targetHint").includes("按 V") && text("#mapDynamics").includes("G 搜寻秘藏补给箱")
           );
         },
         null,
@@ -186,9 +192,11 @@ async function rebind(page, action, key, expectedLabel) {
     await page.keyboard.press("g");
     await page.waitForFunction(() => !document.getElementById("shopCard")?.classList.contains("hidden"), null, { timeout: 8000 });
     await waitPaused(page, true, "按 G 开店暂停");
-    await page.waitForFunction(() => (document.querySelector("#shopTip")?.textContent || "").includes("按 G 关闭"), null, { timeout: 5000 }).catch(async () => {
-      throw new Error(`商店提示未同步 G：${await page.locator("#shopTip").textContent()}`);
-    });
+    await page
+      .waitForFunction(() => (document.querySelector("#shopTip")?.textContent || "").includes("按 G 关闭"), null, { timeout: 5000 })
+      .catch(async () => {
+        throw new Error(`商店提示未同步 G：${await page.locator("#shopTip").textContent()}`);
+      });
     const closeTitle = await page.locator("#shopClose").getAttribute("title");
     assert.match(closeTitle, /（G）/, `商店关闭按钮 title 未同步 G，实际「${closeTitle}」`);
     const potionTitle = await page.locator("#shopPotionBtn").getAttribute("title");
@@ -197,10 +205,14 @@ async function rebind(page, action, key, expectedLabel) {
     // ④ 商店开着按攻击键 V 被拒：退路提示里的关店键必须也是 G。
     await page.keyboard.press("v");
     await page
-      .waitForFunction(() => {
-        const text = document.querySelector("#toast")?.textContent || "";
-        return text.includes("商店开着") && text.includes("按 G");
-      }, null, { timeout: 12000 })
+      .waitForFunction(
+        () => {
+          const text = document.querySelector("#toast")?.textContent || "";
+          return text.includes("商店开着") && text.includes("按 G");
+        },
+        null,
+        { timeout: 12000 }
+      )
       .catch(async () => {
         throw new Error(`商店暂停提示未同步 G：${await page.locator("#toast").textContent()}`);
       });

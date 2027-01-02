@@ -96,10 +96,17 @@ test("收据坏了（JSON 不通）按「没收到」处理，不当成可复用
 test("两条部署通道都先问收据，且门禁脚本会落收据", () => {
   const tencent = fs.readFileSync(path.join(ROOT, "tools", "deploy-tencent.sh"), "utf8");
   const instabox = fs.readFileSync(path.join(ROOT, "tools", "deploy-instabox.sh"), "utf8");
-  for (const [name, script] of [["腾讯云", tencent], ["Instabox", instabox]]) {
+  for (const [name, script] of [
+    ["腾讯云", tencent],
+    ["Instabox", instabox]
+  ]) {
     assert.match(script, /focus-gate-check\.sh/, `${name}通道没接收据复用`);
     // 复用必须排在真正跑门禁之前（elif 链），不能跑了门禁再问收据
-    assert.match(script, /if bash tools\/focus-gate-check\.sh; then[\s\S]{0,200}elif bash tools\/focus-dump-release\.sh/, `${name}通道复用与重跑的先后顺序不对`);
+    assert.match(
+      script,
+      /if bash tools\/focus-gate-check\.sh; then[\s\S]{0,200}elif bash tools\/focus-dump-release\.sh/,
+      `${name}通道复用与重跑的先后顺序不对`
+    );
   }
   const release = fs.readFileSync(path.join(ROOT, "tools", "focus-dump-release.sh"), "utf8");
   assert.match(release, /focus-gate\.json/, "门禁脚本没落收据文件");
@@ -167,7 +174,10 @@ test("--summary：没有收据或收据坏了给占位，退出码仍为 0（0.1
 test("两条部署通道的 DEPLOY 行都带 gate 收据摘要（0.11.511）", () => {
   const tencent = fs.readFileSync(path.join(ROOT, "tools", "deploy-tencent.sh"), "utf8");
   const instabox = fs.readFileSync(path.join(ROOT, "tools", "deploy-instabox.sh"), "utf8");
-  for (const [name, script] of [["腾讯云", tencent], ["Instabox", instabox]]) {
+  for (const [name, script] of [
+    ["腾讯云", tencent],
+    ["Instabox", instabox]
+  ]) {
     // 三种模式：复用 reuse / 现场跑 run / 跳过 skip（默认 skip）
     assert.match(script, /GATE_MODE="reuse"/, `${name}通道没记录复用模式`);
     assert.match(script, /GATE_MODE="run"/, `${name}通道没记录重跑模式`);
