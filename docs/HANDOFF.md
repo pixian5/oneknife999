@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 09:31（0.11.557 已发布）
+> 更新时间：2027-01-02 09:50（0.11.558 待发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.557**                                                                         |
-| 发布状态     | **已发布（2027-01-02 双通道，09:30；smoke 3/3，三端 drift 0）** |
-| 上轮发布     | 0.11.556（2027-01-02 双通道，08:50；smoke 3/3、三端 drift 0；腾讯云备份 `/var/backups/yidao-0.11.555-20270102-084720.tar.gz`，Instabox boot-history 44 版） |
-| 本轮发布     | 0.11.557（腾讯云 DEPLOY OK 备份 `/var/backups/yidao-0.11.556-20270102-092518.tar.gz`，门禁复用 `gate=reuse sha=5dea95f0bc37` 四档 diff 全 0、历史 72 行；Instabox 首轮 502 → restore 8/8 → 重发 `DEPLOY PASS commit=760c154c` 103/103，boot-history 45 版；smoke 3/3） |
-| 本轮主题     | 懒包异步回调当前态守卫：`render-hud.js` `renderRegion()` 主线补「继续深层」入口捕获 `regionState` + `regionMapId`，`render-hud-panels.js` `checkCampaignClear()` / `checkAbyssApex()` / `renderAbyssBlessings()` 分别捕获 `campaignState` / `apexState` / `offerRun`，`.then` 内复核当前态不一致直接 return；新增 `tests/ui-lazy-callback-guards.cjs`（`test:ui:lazy-callback-guards`，A–D 段，`page.route` 扣住带 hash 懒包 chunk），旧 0.11.556 四段全红、0.11.557 全 PASS；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
-| 代码提交     | `4cd3eec1`（主修复 + 构建 + CHANGELOG + 新增 `tests/ui-lazy-callback-guards.cjs`）+ `760c154c`（文档预发布）；单测 1006/1006，首屏 76301B 余量 699B；全量 UI 155/155，2 workers 墙钟 851s，零 flaky |
-| Tag          | `v0.11.557`（→ `4cd3eec1`，本地 + GitCode + GitHub 镜像同名） |
+| 当前版本     | **0.11.558**                                                                         |
+| 发布状态     | **待发布（2027-01-02 本地校验全绿，代码提交 `35c289f3`）** |
+| 上轮发布     | 0.11.557（2027-01-02 双通道，09:30；smoke 3/3，三端 drift 0；腾讯云备份 `/var/backups/yidao-0.11.556-20270102-092518.tar.gz`，门禁复用 `gate=reuse sha=5dea95f0bc37` 四档 diff 全 0、历史 72 行；Instabox 首轮 502 → restore 8/8 → 重发 `DEPLOY PASS commit=760c154c` 103/103，boot-history 45 版） |
+| 本轮发布     | 0.11.558 待双通道发布后回填 |
+| 本轮主题     | 主包懒包回调当前态守卫收尾：`main.js` `checkMapCompletion()` / `reviveAfterDeath()` / `leaveAbyss()` 与 `abyss-blessing-panel.js` `offer()` 的剩余 6 处动态 import 回调统一捕获 `state` 身份（回顾卡另判 `abyssRun` 并捕获 `best`、复活 `.then`/`.catch` 双守、离开格判 `state?.abyssRun !== run`），`.then` 开头复核不一致直接 return；新增 `tests/ui-lazy-main-callbacks.cjs`（`test:ui:lazy-main-callbacks`，A–E 五段，旧 0.11.557 五段全红、0.11.558 全 PASS）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
+| 代码提交     | `35c289f3`（主修复 + 构建 + CHANGELOG + 新增 `tests/ui-lazy-main-callbacks.cjs`）+ 文档预发布提交待生成；单测 1006/1006，首屏 76267B 余量 733B；全量 UI 156/156，2 workers 墙钟 846s，零 flaky |
+| Tag          | `v0.11.558`（待打，→ `35c289f3`） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.557（腾讯云 + Instabox 均已发布）** |
+| 线上内容版本 | **0.11.557（待发布 0.11.558）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | 发布时点 `760c154c` drift 0（tags 596，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
-| 首屏预算     | **76,301B / 77,000B**（6 请求 br 合计，0.11.557 本地 build 实测，余量 699B） |
-| 开局三包     | **56,971B br**（3 请求合计，main 37,146B + vendor 17,782B + start 2,043B） |
+| 三端一致性   | 发布时点复跑 `node tools/check-three-end.mjs` |
+| 首屏预算     | **76,267B / 77,000B**（6 请求 br 合计，0.11.558 本地 build 实测，余量 733B） |
+| 开局三包     | **56,937B br**（3 请求合计，main 37,112B + vendor 17,782B + start 2,043B） |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 

@@ -1,3 +1,13 @@
+### 0.11.558 当前开发进度（2027-01-02 09:50）
+
+**主包懒包异步回调当前态守卫收尾**。`main.js` 剩余 4 组动态 import 回调（`leaveAbyss` 回顾卡、`checkMapCompletion` 深层清层进度 / 里程碑 / 主线章末 / 通关播报、`reviveAfterDeath` 复活提示）与 `abyss-blessing-panel.js` 选卡后刷新离开格回写，原先在懒包加载完成后直接写日志 / 弹 toast / 弹回顾卡 / 改当前离开格；等待加载期间重置新档或重进深层新行程后，旧回调会污染新档状态。现捕获触发时的 `state` 身份（回顾卡另判 `abyssRun`、离开格另判 `state?.abyssRun !== run`），`.then` / `.catch` 开头复核不一致直接 return，回顾卡并用捕获的 `best`。新增 `tests/ui-lazy-main-callbacks.cjs`（`test:ui:lazy-main-callbacks`，A–E 五段，`page.route` 扣住带 hash 懒包 chunk，旧 0.11.557 五段全红、0.11.558 全 PASS；支持 `ONEKNIFE_LAZY_MAIN_ONLY`）覆盖全过程（单测仍 1006，套件 155 → 156）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,267B / 77,000B（余量 733B；开局三包 56,937B br，main 37,112B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-lazy-main-callbacks`（A2–A4 / B2–B3 / C1–C7 / D2–D5 / E2–E5）与 `ui-lazy-callback-guards` / `ui-pace-summary` / `ui-revive-potion-cut` / `ui-abyss-leave` / `ui-abyss-choice` 共 6 条 PASS、四档门禁 **首跑 diff 全 0（wallMs 12,659ms / totalMs 47,346ms，站点保持 133/130/108/132，收据 sha `a2a8455c1886`，历史 73 行）**、全量 UI **156/156 全绿（2 workers，墙钟 846s，单条合计 1,582s，零 flaky）**。
+
+**发布**：待发布（代码提交 `35c289f3`；双通道发布后回填收据）。
+
+[当前开发进度](docs/2027-01-02-0950-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0950-下一步待实现-豆包.md) ·
+[主包懒包回调当前态守卫收尾](docs/2027-01-02-0950-主包懒包回调当前态守卫收尾-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.557 当前开发进度（2027-01-02 09:06）
 
 **懒包异步回调当前态守卫**。`render-hud.js` / `render-hud-panels.js` 四处动态 import 懒包回调（主线区域导航补「继续深层」、百图通关庆典、深渊尽头、深层祝福三选一）原先在懒包返回后直接操作当前 DOM / state：等待加载期间重置新档 / 切图 / 离开深层进新行程后，过期回调会把「继续深层 / 下一层 F01 / 最深 F00」假入口插进新档区域导航，或在新档弹「百图征途完成」「深渊尽头」，或把旧行程 F10 的三选一弹进新行程 F11。现分别捕获 `regionState` + `regionMapId`、`campaignState`、`apexState`、`offerRun` 并在 `.then` 内复核，不一致直接 `return`；传给懒包也用捕获快照。新增 `tests/ui-lazy-callback-guards.cjs`（`test:ui:lazy-callback-guards`，A–D 段，`page.route` 扣住带 hash 的懒包 chunk，触发后重置新档 / 离开深层进 F11 再放行旧回调；支持 `ONEKNIFE_LAZY_GUARD_ONLY`）覆盖全过程（单测仍 1006，套件 154 → 155）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
