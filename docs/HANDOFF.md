@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 20:15（0.11.571 已发布）
+> 更新时间：2027-01-02 20:52（0.11.572 代码已提交，待发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,21 @@
 
 | 项           | 值                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 当前版本 | **0.11.571** |
-| 发布状态 | **已发布（2027-01-02 双通道，20:13；smoke 3/3，三端 drift 0）** |
-| 上轮发布 | 0.11.570（2027-01-02 双通道，19:34；smoke 3/3，三端 drift 0；腾讯云首次即过 `DEPLOY OK v0.11.570`，`gate=reuse sha=1b2b9f98d9ea`，备份 `/var/backups/yidao-0.11.569-20270102-193009.tar.gz`；Instabox 首轮即过 `DEPLOY PASS commit=83b3ae7a` 103/103，boot-history 58 版；单测 1006/1006、全量 UI 158/158） |
-| 本轮发布 | 0.11.571（腾讯云首次即过：`DEPLOY OK v0.11.571`，http://43.142.248.245/，`gate=reuse sha=41699fac7a65`，views=4，baselines 全 `0.11.570→0.11.571`，备份 `/var/backups/yidao-0.11.570-20270102-201320.tar.gz`；Instabox 首轮 502→restore 8/8→重发成功 `DEPLOY PASS commit=7161f795`，files=103 ok=103，boot-history 59 版；smoke 3/3） |
-| 本轮主题 | 商店开着时桌面侧栏长按背包叠开详情条，再滚到重铸按钮重铸已穿戴武器后详情条比较与三围预览不刷新：旧 `#shopCard` 点击代理由 `reforgeEquipped` 吞掉懒包 Promise，重铸扣 240 金 / 1 卷并改词缀后 `sheetMeta/sheetDesc` 仍停在重铸前旧数；现 `input.js` 提取共用 `refreshOpenItemSheet()`（非 `display=flex` 或条目不在背包直接返回），`enhanceItem(slot)?.then` 与 `reforgeEquipped(slot)?.then` 统一调用；新增 `tests/ui-shop-sheet-reforge.cjs` 注册 `test:ui:shop-sheet-reforge`（套件 158→159、单测仍 1006），A 开店 / B 叠开条 / C 重铸真实命中与数值 / D 条刷新且与重开一致 / E 关条仍暂停、关店解冻全 PASS；不改玩法/数值/存档格式/键位表/DOM 结构 |
-| 代码提交 | `6aa52ea5`（主修复 + `tests/ui-shop-sheet-reforge.cjs` 新增 + 构建 + CHANGELOG）+ `7161f795`（文档预发布）+ 文档回填提交（仅文档）；单测 1006/1006，首屏 76496B 余量 504B（WARN，硬下限 200B PASS）；全量 UI 159/159（2 workers 墙钟 869s / 合计 1,626s，零 flaky） |
-| Tag | `v0.11.571`（→ `6aa52ea5`，本地 + GitCode + GitHub 镜像同名） |
+| 当前版本 | **0.11.572** |
+| 发布状态 | **待发布（代码已提交、四档门禁与全量 UI 已过；待文档提交 + tag + 双通道发布）** |
+| 上轮发布 | 0.11.571（2027-01-02 双通道，20:13；smoke 3/3，三端 drift 0；腾讯云首次即过 `DEPLOY OK v0.11.571`，`gate=reuse sha=41699fac7a65`，备份 `/var/backups/yidao-0.11.570-20270102-201320.tar.gz`；Instabox 首轮 502→restore 8/8→重发 `DEPLOY PASS commit=7161f795` 103/103，boot-history 59 版；单测 1006/1006、全量 UI 159/159） |
+| 本轮发布 | 0.11.572（待回填） |
+| 本轮主题 | 虚拟摇杆迁入懒包腾出首屏余量：把只在按住 `#joystickPad` 时才用到的 Pointer Events 摇杆逻辑从 `game/src/input.js` 迁到 `game/src/joystick.js`（`setupJoystick(initialEvent = null)`，`deadZone 0.15` / pointer capture / clamp / `joystick.x/y/active` / 推杆钮 transform / 松手归零逐行等价）；构建固定 `chunks/joystick.js`、`game/sw.js` 的 `SHELL` 预缓存、`tools/inject-prefetch.mjs` idle 预取（不进 6 请求预算）；首次 `pointerdown` 才动态 import 并回放未抬手的初始按下（已抬手则跳过）；新增 `tests/unit/joystick-lazy.test.mjs` 6 条（单测 1006→1012），定向 `ui-smoke` 三档 / `ui-landscape-game` / `ui-offline-shell` 全 PASS；不改玩法/数值/存档格式/键位表/DOM 结构 |
+| 代码提交 | `b15502f8`（主改动 + `tests/unit/joystick-lazy.test.mjs` + 构建产物 + CHANGELOG）；文档预发布提交（待回填）+ 文档回填提交（仅文档）；单测 1012/1012，首屏 76399B 余量 601B（PASS，硬下限 200B PASS）；全量 UI 159/159（2 workers 墙钟 866s / 合计 1,617s，零 flaky） |
+| Tag | `v0.11.572`（→ `b15502f8`，待创建并推双远端） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.571（腾讯云 + Instabox 均已发布）** |
+| 线上内容版本 | **0.11.571（腾讯云 + Instabox 均已发布）；0.11.572 待发布** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
-| 三端一致性 | 发布时点 `7161f795` drift 0（tags 610，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
-| 首屏预算 | **76,496B / 77,000B**（6 请求 br 合计，0.11.571 本地 build 实测，余量 504B，低于 600B 预警线 WARN，硬下限 200B PASS） |
-| 开局三包 | **57,143B br**（3 请求合计，main 37,339B + vendor 17,761B + start 2,043B） |
+| 三端一致性 | 待发布后复跑 `node tools/check-three-end.mjs`（上轮 tags 610，workflow=0） |
+| 首屏预算 | **76,399B / 77,000B**（6 请求 br 合计，0.11.572 本地 build 实测，余量 601B，重新高于 600B 预警线 PASS，硬下限 200B PASS） |
+| 开局三包 | **57,054B br**（3 请求合计，main 37,243B + vendor 17,768B + start 2,043B） |
+
+> 0.11.572 懒包口径：虚拟摇杆 chunk `chunks/joystick.js`（956B 原始 / 430B br / 510B gzip）只走标题 idle `modulepreload` 预取与离线壳 `SHELL` 预缓存，不在首屏 6 请求集合；`setupInput()` 首次 `pointerdown` 才 import（不能改成启动时立刻动态 import，否则账实不符）；加载期间的 window `pointerup` / `pointercancel` 按同 `pointerId` 置 `released`，避免抬手后回放把摇杆卡在激活态。
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
 凡动过 `game/assets/monster-full-*.webp` 或 `game/assets/boss-full-*.webp`，发布前必须各跑一次并**看完所有页**：
