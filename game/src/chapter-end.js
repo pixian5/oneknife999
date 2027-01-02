@@ -6,6 +6,7 @@
 // 约束：懒包可以互相 import（build-bundles 只禁止懒包 import 主包模块），
 // 所以 `spanText` 直接从 abyss-pace 复用，不再各写一份。
 import { spanText } from "./abyss-pace.js";
+import { state } from "./runtime.js";
 
 /**
  * 记录本章用时/击杀/死亡，写章末日志，并在需要时弹横幅。
@@ -26,17 +27,22 @@ export function announceChapterEnd({ player, done, title, log, causes }) {
   p.chapterDeathsAt = Number(p.deaths) || 0;
   p.chapterKillsAt = Number(p.kills) || 0;
   // 第 100 关有自己的庆典卡，不再叠横幅。
-  if (done < 100)
+  if (done < 100) {
+    // 0.11.559：章末横幅是二级懒包；等待加载期间可能已重置新档/换局，旧章横幅不能弹进新档。
+    const owner = state;
     void import("./chapter-banner.js")
-      .then((module) =>
+      .then((module) => {
+        // 无 state（纯函数单测）或状态身份已变时都不挂 DOM 横幅。
+        if (!owner || state !== owner) return;
         module.show({
           title,
           seconds,
           deaths,
           kills,
           causes: deaths ? (Array.isArray(causes) ? causes : []).slice(-deaths) : []
-        })
-      )
+        });
+      })
       .catch(console.error);
+  }
   return { seconds, deaths, kills };
 }

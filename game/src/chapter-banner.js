@@ -44,6 +44,9 @@ function hide() {
   banner.style.transform = "translate(-50%,-50%) scale(.985)";
 }
 
+// 0.11.559：重置新档（endRun）时立即收起旧章横幅，不能让它压在新档或职业选择页上等 3.6 秒。
+if (typeof window !== "undefined") window.addEventListener("oneknife:run-reset", hide);
+
 // 0.11.273：本章「主要死因」。数据来自 main.js 传进来的本章死亡上下文切片
 // （`player.lastKiller` 已经是人话：怪名 / 怪名·反伤 / 地面危险区 / 中毒）。
 // 只报次数最多的一条，并列时取先出现的——「为什么这章死了 3 次」是玩家最想知道的一句话，

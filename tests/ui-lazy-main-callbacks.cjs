@@ -1,4 +1,6 @@
 // 0.11.558 回归：main.js 里剩下的懒包异步回调也必须在落笔前校验当前态。
+// 0.11.559 追加 F/G：章末横幅的二级懒包回调（chapter-end → chapter-banner）等待期间重置新档不能弹旧横幅，
+// 已显示的旧章横幅在重置后也必须立即收起。
 // 背景：0.11.557 修完了 render-hud 四个面板懒包回调，但 main.js 仍有 6 条「import().then 直接
 // 写日志 / 弹 toast / 弹回顾卡」的异步链，等待加载期间重置新档或离开深层进新行程后会污染新状态：
 //   A. leaveAbyss() 的 abyss-run-recap 回调：加载期间重进深层，旧回顾卡会盖到新行程上；
@@ -8,6 +10,8 @@
 //   C. reviveAfterDeath() 的 death-cause 回调：加载期间重置新档，新档会弹旧死亡的「已复活」toast。
 //   D. 深层清层的 abyss-pace 回调（层均新纪录 + 每 10 层里程碑）：加载期间重置新档，
 //      新档日志/提示会混进旧行程的里程碑与层均纪录。
+//   F. chapter-end 内部的 chapter-banner 二级懒包回调：加载期间重置新档，旧章末横幅不能弹进新档。
+//   G. 已显示的旧章末横幅：重置新档后立即收起，不能继续压在新档/职业选择上。
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { chromium } = require("playwright");
@@ -348,6 +352,59 @@ async function segmentPaceStale(browser) {
   }
 }
 
+async function segmentChapterBannerStale(browser) {
+  const pattern = /\/chunks\/chapter-banner-[^/]+\.js$/;
+  const targetMap = chapterMapId();
+  const { context, page, errors, allHit, releaseGate } = await openSeeded(browser, chapterSave(), pattern);
+  try {
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.testApi?.state?.()?.player, null, { timeout: 20000 });
+    await page.waitForFunction((id) => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === id, targetMap, { timeout: 15000 });
+    const done = await page.evaluate(() => window.__ONEKNIFE_E2E__.modules.main.checkMapCompletion());
+    assert.equal(done, true, "F1 第 10 关应结算为通关");
+    await withTimeout(allHit, 8000, "F2 chapter-banner chunk 请求");
+    await resetAndStartWarrior(page);
+    await releaseAndSettle(page, releaseGate, pattern, 700);
+    const after = await page.evaluate(() => ({
+      banner: Boolean(document.getElementById("chapterBanner")),
+      bannerText: document.getElementById("chapterBanner")?.textContent || "",
+      classId: window.__ONEKNIFE_E2E__.testApi.state().classId
+    }));
+    assert.equal(after.banner, false, `F3 新档不能弹出旧章末横幅：${after.bannerText}`);
+    assert.equal(after.classId, "warrior", "F4 仍应是刚开的新档");
+    assert.deepEqual(errors, [], `F5 页面不应报错：${errors.join("; ")}`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function segmentChapterBannerResetVisible(browser) {
+  const targetMap = chapterMapId();
+  const { context, page, errors } = await openSeeded(browser, chapterSave(), /$^/);
+  try {
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__?.testApi?.state?.()?.player, null, { timeout: 20000 });
+    await page.waitForFunction((id) => window.__ONEKNIFE_E2E__?.snapshot?.()?.currentMapId === id, targetMap, { timeout: 15000 });
+    const done = await page.evaluate(() => window.__ONEKNIFE_E2E__.modules.main.checkMapCompletion());
+    assert.equal(done, true, "G1 第 10 关应结算为通关");
+    await page.waitForFunction(() => document.getElementById("chapterBanner")?.style.opacity === "1", null, { timeout: 8000 });
+    await resetAndStartWarrior(page);
+    const after = await page.evaluate(() => {
+      const node = document.getElementById("chapterBanner");
+      return {
+        opacity: node ? node.style.opacity : null,
+        text: node?.textContent || "",
+        classId: window.__ONEKNIFE_E2E__.testApi.state().classId
+      };
+    });
+    assert.equal(after.opacity, "0", `G2 重置后旧章末横幅应立即收起，不能压在新档上：opacity=${after.opacity} text=${after.text}`);
+    assert.equal(after.classId, "warrior", "G3 仍应是刚开的新档");
+    assert.deepEqual(errors, [], `G4 页面不应报错：${errors.join("; ")}`);
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -359,13 +416,15 @@ async function segmentPaceStale(browser) {
       ["B", segmentRecapResetStale],
       ["C", segmentClearAnnounceStale],
       ["D", segmentReviveStale],
-      ["E", segmentPaceStale]
+      ["E", segmentPaceStale],
+      ["F", segmentChapterBannerStale],
+      ["G", segmentChapterBannerResetVisible]
     ];
     for (const [key, run] of segments) {
       if (only.length && !only.includes(key)) continue;
       await run(browser);
     }
-    console.log("PASS ui-lazy-main-callbacks A2-A4 B2-B3 C1-C7 D2-D5 E2-E5");
+    console.log("PASS ui-lazy-main-callbacks A2-A4 B2-B3 C1-C7 D2-D5 E2-E5 F1-F5 G1-G4");
   } finally {
     await browser.close();
   }
