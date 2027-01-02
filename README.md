@@ -1,3 +1,13 @@
+### 0.11.557 当前开发进度（2027-01-02 09:06）
+
+**懒包异步回调当前态守卫**。`render-hud.js` / `render-hud-panels.js` 四处动态 import 懒包回调（主线区域导航补「继续深层」、百图通关庆典、深渊尽头、深层祝福三选一）原先在懒包返回后直接操作当前 DOM / state：等待加载期间重置新档 / 切图 / 离开深层进新行程后，过期回调会把「继续深层 / 下一层 F01 / 最深 F00」假入口插进新档区域导航，或在新档弹「百图征途完成」「深渊尽头」，或把旧行程 F10 的三选一弹进新行程 F11。现分别捕获 `regionState` + `regionMapId`、`campaignState`、`apexState`、`offerRun` 并在 `.then` 内复核，不一致直接 `return`；传给懒包也用捕获快照。新增 `tests/ui-lazy-callback-guards.cjs`（`test:ui:lazy-callback-guards`，A–D 段，`page.route` 扣住带 hash 的懒包 chunk，触发后重置新档 / 离开深层进 F11 再放行旧回调；支持 `ONEKNIFE_LAZY_GUARD_ONLY`）覆盖全过程（单测仍 1006，套件 154 → 155）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,301B / 77,000B（余量 699B，+60B；开局三包 56,971B br，main 37,146B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-lazy-callback-guards`（A1–A4 / B1–B2 / C1–C2 / D1–D6）与 `ui-region-return` / `ui-region-cards` / `ui-region-loading` / `ui-abyss-reenter` / `ui-abyss-leave` / `ui-abyss-choice` / `ui-campaign-clear` / `ui-abyss-apex` / `ui-panel-exclusive` 共 9 条 PASS、四档门禁 **首跑 diff 全 0（wallMs 13,642ms / totalMs 51,409ms，站点保持 133/130/108/132，收据 sha `5dea95f0bc37`，历史 72 行）**、全量 UI **155/155 全绿（2 workers，墙钟 851s，单条合计 1,588s，零 flaky）**。
+
+**发布**：待发布（代码提交 `4cd3eec1`、tag `v0.11.557` → `4cd3eec1`；双通道部署结果后回填）。
+
+[当前开发进度](docs/2027-01-02-0906-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0906-下一步待实现-豆包.md) ·
+[懒包异步回调当前态守卫](docs/2027-01-02-0906-懒包异步回调当前态守卫-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.556 当前开发进度（2027-01-02 08:45）
 
 **只读面板与设置互叠修复**。技能 / 图鉴 / 难度三个只读面板与设置原先各自 `classList.toggle("hidden")`：图鉴开着按 `K` 时技能面板开在背后被图鉴盖住（画面没反应，关图鉴后技能面板才突然露出来）；设置开着按 `B` / `K` 会在设置背后叠面板，关设置后 `setPaused(false)` 又被 `coveredPauseReason() === "panel"` 拦住，停在旧面板 + 暂停；`toggleSettingsPanel()` 也只收 `skillModal`，图鉴 / 难度会留在设置背后。现 `input.js` 新增 `closeReadPanels()` / `hideSettingsForPanel()` / `toggleReadPanel(id)`：打开目标面板前收起其它只读面板与设置，`syncReadPanelPause()` 把 `reason === "settings"` 也接管到 `panel`（避免从设置切面板后关闭时留下无遮罩假死），`toggleSettingsPanel()` 改 `closeReadPanels()`，`K` 键 / `#skillBtn` / `#difficultyBtn` / `toggleBestiaryPanel()` 统一走 `toggleReadPanel`。新增 `tests/ui-panel-exclusive.cjs`（`test:ui:panel-exclusive`，A–E 段）覆盖只读面板与设置互斥切换全过程（单测仍 1006，套件 153 → 154）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
