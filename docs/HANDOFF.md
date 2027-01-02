@@ -19,16 +19,16 @@
 | 项           | 值                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 当前版本 | **0.11.568** |
-| 发布状态 | **文档预发布已提交（2027-01-02 18:13），待推送与双通道发布** |
+| 发布状态 | **已发布（2027-01-02 双通道，18:20；smoke 3/3，三端 drift 0）** |
 | 上轮发布 | 0.11.567（2027-01-02 双通道，17:15；smoke 3/3，三端 drift 0；腾讯云首次即过 `DEPLOY OK v0.11.567`，`gate=reuse sha=1ccb5ec45e21`，备份 `/var/backups/yidao-0.11.566-20270102-171507.tar.gz`；Instabox 首轮 502→restore 8/8→重发 `DEPLOY PASS commit=4b3ecf74` 103/103，boot-history 55 版） |
-| 本轮发布 | 0.11.568（待双通道发布后回填：pre-push `release:e2e` / 腾讯云 / Instabox / `smoke:online` / 三端一致性；代码提交 `e9afb4da`） |
+| 本轮发布 | 0.11.568（腾讯云首次即过：`DEPLOY OK v0.11.568`，http://43.142.248.245/，`gate=reuse sha=3937d5b2a742`，views=4，baselines 全 `0.11.567→0.11.568`，备份 `/var/backups/yidao-0.11.567-20270102-181820.tar.gz`；Instabox 首轮即过 `DEPLOY PASS commit=55fb6dce`，files=103 ok=103，boot-history 56 版；smoke 3/3） |
 | 本轮主题 | 手动暂停 `manual` / 切后台自动暂停 `background` 时打开设置再关闭会误解冻世界：`input.js` `toggleSettingsPanel()` 打开设置原无条件 `setPaused(true, "settings")` 覆盖既有 reason，关闭设置按 `reason === "settings"` 解冻；现改为只有打开前未暂停（`!pauseState.paused`）才由设置接管，已在暂停时保留原 reason，关闭分支只在 `reason === "settings"` 时解冻；同轮 `tools/build-bundles.mjs` terser `compress` 增 `unsafe_arrows: true` + `inline: 1`（契约单测同步 + 动态 this/arguments 冒烟），首屏 76,572B→76,399B 余量 601B PASS；扩写 `tests/ui-pause.cjs` 两段回归（套件 157、单测 1006）；不改玩法/数值/存档格式/键位表/DOM 结构 |
-| 代码提交 | `e9afb4da`（主修复 + 压缩参数 + 契约单测 + 扩写 `ui-pause.cjs` + 构建 + CHANGELOG）+ 文档预发布提交（本次）+ 文档回填提交（仅文档，待发布后）；单测 1006/1006，首屏 76399B 余量 601B（PASS）；全量 UI 157/157（2 workers 墙钟 854s / 合计 1,596s，零 flaky） |
+| 代码提交 | `e9afb4da`（主修复 + 压缩参数 + 契约单测 + 扩写 `ui-pause.cjs` + 构建 + CHANGELOG）+ `55fb6dce`（文档预发布）+ 文档回填提交（仅文档）；单测 1006/1006，首屏 76399B 余量 601B（PASS）；全量 UI 157/157（2 workers 墙钟 854s / 合计 1,596s，零 flaky） |
 | Tag | `v0.11.568`（→ `e9afb4da`，本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.567（0.11.568 待发布）** |
+| 线上内容版本 | **0.11.568（腾讯云 + Instabox 均已发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
-| 三端一致性 | 待发布后回填（代码提交 `e9afb4da`） |
+| 三端一致性 | 发布时点 `55fb6dc` drift 0（tags 607，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
 | 首屏预算 | **76,399B / 77,000B**（6 请求 br 合计，0.11.568 本地 build 实测，余量 601B，高于 600B 预警线 PASS，硬下限 200B PASS） |
 | 开局三包 | **57,046B br**（3 请求合计，main 37,242B + vendor 17,761B + start 2,043B） |
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
