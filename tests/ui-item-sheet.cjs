@@ -5,7 +5,8 @@
 //   2. 长按只弹条：长按装备格 → 详情条出现、装备**没有**被穿上，随后的 click 不能补穿一次；
 //   3. 320 窄屏几何：详情条完整落在视口内，三个按钮 ≥44px 且互不重叠；
 //   4. 材料没有穿戴/拆解：材料格只显示信息 + 关闭；
-//   5. 0.11.172：条打开时世界暂停（无遮罩、输入无效、怪冻结），K 旁路不解冻，两段式拆解仍可用。
+//   5. 0.11.172：条打开时世界暂停（无遮罩、输入无效、怪冻结），两段式拆解仍可用；
+//      0.11.566：条打开时按 O/K/B 或点顶栏按钮必须先收条再切面板，焦点跟着进入目标面板。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -209,7 +210,8 @@ const inventoryState = (page) =>
   // D. 0.11.172：详情条打开时世界必须暂停。
   // 条盖住画布 24%–64%（390×844 123/405、320×568 123/190 实测），世界却照跑——
   // 玩家长按看属性、确认拆解的那几秒会被怪贴脸打，还看不见战场。
-  // 这里验：开条 paused=true 且无暂停遮罩、按 D 不走、怪坐标冻结；K 开关面板这条旁路不能解冻；
+  // 这里验：开条 paused=true 且无暂停遮罩、按 D 不走、怪坐标冻结；
+  // 开条时 O/K/B 与顶栏点击先收条再切面板（焦点不落在被条盖住的面板里）；
   // 暂停下「拆解」两段式仍然可用（拆完条收起、世界恢复）。
   const pauseState = (page) =>
     page.evaluate(() => {
@@ -239,15 +241,132 @@ const inventoryState = (page) =>
   const frozen = await pauseState(wide.page);
   assert.equal(frozen.x === sheetPause.x && frozen.y === sheetPause.y, true, "详情条打开时按 D 还在走（世界没停住）");
 
-  // K 开关技能面板（syncReadPanelPause → setPaused(false)）不能把世界解冻
-  await wide.page.keyboard.press("k");
-  await wide.page.waitForTimeout(200);
-  await wide.page.keyboard.press("k");
-  await wide.page.waitForTimeout(300);
-  const afterBypass = await pauseState(wide.page);
-  assert.equal(afterBypass.sheet, "flex", "开技能面板把详情条关掉了（不该）");
-  assert.equal(afterBypass.paused, true, "关技能面板这一下把详情条的暂停解掉了");
+  const panelState = (page) =>
+    page.evaluate(() => {
+      const open = (id) => !document.getElementById(id).classList.contains("hidden");
+      const active = document.activeElement;
+      return {
+        paused: window.__ONEKNIFE_E2E__.meta().paused,
+        sheet: getComputedStyle(document.getElementById("itemSheet")).display,
+        sheetClass: document.body.classList.contains("sheet-open"),
+        settings: open("settingsModal"),
+        skill: open("skillModal"),
+        bestiary: open("bestiaryModal"),
+        difficulty: open("difficultyModal"),
+        activeIn:
+          ["itemSheet", "settingsModal", "skillModal", "bestiaryModal", "difficultyModal"].find((id) =>
+            document.getElementById(id)?.contains(active)
+          ) || ""
+      };
+    });
 
+  // 0.11.566：详情条打开期间按 O / K / B 或点顶栏按钮，必须先把详情条完整收掉，
+  // 再由目标面板接管暂停与焦点；旧实现直接在条背后打开面板（z10 被条 z26 压住），
+  // 焦点却跳进被遮住的面板，按 Esc 还会同时关两层。
+  await wide.page.keyboard.press("o");
+  await wide.page.waitForFunction(
+    () => {
+      const sheet = document.getElementById("itemSheet");
+      const modal = document.getElementById("settingsModal");
+      return getComputedStyle(sheet).display === "none" && !modal.classList.contains("hidden");
+    },
+    null,
+    { timeout: 5000 }
+  );
+  const afterO = await panelState(wide.page);
+  assert.equal(afterO.settings, true, "详情条打开时按 O 没有切到设置面板");
+  assert.equal(afterO.sheet, "none", "切设置面板时详情条没有收起");
+  assert.equal(afterO.sheetClass, false, "切设置面板时 body 还留着 sheet-open");
+  assert.equal(afterO.skill || afterO.bestiary || afterO.difficulty, false, "切设置面板时其它面板也开了");
+  assert.equal(afterO.paused, true, "切设置面板后世界没有保持暂停");
+  assert.equal(afterO.activeIn, "settingsModal", `切设置面板后焦点不在设置面板内（${afterO.activeIn}）`);
+  await wide.page.keyboard.press("o");
+  await wide.page.waitForFunction(
+    () => document.getElementById("settingsModal").classList.contains("hidden") && window.__ONEKNIFE_E2E__.meta().paused === false,
+    null,
+    { timeout: 5000 }
+  );
+
+  await pressFor(wide.page, ".inventory-slot:not(.empty)", 700, true);
+  assert.equal((await sheetState(wide.page)).display, "flex", "二次长按没有重新打开详情条");
+  await wide.page.keyboard.press("k");
+  await wide.page.waitForFunction(
+    () => {
+      const sheet = document.getElementById("itemSheet");
+      const modal = document.getElementById("skillModal");
+      return getComputedStyle(sheet).display === "none" && !modal.classList.contains("hidden");
+    },
+    null,
+    { timeout: 5000 }
+  );
+  const afterK = await panelState(wide.page);
+  assert.equal(afterK.skill, true, "详情条打开时按 K 没有切到技能面板");
+  assert.equal(afterK.sheet, "none", "切技能面板时详情条没有收起");
+  assert.equal(afterK.sheetClass, false, "切技能面板时 body 还留着 sheet-open");
+  assert.equal(afterK.paused, true, "切技能面板后世界没有保持暂停");
+  assert.equal(afterK.activeIn, "skillModal", `切技能面板后焦点不在技能面板内（${afterK.activeIn}）`);
+  await wide.page.keyboard.press("Escape");
+  await wide.page.waitForFunction(
+    () => document.getElementById("skillModal").classList.contains("hidden") && window.__ONEKNIFE_E2E__.meta().paused === false,
+    null,
+    { timeout: 5000 }
+  );
+
+  await pressFor(wide.page, ".inventory-slot:not(.empty)", 700, true);
+  assert.equal((await sheetState(wide.page)).display, "flex", "三次长按没有重新打开详情条");
+  await wide.page.keyboard.press("b");
+  await wide.page.waitForFunction(
+    () => {
+      const sheet = document.getElementById("itemSheet");
+      const modal = document.getElementById("bestiaryModal");
+      return getComputedStyle(sheet).display === "none" && !modal.classList.contains("hidden");
+    },
+    null,
+    { timeout: 5000 }
+  );
+  const afterB = await panelState(wide.page);
+  assert.equal(afterB.bestiary, true, "详情条打开时按 B 没有切到图鉴面板");
+  assert.equal(afterB.sheet, "none", "切图鉴面板时详情条没有收起");
+  assert.equal(afterB.sheetClass, false, "切图鉴面板时 body 还留着 sheet-open");
+  assert.equal(afterB.paused, true, "切图鉴面板后世界没有保持暂停");
+  assert.equal(afterB.activeIn, "bestiaryModal", `切图鉴面板后焦点不在图鉴面板内（${afterB.activeIn}）`);
+  await wide.page.keyboard.press("Escape");
+  await wide.page.waitForFunction(
+    () => document.getElementById("bestiaryModal").classList.contains("hidden") && window.__ONEKNIFE_E2E__.meta().paused === false,
+    null,
+    { timeout: 5000 }
+  );
+
+  // 顶栏鼠标点击走同一路径：详情条打开时点设置按钮也必须先收条、焦点落在设置面板。
+  await pressFor(wide.page, ".inventory-slot:not(.empty)", 700, true);
+  assert.equal((await sheetState(wide.page)).display, "flex", "四次长按没有重新打开详情条");
+  await wide.page.locator("#settingsBtn").click();
+  await wide.page.waitForFunction(
+    () => {
+      const sheet = document.getElementById("itemSheet");
+      const modal = document.getElementById("settingsModal");
+      return getComputedStyle(sheet).display === "none" && !modal.classList.contains("hidden");
+    },
+    null,
+    { timeout: 5000 }
+  );
+  const afterClick = await panelState(wide.page);
+  assert.equal(afterClick.settings, true, "点顶栏设置按钮没有打开设置面板");
+  assert.equal(afterClick.sheet, "none", "点顶栏设置按钮时详情条没有收起");
+  assert.equal(afterClick.paused, true, "点顶栏设置按钮后世界没有保持暂停");
+  assert.equal(afterClick.activeIn, "settingsModal", `点顶栏设置按钮后焦点不在设置面板内（${afterClick.activeIn}）`);
+  await wide.page.keyboard.press("Escape");
+  await wide.page.waitForFunction(
+    () => document.getElementById("settingsModal").classList.contains("hidden") && window.__ONEKNIFE_E2E__.meta().paused === false,
+    null,
+    { timeout: 5000 }
+  );
+
+  // 回到详情条，验证暂停下「拆解」两段式仍可用：第一次只进确认态，第二次真拆
+  await pressFor(wide.page, ".inventory-slot:not(.empty)", 700, true);
+  assert.equal((await sheetState(wide.page)).display, "flex", "五次长按没有重新打开详情条");
+  const sheetPauseAgain = await pauseState(wide.page);
+  assert.equal(sheetPauseAgain.paused, true, "重新打开详情条后世界没有暂停");
   // 暂停下「拆解」两段式仍可用：第一次只进确认态，第二次真拆
   await wide.page.locator("#itemSheetSalvage").click();
   await wide.page.waitForTimeout(200);
@@ -257,7 +376,7 @@ const inventoryState = (page) =>
   const salvaged = await pauseState(wide.page);
   assert.equal(salvaged.sheet, "none", "拆解后详情条没收起");
   assert.equal(salvaged.hasSword, false, "暂停下「拆解」没有真的拆掉装备");
-  assert.ok(salvaged.gold > sheetPause.gold, `拆解后金币没涨（${sheetPause.gold} → ${salvaged.gold}）`);
+  assert.ok(salvaged.gold > sheetPauseAgain.gold, `拆解后金币没涨（${sheetPauseAgain.gold} → ${salvaged.gold}）`);
   assert.equal(salvaged.paused, false, "拆解关条后世界仍暂停（永远冻住）");
 
   await wide.page.keyboard.down("d");
@@ -266,7 +385,7 @@ const inventoryState = (page) =>
   const resumed = await pauseState(wide.page);
   assert.equal(resumed.x !== salvaged.x || resumed.y !== salvaged.y, true, "关条后按 D 走不动（输入没恢复）");
   console.log(
-    `[item-sheet] D OK：开条 paused=true / 无遮罩 / 冻住怪物，K 旁路不解冻，暂停下两段式拆解 ${sheetPause.gold}→${salvaged.gold} 金币，关条后恢复走位`
+    `[item-sheet] D OK：开条 paused=true / 无遮罩 / 冻住怪物，O/K/B/顶栏点击均先收条再切面板，暂停下两段式拆解 ${sheetPause.gold}→${salvaged.gold} 金币，关条后恢复走位`
   );
 
   // F. 0.11.561：详情条开着时点顶栏「重置」两段确认 → 拆局必须把详情条一起收掉。

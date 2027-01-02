@@ -138,6 +138,14 @@ function closeReadPanels(exceptId = "") {
   }
 }
 
+// 0.11.566：物品详情条（z-index 26）打开时顶栏仍可点、快捷键也放行面板类动作；
+// 若设置 / 技能 / 图鉴 / 难度（z-index 10）直接在背后打开，焦点会被抢到被条盖住的按钮上，
+// 两层模态叠在一起（按 Esc 还会把条和面板一起关掉）。面板切换前先走完整关闭流程收起详情条，
+// 再由目标面板接管暂停与焦点（与 0.11.556 设置 ↔ 只读面板互斥同口径）。
+function closeSheetForPanel() {
+  if (document.body.classList.contains("sheet-open")) $("itemSheetClose")?.click();
+}
+
 function hideSettingsForPanel() {
   const settings = $("settingsModal");
   if (!settings || settings.classList.contains("hidden")) return;
@@ -153,6 +161,7 @@ function hideSettingsForPanel() {
 function toggleReadPanel(id) {
   const modal = $(id);
   if (!modal) return;
+  closeSheetForPanel();
   const willOpen = modal.classList.contains("hidden");
   if (willOpen) {
     hideSettingsForPanel();
@@ -174,6 +183,7 @@ function toggleBestiaryPanel() {
 
 function toggleSettingsPanel() {
   keybindCapture.action = null;
+  closeSheetForPanel();
   // 0.11.174：设置浮层盖住整个画面，不许与商店叠在一起。叠着的话 reason 会停在 "shop"，
   // 于是「设置开着」时提示写商店、喝药放行也照旧生效——玩家会以为是设置页在纵容。
   // 打开设置就先把店收掉（closeShop 自己会解冻），随后由设置自己接管 reason。
