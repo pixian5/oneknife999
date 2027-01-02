@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 17:08（0.11.567 文档预发布已提交，待双通道发布）
+> 更新时间：2027-01-02 17:18（0.11.567 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -19,16 +19,16 @@
 | 项           | 值                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 当前版本 | **0.11.567** |
-| 发布状态 | **文档预发布已提交（2027-01-02 17:08），待推送与双通道发布** |
+| 发布状态 | **已发布（2027-01-02 双通道，17:15；smoke 3/3，三端 drift 0）** |
 | 上轮发布 | 0.11.566（2027-01-02 双通道，16:00；smoke 3/3，三端 drift 0；腾讯云首次即过 `DEPLOY OK v0.11.566`，`gate=reuse sha=b9a750fd84fc`，备份 `/var/backups/yidao-0.11.565-20270102-155334.tar.gz`；Instabox 首轮 502→restore 8/8→重发 `DEPLOY PASS commit=b13d2dc0` 103/103，boot-history 54 版） |
-| 本轮发布 | 0.11.567（待双通道发布后回填：pre-push `release:e2e` / 腾讯云 / Instabox / `smoke:online` / 三端一致性；代码提交 `8834eff2`） |
+| 本轮发布 | 0.11.567（腾讯云首次即过：`DEPLOY OK v0.11.567`，http://43.142.248.245/，`gate=reuse sha=1ccb5ec45e21`，views=4，baselines 全 `0.11.566→0.11.567`，备份 `/var/backups/yidao-0.11.566-20270102-171507.tar.gz`；Instabox 首轮 502→restore checks=8 passed=8→重发 `DEPLOY PASS commit=4b3ecf74`，files=103 ok=103，boot-history 55 版；smoke 3/3） |
 | 本轮主题 | 物品详情条 `#itemSheet`（固定底部抽屉，z-index 26，inline `display:flex`，暂停 reason=`sheet`）打开时，画布直连按钮「前往出口 ▶」/「F 交互」仍露在条外可命中但绕过暂停守卫：旧 0.11.566 点前往出口直接换图 `ash_outskirts → pine_forest`，旧条仍 `flex` / `paused=true` / `bodyClasses="sheet-open paused"` 残留新图；点交互在 `collectDrops()` 暂停分支静默 return。现 `input.js` 新增 `denyPausedAction(allowShop = false)`（按顶层 `coveredPauseReason() || pauseState.reason` 给 `showToast(pauseHintFor(...), true)` 拒绝，`allowShop=true` 仅放行商店浮层下点交互关店），`runTravelAction()` 开头与 `#interactBtn` 点击先走守卫；扩写 `tests/ui-item-sheet.cjs` 场景 G（套件仍 157、单测仍 1006）；不改玩法/数值/存档格式/键位表/DOM 结构 |
-| 代码提交 | `8834eff2`（主修复 + 构建 + CHANGELOG + 扩写 `ui-item-sheet.cjs` 场景 G）+ 文档预发布提交（本次）+ 文档回填提交（仅文档，待发布后）；单测 1006/1006，首屏 76572B 余量 428B（WARN，硬下限 200B PASS）；全量 UI 157/157 复跑（2 workers 墙钟 1,339s / 合计 2,516s，零 flaky） |
+| 代码提交 | `8834eff2`（主修复 + 构建 + CHANGELOG + 扩写 `ui-item-sheet.cjs` 场景 G）+ `4b3ecf74`（文档预发布）+ 文档回填提交（仅文档）；单测 1006/1006，首屏 76572B 余量 428B（WARN，硬下限 200B PASS）；全量 UI 157/157 复跑（2 workers 墙钟 1,339s / 合计 2,516s，零 flaky） |
 | Tag | `v0.11.567`（→ `8834eff2`，本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.566（0.11.567 待发布）** |
+| 线上内容版本 | **0.11.567（腾讯云 + Instabox 均已发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
-| 三端一致性 | 待发布后回填（代码提交 `8834eff2`） |
+| 三端一致性 | 发布时点 `4b3ecf7` drift 0（tags 606，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
 | 首屏预算 | **76,572B / 77,000B**（6 请求 br 合计，0.11.567 本地 build 实测，余量 428B，低于 600B 预警线 WARN，硬下限 200B PASS） |
 | 开局三包 | **57,176B br**（3 请求合计，main 37,351B + vendor 17,782B + start 2,043B） |
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
