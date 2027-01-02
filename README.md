@@ -1,3 +1,13 @@
+### 0.11.567 当前开发进度（2027-01-02 17:08）
+
+**详情条打开时前往出口与交互按钮绕过暂停**。物品详情条 `#itemSheet`（固定底部抽屉，`z-index: 26`，inline `display:flex`，暂停 reason=`sheet`）打开时，画布直连按钮「前往出口 ▶」与「F 交互」仍露在条外且可命中（390×844 实测条 `top=722 h=123`，前往出口 `253,93 88×44`，交互 `69,424 48×44`），但 click 处理直接调用 `runTravelAction()` / `collectDrops()`，绕过键盘动作的暂停守卫：旧 0.11.566 点前往出口会直接换图（`ash_outskirts → pine_forest`），旧详情条仍 `display:flex`、`paused=true` 一起残留到新地图；点交互则在 `collectDrops()` 暂停分支静默 `return` 没有反馈。现 `game/src/input.js` 新增 `denyPausedAction(allowShop = false)`，按顶层 `coveredPauseReason() || pauseState.reason` 给 `showToast(pauseHintFor(...), true)` 拒绝；`runTravelAction()` 开头与 `#interactBtn` 点击先走守卫（`allowShop=true` 仅放行商店浮层下点交互关店）。扩写 `tests/ui-item-sheet.cjs` 场景 G 覆盖（`elementFromPoint` 命中按钮 → 点前往出口地图不变/条与暂停保留/`#travelConfirm` hidden/toast 含「物品详情」→ 点交互掉落不变且同样提示 → 关条后恢复换图）；套件仍 157、单测仍 1006；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、`check:doc-links` PASS、首屏 **76,572B / 77,000B（余量 428B，+82B，WARN 低于 600B 预警线，硬下限 200B PASS；开局三包 57,176B br，main 37,351B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-item-sheet` A–G 与 `ui-travel-entry` / `ui-travel-persist` / `ui-interact-key` / `ui-shop-pause` / `ui-pause-esc` / `ui-canvas-keys` 全 PASS、四档门禁 **PASS（wallMs 25,456ms / totalMs 96,585ms，收据 sha `1ccb5ec45e21`，历史 83 行；四档站点 133/130/108/132 diff 全 0，基线均 0.11.566 → 0.11.567）**、全量 UI **157/157 全绿（复跑，2 workers，墙钟 1,339s，单条耗时合计 2,516s，零 flaky；首跑 156/157 唯一红为 `skill-points-title` 并行 `waitForDeferredCss` 超时，单跑 PASS）**。
+
+**发布**：待本轮双通道发布完成后回填。
+
+[当前开发进度](docs/2027-01-02-1708-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1708-下一步待实现-豆包.md) ·
+[详情条打开时前往出口与交互按钮绕过暂停](docs/2027-01-02-1708-详情条打开时前往出口与交互按钮绕过暂停-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.566 当前开发进度（2027-01-02 15:46）
 
 **物品详情条打开时面板叠层与焦点穿透**。物品详情条 `#itemSheet`（固定底部抽屉，`z-index: 26`，inline `display:flex`，暂停 reason=`sheet`）打开时，顶栏仍可点击、键盘 O / K / B 也放行面板动作；`input.js` 的面板快捷键守卫按 `coveredPauseReason()` 只拦 `blessing` / `travel`，`toggleReadPanel(id)` 与 `toggleSettingsPanel()` 也没检查详情条是否开着，结果设置/技能/图鉴/难度面板（`z-index: 10`）在条背后被打开、焦点跳到被条盖住的模态按钮，一次 Esc 还会同时关掉两层（旧 0.11.565 探针 1440×900 实测 `PRESS_O` 后 `sheet="flex"`、`settingsHidden=false`、`settingsZ=10 < sheetZ=26`、`activeInSettings=true`、`bodyClasses="sheet-open paused"`，`ESC_AFTER_O` 两层一起关；K / B 同样）。现 `game/src/input.js` 新增 `closeSheetForPanel()`（检测到 `body.sheet-open` 时点击 `#itemSheetClose` 走完整 `closeItemSheet()` 清理），并在 `toggleReadPanel(id)`、`toggleSettingsPanel()` 开头调用，键盘与顶栏入口统一「先完整收条再切面板」，由目标面板接管暂停与焦点；扩写 `tests/ui-item-sheet.cjs` 场景 D 验证 O/K/B/顶栏点击四种切换与焦点归属（每次仅目标面板可见、`paused=true`、焦点在目标模态内、Esc 只关一层并解冻，然后两段式拆解仍可用），旧 0.11.172「K 旁路不解冻」契约同步改为新口径；套件仍 157、单测仍 1006；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
