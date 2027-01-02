@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 13:24（0.11.563 已发布）
+> 更新时间：2027-01-02 13:15（0.11.563 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -21,14 +21,14 @@
 | 当前版本     | **0.11.563** |
 | 发布状态     | **已发布（2027-01-02 双通道，13:24；smoke 3/3，三端 drift 0）** |
 | 上轮发布     | 0.11.562（2027-01-02 双通道，12:40；smoke 3/3，三端 drift 0；腾讯云备份 `/var/backups/yidao-0.11.561-20270102-123411.tar.gz`，门禁复用 `gate=reuse sha=c6d299cc9207` 四档 diff 全 0、历史 77 行；Instabox 首轮 502→restore 8/8→重发 `DEPLOY PASS commit=99026093` 103/103，boot-history 50 版） |
-| 本轮发布     | 待双通道发布后回填 |
+| 本轮发布     | 0.11.563（腾讯云首次即过：`DEPLOY OK v0.11.563`，http://43.142.248.245/，`gate=reuse sha=b04999575f00`，views=4，baselines=0.11.562→0.11.563，备份 `/var/backups/yidao-0.11.562-20270102-131228.tar.gz`；Instabox 首轮即过 `DEPLOY PASS commit=934b885c`，files=103 ok=103，boot-history 51 版；smoke 3/3） |
 | 本轮主题     | 商店开着时重置清档，旧 `#shopCard` 商店面板残留职业选择页：`endRun()` 拆局清理漏了 `#shopCard`，`renderShopPanel()` 在 `state=null` 时直接 return；桌面端旧商店卡隔着 0.9 透明度 `#classModal` 仍清晰可读；现 `endRun()` 显式 `$("shopCard")?.classList.add("hidden")`；扩写 `tests/ui-shop-pause.cjs` F 段真实开店+两段重置+断言旧卡收起/新档不复活（旧 0.11.562 红灯于 F2、0.11.563 A–F 全 PASS；套件仍 157、单测仍 1006）；不改玩法/数值/存档格式/键位表/DOM 结构 |
-| 代码提交     | `f6e6d6b6`（主修复 + 构建 + CHANGELOG + 扩写 `ui-shop-pause.cjs` F 段）+ 文档预发布 + 文档回填提交（仅文档）；单测 1006/1006，首屏 76269B 余量 731B；全量 UI 157/157（2 workers 墙钟 843s / 合计 1,573s，零 flaky） |
+| 代码提交     | `f6e6d6b6`（主修复 + 构建 + CHANGELOG + 扩写 `ui-shop-pause.cjs` F 段）+ `934b885c`（文档预发布）+ 文档回填提交（仅文档）；单测 1006/1006，首屏 76269B 余量 731B；全量 UI 157/157（2 workers 墙钟 843s / 合计 1,573s，零 flaky） |
 | Tag          | `v0.11.563`（→ `f6e6d6b6`，本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒）                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 线上内容版本 | **0.11.563（腾讯云 + Instabox 均已发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| 三端一致性   | 发布时点 待回填（tags 602，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
+| 三端一致性   | 发布时点 `934b885` drift 0（tags 602，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
 | 首屏预算     | **76,269B / 77,000B**（6 请求 br 合计，0.11.563 本地 build 实测，余量 731B） |
 | 开局三包     | **56,939B br**（3 请求合计，main 37,114B + vendor 17,782B + start 2,043B） |
 

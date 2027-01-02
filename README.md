@@ -3,7 +3,7 @@
 **商店开着时重置清档，旧 `#shopCard` 商店面板残留职业选择页**。`endRun()` 拆局清理清单漏了 `#shopCard`，而 `renderShopPanel()` 在 `state=null` 时直接 `return` 不会自己隐藏；桌面端 `body.class-pending` 只在窄屏隐藏侧栏，旧商店卡（`display:block`，宽 328px）隔着 0.9 透明度的 `#classModal`（z-index 10）整列「城镇杂货商 / 药水 / 买满药水 / 重铸 / 关闭」仍清晰可读。现 `endRun()` 显式 `$("shopCard")?.classList.add("hidden")`；扩写 `tests/ui-shop-pause.cjs` 新增 F 段 `runResetWithShop()`（真实开店 → 顶栏两段重置 → 断言旧商店卡收起 / 职业选择页可见 / 暂停清空 / 存档清空 → 真实点战士开局旧商店卡不复活），旧 0.11.562 红灯于 F2、0.11.563 A–F 全 PASS（套件仍 157，单测仍 1006）；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
 单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,269B / 77,000B（余量 731B；开局三包 56,939B br，main 37,114B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-shop-pause` A–F 全 PASS、四档门禁 **PASS（wallMs 13,294ms / totalMs 50,598ms，收据 sha `b04999575f00`，历史 79 行；1280×800/320×480/844×390 diff 0，390×844 hud 多 1 个 `@body` 末站哨兵站，新增 0 / 消失 0 / 漏站变化 0）**、全量 UI **157/157 全绿（2 workers，墙钟 843s，单条合计 1,573s，零 flaky）**。
 
-**发布**：待回填。
+**发布**：2027-01-02 双通道已发布（13:15 腾讯云首次即过，备份 `/var/backups/yidao-0.11.562-20270102-131228.tar.gz`，`gate=reuse sha=b04999575f00`；Instabox 首轮即过 `DEPLOY PASS commit=934b885c` 103/103，boot-history 51 版）；`smoke:online` 3/3 PASS；三端 `THREE-END | gitcode 934b885 | github 934b885 | local 934b885 | version ok | tags ok | drift 0`（tags 602，workflow=0）。
 
 [当前开发进度](docs/2027-01-02-1307-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1307-下一步待实现-豆包.md) ·
 [商店开着时重置清档旧商店卡残留职业选择页](docs/2027-01-02-1307-商店开着时重置清档旧商店卡残留职业选择页-豆包.md) · [文档索引](文档索引.md)
