@@ -1,3 +1,13 @@
+### 0.11.555 当前开发进度（2027-01-02 08:00）
+
+**离开深层后区域导航残留深层节点修复**。`render-hud.js` 的 `renderRegion()` 主线分支用 `setHtml` / `setText` 缓存 HTML 与关卡行，深层懒包 `paintAbyssRegion()` 却直接写 `listEl.innerHTML` / `tipEl.textContent` 绕过缓存；从主线进入深层再二次确认离开、回到同一张主线图且进度未变时，主线分支误判「没变」早退，DOM 残留深层三格（当前层 / 下一层 / 离开深层），`prependAbyssEntry()` 又把「继续深层」插进残留节点，区域导航主线地图节点数为 0。现深层落笔后同步作废 `htmlCache` / `textCache`，加过期异步回调守卫（`state.currentMapId !== map.id` 不落笔）；主线 `prependAbyssEntry()` 直接插入后也作废 `htmlCache`。新增 `tests/ui-region-return.cjs`（`test:ui:region-return`）覆盖主线 → 深层 → 离开返回 → 再进深层全过程（单测仍 1006，套件 152 → 153）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、首屏 **76,170B / 77,000B（余量 830B，+79B；开局三包 56,833B br，main 37,008B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-region-return` / `ui-abyss-leave` / `ui-abyss-reenter` PASS、四档门禁 **首跑 390×844 偶发 1 个 @body 临时站 PASS → 复跑 diff 全 0（wallMs 12,679ms / totalMs 47,931ms，站点保持 133/130/108/132，收据 sha `e1fadf93cf07`，历史 69 行）**、全量 UI **153/153 全绿（2 workers，墙钟 805s，单条合计 1,498s，零 flaky）**。
+
+**发布**：待双通道发布后回填。
+
+[当前开发进度](docs/2027-01-02-0800-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0800-下一步待实现-豆包.md) ·
+[离开深层后区域导航残留深层节点修复](docs/2027-01-02-0800-离开深层后区域导航残留深层节点修复-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.554 当前开发进度（2027-01-02 07:15）
 
 **深层离开祝福张数按叠层统计 + 三选一期间禁止叠开技能面板**。`abyss-region.js` 的 `abyssLeaveLossText()` 原先取 `blessings.length`（祝福种类数），`tough×2 + edge×1 + haste×1` 实际 4 层却报「本趟 3 张祝福清空」，与三选一页脚、深层尽头按 `stacks` 求和的口径打架；现按叠层总数求和（缺 `stacks` 旧档按 1 张兜底），0 张文案不变。`input.js` 的三选一快捷键守卫原先只挡 `B / O / P`，漏了 `K`（`skillUpgrade`）：按 `K` 会把技能面板开在三选一面板后面，选完卡后 `finally` 的 `setPaused(false)` 被 `coveredPauseReason()` 认领为 `panel`，世界保持暂停、技能面板突然露出来；现守卫补上 `skillUpgrade`，按 `K` 立即 toast「先选一张深层祝福」。`tests/ui-abyss-leave.cjs` A3 改为断言 4 张，`tests/ui-abyss-choice.cjs` 场景 3 补按 `K` / `Esc` / 选卡后的技能面板与暂停断言；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。

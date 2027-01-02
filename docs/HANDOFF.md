@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 07:33（0.11.554 已发布）
+> 更新时间：2027-01-02 08:05（0.11.555 待发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.554**                                                                         |
-| 发布状态     | **已发布（2027-01-02 双通道，07:33；smoke 3/3，三端 drift 0）** |
-| 上轮发布     | 0.11.553（2027-01-02 双通道，smoke 3/3、三端 drift 0；腾讯云备份 `/var/backups/yidao-0.11.552-20270102-064955.tar.gz`，Instabox 首轮 502→restore 8/8→重发 103/103，boot-history 41 版） |
-| 本轮发布     | 0.11.554（腾讯云 DEPLOY OK 备份 `/var/backups/yidao-0.11.553-20270102-073116.tar.gz`，门禁复用收据 sha `a8b5596ecd47` 四档 diff 全 0；Instabox 首轮即过 DEPLOY PASS commit `2bfb677f` 103/103，boot-history 42 版；smoke 3/3） |
-| 本轮主题     | 深层离开祝福张数按叠层统计 + 三选一期间禁止叠开技能面板：`abyss-region.js` `abyssLeaveLossText()` 从 `blessings.length` 改为按 `stacks` 求和（缺 `stacks` 按 1 张，0 张文案不变，与三选一页脚 / 尽头结算同源）；`input.js` 的祝福快捷键守卫补 `skillUpgrade`（`K`），按 `K` 立即提示「先选一张深层祝福」；`tests/ui-abyss-leave.cjs` A3 断言 4 张，`tests/ui-abyss-choice.cjs` 场景 3 补按 `K` / `Esc` / 选卡后的技能面板与暂停断言；单测仍 1006、套件仍 152；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
-| 代码提交     | `8786d4e9`（0.11.554 主修复；文档 `2bfb677f`；单测 1006/1006，首屏 76091B 余量 909B；全量 UI 152/152，2 workers 墙钟 832s，零 flaky） |
-| Tag          | `v0.11.554`（→ `8786d4e9`，本地 + GitCode + GitHub 镜像同名） |
+| 当前版本     | **0.11.555**                                                                         |
+| 发布状态     | **待双通道发布（2027-01-02 08:05 前完成）** |
+| 上轮发布     | 0.11.554（2027-01-02 双通道，07:33；smoke 3/3、三端 drift 0；腾讯云备份 `/var/backups/yidao-0.11.553-20270102-073116.tar.gz`，Instabox 首轮即过 103/103，boot-history 42 版） |
+| 本轮发布     | 0.11.555（待发布后回填腾讯云备份、门禁收据、Instabox commit / boot-history、smoke） |
+| 本轮主题     | 离开深层后区域导航残留深层节点修复：`render-hud.js` `renderRegion()` 深层分支 `paintAbyssRegion()` 直接写 `innerHTML` / `textContent` 绕过 `setHtml` / `setText` 缓存，离开深层回到同一张主线图且进度未变时主线分支早退，DOM 残留深层三格 + `prependAbyssEntry()` 把「继续深层」插进残留节点；现深层落笔后 `htmlCache.delete` / `textCache.delete`，动态 import 回调补 `state.currentMapId === map.id` 守卫，主线 `prependAbyssEntry()` 后也 `htmlCache.delete`；新增 `tests/ui-region-return.cjs`（`test:ui:region-return`，套件 152→153、单测仍 1006）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
+| 代码提交     | `94b7ed1e`（0.11.555 主修复；文档待提交；单测 1006/1006，首屏 76170B 余量 830B；全量 UI 153/153，2 workers 墙钟 805s，零 flaky） |
+| Tag          | `v0.11.555`（→ `94b7ed1e`，本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.554（腾讯云 + Instabox 均已发布）** |
+| 线上内容版本 | **0.11.555（待双通道发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | 发布时点 `2bfb677` drift 0（tags 593，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
-| 首屏预算     | **76,091B / 77,000B**（6 请求 br 合计，0.11.554 本地 build 实测，余量 909B） |
-| 开局三包     | **56,786B br**（3 请求合计，main 36,961B + vendor 17,782B + start 2,043B） |
+| 三端一致性   | 待发布后回填（发布时点 `check-three-end` 与回填提交后复跑） |
+| 首屏预算     | **76,170B / 77,000B**（6 请求 br 合计，0.11.555 本地 build 实测，余量 830B） |
+| 开局三包     | **56,833B br**（3 请求合计，main 37,008B + vendor 17,782B + start 2,043B） |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
