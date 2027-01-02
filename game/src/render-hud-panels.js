@@ -254,8 +254,13 @@ function checkCampaignClear() {
   clearWatch.seen = true;
   writeClearFlag(true);
   campaignPanelPending = true;
+  const campaignState = state;
   import("./campaign-clear-panel.js")
-    .then((module) => module.show(state))
+    .then((module) => {
+      // 0.11.557：懒包加载期间可能已重置/换局，过期回调不能把旧局通关庆典弹到新档上。
+      if (state !== campaignState) return;
+      return module.show(campaignState);
+    })
     .catch((error) => console.warn("[oneknife999] 通关庆典加载失败：", error))
     .finally(() => {
       campaignPanelPending = false;
@@ -302,8 +307,13 @@ function checkAbyssApex() {
   apexWatch.seen = true;
   writeFlag(APEX_FLAG, true);
   apexPanelPending = true;
+  const apexState = state;
   import("./abyss-apex-panel.js")
-    .then((module) => module.show(state))
+    .then((module) => {
+      // 0.11.557：同通关庆典——加载期间重置/换局后，旧局的 F330 庆典不能弹进新档。
+      if (state !== apexState) return;
+      return module.show(apexState);
+    })
     .catch((error) => console.warn("[oneknife999] 深渊尽头庆典加载失败：", error))
     .finally(() => {
       apexPanelPending = false;
@@ -1324,8 +1334,14 @@ function renderAbyssBlessings() {
   ) {
     abyssOfferPending = true;
     const offerFloor = floor;
+    const offerRun = run;
     import("./abyss-blessing-panel.js")
-      .then((module) => module.offer(state, offerFloor))
+      .then((module) => {
+        // 0.11.557：懒包加载期间可能已离开深层并开了新行程，旧行程的回调不能拿新行程的祝福
+        // 弹旧层三选一（实测 F10 离开再进 F11 时会弹出「第 10 层 · 三选一」）。
+        if (state?.abyssRun !== offerRun) return;
+        return module.offer(state, offerFloor);
+      })
       .catch(console.error)
       .finally(() => {
         abyssOfferPending = false;

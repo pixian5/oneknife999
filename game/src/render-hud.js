@@ -790,9 +790,14 @@ function renderRegion() {
   // （abyssProgress.unlocked = clearedMaps >= 100），只看 abyssBest 会给出一个「点了被拒」的假入口——
   // 实测：99/100 的存档带 abyssBest=27 时点进去只会弹「需通关百图后解锁」。
   if (state.abyssBest && clearedMapCount(state.mapProgress) >= 100) {
+    const regionState = state;
+    const regionMapId = map.id;
     void import("./abyss-region.js")
       .then((m) => {
-        m.prependAbyssEntry($("regionList"), state.abyssBest, state.mapProgress);
+        // 0.11.557：加载期间可能已重置开新档或切走地图，过期回调不能再把旧档/旧图的「继续深层」
+        // 插入当前区域导航（实测重置后新档会凭空多出「下一层 F01 / 最深 F00」的假入口）。
+        if (state !== regionState || String(state?.currentMapId || "") !== regionMapId) return;
+        m.prependAbyssEntry($("regionList"), regionState.abyssBest, regionState.mapProgress);
         // 0.11.555：prependAbyssEntry 直接 insertAdjacentHTML，同样绕过了 htmlCache；
         // 作废缓存，避免 DOM 已有「继续深层」而缓存仍记着纯主线 HTML、后续误判「没变」不重绘。
         htmlCache.delete($("regionList"));
