@@ -799,6 +799,8 @@ export function setupInput() {
   // 样式写在 index.html 内联，不依赖延迟 CSS；显示状态用 inline display 控制，首帧就可靠。
   const itemSheet = $("itemSheet");
   let sheetItemId = "";
+  // 0.11.570：记住详情条的附加说明（套装 / 强化继承 / 深层档位），强化后重绘时原样保留。
+  let sheetSlotNote = "";
 
   const sheetItem = () => (state.inventory || []).find((entry) => entry.id === sheetItemId) || null;
   // 0.11.172：详情条盖住画布 24%–64%（390×844 123/405、320×568 123/190 实测），但世界照跑——
@@ -828,6 +830,7 @@ export function setupInput() {
   const resetSheetSalvage = () => handleSalvageIntent.clear();
   function closeItemSheet() {
     sheetItemId = "";
+    sheetSlotNote = "";
     resetSheetSalvage();
     if (itemSheet) {
       itemSheet.style.display = "none";
@@ -857,6 +860,7 @@ export function setupInput() {
   function openItemSheet(item, slotNote = "") {
     if (!item || !itemSheet) return;
     sheetItemId = item.id;
+    sheetSlotNote = slotNote;
     resetSheetSalvage();
     const isMaterial = item.slot === "material";
     $("itemSheetName").textContent = `${item.name}${item.enhance ? ` +${item.enhance}` : ""}`;
@@ -945,10 +949,11 @@ export function setupInput() {
     // 批量按钮的确认态交给 CSS（`.salvage-weak.confirming`），文案在 ::after 里。
     // 0.11.307：批量拆可能把详情条里那件一起拆掉——不关条就会留一张写着已消失装备的死面板
     // （「穿戴/拆解」都点不动），而且世界还停在暂停态。拆之前先收条。
+    // 0.11.570：单件「拆」同理（0.11.307 只修了批量分支，桌面侧栏在画布外仍可点格内「拆」，
+    // 拆掉条里那件后条照样挂着旧名字/战力、按钮全部失效）；两分支统一先收条再拆。
     onConfirm: (button) => {
-      if (!button.dataset.salvageWeak) return salvageItem(button.dataset.salvageId);
       closeItemSheet();
-      return salvageWeakItems();
+      return button.dataset.salvageWeak ? salvageWeakItems() : salvageItem(button.dataset.salvageId);
     }
   });
 
@@ -969,7 +974,15 @@ export function setupInput() {
       }
       return `再次点击「${EQUIPMENT_SLOTS[slot]?.label || slot}」强化 +${(item.enhance || 0) + 1}：消耗 ${fmtCount(quote.cost)} 金币，成功率 ${Math.round(quote.rate * 100)}%`;
     },
-    onConfirm: (button) => enhanceItem(button.dataset.equipSlot)
+    // 0.11.570：强化会改穿戴装备的有效战力与三围预览；详情条正开着时等懒包强化落地后
+    // 按同一条目重绘（条里「比当前穿戴 ±N / 装备后」不能继续显示强化前的旧数）。
+    onConfirm: (button) => {
+      enhanceItem(button.dataset.equipSlot)?.then(() => {
+        if (itemSheet?.style.display !== "flex") return;
+        const item = sheetItem();
+        if (item) openItemSheet(item, sheetSlotNote);
+      });
+    }
   });
 
   // 0.8.43：装备槽不再“点一下就扣钱强化”。首次点击只显示报价，3 秒内再点一次才执行，

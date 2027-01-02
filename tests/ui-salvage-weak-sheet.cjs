@@ -4,6 +4,8 @@
 // 而且世界一直停在暂停态——玩家必须自己找到关闭按钮才能继续。
 // 本用例锁三条契约：① 真拆之后详情条必须关掉（不是隐形，是 display 回 none）；② 世界不再暂停；
 // ③ 详情条里那件装备确实已进材料、金币到手（证明「关了条」不是因为根本没拆）。
+// 0.11.570 追加 D 段（桌面格内单件「拆」也要先收条）与 E 段（详情条开着强化穿戴装备后，
+// 条里的「比当前穿戴 / 装备后」必须按强化后的新数重绘，不能停在旧值）。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -137,6 +139,113 @@ const sheetState = (page) =>
       "B2 只该拆掉那件更弱的"
     );
 
+    // D 段（0.11.570）：桌面侧栏单件「拆」——详情条开着时拆掉条里那件，也必须先收条并解冻。
+    await page.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.player.gold = 100;
+      st.player.equipment = {
+        weapon: { id: "w-equipped", name: "身上长剑", slot: "weapon", quality: "white", color: "#cdd6d5", power: 60, desc: "测试" }
+      };
+      st.inventory = [
+        { id: "i-single-sword", name: "待拆长剑", slot: "weapon", quality: "white", color: "#cdd6d5", power: 90, desc: "测试" }
+      ];
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
+    await longPress(
+      page,
+      page.locator("#inventoryGrid .inventory-slot").first(),
+      () => document.querySelector("#itemSheet")?.style.display === "flex"
+    );
+    await page.waitForFunction(() => document.querySelector("#itemSheet")?.style.display === "flex", null, { timeout: 15000 });
+    await page.waitForTimeout(800);
+    const dOpened = await sheetState(page);
+    assert.equal(dOpened.title, "待拆长剑", "D1 详情条应显示待拆装备");
+    assert.equal(dOpened.paused, true, "D2 详情条打开时世界应暂停");
+    const singleSalvage = page.locator('[data-salvage-id="i-single-sword"]');
+    await singleSalvage.click();
+    await page.waitForFunction(() => document.querySelector('[data-salvage-id="i-single-sword"]')?.classList.contains("confirming"), null, {
+      timeout: 15000
+    });
+    assert.equal((await sheetState(page)).names.includes("待拆长剑"), true, "D3 第一次点击只是武装，不能拆");
+    await singleSalvage.click();
+    await page.waitForFunction(() => document.querySelector("#itemSheet")?.style.display !== "flex", null, { timeout: 15000 });
+    await page.waitForFunction(
+      () => !window.__ONEKNIFE_E2E__.testApi.state().inventory.some((item) => item.id === "i-single-sword"),
+      null,
+      {
+        timeout: 15000
+      }
+    );
+    const dAfter = await sheetState(page);
+    assert.equal(dAfter.display, "none", "D4 单件拆完详情条必须真的关掉");
+    assert.equal(dAfter.openClass, false, "D5 body 不能还挂着 sheet-open");
+    assert.equal(dAfter.paused, false, "D6 关条后世界不能再暂停");
+    assert.equal(dAfter.names.includes("待拆长剑"), false, "D7 那件装备应已拆掉");
+    assert.equal(dAfter.names.includes("黑铁矿石"), true, "D8 拆解奖励应进背包");
+    assert.ok(dAfter.gold > 100, "D9 拆解应给金币");
+
+    // E 段（0.11.570）：详情条开着时强化已穿戴装备——懒包强化落地后条里的对比/预览要一起刷新。
+    await page.evaluate(() => {
+      const st = window.__ONEKNIFE_E2E__.testApi.state();
+      st.player.gold = 1000;
+      st.player.equipment = {
+        weapon: { id: "w-equipped", name: "身上长剑", slot: "weapon", quality: "white", color: "#cdd6d5", power: 60, desc: "测试" }
+      };
+      st.inventory = [{ id: "i-strong", name: "更强的剑", slot: "weapon", quality: "white", color: "#cdd6d5", power: 90, desc: "测试" }];
+      window.__ONEKNIFE_E2E__.testApi.renderAll();
+    });
+    await longPress(
+      page,
+      page.locator("#inventoryGrid .inventory-slot").first(),
+      () => document.querySelector("#itemSheet")?.style.display === "flex"
+    );
+    await page.waitForFunction(() => document.querySelector("#itemSheet")?.style.display === "flex", null, { timeout: 15000 });
+    await page.waitForTimeout(800);
+    const eBefore = await page.evaluate(() => ({
+      meta: document.querySelector("#itemSheetMeta")?.textContent || "",
+      desc: document.querySelector("#itemSheetDesc")?.textContent || "",
+      paid: window.__ONEKNIFE_E2E__.testApi.state().player.gold
+    }));
+    assert.ok(eBefore.meta.includes("比当前穿戴 +"), "E1 强化前详情条应显示强化前对比");
+    const weaponSlot = page.locator('[data-equip-slot="weapon"]');
+    await weaponSlot.click();
+    await page.waitForFunction(() => document.querySelector('[data-equip-slot="weapon"]')?.classList.contains("confirming"), null, {
+      timeout: 15000
+    });
+    await weaponSlot.click();
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__.testApi.state().player.equipment.weapon?.enhance === 1, null, {
+      timeout: 15000
+    });
+    await page.waitForFunction((prev) => document.querySelector("#itemSheetMeta")?.textContent !== prev, eBefore.meta, { timeout: 15000 });
+    const eAfter = await page.evaluate(() => ({
+      meta: document.querySelector("#itemSheetMeta")?.textContent || "",
+      desc: document.querySelector("#itemSheetDesc")?.textContent || "",
+      display: document.querySelector("#itemSheet")?.style.display,
+      openClass: document.body.classList.contains("sheet-open"),
+      paused: !!window.__ONEKNIFE_E2E__.meta?.().paused,
+      gold: window.__ONEKNIFE_E2E__.testApi.state().player.gold
+    }));
+    assert.ok(eAfter.gold < eBefore.paid, "E2 强化应扣金币");
+    assert.equal(eAfter.display, "flex", "E3 强化后详情条应保持打开");
+    assert.equal(eAfter.openClass, true, "E4 body 应仍挂 sheet-open");
+    assert.equal(eAfter.paused, true, "E5 详情条仍开时世界应保持暂停");
+    assert.notEqual(eAfter.meta, eBefore.meta, "E6 强化后「比当前穿戴」必须刷新");
+    // 关条再重开，拿全新渲染结果与刷新后的条逐字对比，证明显示的是强化后的新数而不是任意变化。
+    await page.locator("#itemSheetClose").click();
+    await longPress(
+      page,
+      page.locator("#inventoryGrid .inventory-slot").first(),
+      () => document.querySelector("#itemSheet")?.style.display === "flex"
+    );
+    await page.waitForFunction(() => document.querySelector("#itemSheet")?.style.display === "flex", null, { timeout: 15000 });
+    const eReopen = await page.evaluate(() => ({
+      meta: document.querySelector("#itemSheetMeta")?.textContent || "",
+      desc: document.querySelector("#itemSheetDesc")?.textContent || ""
+    }));
+    assert.equal(eAfter.meta, eReopen.meta, "E7 刷新后的对比数值应与重新打开一致");
+    assert.equal(eAfter.desc, eReopen.desc, "E8 刷新后的三围预览应与重新打开一致");
+    await page.locator("#itemSheetClose").click();
+
     // C 段：触屏同路径（长按开条 → 两下拆弱）。
     const touch = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
     touch.on("pageerror", (error) => errors.push(error.message));
@@ -189,7 +298,7 @@ const sheetState = (page) =>
     assert.equal(c.paused, false, "C2 触屏路径世界应恢复");
 
     assert.deepEqual(errors, [], "不应有页面报错");
-    console.log("PASS ui-salvage-weak-sheet A1-A9 B1-B2 C1-C2");
+    console.log("PASS ui-salvage-weak-sheet A1-A9 B1-B2 D1-D9 E1-E8 C1-C2");
   } finally {
     await browser.close();
   }
