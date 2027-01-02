@@ -77,6 +77,9 @@ function startPanelLoad(retry = false) {
         panelFailed = true;
         // 7 个按钮都已在 HTML 中预置；body 类统一显隐，隐藏面板里的等打开后自然可见。
         document.body.classList.add("panel-failed");
+        // 0.11.565：若失败期间正好挂着换图确认（reason=travel 暂停已生效），必须把预置确认层亮出来，
+        // 否则暂停遮罩被抑制 + 确认层 hidden，玩家会卡在看不见任何入口的暂停里。
+        if (pendingPanels.get("renderTravelConfirm")?.[0]?.exit) $("travelConfirm")?.classList.remove("hidden");
       }
       throw error;
     });
@@ -99,6 +102,9 @@ function requestPanel(name, ...args) {
   pendingPanels.set(name, args);
   if (panelFailed) {
     if (name === "renderShopPanel" && state?.shopOpen) $("shopCard")?.classList.remove("hidden");
+    // 0.11.565：换图确认层靠懒包渲染文字；两次加载都失败时把预置的确认层亮出来，
+    // 里面有「面板加载失败，点此重试」按钮与取消/仍要进入，避免 reason=travel 暂停后屏幕无任何入口。
+    if (name === "renderTravelConfirm" && args[0]?.exit) $("travelConfirm")?.classList.remove("hidden");
     return;
   }
   if (panelPromise || panelArmed || panelRetryTimer) return;
@@ -122,6 +128,9 @@ export function renderInventory() {
   requestPanel("renderInventory");
 }
 export function renderTravelConfirm(pending = null) {
+  // 0.11.565：收起确认层立即摘 DOM（懒包未加载/失败时同样生效，coveredPauseReason 靠它判闭层）；
+  // 懒包到位后还会重放一次 renderTravelConfirm(null) 补内部清理，不会产生副作用。
+  if (!pending) $("travelConfirm")?.classList.add("hidden");
   requestPanel("renderTravelConfirm", pending);
 }
 export function renderKeybindPanel() {

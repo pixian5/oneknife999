@@ -97,7 +97,9 @@ const PAUSE_HINTS = {
   settings: "键位设置开着：按 Esc 或点「关闭」回到战斗",
   panel: "面板开着：按 Esc 或点面板上的「关闭」收起继续",
   shop: () => `商店开着：按 Esc 或按 ${keyLabel("pickup")}（点「关闭」）离店继续`,
-  sheet: "物品详情开着：按 Esc 或点「关闭」收起继续"
+  sheet: "物品详情开着：按 Esc 或点「关闭」收起继续",
+  // 0.11.565：换图确认层没有暂停遮罩，退路是弹层按钮或 Esc 取消。
+  travel: "换图确认开着：点按钮或按 Esc"
 };
 function pauseHintFor(reason) {
   const hint = PAUSE_HINTS[reason];
@@ -364,12 +366,15 @@ export function setupInput() {
     // 0.11.532：深层三选一没有退路（面板无关闭键、Esc 被捕获），此时按 B / O / 暂停键不能把图鉴、设置或暂停盖上；
     // 尤其设置入口会接管暂停 reason，关闭时可能把祝福面板留在画面上却解冻世界。与 T 等动作同一句提示。
     // 0.11.554：K（技能面板）同属只读面板，原先漏挡：技能面板会开在三选一后面，选完卡才突然露出来并停在 panel 暂停。
+    // 0.11.565：换图确认层（travel）同理——它 z-index 15 盖住画面，面板类按键不能绕过暂停守卫在背后开面板，
+    // 否则设置/技能面板会叠在确认层后面并被焦点陷阱当成最上层（实测按 O 开设置、焦点被抢走）。
+    const modalCover = coveredPauseReason();
     if (
       (action === "bestiary" || action === "settings" || action === "pause" || action === "skillUpgrade") &&
-      coveredPauseReason() === "blessing"
+      (modalCover === "blessing" || modalCover === "travel")
     ) {
-      // 0.11.536：同上，三选一的退路提示也要立即显示，否则玩家连按几个键都看不到原因。
-      showToast(pauseHintFor("blessing"), true);
+      // 0.11.536：同上，退路提示也要立即显示，否则玩家连按几个键都看不到原因。
+      showToast(pauseHintFor(modalCover), true);
       return;
     }
     if (action === "attack") normalAttack();

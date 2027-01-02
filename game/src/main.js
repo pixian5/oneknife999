@@ -317,7 +317,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.564";
+const CURRENT_APP_VERSION = "0.11.565";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -2872,6 +2872,9 @@ export function tryTravel(exit) {
       targetLevelMin: target.levelMin
     });
     renderTravelConfirm({ exit, target });
+    // 0.11.565：换图确认层是模态对话框，打开期间世界必须暂停（旧版玩家读弹窗时怪还在打人，
+    // 按 D / X / 技能也照样生效）。暂停原因单独记 travel，遮罩本身盖住画面，不再叠暂停遮罩。
+    setPaused(true, "travel");
     return;
   }
   doTravel(exit, target);
@@ -2917,6 +2920,8 @@ export function confirmTravel() {
   logInfo("travel", "confirmAccept", { to: exit.target, level: state.player.level });
   // 0.11.560：doTravel 只切图不收确认层；不在这里关掉，遮罩会留在新地图上挡死整屏点击。
   renderTravelConfirm(null);
+  // 0.11.565：确认层收起后同步解除 travel 暂停（render-hud.renderTravelConfirm(null) 已立即摘 DOM）。
+  setPaused(false);
   doTravel(exit, MAPS[exit.target]);
 }
 
@@ -2926,6 +2931,8 @@ export function cancelTravel() {
   logInfo("travel", "confirmCancel", { to: exit.target });
   pendingTravel = null;
   renderTravelConfirm(null);
+  // 0.11.565：同确认路径，收起确认层就解除 travel 暂停，否则取消后世界永远冻住。
+  setPaused(false);
   // 把玩家弹回安全方向
   state.player.x = Math.max(60, exit.x - 80);
   showToast("已取消进入");
@@ -3585,7 +3592,8 @@ export function update(dt) {
 // reason 落在“盖住画面的弹层”里时不显示暂停覆盖层：设置（0.8.45）与只读面板（0.11.45）。
 // 0.11.171：商店打开时也暂停世界（浮层自己盖着画面），同样不弹暂停遮罩。
 // 0.11.172：物品详情条同理（它盖住画布下半截，弹暂停遮罩会盖住条本身）。
-const PAUSE_OVERLAY_SUPPRESSED_REASONS = new Set(["settings", "panel", "shop", "sheet"]);
+// 0.11.565：换图确认层（reason=travel）同样由自身盖住画面。
+const PAUSE_OVERLAY_SUPPRESSED_REASONS = new Set(["settings", "panel", "shop", "sheet", "travel"]);
 
 // 0.11.174：同一个时刻只认「最上面那一层」为暂停原因。
 // 之前只挡住了商店 / 详情条（0.11.171 / 0.11.172），但浮层是可以叠的：商店开着再打开设置，
@@ -3600,6 +3608,8 @@ export function coveredPauseReason() {
   // 面板没有关闭/跳过，玩家此时按 T 只会看到「游戏已暂停：点一下画布或按 Esc」——
   // 那两条退路对这个面板都不成立（Esc 被面板捕获、画布被面板盖住），提示必须改口。
   if (!$("abyssBlessingModal")?.classList.contains("hidden")) return "blessing";
+  // 0.11.565：低等级换图确认层也是模态遮罩；它开着时不得被背后弹层或 setPaused(false) 越过解冻。
+  if (!$("travelConfirm")?.classList.contains("hidden")) return "travel";
   if (!$("settingsModal")?.classList.contains("hidden")) return "settings";
   if (
     !$("skillModal")?.classList.contains("hidden") ||
@@ -3686,7 +3696,8 @@ export function setPaused(paused, reason = "manual") {
     lastTime = performance.now();
     // 0.11.45：只读面板（技能/图鉴）开关频繁，恢复时不弹“继续游戏”，免得盖住玩家刚点的按钮。
     // 0.11.171：关店同理——刚买完东西的提示还在队列里，再弹一条“继续游戏”只会盖掉它。
-    if (previousReason !== "panel" && previousReason !== "shop" && previousReason !== "sheet") showToast("继续游戏");
+    if (previousReason !== "panel" && previousReason !== "shop" && previousReason !== "sheet" && previousReason !== "travel")
+      showToast("继续游戏");
   }
   return pauseState.paused;
 }

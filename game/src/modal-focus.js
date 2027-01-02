@@ -11,7 +11,9 @@
 //   - 浮层开着时捕获阶段拦 Tab / Shift+Tab：在浮层内的可聚焦元素之间循环。
 //
 // 只处理 Tab 与焦点复位，Escape / 点击遮罩关闭仍走 input.js 原有路径，避免两套逻辑打架。
-const MODAL_IDS = ["classModal", "bestiaryModal", "settingsModal", "skillModal", "difficultyModal", "abyssBlessingModal"];
+// 0.11.565：换图确认层（travelConfirm，低等级进高压图时弹出）同样是 aria-modal 对话框，
+// 加入焦点陷阱，避免 Tab 跑到顶栏/动作条、焦点留在 body 导致键盘用户无法用 Enter 确认或取消。
+const MODAL_IDS = ["classModal", "bestiaryModal", "settingsModal", "skillModal", "difficultyModal", "abyssBlessingModal", "travelConfirm"];
 
 // 0.11.471：物品详情条不走 `.hidden` 类，它用 inline `display` 开关（见 input.js closeItemSheet）。
 // 单独观察它的 style 属性，打开判定为 computed display !== "none"。

@@ -195,6 +195,133 @@ async function runConfirmDismissScenario(browser) {
   }
 }
 
+async function runConfirmPauseScenario(browser) {
+  // 0.11.565：低等级换图确认层是 aria-modal 对话框，打开期间必须真正暂停世界并接管焦点：
+  // 旧版确认层开着时 paused=false、焦点留在 body、按 D 角色仍会走、Tab 能跑到顶栏、按 O 还能在背后开设置。
+  // 这里锁住：暂停（且不弹暂停遮罩）、焦点落入对话框、移动/面板快捷键失效、Tab 圈在对话框内、
+  // Esc 取消后恢复跑动、点「仍要进入」换图后同样解除暂停。
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__, null, { timeout: 30000 });
+    await page.locator('[data-class="warrior"]').click();
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
+    const catalog = await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog());
+    const current = catalog[30];
+    const next = catalog[31];
+    const save = await readSave(page);
+    assert.ok(save, "选职业后应有存档");
+    save.currentMapId = current.id;
+    save.stageNumber = current.stageNumber;
+    save.player.level = 1;
+    save.player.visitedMaps = { [current.id]: true };
+    save.mapProgress = {
+      [current.id]: { need: current.need, kills: current.need, bossDefeated: true, completed: true, rewardClaimed: false }
+    };
+    await page.evaluate(([key, payload]) => localStorage.setItem(key, JSON.stringify(payload)), [SAVE_KEY, save]);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__ && window.__ONEKNIFE_E2E__.snapshot(), null, { timeout: 30000 });
+    await page.waitForFunction(() => document.documentElement.dataset.hudPanels === "1", null, { timeout: 15000 });
+    await waitForDeferredCss(page);
+    const xBefore = (await snapshot(page)).player.x;
+
+    await page.keyboard.press("t");
+    await page.locator("[data-travel-ok]").waitFor({ state: "visible", timeout: 5000 });
+    const opened = await page.evaluate(() => ({
+      paused: window.__ONEKNIFE_E2E__.meta().paused,
+      pausedClass: document.body.classList.contains("paused"),
+      pauseOverlayHidden: document.getElementById("pauseOverlay").classList.contains("hidden"),
+      prompt: window.__ONEKNIFE_E2E__.snapshot().travelPrompt
+    }));
+    assert.equal(opened.prompt, next.id, "低等级跨图应进入确认态");
+    assert.equal(opened.paused, true, "换图确认层打开时世界必须暂停（旧版 paused=false，怪会继续打人）");
+    assert.equal(opened.pausedClass, true, "body 应带 paused 类，冻结动作栏与 CSS 动效");
+    assert.equal(opened.pauseOverlayHidden, true, "确认层自身已盖住画面，不应再叠暂停遮罩");
+
+    await page.waitForFunction(() => document.getElementById("travelConfirm").contains(document.activeElement), null, { timeout: 5000 });
+    const focusFirst = await page.evaluate(() => {
+      const el = document.activeElement;
+      return { cancel: el?.hasAttribute("data-travel-cancel"), ok: el?.hasAttribute("data-travel-ok") };
+    });
+    assert.ok(focusFirst.cancel || focusFirst.ok, "确认层打开后焦点应落入对话框按钮");
+
+    // 暂停期间按 D 不能移动角色（旧版会走 30+px 穿过模态遮罩）。
+    await page.keyboard.down("d");
+    await page.waitForTimeout(350);
+    await page.keyboard.up("d");
+    const xAfter = (await snapshot(page)).player.x;
+    assert.ok(Math.abs(xAfter - xBefore) < 1, `换图确认层打开时角色不应移动（旧版 dx=${Math.round(xAfter - xBefore)}）`);
+
+    // 面板快捷键不能在确认层背后偷开面板，也不能把焦点抢出对话框。
+    for (const [key, id] of [
+      ["o", "settingsModal"],
+      ["k", "skillModal"],
+      ["b", "bestiaryModal"]
+    ]) {
+      await page.keyboard.press(key);
+      const state = await page.evaluate(
+        (panelId) => ({
+          hidden: document.getElementById(panelId).classList.contains("hidden"),
+          inDialog: document.getElementById("travelConfirm").contains(document.activeElement),
+          paused: window.__ONEKNIFE_E2E__.meta().paused
+        }),
+        id
+      );
+      assert.equal(state.hidden, true, `换图确认层打开时按 ${key.toUpperCase()} 不应在背后打开 ${id}`);
+      assert.equal(state.inDialog, true, `换图确认层打开时按 ${key.toUpperCase()} 不应把焦点抢出对话框`);
+      assert.equal(state.paused, true, "确认层背后的暂停不应被面板快捷键解除");
+    }
+
+    // Tab / Shift+Tab 只在确认层两个按钮间循环。
+    const seen = new Set();
+    for (let i = 0; i < 3; i += 1) {
+      await page.keyboard.press("Tab");
+      const active = await page.evaluate(() => {
+        const el = document.activeElement;
+        return {
+          inDialog: document.getElementById("travelConfirm").contains(el),
+          label: el?.hasAttribute("data-travel-ok") ? "ok" : el?.hasAttribute("data-travel-cancel") ? "cancel" : "other"
+        };
+      });
+      assert.equal(active.inDialog, true, "换图确认层打开时 Tab 跑出了对话框");
+      seen.add(active.label);
+    }
+    assert.ok(seen.has("ok") && seen.has("cancel"), "Tab 应能在「取消」与「仍要进入」之间循环");
+
+    // Esc 取消：收起确认层并恢复跑动。
+    await page.keyboard.press("Escape");
+    await page.locator("#travelConfirm").waitFor({ state: "hidden", timeout: 3000 });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__.meta().paused === false, null, { timeout: 3000 });
+    const cancelled = await snapshot(page);
+    assert.equal(cancelled.currentMapId, current.id, "取消后应留在当前地图");
+    assert.equal(cancelled.travelPrompt, null, "取消后待确认出口应清空");
+    assert.equal(await page.evaluate(() => document.body.classList.contains("paused")), false, "取消后不应残留 body.paused");
+
+    // 再次打开并确认：换图后暂停必须解除，不能把玩家冻结在新地图。
+    await page.keyboard.press("t");
+    await page.locator("[data-travel-ok]").waitFor({ state: "visible", timeout: 5000 });
+    assert.equal(await page.evaluate(() => window.__ONEKNIFE_E2E__.meta().paused), true, "再次打开确认层仍应暂停");
+    await page.locator("[data-travel-ok]").click();
+    await page.waitForFunction((previousMapId) => window.__ONEKNIFE_E2E__?.snapshot()?.currentMapId !== previousMapId, current.id, {
+      timeout: 5000
+    });
+    await page.waitForFunction(() => window.__ONEKNIFE_E2E__.meta().paused === false, null, { timeout: 3000 });
+    await page.locator("#travelConfirm").waitFor({ state: "hidden", timeout: 3000 });
+    const after = await snapshot(page);
+    assert.equal(after.currentMapId, next.id, "确认后应切到下一张地图");
+    assert.equal(after.travelPrompt, null, "确认后待确认出口应清空");
+    assert.equal(await page.evaluate(() => document.body.classList.contains("paused")), false, "确认换图后不应残留暂停态");
+    assert.deepEqual(errors, [], "确认层暂停/焦点场景页面异常");
+    console.log(`PASS travel-confirm-pause-focus ${current.id} -> ${next.id}`);
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch(browserLaunchOptions());
   try {
@@ -204,6 +331,8 @@ async function runConfirmDismissScenario(browser) {
     await runScenario(browser, 1, "guideStep=1 新档");
     // 0.11.560：强制走低等级确认层，锁住「确认后确认层必须收起」
     await runConfirmDismissScenario(browser);
+    // 0.11.565：确认层打开即暂停 + 焦点圈在对话框内 + 取消/确认都能恢复跑动
+    await runConfirmPauseScenario(browser);
   } finally {
     await browser.close();
   }
