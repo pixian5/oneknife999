@@ -891,6 +891,13 @@ export function setupInput() {
     document.body.style.setProperty("--sheet-h", `${Math.round(itemSheet.getBoundingClientRect().height)}px`);
     syncSheetPause();
   }
+  // 0.11.571：强化 / 商店重铸都会改穿戴装备属性，详情条开着时按最新状态重绘比较与三围预览；
+  // 异步落地前若已关条（或条里那件已被穿走 / 拆掉）直接返回，不复活死条。
+  function refreshOpenItemSheet() {
+    if (itemSheet?.style.display !== "flex") return;
+    const item = sheetItem();
+    if (item) openItemSheet(item, sheetSlotNote);
+  }
   $("itemSheetEquip").addEventListener("click", () => {
     const item = sheetItem();
     closeItemSheet();
@@ -976,12 +983,9 @@ export function setupInput() {
     },
     // 0.11.570：强化会改穿戴装备的有效战力与三围预览；详情条正开着时等懒包强化落地后
     // 按同一条目重绘（条里「比当前穿戴 ±N / 装备后」不能继续显示强化前的旧数）。
+    // 0.11.571：与商店重铸共用 refreshOpenItemSheet，避免两处各抄一份漏改。
     onConfirm: (button) => {
-      enhanceItem(button.dataset.equipSlot)?.then(() => {
-        if (itemSheet?.style.display !== "flex") return;
-        const item = sheetItem();
-        if (item) openItemSheet(item, sheetSlotNote);
-      });
+      enhanceItem(button.dataset.equipSlot)?.then(refreshOpenItemSheet);
     }
   });
 
@@ -1023,8 +1027,10 @@ export function setupInput() {
       buyMarksGood(marksButton.dataset.buyMarks);
       return;
     }
+    // 0.11.571：城镇开店后仍可长按背包开条再滚到重铸按钮；重铸改穿戴属性后条上比较与三围
+    // 也得刷新，否则玩家看到「装备后」还是重铸前的旧数。
     const reforgeButton = event.target.closest("[data-reforge]");
-    if (reforgeButton) reforgeEquipped(reforgeButton.dataset.reforge);
+    if (reforgeButton) reforgeEquipped(reforgeButton.dataset.reforge)?.then(refreshOpenItemSheet);
     // 0.4.2：词缀锁定芯片（data-reforge-lock="slot:affixIndex"）
     const lockChip = event.target.closest("[data-reforge-lock]");
     if (lockChip) {
