@@ -1,3 +1,13 @@
+### 0.11.570 当前开发进度（2027-01-02 19:11）
+
+**详情条打开时侧栏单件拆解留死条与强化后数值陈旧**。桌面 1280×800 实测：物品详情条打开（`paused=true` reason=`sheet`）时，常驻侧栏 `.side-panel`（`overflow-y:auto`）在画布外、详情条与暂停遮罩都盖不到背包格内「拆」与装备格强化。旧 0.11.569 里 `handleGridSalvage` 的 0.11.307 只给批量「拆弱」补了 `closeItemSheet()`，单件 `salvageItem()` 没先收条——两次点格内「拆」后金币 `50000→50030`、黑铁矿石 `3→4`、装备「灰烬试刃 +3」消失，但 `#itemSheet` 仍 `display:flex`、`sheetName` 仍是旧名、`body.sheet-open=true`、`paused=true`（死面板）；同轮实测 `handleEquipEnhance` 只调懒包异步 `enhanceItem(slot)` 不重绘详情条——强化武器扣 105 金币并升到 `+1` 后，条里仍显示「比当前穿戴 −89」「攻击 909→829」。现 `game/src/input.js` 的 `handleGridSalvage` 两分支统一 `closeItemSheet()` 后再拆，`handleEquipEnhance` 在 `enhanceItem(slot)?.then` 落地后若条仍 `display:flex` 且条目仍在背包则用记录的 `sheetSlotNote` 调 `openItemSheet` 重绘（修复后探针：单件拆后 `sheet="none" paused=false`；强化后条刷新为「−106」「攻击 924→829」且保持 `paused=true`）。扩写 `tests/ui-salvage-weak-sheet.cjs` 新增 D 段（单件拆收条 / 解冻 / 材料金币到账 D1–D9）与 E 段（强化刷新与关条重开逐字一致 E1–E8），套件仍 158、单测仍 1006；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、`check:doc-links` PASS、首屏 **76,482B / 77,000B（余量 518B，+100B，低于 600B 预警线 WARN，硬下限 200B PASS；开局三包 57,129B br：main 37,325B + vendor 17,761B + start 2,043B；菜单 12,627B br）**、`test:ui:focus-cover-sample` PASS、定向 `ui-salvage-weak-sheet`（A–E）/ `ui-item-sheet` / `ui-salvage` / `ui-salvage-confirm` / `ui-confirm-factory` / `ui-pause-region-nav` / `ui-enhance-fail` 全 PASS、四档门禁 **PASS（wallMs 13,098ms / totalMs 49,537ms，收据 sha `1b2b9f98d9ea`，历史 86 行；四档站点 133/130/108/132 diff 全 0，基线均 0.11.569 → 0.11.570）**、全量 UI **158/158 全绿**（2 workers，墙钟 856s，单条耗时合计 1,600s，零 flaky；`.tmp-logs/ui0.11.570.log`）。
+
+**发布**：待回填
+
+[当前开发进度](docs/2027-01-02-1911-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1911-下一步待实现-豆包.md) ·
+[详情条与侧栏拆解强化联动](docs/2027-01-02-1911-详情条与侧栏拆解强化联动-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.569 当前开发进度（2027-01-02 18:37）
 
 **详情条打开或手动暂停时区域导航深层入口绕过暂停守卫**。`#regionList` 的 `[data-abyss-enter]`（继续深层）与 `[data-abyss-leave]`（离开深层）点击代理直接调 `enterAbyss()` / `leaveAbyss()` 换图，不经过 keydown 暂停守卫；桌面常驻侧栏在画布外、详情条（底部 123px）与暂停遮罩都盖不到，1280×800 实测详情条开着（`paused=true`、reason=`sheet`）点「继续深层」`pine_forest → abyss-F28`、`abyssBest 27→28` 且 `#itemSheet` 仍 `flex`、`sheetName` 仍「灰烬试刃 +3」、`body.sheet-open` 保留；手动暂停点「继续深层」同样直接换图，深层 F12 手动暂停点「离开深层」可进入两段确认。现 `game/src/input.js` 的 `#regionList` 点击代理在两处入口前统一走 `denyPausedAction()`（被拒时 toast 给出退路、`[data-abyss-leave]` 不进入确认态），未暂停时行为不变；新增 `tests/ui-pause-region-nav.cjs` 注册 `test:ui:pause-region-nav`（UI 套件 157→158、单测仍 1006），A 段详情条打开拒「继续深层」+ 关条后恢复可用、B 段手动暂停 / 详情条打开拒「离开深层」+ 关条后两段式恢复可用，全 PASS；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
