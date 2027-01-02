@@ -1,3 +1,13 @@
+### 0.11.556 当前开发进度（2027-01-02 08:45）
+
+**只读面板与设置互叠修复**。技能 / 图鉴 / 难度三个只读面板与设置原先各自 `classList.toggle("hidden")`：图鉴开着按 `K` 时技能面板开在背后被图鉴盖住（画面没反应，关图鉴后技能面板才突然露出来）；设置开着按 `B` / `K` 会在设置背后叠面板，关设置后 `setPaused(false)` 又被 `coveredPauseReason() === "panel"` 拦住，停在旧面板 + 暂停；`toggleSettingsPanel()` 也只收 `skillModal`，图鉴 / 难度会留在设置背后。现 `input.js` 新增 `closeReadPanels()` / `hideSettingsForPanel()` / `toggleReadPanel(id)`：打开目标面板前收起其它只读面板与设置，`syncReadPanelPause()` 把 `reason === "settings"` 也接管到 `panel`（避免从设置切面板后关闭时留下无遮罩假死），`toggleSettingsPanel()` 改 `closeReadPanels()`，`K` 键 / `#skillBtn` / `#difficultyBtn` / `toggleBestiaryPanel()` 统一走 `toggleReadPanel`。新增 `tests/ui-panel-exclusive.cjs`（`test:ui:panel-exclusive`，A–E 段）覆盖只读面板与设置互斥切换全过程（单测仍 1006，套件 153 → 154）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,241B / 77,000B（余量 759B，+71B；开局三包 56,904B br，main 37,079B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-panel-exclusive`（A1–A3 / B1–B3 / C1–C3 / D1–D5 / E1–E3）与 `ui-panel-shortcuts` / `ui-pause` / `ui-pause-esc` / `ui-pause-shortcut` / `ui-pause-focus` / `ui-focus-trap` / `ui-bestiary-loading` / `ui-difficulty` / `ui-panel-expectations` / `ui-shop-pause` 共 11 条 PASS、四档门禁 **首跑 diff 全 0（wallMs 12,298ms / totalMs 46,693ms，站点保持 133/130/108/132，收据 sha `94e3017fe12c`，历史 71 行）**、全量 UI **154/154 全绿（2 workers，墙钟 830s，单条合计 1,547s，零 flaky）**。
+
+**发布**：待双通道发布（代码提交 `f40c3491`，tag `v0.11.556` 指向 `f40c3491`）。
+
+[当前开发进度](docs/2027-01-02-0845-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-0845-下一步待实现-豆包.md) ·
+[只读面板与设置互叠修复](docs/2027-01-02-0845-只读面板与设置互叠修复-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.555 当前开发进度（2027-01-02 08:00）
 
 **离开深层后区域导航残留深层节点修复**。`render-hud.js` 的 `renderRegion()` 主线分支用 `setHtml` / `setText` 缓存 HTML 与关卡行，深层懒包 `paintAbyssRegion()` 却直接写 `listEl.innerHTML` / `tipEl.textContent` 绕过缓存；从主线进入深层再二次确认离开、回到同一张主线图且进度未变时，主线分支误判「没变」早退，DOM 残留深层三格（当前层 / 下一层 / 离开深层），`prependAbyssEntry()` 又把「继续深层」插进残留节点，区域导航主线地图节点数为 0。现深层落笔后同步作废 `htmlCache` / `textCache`，加过期异步回调守卫（`state.currentMapId !== map.id` 不落笔）；主线 `prependAbyssEntry()` 直接插入后也作废 `htmlCache`。新增 `tests/ui-region-return.cjs`（`test:ui:region-return`）覆盖主线 → 深层 → 离开返回 → 再进深层全过程（单测仍 1006，套件 152 → 153）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。

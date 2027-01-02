@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 08:15（0.11.555 已发布）
+> 更新时间：2027-01-02 08:45（0.11.556 待双通道发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -18,19 +18,19 @@
 
 | 项           | 值                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| 当前版本     | **0.11.555**                                                                         |
-| 发布状态     | **已发布（2027-01-02 双通道，08:15；smoke 3/3，三端 drift 0）** |
-| 上轮发布     | 0.11.554（2027-01-02 双通道，07:33；smoke 3/3、三端 drift 0；腾讯云备份 `/var/backups/yidao-0.11.553-20270102-073116.tar.gz`，Instabox 首轮即过 103/103，boot-history 42 版） |
-| 本轮发布     | 0.11.555（腾讯云 DEPLOY OK 备份 `/var/backups/yidao-0.11.554-20270102-080923.tar.gz`，门禁 `gate=run` sha `68e2bcbe18a3` 四档 diff 全 0、wall 12,238ms / total 46,762ms、历史 70 行；Instabox 首轮 502→restore 8/8→重发 DEPLOY PASS commit `a48e3ebb` 103/103，boot-history 43 版；smoke 3/3） |
-| 本轮主题     | 离开深层后区域导航残留深层节点修复：`render-hud.js` `renderRegion()` 深层分支 `paintAbyssRegion()` 直接写 `innerHTML` / `textContent` 绕过 `setHtml` / `setText` 缓存，离开深层回到同一张主线图且进度未变时主线分支早退，DOM 残留深层三格 + `prependAbyssEntry()` 把「继续深层」插进残留节点；现深层落笔后 `htmlCache.delete` / `textCache.delete`，动态 import 回调补 `state.currentMapId === map.id` 守卫，主线 `prependAbyssEntry()` 后也 `htmlCache.delete`；新增 `tests/ui-region-return.cjs`（`test:ui:region-return`，套件 152→153、单测仍 1006）。另把 31 个历史未 Prettier 格式化文件规整（无行为变更，重建后产物逐字节相同），恢复 `format:check` / pre-push 全绿；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
-| 代码提交     | `94b7ed1e`（主修复）+ `470770cf`（文档预发布）+ `a48e3ebb`（格式规整，tag 指向）；单测 1006/1006，首屏 76170B 余量 830B；全量 UI 153/153，2 workers 墙钟 805s，零 flaky |
-| Tag          | `v0.11.555`（→ `a48e3ebb`，本地 + GitCode + GitHub 镜像同名） |
+| 当前版本     | **0.11.556**                                                                         |
+| 发布状态     | **待双通道发布（代码提交 `f40c3491` + tag `v0.11.556`，文档预发布提交后执行部署）** |
+| 上轮发布     | 0.11.555（2027-01-02 双通道，08:15；smoke 3/3、三端 drift 0；腾讯云备份 `/var/backups/yidao-0.11.554-20270102-080923.tar.gz`，Instabox boot-history 43 版；`format:check` 恢复全绿） |
+| 本轮发布     | 0.11.556（待腾讯云 + Instabox 发布后回填） |
+| 本轮主题     | 只读面板与设置互叠修复：技能 / 图鉴 / 难度三个只读面板与设置原先各自 `classList.toggle("hidden")`，图鉴开着按 `K` 时技能面板开在背后被盖住，设置开着按 `B` / `K` 在设置背后叠面板且关设置后停在旧面板 + 暂停；现 `input.js` 新增 `closeReadPanels()` / `hideSettingsForPanel()` / `toggleReadPanel(id)`，`syncReadPanelPause()` 接管 `reason === "settings"` → `panel`，`toggleSettingsPanel()` 收起全部只读面板，`K` 键 / `#skillBtn` / `#difficultyBtn` / `toggleBestiaryPanel()` 统一走 `toggleReadPanel`；新增 `tests/ui-panel-exclusive.cjs`（`test:ui:panel-exclusive`，套件 153→154、单测仍 1006）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构 |
+| 代码提交     | `f40c3491`（主修复 + 构建 + CHANGELOG + 新增 `tests/ui-panel-exclusive.cjs`）；单测 1006/1006，首屏 76241B 余量 759B；全量 UI 154/154，2 workers 墙钟 830s，零 flaky |
+| Tag          | `v0.11.556`（→ `f40c3491`，本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.555（腾讯云 + Instabox 均已发布）** |
+| 线上内容版本 | **0.11.555（待发布 0.11.556）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对                                |
-| 三端一致性   | 发布时点 `a48e3eb` drift 0（tags 594，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
-| 首屏预算     | **76,170B / 77,000B**（6 请求 br 合计，0.11.555 本地 build 实测，余量 830B） |
-| 开局三包     | **56,833B br**（3 请求合计，main 37,008B + vendor 17,782B + start 2,043B） |
+| 三端一致性   | 待发布后回填 |
+| 首屏预算     | **76,241B / 77,000B**（6 请求 br 合计，0.11.556 本地 build 实测，余量 759B） |
+| 开局三包     | **56,904B br**（3 请求合计，main 37,079B + vendor 17,782B + start 2,043B） |
 
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
 
