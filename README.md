@@ -1,3 +1,13 @@
+### 0.11.568 当前开发进度（2027-01-02 18:13）
+
+**手动暂停/后台暂停中打开设置再关闭会误解冻世界**。`game/src/input.js` 的 `toggleSettingsPanel()` 打开设置时原来无条件 `setPaused(true, "settings")`，把手动暂停 `manual` / 切后台自动暂停 `background` 的 reason 覆盖成 `settings`；关闭设置（`[data-close-settings]` 或 `O` 快捷键 toggle）时按 `pauseState.reason === "settings"` 调 `setPaused(false)` 直接把世界解冻，违反「谁暂停谁恢复」不变量。现改为只有打开前本就未暂停（`!pauseState.paused`）才由设置接管暂停，已在 `manual` / `background` 暂停时保留原 reason；关闭分支只在 `reason === "settings"` 时解冻（关闭按钮分支原本就只恢复 `settings`）；进入暂停段前商店 / 只读面板 / 详情条已由 `closeSheetForPanel()` / `closeReadPanels()` / `syncReadPanelPause()` 归还或转交暂停，`Esc` 仍为全局「继续」契约。另将 `tools/build-bundles.mjs` 的 terser `compress` 增 `unsafe_arrows: true` + `inline: 1`（审计全仓无 `this` / `.prototype` / 业务构造器依赖，契约单测补动态 `this` / `arguments` 运行等价冒烟），首屏余量从 428B（WARN）拉回 601B（PASS）；扩写 `tests/ui-pause.cjs` 两段回归（手动暂停按钮 / `o` 快捷键关设置、模拟 `visibilitychange` 后台暂停开 / 关设置），套件仍 157、单测仍 1006；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、`check:doc-links` PASS、首屏 **76,399B / 77,000B（余量 601B，+173B，重新高于 600B 预警线 PASS；开局三包 57,046B br，main 37,242B + vendor 17,761B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-pause` / `ui-pause-esc` / `ui-pause-focus` / `ui-pause-shortcut` / `ui-shop-pause` / `ui-panel-exclusive` / `ui-panel-shortcuts` / `ui-item-sheet` / `ui-focus-trap` / `ui-keybind-hints` 全 PASS、四档门禁 **PASS（wallMs 13,539ms / totalMs 49,931ms，收据 sha `3937d5b2a742`，历史 84 行；四档站点 133/130/108/132 diff 全 0，基线均 0.11.567 → 0.11.568）**、全量 UI **157/157 全绿（2 workers，墙钟 854s，单条耗时合计 1,596s，零 flaky）**。
+
+**发布**：文档预发布已提交（2027-01-02 18:13），待推送与双通道发布；发布收据回填后写入。
+
+[当前开发进度](docs/2027-01-02-1813-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1813-下一步待实现-豆包.md) ·
+[设置面板接管暂停误解冻](docs/2027-01-02-1813-设置面板接管暂停误解冻-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.567 当前开发进度（2027-01-02 17:08）
 
 **详情条打开时前往出口与交互按钮绕过暂停**。物品详情条 `#itemSheet`（固定底部抽屉，`z-index: 26`，inline `display:flex`，暂停 reason=`sheet`）打开时，画布直连按钮「前往出口 ▶」与「F 交互」仍露在条外且可命中（390×844 实测条 `top=722 h=123`，前往出口 `253,93 88×44`，交互 `69,424 48×44`），但 click 处理直接调用 `runTravelAction()` / `collectDrops()`，绕过键盘动作的暂停守卫：旧 0.11.566 点前往出口会直接换图（`ash_outskirts → pine_forest`），旧详情条仍 `display:flex`、`paused=true` 一起残留到新地图；点交互则在 `collectDrops()` 暂停分支静默 `return` 没有反馈。现 `game/src/input.js` 新增 `denyPausedAction(allowShop = false)`，按顶层 `coveredPauseReason() || pauseState.reason` 给 `showToast(pauseHintFor(...), true)` 拒绝；`runTravelAction()` 开头与 `#interactBtn` 点击先走守卫（`allowShop=true` 仅放行商店浮层下点交互关店）。扩写 `tests/ui-item-sheet.cjs` 场景 G 覆盖（`elementFromPoint` 命中按钮 → 点前往出口地图不变/条与暂停保留/`#travelConfirm` hidden/toast 含「物品详情」→ 点交互掉落不变且同样提示 → 关条后恢复换图）；套件仍 157、单测仍 1006；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
