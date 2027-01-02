@@ -1,3 +1,13 @@
+### 0.11.561 当前开发进度（2027-01-02 11:39）
+
+**物品详情条重置后残留职业选择页**。`#itemSheet` 用 inline `display: flex` 控制显隐（z-index 26，高于职业选择弹窗 z-index 10）；详情条开着时点顶栏「重置」两段确认后，旧 `endRun()` 只摘了 `body.sheet-open`，没把 `#itemSheet` 的 inline `display` 置 `none`、没清 `bottom` / `--sheet-h` 与输入层闭包里的 `sheetItemId` / 拆解确认态，旧装备详情条仍留在职业选择页上并保持可交互。现 `input.js` 监听已有的 `oneknife:run-reset` 拆局广播调用 `closeItemSheet()` 走完整关闭流程；扩写 `tests/ui-item-sheet.cjs` 增加 F 段（长按开条 → 顶栏两段确认重置 → 断言存档清空、职业选择页可见、详情条 computed `display="none"`、inline `bottom="0px"`、`body.sheet-open` 移除、`--sheet-h` 为空、无 pageerror → 点职业卡正常开局且旧条不复活），旧 0.11.560 红灯、0.11.561 A–F 全 PASS（套件仍 157，单测仍 1006）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,286B / 77,000B（余量 714B；开局三包 56,956B br，main 37,131B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-item-sheet` A–F 全 PASS、四档门禁 **首跑 diff 全 0（wallMs 13,923ms / totalMs 52,759ms，站点保持 133/130/108/132，收据 sha `9e3ce09c186c`，历史 76 行）**、全量 UI **157/157 全绿（2 workers，墙钟 866s，单条合计 1,614s，零 flaky）**。
+
+**发布**：待回填。
+
+[当前开发进度](docs/2027-01-02-1139-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1139-下一步待实现-豆包.md) ·
+[物品详情条重置后残留职业选择页](docs/2027-01-02-1139-物品详情条重置后残留职业选择页-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.560 当前开发进度（2027-01-02 11:04）
 
 **低等级跨图确认层确认后未收起阻断新图**。低等级跨图弹出的全屏 `#travelConfirm` 点「仍要进入」后，`confirmTravel()` 只调 `doTravel()`；`doTravel()` 先清 `pendingTravel` 再切图落盘，却没关确认层，导致遮罩留在新地图上挡死整屏点击，取消 / Esc 也因 `pendingTravel` 已空而无反应，只能刷新恢复；`endRun()` 拆局清理也漏了 `travelConfirm` 与 `pendingTravel`。现 `confirmTravel()` 在 `doTravel()` 前调用 `renderTravelConfirm(null)` 收起确认层，`endRun()` 补清 `travelConfirm` 与 `pendingTravel = null`（拆局浮层口径五个→六个）。扩写 `tests/ui-travel-persist.cjs` 新增 `runConfirmDismissScenario()`（第 31 关已完成 + 低等级按 T 强制弹确认层，点「仍要进入」后断言切到 `stage_032`、`travelPrompt` 清空、`#travelConfirm` hidden；旧 0.11.559 红灯、0.11.560 全 PASS），并把它注册为 `test:ui:travel-confirm` 纳入全量套件（此前是未进 `package.json` 的孤儿用例；套件 156 → 157、单测仍 1006）；不改玩法 / 数值 / 存档 / 键位表 / DOM 结构。
