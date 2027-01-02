@@ -317,7 +317,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.563";
+const CURRENT_APP_VERSION = "0.11.564";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3924,6 +3924,11 @@ export function endRun(reason = "reset") {
   // 商店开着时顶栏「重置」两段清档回职业页，旧 #shopCard 会以 display:block 留在背后
   // （0.9 透明度的职业弹窗下仍能读到「城镇杂货商 / 买满药水 / 重铸」整列）。拆局时显式收起。
   $("shopCard")?.classList.add("hidden");
+  // 0.11.564：画布上的瞬时提示也不在模态名单里。state=null 后 update/renderHud 直接早退，
+  // 桌面端清档回职业页时旧引导条「2/3 第二步…」正叠在职业标题上方、首领情报卡也仍透在左上；
+  // 两者由 renderGuide/renderBoss 按新局状态显隐，拆局时先显式收起，重开新档会自动恢复。
+  $("guideBanner")?.classList.add("hidden");
+  $("bossAlert")?.classList.add("hidden");
   pendingTravel = null;
   document.body.classList.remove("sheet-open");
   clearStorage();

@@ -6,6 +6,9 @@
 //   B. 窗口内不点，自动撤销（回普通态，存档还在）；
 //   C. 第二次点击才真的清档（回选职业页 + 存档清空）；
 //   D. 设置面板入口与顶栏入口共用状态：面板点一次 → 顶栏按钮也进确认态，顶栏点第二次即可清档。
+// 0.11.564 追加 E：桌面端（≥761px，side-panel/game-layout 不在 class-pending 下隐藏）清档后，
+// 旧局的引导条 #guideBanner 与首领情报卡 #bossAlert 不能隔着 0.9 透明度职业弹窗留在背后；
+// 重新选职业开局后两者必须恢复显示（引导条回到 1/3）。测试见 runDesktopResidualHud()。
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { browserLaunchOptions } = require("./browser-options.cjs");
@@ -20,6 +23,92 @@ const armed = (page) =>
     top: document.querySelector("#resetBtn").classList.contains("confirming"),
     panel: document.querySelector('[data-save-action="reset"]').classList.contains("confirming")
   }));
+
+// 0.11.564 E：桌面端清档后检查画布上两块瞬时提示（引导条 / 首领情报卡）。
+async function runDesktopResidualHud(browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error && error.message ? error.message : error)));
+  await enterGame(page, BASE_URL);
+  await waitForDeferredCss(page);
+  // 切到首图城镇安全点：确保引导条与首领情报卡都处于显示态。
+  await page.evaluate(() => window.__ONEKNIFE_E2E__.maps.load());
+  await page.waitForFunction(() => window.__ONEKNIFE_E2E__.maps.ready, null, { timeout: 30000 });
+  const entry = (await page.evaluate(() => window.__ONEKNIFE_E2E__.catalog()))[0];
+  await page.evaluate((payload) => window.__ONEKNIFE_E2E__.testApi.loadMap(payload.id, payload.x, payload.y, true), {
+    id: entry.id,
+    x: entry.safePoint.x,
+    y: entry.safePoint.y
+  });
+  await page.waitForFunction(
+    () => {
+      const guide = document.querySelector("#guideBanner");
+      const boss = document.querySelector("#bossAlert");
+      return Boolean(guide && !guide.classList.contains("hidden") && boss && !boss.classList.contains("hidden"));
+    },
+    null,
+    { timeout: 15000 }
+  );
+  const readHud = () =>
+    page.evaluate((key) => {
+      const guide = document.querySelector("#guideBanner");
+      const boss = document.querySelector("#bossAlert");
+      return {
+        guideHidden: guide.classList.contains("hidden"),
+        guideDisplay: getComputedStyle(guide).display,
+        guideText: guide.textContent.trim(),
+        guideStep: document.querySelector("#guideStep")?.textContent.trim() || "",
+        bossHidden: boss.classList.contains("hidden"),
+        bossDisplay: getComputedStyle(boss).display,
+        bossText: boss.textContent.trim(),
+        classHidden: document.querySelector("#classModal").classList.contains("hidden"),
+        paused: document.body.classList.contains("paused"),
+        save: localStorage.getItem(key) || ""
+      };
+    }, SAVE_KEY);
+
+  // 两段确认重置清档。
+  await page.locator("#resetBtn").click();
+  await page.waitForFunction(() => document.querySelector("#resetBtn")?.classList.contains("confirming"), null, {
+    timeout: 4000
+  });
+  await page.locator("#resetBtn").click();
+  await page.waitForFunction(() => document.body.classList.contains("class-pending"), null, { timeout: 5000 });
+  await page.waitForTimeout(350);
+  const afterReset = await readHud();
+  assert.equal(afterReset.classHidden, false, "E1 清档后应回到职业选择页");
+  assert.equal(afterReset.guideHidden, true, `E2 清档后旧引导条仍留在职业选择页背后：${afterReset.guideText}`);
+  assert.equal(afterReset.guideDisplay, "none", `E3 旧引导条应 computed display=none，实际 ${afterReset.guideDisplay}`);
+  assert.equal(afterReset.bossHidden, true, `E4 清档后旧首领情报卡仍留在职业选择页背后：${afterReset.bossText}`);
+  assert.equal(afterReset.bossDisplay, "none", `E5 旧首领情报卡应 computed display=none，实际 ${afterReset.bossDisplay}`);
+  assert.equal(afterReset.paused, false, "E6 清档回职业选择页后不能残留暂停态");
+  assert.equal(afterReset.save, "", "E7 清档后存档应清空");
+
+  // 重选职业开新档：引导条应重新显示 1/3，首领情报卡恢复显示。
+  await page.locator('[data-class="warrior"]').click();
+  await page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.player), null, { timeout: 20000 });
+  await page.waitForFunction(
+    () => {
+      const guide = document.querySelector("#guideBanner");
+      const boss = document.querySelector("#bossAlert");
+      return Boolean(
+        guide && !guide.classList.contains("hidden") && guide.textContent.includes("1/3") && boss && !boss.classList.contains("hidden")
+      );
+    },
+    null,
+    { timeout: 15000 }
+  );
+  const afterStart = await readHud();
+  assert.equal(afterStart.guideHidden, false, "E8 新开档后引导条没有重新显示");
+  assert.equal(afterStart.guideDisplay, "flex", `E9 新开档后引导条 display 应恢复 flex，实际 ${afterStart.guideDisplay}`);
+  assert.equal(afterStart.guideStep, "1/3", `E10 新开档后引导条应回到 1/3，实际 ${afterStart.guideStep}`);
+  assert.equal(afterStart.bossHidden, false, "E11 新开档后首领情报卡没有恢复显示");
+  assert.equal(afterStart.bossDisplay, "flex", `E12 新开档后首领情报卡 display 应恢复 flex，实际 ${afterStart.bossDisplay}`);
+  assert.deepEqual(errors, [], `E：页面报错 ${JSON.stringify(errors)}`);
+  console.log("[reset-confirm] E 桌面端清档残留提示 OK：旧引导条/首领情报卡立即收起，新档恢复 1/3 与首领卡");
+  await context.close();
+}
 
 (async () => {
   const { browser, page, errors } = await (async () => {
@@ -78,5 +167,7 @@ const armed = (page) =>
 
   assert.deepEqual(errors, [], `页面报错：${JSON.stringify(errors)}`);
   console.log(`PASS 重置两段式确认：首次 ${before}B 未清档 → 5s 自动撤销 → 二次清档 0B → 顶栏入口同规则（新档 ${fresh}B）`);
+  await page.context().close();
+  await runDesktopResidualHud(browser);
   await browser.close();
 })();
