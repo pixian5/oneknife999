@@ -268,6 +268,40 @@ const inventoryState = (page) =>
   console.log(
     `[item-sheet] D OK：开条 paused=true / 无遮罩 / 冻住怪物，K 旁路不解冻，暂停下两段式拆解 ${sheetPause.gold}→${salvaged.gold} 金币，关条后恢复走位`
   );
+
+  // F. 0.11.561：详情条开着时点顶栏「重置」两段确认 → 拆局必须把详情条一起收掉。
+  // 旧实现：endRun() 摘了暂停、清了 sheet-open，但没把 #itemSheet 的 inline display 置 none；
+  // 详情条 z-index 26 盖在职业选择页（z-index 10）上，旧装备名/按钮残留，焦点陷阱也仍把它当打开态。
+  await wide.page.evaluate(SEED);
+  await wide.page.waitForFunction(() => document.querySelector("[data-item-index]"), null, { timeout: 10000 });
+  await pressFor(wide.page, ".inventory-slot:not(.empty)", 700, true);
+  assert.equal((await sheetState(wide.page)).display, "flex", "重置场景前置：详情条没有重新打开");
+  await wide.page.locator("#resetBtn").click();
+  await wide.page.waitForTimeout(150);
+  await wide.page.locator("#resetBtn").click();
+  await wide.page.waitForTimeout(500);
+  const resetState = await wide.page.evaluate(() => ({
+    sheetDisplay: getComputedStyle(document.getElementById("itemSheet")).display,
+    sheetBottom: document.getElementById("itemSheet").style.bottom,
+    bodySheetOpen: document.body.classList.contains("sheet-open"),
+    sheetH: document.body.style.getPropertyValue("--sheet-h"),
+    classPending: document.body.classList.contains("class-pending"),
+    classHidden: document.getElementById("classModal").classList.contains("hidden"),
+    saveLen: (localStorage.getItem("oneknife999-prototype-save-v4") || "").length
+  }));
+  assert.equal(resetState.saveLen, 0, "重置场景：两段确认后存档没清空");
+  assert.equal(resetState.classPending, true, "重置场景：两段确认后没回到职业选择页");
+  assert.equal(resetState.classHidden, false, "重置场景：职业选择弹窗仍隐藏");
+  assert.equal(resetState.sheetDisplay, "none", "重置后物品详情条仍盖在职业选择页上");
+  assert.equal(resetState.sheetBottom, "0px", "重置后详情条 bottom 没归零");
+  assert.equal(resetState.bodySheetOpen, false, "重置后 body 仍带 sheet-open");
+  assert.equal(resetState.sheetH, "", "重置后 --sheet-h 残留");
+  assert.equal(wide.errors.length, 0, `重置场景页面报错：${wide.errors.join(" | ")}`);
+  await wide.page.locator('[data-class="warrior"]').click();
+  await wide.page.waitForFunction(() => Boolean(window.__ONEKNIFE_E2E__?.snapshot()?.player), null, { timeout: 20000 });
+  await wide.page.waitForTimeout(300);
+  assert.equal((await sheetState(wide.page)).display, "none", "重置后重新选职业，旧详情条又冒出来了");
+  console.log("[item-sheet] F OK：详情条开着时两段确认重置 → 详情条/状态变量全部收起，可正常重选职业开局");
   await wide.context.close();
 
   // E. 0.11.176：横屏（顶栏 36px）提示条是贴着顶栏定位的（top:36 / bottom:auto）。

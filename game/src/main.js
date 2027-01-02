@@ -317,7 +317,7 @@ function abyssStat(key) {
 
 // 《一刀999》入口与主逻辑：地图流程、战斗、掉落、输入、主循环与 E2E 接口。
 // 应用版本（与 VERSION 文件同步，供 SW 缓存键使用——发布时随 VERSION 一起更新）。
-const CURRENT_APP_VERSION = "0.11.560";
+const CURRENT_APP_VERSION = "0.11.561";
 
 // 0.11.19 首领追击调试开关（默认关闭，线上行为不变）。
 // 线上首领 updateBoss 一直没有位移：它站在原地挥刀，法师站 220、道士站 185 永远打不到。
@@ -3907,7 +3907,7 @@ function dropPauseForTeardown() {
 
 // 0.11.482：「这一局结束」只有这一条路。0.11.480/0.11.481 把清理拆在两处（main 里清暂停、input 里收浮层），
 // 谁再加第三个拆局出口（放弃本局 / 换档 / 强制回标题）就容易只抄一半。
-// 收的口径按「玩家看得见的东西」列：暂停态与遮罩、盖在画面上的六个浮层、焦点归还目标、
+// 收的口径按「玩家看得见的东西」列：暂停态与遮罩、盖在画面上的浮层（含由 oneknife:run-reset 收起的物品详情条）、焦点归还目标、
 // 键盘捕获态、存档与运行态、职业选择页。
 export function endRun(reason = "reset") {
   logWarn("save", "reset", {
@@ -3925,6 +3925,7 @@ export function endRun(reason = "reset") {
   clearStorage();
   setState(null);
   // 0.11.559：章末横幅是懒包自建节点，拆局时通知它立即收起，避免旧章字幕残留到职业选择/新档。
+  // 0.11.561：同一条拆局广播也负责收起物品详情条（按正常关闭流程清 inline display 与 --sheet-h）。
   window.dispatchEvent(new Event("oneknife:run-reset"));
   $("classModal").classList.remove("hidden");
   document.body.classList.add("class-pending");

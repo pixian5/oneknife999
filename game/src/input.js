@@ -857,6 +857,10 @@ export function setupInput() {
   });
   $("itemSheetSalvage").addEventListener("click", () => handleSalvageIntent());
   $("itemSheetClose").addEventListener("click", closeItemSheet);
+  // 0.11.561：拆局广播（重置回职业选择页）时详情条必须走完整关闭流程，
+  // 旧实现只在 endRun 摘了 body.sheet-open，inline display 仍是 flex，
+  // z-index 26 的旧装备条会盖在职业选择页上，焦点陷阱还把它当作打开态。
+  window.addEventListener("oneknife:run-reset", () => closeItemSheet());
   // 长按识别：按下 480ms 未抬起且未移动 → 弹条；移动超过 10px 视为滑动，取消。
   const clearLongPress = () => {
     if (longPressTimer) {
