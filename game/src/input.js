@@ -544,13 +544,20 @@ export function setupInput() {
     onConfirm: () => leaveAbyss()
   });
   $("regionList").addEventListener("click", (event) => {
+    // 0.11.569：区域导航的「继续深层 / 离开深层」是直接换图的按钮，桌面常驻侧栏在详情条 / 手动暂停时
+    // 仍在画布外可点；不拦会绕过暂停守卫（详情条开着点「继续深层」会把旧条与 sheet 暂停带进深层）。
+    // 与 0.11.567 画布按钮同口径：先按顶层暂停原因拒绝并给出退路，未暂停时保持原行为。
     const button = event.target.closest("[data-abyss-leave]");
     if (button) {
+      if (denyPausedAction()) return;
       handleLeaveAbyssIntent(button);
       return;
     }
     // 0.11.319：主线导航里的「继续深层」——进深层不丢任何东西（祝福本来就已清空），不需要二次确认。
-    if (event.target.closest("[data-abyss-enter]")) enterAbyss();
+    if (event.target.closest("[data-abyss-enter]")) {
+      if (denyPausedAction()) return;
+      enterAbyss();
+    }
   });
   $("importBtn").addEventListener("click", () => handleImportIntent());
   $("importFile").addEventListener("change", (event) => {
