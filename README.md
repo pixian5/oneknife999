@@ -1,3 +1,13 @@
+### 0.11.566 当前开发进度（2027-01-02 15:46）
+
+**物品详情条打开时面板叠层与焦点穿透**。物品详情条 `#itemSheet`（固定底部抽屉，`z-index: 26`，inline `display:flex`，暂停 reason=`sheet`）打开时，顶栏仍可点击、键盘 O / K / B 也放行面板动作；`input.js` 的面板快捷键守卫按 `coveredPauseReason()` 只拦 `blessing` / `travel`，`toggleReadPanel(id)` 与 `toggleSettingsPanel()` 也没检查详情条是否开着，结果设置/技能/图鉴/难度面板（`z-index: 10`）在条背后被打开、焦点跳到被条盖住的模态按钮，一次 Esc 还会同时关掉两层（旧 0.11.565 探针 1440×900 实测 `PRESS_O` 后 `sheet="flex"`、`settingsHidden=false`、`settingsZ=10 < sheetZ=26`、`activeInSettings=true`、`bodyClasses="sheet-open paused"`，`ESC_AFTER_O` 两层一起关；K / B 同样）。现 `game/src/input.js` 新增 `closeSheetForPanel()`（检测到 `body.sheet-open` 时点击 `#itemSheetClose` 走完整 `closeItemSheet()` 清理），并在 `toggleReadPanel(id)`、`toggleSettingsPanel()` 开头调用，键盘与顶栏入口统一「先完整收条再切面板」，由目标面板接管暂停与焦点；扩写 `tests/ui-item-sheet.cjs` 场景 D 验证 O/K/B/顶栏点击四种切换与焦点归属（每次仅目标面板可见、`paused=true`、焦点在目标模态内、Esc 只关一层并解冻，然后两段式拆解仍可用），旧 0.11.172「K 旁路不解冻」契约同步改为新口径；套件仍 157、单测仍 1006；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
+单测 **1006/1006**、`check` 19/19、`format:check` 全绿、首屏 **76,490B / 77,000B（余量 510B，+31B，WARN 低于 600B 预警线，硬下限 200B PASS；开局三包 57,094B br，main 37,269B + vendor 17,782B + start 2,043B）**、`test:ui:focus-cover-sample` PASS、定向 `ui-item-sheet` A–F 与 `ui-panel-exclusive` / `ui-pause-shortcut` / `ui-pause` / `ui-focus-trap` 全 PASS、四档门禁 **PASS（wallMs 28,222ms / totalMs 107,308ms，收据 sha `b9a750fd84fc`，历史 82 行；四档站点 133/130/108/132 diff 全 0，基线均 0.11.565 → 0.11.566）**、全量 UI **157/157 全绿（2 workers，墙钟 1,372s，单条耗时合计 2,591s，零 flaky）**。
+
+**发布**：待本轮双通道发布完成后回填。
+
+[当前开发进度](docs/2027-01-02-1546-当前开发进度-豆包.md) · [下一步待实现](docs/2027-01-02-1546-下一步待实现-豆包.md) ·
+[物品详情条打开时面板叠层与焦点穿透](docs/2027-01-02-1546-物品详情条打开时面板叠层与焦点穿透-豆包.md) · [文档索引](文档索引.md)
+
 ### 0.11.565 当前开发进度（2027-01-02 14:54）
 
 **换图确认层打开未暂停与焦点穿透**。低等级跨图确认层 `#travelConfirm`（`aria-modal="true"`、z-index 15、全屏遮罩）打开时 `tryTravel()` 未暂停世界、`modal-focus.js` 的 `MODAL_IDS` 不含它、`input.js` 的面板快捷键守卫只拦祝福三选一；1280×800 实测旧 0.11.564 按 T 弹确认层时 `meta.paused=false`、焦点 `BODY`，按住 D 400ms 角色 `x 480 → 512.7`（+33）、Tab 跑到顶栏 `skillBtn`、按 O 打开 `settingsModal`。现 `tryTravel()` 调 `setPaused(true, "travel")`，`confirmTravel()` / `cancelTravel()` 收层 `setPaused(false)`，`PAUSE_OVERLAY_SUPPRESSED_REASONS` / `coveredPauseReason()` 识别 `travel`，`MODAL_IDS` 加 `travelConfirm`，`bestiary / settings / pause / skillUpgrade` 在 `blessing` / `travel` 下统一拦截，懒包失败时亮出预置确认层；扩写 `tests/ui-travel-persist.cjs` 第 4 场景（暂停 / 焦点 / 按键穿透 / 取消与确认），旧 0.11.564 红灯于「世界必须暂停」、0.11.565 四条全 PASS（套件仍 157，单测仍 1006）；不改玩法 / 数值 / 存档格式 / 键位表 / DOM 结构。
