@@ -10,7 +10,7 @@
 > 解锁后第一步先部署：`ALLOW_INSTABOX_DEPLOY=1 bash tools/deploy-instabox.sh` → `smoke:online` → `check-three-end`。
 > 详见 `docs/2026-12-25-0135-Instabox机器被反滥用锁定-部署受阻-豆包.md`。
 
-> 更新时间：2027-01-02 19:30（0.11.570 已修复待发布）
+> 更新时间：2027-01-02 19:34（0.11.570 已发布）
 > 适用仓库：`/home/user/repo-local`（Linux 云主机）。macOS 本机目录不参与本项目发布。
 > 接手后先读本文件，再读 `README.md` 的【当前开发进度】【下一步待实现】；逐轮细节见 `docs/` 与 `文档索引.md`。
 
@@ -19,16 +19,16 @@
 | 项           | 值                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 当前版本 | **0.11.570** |
-| 发布状态 | **待发布（2027-01-02 19:30；全量 UI 158/158、四档门禁 PASS，待双通道发布）** |
+| 发布状态 | **已发布（2027-01-02 双通道，19:34；smoke 3/3，三端 drift 0）** |
 | 上轮发布 | 0.11.569（2027-01-02 双通道，18:56；smoke 3/3，三端 drift 0；腾讯云首次即过 `DEPLOY OK v0.11.569`，`gate=reuse sha=616d44f77ed7`，备份 `/var/backups/yidao-0.11.568-20270102-185511.tar.gz`；Instabox 首轮 502→restore 8/8→重发 `DEPLOY PASS commit=1c4b619d` 103/103，boot-history 57 版；单测 1006/1006、全量 UI 158/158） |
-| 本轮发布 | 0.11.570（待回填） |
+| 本轮发布 | 0.11.570（腾讯云首次即过：`DEPLOY OK v0.11.570`，http://43.142.248.245/，`gate=reuse sha=1b2b9f98d9ea`，views=4，baselines 全 `0.11.569→0.11.570`，备份 `/var/backups/yidao-0.11.569-20270102-193009.tar.gz`；Instabox 首轮即过 `DEPLOY PASS commit=83b3ae7a`，files=103 ok=103，boot-history 58 版；smoke 3/3） |
 | 本轮主题 | 详情条打开时桌面常驻侧栏单件『拆』留死条 / 强化已穿戴装备后详情条数值陈旧：`input.js` `handleGridSalvage` 0.11.307 只给批量拆弱补 `closeItemSheet()`，单件 `salvageItem()` 漏收条，1280×800 实测格内两次「拆」后装备消失但 `#itemSheet` 仍 `flex`/旧名/`body.sheet-open`/`paused=true`；同轮实测强化武器扣 105 金币升 `+1` 后条里仍「−89 / 攻击 909→829」。现两分支统一先 `closeItemSheet()` 再按 `salvageWeak` 分派，`handleEquipEnhance` 在 `enhanceItem(slot)?.then` 落地后按同条目与 `sheetSlotNote` 重绘；扩写 `tests/ui-salvage-weak-sheet.cjs` D 段（D1–D9）/ E 段（E1–E8），套件仍 158、单测仍 1006；不改玩法/数值/存档格式/键位表/DOM 结构 |
-| 代码提交 | `82ebfbe4`（主修复 + `tests/ui-salvage-weak-sheet.cjs` 扩写 + 构建 + CHANGELOG）+ 文档预发布提交 + 文档回填提交（仅文档）；单测 1006/1006，首屏 76482B 余量 518B（WARN，硬下限 200B PASS）；全量 UI 158/158（2 workers 墙钟 856s / 合计 1,600s，零 flaky） |
-| Tag | `v0.11.570`（→ 代码提交，本地 + GitCode + GitHub 镜像同名；hash 待回填） |
+| 代码提交 | `82ebfbe4`（主修复 + `tests/ui-salvage-weak-sheet.cjs` 扩写 + 构建 + CHANGELOG）+ `83b3ae7a`（文档预发布）+ 文档回填提交（仅文档）；单测 1006/1006，首屏 76482B 余量 518B（WARN，硬下限 200B PASS）；全量 UI 158/158（2 workers 墙钟 856s / 合计 1,600s，零 flaky） |
+| Tag | `v0.11.570`（→ `82ebfbe4`，本地 + GitCode + GitHub 镜像同名） |
 | 线上主入口   | Instabox（`bash tools/deploy-instabox.sh`，需 `ALLOW_INSTABOX_DEPLOY=1`，约 180 秒） |
-| 线上内容版本 | **0.11.570（待双通道发布）** |
+| 线上内容版本 | **0.11.570（腾讯云 + Instabox 均已发布）** |
 | GitHub 镜像  | orphan 只读镜像；sha 与本地不同属正常，tag 按名字比对 |
-| 三端一致性 | 待发布后复跑 `node tools/check-three-end.mjs`（上轮 tags 608，workflow=0） |
+| 三端一致性 | 发布时点 `83b3ae7a` drift 0（tags 609，workflow=0）；回填提交后复跑 `node tools/check-three-end.mjs` |
 | 首屏预算 | **76,482B / 77,000B**（6 请求 br 合计，0.11.570 本地 build 实测，余量 518B，低于 600B 预警线 WARN，硬下限 200B PASS） |
 | 开局三包 | **57,129B br**（3 请求合计，main 37,325B + vendor 17,761B + start 2,043B） |
 ### 1.4 发布前人工 checklist：立绘样张两页（0.11.364 起）
